@@ -52,6 +52,8 @@ class ContextSources:
     said: list[ChatPassage] = field(default_factory=list)
     gaia_knowledge: list[str] = field(default_factory=list)
     tracked_todos: str = ""
+    #: What the timeline says went wrong lately, as its lines.
+    trouble: list[str] = field(default_factory=list)
     skills: str = ""
     #: ``get_connected_integrations_named`` shape: ``[{"id": ..., "name": ...}]``.
     connected_integrations: list[dict[str, str]] = field(default_factory=list)
@@ -135,6 +137,12 @@ def fake_context_sources(sources: ContextSources) -> Generator[None]:
     with ExitStack() as stack:
         enter = stack.enter_context
         enter(unhurried_context_sections())
+        enter(
+            patch(
+                "app.agents.context.fetchers.trouble",
+                AsyncMock(return_value=list(sources.trouble)),
+            )
+        )
         enter(patch("app.memory.engine.memory_engine.recall", AsyncMock(return_value=recalled)))
         enter(
             patch(

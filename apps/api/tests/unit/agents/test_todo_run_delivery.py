@@ -26,6 +26,7 @@ from app.constants import todos as todo_constants
 from app.constants.briefing import DAILY_BRIEFING_WORKFLOW_KEY, BriefItemSource
 from app.constants.log_tags import LogTag
 from app.constants.notifications import NotificationChannel, NotificationKind, ProactiveMessageClass
+from app.constants.todos import TodoRunDeliveryOutcome
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.pending_brief_items import pending_brief_items_repository
@@ -64,6 +65,7 @@ from tests.unit.services.conversation.log_helpers import todo_run as typed_todo_
 
 pytestmark = pytest.mark.unit
 
+_DELIVERY = "app.agents.core.background.todo_run_delivery"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 OWNER_ID = "6812f0b3c9a14e2b7d5a91cd"
 USER = AuthenticatedUser(user_id=USER_ID)
@@ -248,9 +250,13 @@ class TestTheRunsMessageClassReachesThePipeline:
 
 class TestResultsThatReachNobody:
     async def test_a_failed_write_up_sends_nothing_and_is_recorded(self) -> None:
-        with _seams(todo=_todo()) as seams:
+        told = AsyncMock()
+        with _seams(todo=_todo()) as seams, patch(f"{_DELIVERY}.record_run_result", told):
             await deliver(seams, SCHEDULED, "report", reply=ReplyOutcome.FAILED)
 
+        told.assert_awaited_once_with(
+            "d7071d09ca908f903e13d1b4", USER_ID, TodoRunDeliveryOutcome.NARRATION_FAILED
+        )
         seams.send.assert_not_awaited()
         assert seams.entry().startswith("outcome=narration_failed ")
         assert seams.event().outcome == "narration_failed"

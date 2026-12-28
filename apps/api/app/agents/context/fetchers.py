@@ -34,6 +34,7 @@ from app.agents.context.text import (
     MEMORY_RECALL_HEADER,
     MULTI_ACCOUNT_INSTRUCTION,
     SAID_BEFORE_HEADER,
+    TROUBLE_HEADER,
 )
 from app.agents.context.tiers import AgentTier
 from app.agents.prompts.new_user_prompts import (
@@ -79,6 +80,7 @@ from app.services.integrations.user_integrations import (
 )
 from app.services.onboarding.first_question import seeded_chips
 from app.services.storage._vfs_common import folder_name
+from app.services.timeline.reader import trouble
 from app.services.tools.tools_service import get_integration_tool_list
 from app.services.tracked_todo_service import tracked_todo_service
 from app.services.user_mascot import get_mascot
@@ -731,6 +733,17 @@ async def build_open_items_block(ctx: SectionContext) -> str:
         lines.append(f"(+{len(items) - len(shown)} more open)")
     lines.append(OPEN_ITEMS_ANSWER_LINE if ctx.tier is AgentTier.COMMS else OPEN_ITEMS_REVOKE_LINE)
     return OPEN_ITEMS_HEADER + "\n" + "\n".join(lines)
+
+
+async def build_trouble_block(ctx: SectionContext) -> str:
+    """List what went wrong for the user in the last two days and has not worked since, from their timeline.
+
+    Without it GAIA learns that a run failed or a message never arrived only when the user complains.
+    """
+    if not ctx.user_id:
+        return ""
+    lines = await trouble(ctx.user_id)
+    return "\n".join([TROUBLE_HEADER, *lines]) if lines else ""
 
 
 def _anchors(item: OpenItem) -> str:

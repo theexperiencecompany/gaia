@@ -234,6 +234,16 @@ class TestExecuteToolScope:
             await _invoke(proxy)
         assert last_await(dispatch).kwargs["space"].tool_names == {"GMAIL_SEND_EMAIL"}
 
+    async def test_an_excluding_instance_passes_its_exclusions_and_stays_unscoped(self) -> None:
+        proxy = build_execute_tool(excluded_tool_names=frozenset({"ask_user"}))
+        with patch(f"{MODULE}.dispatch_tool", new=AsyncMock(return_value=_ok())) as dispatch:
+            await _invoke(proxy)
+        assert last_await(dispatch).kwargs["space"] == ToolSpace(
+            effect=AllowedEffect.READ_WRITE,
+            exposure=Exposure.INTERNAL,
+            excluded_tool_names=frozenset({"ask_user"}),
+        )
+
     async def test_a_scoped_instance_keeps_the_proxy_name(self) -> None:
         """The name is a constant five other seams key on (HIL unwrap, the stream formatter, the analytics dedupe) — a per-agent instance must not rename it."""
         assert build_execute_tool({}).name == EXECUTE_TOOL_NAME == execute.name
@@ -312,7 +322,7 @@ class TestAConnectedAppsAsk:
                 MagicMock(return_value=SimpleNamespace(name="Claude")),
             ),
         ):
-            await build_execute_tool(scoped_tools).ainvoke(
+            await build_execute_tool(scoped_tools, excluded_tool_names={"ask_user"}).ainvoke(
                 make_tool_call(
                     "execute", {"task_description": "d", "tool_name": "create_todo", "data": {}}
                 ),
@@ -331,6 +341,7 @@ class TestAConnectedAppsAsk:
             effect=AllowedEffect.READ_ONLY,
             exposure=Exposure.EXTERNAL,
             tool_names={"create_todo"},
+            excluded_tool_names={"ask_user"},
             app=ConnectedApp(grant_id=GRANT_ID, name="Claude"),
         )
 

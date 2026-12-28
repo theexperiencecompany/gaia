@@ -65,4 +65,7 @@ regexes = [
   # The made-up sign-in link token the Telegram formatter model writes with
   # underscores (verification/typescript/bots/telegram-underscores.tla.ts).
   '''^AjJD_TFC2_1Fgn$''',
+  # The made-up key the timeline tests write into an error message to see it struck out
+  # (apps/api/tests/contracts/postgres/test_timeline_reader.py).
+  '''^re_live_123456$''',
 ]

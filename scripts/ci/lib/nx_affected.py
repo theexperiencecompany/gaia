@@ -139,7 +139,7 @@ def _nx(*args: str, stdin: str | None = None) -> str:
         env={
             **os.environ,
             "NX_NO_CLOUD": "true",
-            "NX_DAEMON": "false",
+            "NX_DAEMON": os.environ.get("NX_DAEMON", "false"),
             "NX_ISOLATE_PLUGINS": "false",
         },
         capture_output=True,
@@ -314,6 +314,29 @@ PASSED = frozenset({"success", "local-cache", "local-cache-kept-existing", "remo
 OnDone = Callable[[str, TaskResult], None]
 
 
+# Longest known checks per job: launched first instead of alphabetical tail (e.g. web:type-check).
+HEAVY_FIRST_ORDER = {
+    task: rank
+    for rank, task in enumerate(
+        (
+            "web:type-check",
+            "ci:duplicates",
+            "ci:dead-code",
+            "api:type-check",
+            "ci:custom-lints",
+            "ci:typed-boundaries",
+            "ci:lint-imports",
+            "voice-agent:type-check",
+            "ci:types",
+            "ci:circular",
+            "ci:design",
+            "ci:biome",
+            "ci:deps",
+        )
+    )
+}
+
+
 def run(tasks: list[str], parallel: int, on_done: OnDone) -> bool:
     """Run exactly `tasks` through nx, hand each result to `on_done` as it lands; True when all pass.
 
@@ -336,6 +359,9 @@ def run(tasks: list[str], parallel: int, on_done: OnDone) -> bool:
             alone.append([task])
         else:
             sharing.setdefault(shared, []).append(task)
+    alone.sort(
+        key=lambda group: (HEAVY_FIRST_ORDER.get(group[0], len(HEAVY_FIRST_ORDER)), group[0])
+    )
     # First, because a group is the longest turn: started last, it would run on past the rest.
     turns = [*sharing.values(), *alone]
     lock = threading.Lock()

@@ -7,7 +7,7 @@ import shutil
 from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
 
-from alembic.script import ScriptDirectory
+from alembic.script import Script, ScriptDirectory
 import psycopg
 import psycopg.errors
 import pytest
@@ -93,15 +93,19 @@ async def test_the_release_step_migrates_both_schemas_then_a_deployment_boots(
     assert not tables & UNUSED_LANGGRAPH_STORE
 
 
+def _newest_migration() -> Script:
+    scripts = ScriptDirectory.from_config(schema_migrations.alembic_config())
+    return present(scripts.get_revision("head"))
+
+
 @pytest.fixture
 def previous_release_migrations(tmp_path: Path) -> Path:
     """Copy the migrations as the release before this one shipped them: all but the newest."""
-    head = ScriptDirectory.from_config(schema_migrations.alembic_config()).get_revision("head")
     previous = tmp_path / "migrations"
     shutil.copytree(
         schema_migrations.MIGRATIONS_DIR,
         previous,
-        ignore=shutil.ignore_patterns("__pycache__", Path(present(head).path).name),
+        ignore=shutil.ignore_patterns("__pycache__", Path(_newest_migration().path).name),
     )
     return previous
 
@@ -117,6 +121,7 @@ async def test_the_previous_release_still_boots_once_this_one_migrated(
     """A rollback starts it on the newer schema; it refused to boot, so the rollback failed too."""
     monkeypatch.setattr(settings, "POSTGRES_URL", fresh_database)
     _run_as(monkeypatch, kind)
+    newest = _newest_migration()
     await migrate_schema()
     monkeypatch.setattr(schema_migrations, "MIGRATIONS_DIR", previous_release_migrations)
 
@@ -125,7 +130,11 @@ async def test_the_previous_release_still_boots_once_this_one_migrated(
 
     [warning] = event["warnings"]
     assert warning["msg"].endswith("a newer release migrated it")
-    assert warning["database_revisions"] > warning["code_revisions"]
+    # By their place in the chain: a name says nothing of its age.
+    assert (warning["database_revisions"], warning["code_revisions"]) == (
+        [newest.revision],
+        [newest.down_revision],
+    )
 
 
 async def test_this_release_refuses_a_database_only_the_previous_one_migrated(

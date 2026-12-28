@@ -23,6 +23,7 @@ from app.db.tables.columns import (
     one_of,
     updated_at_column,
 )
+from app.db.timeline_rules import NotRecorded
 from app.models.oauth_models import MCPAuthType, MCPCredentialStatus
 
 
@@ -30,6 +31,7 @@ class MCPCredential(Base):
     """User's MCP integration connection state and encrypted credentials."""
 
     __tablename__ = "mcp_credentials"
+    timeline = NotRecorded("an app's keys; the app's own status is recorded")
 
     id: Mapped[int] = mapped_column(Integer, Identity(always=True), primary_key=True)
     user_id: Mapped[str] = mapped_column(

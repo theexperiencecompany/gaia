@@ -22,6 +22,7 @@ from app.constants.notifications import (
     NotificationKind,
     ProactiveMessageClass,
 )
+from app.constants.timeline import Why
 from app.db.repositories.notifications import notification_repository
 from app.models.conversation_log_models import UserMessage
 from app.models.hil_models import ApprovalDetail
@@ -48,6 +49,7 @@ from app.models.tell_models import (
     TellLink,
     WrittenTell,
 )
+from app.models.timeline_models import Outcome, done, failed, nothing
 from app.services.conversation import metrics, tell, tell_queue, tell_writer
 from app.services.conversation.metrics import TellOutcome, create_tell_series
 from app.services.notification.orchestrator import Notified
@@ -241,7 +243,7 @@ async def test_the_user_reads_only_what_the_model_wrote_from_the_facts(
     writer = AsyncMock(return_value=WRITTEN)
     monkeypatch.setattr(tell_writer, "ainvoke_structured", writer)
 
-    assert await tell_user_job({"job_try": 1}, TELL) == "sent:tell-1"
+    assert await tell_user_job({"job_try": 1}, TELL) == done()
 
     [request] = sent
     assert (request.message, request.content.title, request.content.body) == (
@@ -292,8 +294,11 @@ async def test_the_user_reads_only_what_the_model_wrote_from_the_facts(
 @pytest.mark.parametrize(
     ("delivery", "returned"),
     [
-        (Delivery((NotificationStatus.PENDING,), held=True), "held:tell-1"),
-        (Delivery((NotificationStatus.FAILED,)), "failed:tell-1"),
+        (Delivery((NotificationStatus.PENDING,), held=True), nothing(Why.QUIET_HOURS)),
+        (
+            Delivery((NotificationStatus.FAILED,)),
+            failed(Why.SERVICE_REJECTED, "no chat app or phone took it"),
+        ),
     ],
     indirect=["delivery"],
     ids=["held-for-quiet-hours", "refused-everywhere"],
@@ -303,7 +308,7 @@ async def test_the_job_returns_how_delivery_ended_and_never_retries_a_refusal(
     sent: list[NotificationRequest],
     delivery: Delivery,
     monkeypatch: pytest.MonkeyPatch,
-    returned: str,
+    returned: Outcome,
 ) -> None:
     monkeypatch.setattr(tell_writer, "ainvoke_structured", AsyncMock(return_value=WRITTEN))
 
@@ -329,7 +334,7 @@ async def test_a_retry_resumes_the_stored_notification_without_writing_it_again(
     writer = AsyncMock(side_effect=TimeoutError("provider down"))
     monkeypatch.setattr(tell_writer, "ainvoke_structured", writer)
 
-    assert await tell_user_job({"job_try": 2}, TELL) == "sent:tell-1"
+    assert await tell_user_job({"job_try": 2}, TELL) == done()
 
     stored.assert_awaited_once_with(TELL.id, USER_ID)
     assert sent == [first]
@@ -361,7 +366,7 @@ async def test_when_the_model_stays_down_the_ask_still_reaches_the_user_in_its_o
 
     outcome = await tell_user_job({"job_try": TELL_MAX_TRIES}, TELL)
 
-    assert outcome.startswith("fallback-sent:tell-1")
+    assert outcome == done()
     # Facts, never model words: the run's own question and action, with the chat button.
     [request] = sent
     assert request.message == (
@@ -388,7 +393,7 @@ async def test_a_tell_that_is_no_ask_is_not_sent_in_fallback_when_the_model_stay
 
     outcome = await tell_user_job({"job_try": TELL_MAX_TRIES}, held_results)
 
-    assert outcome.startswith("fallback-failed:tell-1")
+    assert outcome == failed(Why.SERVICE_REJECTED, "no chat app or phone took it")
     assert sent == []
 
 

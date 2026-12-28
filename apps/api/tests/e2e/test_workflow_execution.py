@@ -678,7 +678,7 @@ class TestWorkflowExecutionFailurePropagation:
             return outcomes[-1]
 
         monkeypatch.setattr(workflow_tasks, "log_in_workflow_conversation", _fire)
-        monkeypatch.setattr(workflow_tasks, "await_outcome", _outcome)
+        monkeypatch.setattr(workflow_tasks, "await_outcome_here", _outcome)
         # The record is written by the invocation layer inside the real run; the
         # stand-in seeds it, so the run trace still reads back what it did.
         monkeypatch.setattr(

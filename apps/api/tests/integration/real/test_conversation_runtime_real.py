@@ -221,7 +221,6 @@ from app.services.conversation.comms_turn import build_comms_turn
 from app.services.conversation.composition import (
     PostHogTurnAnalytics,
     RuntimeEffects,
-    running_steps,
 )
 from app.services.conversation.event_stream import (
     RedisStreamFrames,
@@ -327,6 +326,7 @@ from shared.py.conversation_wire import (
 )
 from shared.py.ids import new_object_id
 from shared.py.wide_events import _spawned_tasks
+from tests._harness.steps import running_steps
 from tests._harness.worker_redis import WorkerRedis
 from tests.e2e._harness.graph_run import call as graph_call, comms_graph
 from tests.factories import stable_object_id
@@ -1134,7 +1134,7 @@ class _Budget:
 
 # Second turn at the production tick (no hint read, no memory work); Redis counts one PUBLISH per
 # activity advance; after the text the usage row locks its chat first (live_parents).
-PLAIN_TURN = _Budget(postgres=29, postgres_before_text=11, redis=30, redis_before_text=17)
+PLAIN_TURN = _Budget(postgres=28, postgres_before_text=11, redis=30, redis_before_text=17)
 # The same turn with the attempt also logging the work it hands the executor before any text (its push too).
 WORK_TURN = _Budget(postgres=46, postgres_before_text=21, redis=32, redis_before_text=20)
 

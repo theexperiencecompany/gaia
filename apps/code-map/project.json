@@ -1,0 +1,23 @@
+{
+  "name": "code-map",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "root": "apps/code-map",
+  "tags": ["release:apps"],
+  "targets": {
+    "docker:build": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "docker buildx build --cache-from type=registry,ref=ghcr.io/theexperiencecompany/gaia-code-map:buildcache --cache-to type=registry,ref=ghcr.io/theexperiencecompany/gaia-code-map:buildcache,mode=max,image-manifest=true,oci-mediatypes=true,compression=zstd --build-arg GIT_COMMIT_SHA=${GIT_COMMIT_SHA:-$(git rev-parse HEAD)} -f apps/code-map/Dockerfile -t ghcr.io/theexperiencecompany/gaia-code-map:${IMAGE_TAG:-latest} --provenance=false ${IMAGE_OUTPUT:---load} .",
+        "cwd": "."
+      },
+      "cache": false,
+      "inputs": [
+        "{projectRoot}/**/*",
+        {
+          "externalDependencies": []
+        }
+      ]
+    }
+  }
+}

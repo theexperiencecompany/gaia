@@ -9,9 +9,12 @@ sits past it as a backstop only.
 import asyncio
 from collections.abc import Iterator, Mapping
 import contextvars
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from typing import cast
 from unittest.mock import AsyncMock, patch
 
+from arq import Retry
 from arq.connections import ArqRedis
 import arq.worker
 import fakeredis.aioredis
@@ -19,9 +22,19 @@ import pytest
 from sentry_sdk.types import Event
 import time_machine
 
+from app.constants.timeline import Kind, Result, Why
+from app.db.timeline_context import caused_by, current_cause
+from app.db.timeline_rules import NotRecorded
+from app.models.timeline_models import Outcome, done, nothing, refused
+from app.services.timeline.job import NoProof, OpenJob, Work
 from app.workers.config.worker_settings import ARQ_BACKSTOP_GRACE_SECONDS
-from app.workers.queue import TRACE_ID_KWARG, enqueue_worker_job
-from app.workers.task_envelope import arq_function, arq_task
+from app.workers.queue import TIMELINE_CAUSE_KWARG, TRACE_ID_KWARG, enqueue_worker_job
+from app.workers.task_envelope import (
+    OWNER_LEAVING_RESULT,
+    TIMELINE_ATTRIBUTE,
+    arq_function,
+    arq_task,
+)
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.context import (
     AnalyticsContext,
@@ -30,10 +43,14 @@ from shared.py.analytics.context import (
     worker_context,
 )
 from shared.py.logging import env_context
+from shared.py.wide_events import log
+from tests._harness.timeline import RecordedTimeline
 from tests._harness.waits import never
 from tests.helpers import WideEventRecorder, arq_over
 
 pytestmark = pytest.mark.unit
+
+USER_ID = "507f1f77bcf86cd799439011"
 
 
 async def _outlives_its_deadline(ctx: Mapping[str, object]) -> str:
@@ -46,7 +63,9 @@ async def _raises_its_own_timeout(ctx: Mapping[str, object]) -> str:
 
 async def test_a_task_cut_off_at_its_deadline_fails_with_reason_task_timeout() -> None:
     recorder = WideEventRecorder()
-    wrapped = arq_task(_outlives_its_deadline, timeout_seconds=0.01)
+    wrapped = arq_task(
+        _outlives_its_deadline, timeline=NotRecorded("a test job"), timeout_seconds=0.01
+    )
     with (
         patch("shared.py.wide_events._loguru", recorder),
         pytest.raises(TimeoutError),
@@ -73,7 +92,7 @@ async def test_the_task_body_still_cleans_up_when_its_deadline_cuts_it_off() -> 
         patch("shared.py.wide_events._loguru", WideEventRecorder()),
         pytest.raises(TimeoutError),
     ):
-        await arq_task(_holds_a_slot, timeout_seconds=0.01)({})
+        await arq_task(_holds_a_slot, timeline=NotRecorded("a test job"), timeout_seconds=0.01)({})
 
     assert cleaned_up == [True]
 
@@ -84,7 +103,9 @@ async def test_a_timeout_the_task_raised_itself_is_not_the_deadline() -> None:
         patch("shared.py.wide_events._loguru", recorder),
         pytest.raises(TimeoutError),
     ):
-        await arq_task(_raises_its_own_timeout, timeout_seconds=60)({})
+        await arq_task(
+            _raises_its_own_timeout, timeline=NotRecorded("a test job"), timeout_seconds=60
+        )({})
 
     event = recorder.event("_raises_its_own_timeout")
     assert event["outcome"] == "failed"
@@ -92,7 +113,12 @@ async def test_a_timeout_the_task_raised_itself_is_not_the_deadline() -> None:
 
 
 def test_a_task_registered_with_its_own_deadline_gets_arqs_backstop_past_it() -> None:
-    registered = arq_function(_outlives_its_deadline, name="slow_job", timeout_seconds=7200)
+    registered = arq_function(
+        _outlives_its_deadline,
+        timeline=NotRecorded("a test job"),
+        name="slow_job",
+        timeout_seconds=7200,
+    )
 
     assert registered.name == "slow_job"
     assert registered.timeout_s == 7200 + ARQ_BACKSTOP_GRACE_SECONDS
@@ -107,7 +133,9 @@ async def test_the_task_body_gets_arqs_ctx_and_the_jobs_own_arguments() -> None:
 
     ctx = {"job_id": "j1", "job_try": 1, "redis": object()}
     with patch("shared.py.wide_events._loguru", WideEventRecorder()):
-        result = await arq_task(_records_its_call)(ctx, "user-1", limit=5)
+        result = await arq_task(_records_its_call, timeline=NotRecorded("a test job"))(
+            ctx, "user-1", limit=5
+        )
 
     assert result == "done"
     assert received == [(ctx, ("user-1",), {"limit": 5})]
@@ -122,10 +150,29 @@ async def test_the_propagated_trace_id_joins_the_event_and_never_reaches_the_tas
 
     recorder = WideEventRecorder()
     with patch("shared.py.wide_events._loguru", recorder):
-        await arq_task(_takes_no_trace_id)({}, user_id="u1", **{TRACE_ID_KWARG: "trace-abc"})
+        await arq_task(_takes_no_trace_id, timeline=NotRecorded("a test job"))(
+            {}, user_id="u1", **{TRACE_ID_KWARG: "trace-abc"}
+        )
 
     assert received == [{"user_id": "u1"}]
     assert recorder.event("_takes_no_trace_id")["trace_id"] == "trace-abc"
+
+
+async def test_a_field_only_newer_code_knows_is_ignored_and_the_job_still_runs() -> None:
+    """A job outlives the code that queued it: after a rollback, one queued ahead must still run."""
+    received: list[str] = []
+
+    async def _takes_a_user(ctx: Mapping[str, object], user_id: str) -> None:
+        received.append(user_id)
+
+    recorder = WideEventRecorder()
+    with patch("shared.py.wide_events._loguru", recorder):
+        await arq_task(_takes_a_user, timeline=NotRecorded("a test job"))(
+            {}, "u1", _gaia_from_the_future="x"
+        )
+
+    assert received == ["u1"]
+    assert "_gaia_from_the_future" in str(recorder.event("_takes_a_user")["warnings"])
 
 
 async def test_a_task_registered_with_its_own_deadline_is_cut_off_at_that_deadline() -> None:
@@ -134,7 +181,12 @@ async def test_a_task_registered_with_its_own_deadline_is_cut_off_at_that_deadli
     async def _outlives_a_zero_deadline(ctx: Mapping[str, object]) -> str:
         await never()
 
-    registered = arq_function(_outlives_a_zero_deadline, name="instant_job", timeout_seconds=0)
+    registered = arq_function(
+        _outlives_a_zero_deadline,
+        timeline=NotRecorded("a test job"),
+        name="instant_job",
+        timeout_seconds=0,
+    )
     recorder = WideEventRecorder()
     with (
         patch("shared.py.wide_events._loguru", recorder),
@@ -145,10 +197,31 @@ async def test_a_task_registered_with_its_own_deadline_is_cut_off_at_that_deadli
     assert recorder.event("_outlives_a_zero_deadline")["reason"] == "task_timeout"
 
 
+async def test_a_task_registered_with_its_own_deadline_still_skips_an_owner_who_is_leaving() -> (
+    None
+):
+    ran = AsyncMock()
+
+    async def _for_someone(ctx: Mapping[str, object], user_id: str) -> str:
+        return str(await ran(user_id))
+
+    registered = arq_function(
+        _for_someone, timeline=NotRecorded("a test job"), name="someones_job", timeout_seconds=60
+    )
+    with patch("app.workers.task_envelope._is_leaving", AsyncMock(return_value=True)):
+        assert await registered.coroutine({}, "u1") == OWNER_LEAVING_RESULT
+    ran.assert_not_awaited()
+
+
 def test_a_registered_tasks_retry_and_result_policy_reach_arq() -> None:
     """A non-idempotent task registered with max_tries=1 must not be retried by ARQ's default of five."""
     registered = arq_function(
-        _outlives_its_deadline, name="once_job", timeout_seconds=60, max_tries=1, keep_result=0
+        _outlives_its_deadline,
+        timeline=NotRecorded("a test job"),
+        name="once_job",
+        timeout_seconds=60,
+        max_tries=1,
+        keep_result=0,
     )
 
     assert registered.max_tries == 1
@@ -179,7 +252,10 @@ async def test_a_job_runs_as_the_agent_in_the_run_its_producer_carried() -> None
 
     with patch("shared.py.wide_events._loguru", WideEventRecorder()):
         seen = await contextvars.Context().run(
-            asyncio.create_task, arq_task(_report_analytics_context)({}, **job_kwargs)
+            asyncio.create_task,
+            arq_task(_report_analytics_context, timeline=NotRecorded("a test job"))(
+                {}, **job_kwargs
+            ),
         )
 
     assert seen == carried.acting_as(Actor.AGENT)
@@ -189,7 +265,8 @@ async def test_a_job_nobody_attributed_is_the_workers_system_work() -> None:
     """A cron fire has no producer, so its events are system work, never left unattributed."""
     with patch("shared.py.wide_events._loguru", WideEventRecorder()):
         seen = await contextvars.Context().run(
-            asyncio.create_task, arq_task(_report_analytics_context)({})
+            asyncio.create_task,
+            arq_task(_report_analytics_context, timeline=NotRecorded("a test job"))({}),
         )
 
     assert seen == worker_context(Trigger.SYSTEM)
@@ -202,7 +279,7 @@ async def test_the_jobs_id_and_try_reach_its_wide_event() -> None:
         return "done"
 
     with patch("shared.py.wide_events._loguru", recorder):
-        await arq_task(_done)({"job_id": "j1", "job_try": 2})
+        await arq_task(_done, timeline=NotRecorded("a test job"))({"job_id": "j1", "job_try": 2})
 
     event = recorder.event("_done")
     assert (event["job_id"], event["job_try"]) == ("j1", 2)
@@ -266,7 +343,7 @@ async def test_a_failing_job_reaches_sentry_once_tagged_as_the_api(
 ) -> None:
     redis = ArqRedis(connection_pool=fakeredis.aioredis.FakeRedis().connection_pool)
     worker = arq.worker.create_worker(
-        {"functions": [arq_task(_fails_outright)]},
+        {"functions": [arq_task(_fails_outright, timeline=NotRecorded("a test job"))]},
         redis_pool=redis,
         burst=True,
         poll_delay=0,
@@ -351,3 +428,119 @@ async def test_an_overdue_job_keeps_the_expiry_its_caller_set() -> None:
     )
 
     assert pool.enqueue_job.await_args.kwargs["_expires"] == timedelta(hours=1)
+
+
+WORK = Work(Kind.INBOX_SCANNED, proof=NoProof("a test job"))
+ARQ_CTX = {"job_id": "j1", "enqueue_time": datetime(2026, 12, 28, tzinfo=UTC)}
+
+
+async def _reports(ctx: Mapping[str, object], user_id: str) -> Outcome:
+    return replace(done(added=2), returned={"added": 2})
+
+
+async def _reports_plainly(ctx: Mapping[str, object], user_id: str) -> Outcome:
+    return nothing(Why.NOTHING_NEW)
+
+
+async def test_a_job_whose_result_is_read_keeps_it_and_the_timeline_keeps_the_outcome(
+    timeline: RecordedTimeline,
+) -> None:
+    work = Work(Kind.MEMORIES_IMPORTED, proof=NoProof("a test job"))
+    queued = {"enqueue_time": datetime(2026, 12, 28, tzinfo=UTC)}
+
+    assert await arq_task(_reports, timeline=work)({"job_id": "a", **queued}, USER_ID) == {
+        "added": 2
+    }
+    assert (
+        await arq_task(_reports_plainly, timeline=work)({"job_id": "b", **queued}, USER_ID)
+        == "nothing:nothing_new"
+    )
+
+    kept, plain = timeline.of(Kind.MEMORIES_IMPORTED)
+    assert kept.outcome is not None and plain.outcome is not None
+    assert (kept.user_id, kept.outcome.details) == (USER_ID, {"about": {"added": 2}})
+    assert plain.outcome.why is Why.NOTHING_NEW
+
+
+async def test_a_queued_job_carries_what_caused_it_and_runs_caused_by_its_own_entry(
+    timeline: RecordedTimeline,
+) -> None:
+    pool = AsyncMock()
+    with caused_by("log:m1"):
+        await enqueue_worker_job(pool, "job")
+    await enqueue_worker_job(pool, "job")
+    carried, bare = (call.kwargs for call in pool.enqueue_job.await_args_list)
+    assert carried[TIMELINE_CAUSE_KWARG] == "log:m1"
+    assert TIMELINE_CAUSE_KWARG not in bare
+
+    causes: list[str | None] = []
+
+    async def _notes_its_cause(ctx: Mapping[str, object], user_id: str) -> Outcome:
+        causes.append(current_cause())
+        return done()
+
+    await arq_task(_notes_its_cause, timeline=WORK)(
+        ARQ_CTX, USER_ID, **{TIMELINE_CAUSE_KWARG: "log:m1"}
+    )
+    assert timeline.told[0].attempt.cause == "log:m1"
+    assert causes == [timeline.told[0].attempt.key]
+
+
+async def test_a_job_that_logged_an_error_and_carried_on_is_told_with_it(
+    timeline: RecordedTimeline,
+) -> None:
+    async def _shrugs(ctx: Mapping[str, object], user_id: str) -> Outcome:
+        log.error("half of it failed", error="disk full")
+        return done()
+
+    await arq_task(_shrugs, timeline=WORK)(ARQ_CTX, USER_ID)
+    assert timeline.told[0].outcome == Outcome(Result.DONE, message="half of it failed: disk full")
+
+
+async def test_a_job_not_run_for_someone_leaving_says_so(timeline: RecordedTimeline) -> None:
+    leaving = AsyncMock(return_value=True)
+    with patch("app.workers.task_envelope.is_being_deleted", leaving):
+        skipped = await arq_task(_reports, timeline=WORK)(ARQ_CTX, USER_ID)
+    leaving.assert_awaited_once_with(USER_ID)
+    assert skipped == "skipped: the owner's account is being deleted"
+    assert timeline.told[0].outcome == refused(Why.ACCOUNT_LEAVING)
+
+
+@pytest.mark.parametrize(
+    ("raised", "words", "wait"),
+    [
+        (Retry(defer=30), None, timedelta(seconds=30)),
+        (Retry(), None, timedelta()),
+    ],
+)
+async def test_a_job_that_asks_to_run_again_stays_open_until_then(
+    raised: Retry, words: str | None, wait: timedelta
+) -> None:
+    async def _again(ctx: Mapping[str, object], user_id: str) -> Outcome:
+        raise raised from TimeoutError("slow")
+
+    retry = AsyncMock()
+    with patch.object(OpenJob, "retry", retry), pytest.raises(Retry):
+        await arq_task(_again, timeline=WORK)(ARQ_CTX, USER_ID)
+    [(cause, after)] = [call.args for call in retry.await_args_list]
+    assert (type(cause), str(cause), after) == (TimeoutError, "slow", wait)
+
+
+async def test_a_job_that_asks_again_with_no_reason_is_its_own_reason() -> None:
+    async def _again(ctx: Mapping[str, object], user_id: str) -> Outcome:
+        raise Retry(defer=1)
+
+    retry = AsyncMock()
+    with patch.object(OpenJob, "retry", retry), pytest.raises(Retry):
+        await arq_task(_again, timeline=WORK)(ARQ_CTX, USER_ID)
+    assert isinstance(retry.await_args_list[0].args[0], Retry)
+
+
+def test_a_job_that_never_says_what_it_tells_the_timeline_does_not_load() -> None:
+    undeclared = cast("NotRecorded", None)
+    with pytest.raises(TypeError, match="_reports_plainly declares nothing for the timeline"):
+        arq_task(_reports_plainly, timeline=undeclared)
+
+
+def test_a_wrapped_job_keeps_what_it_declared() -> None:
+    assert getattr(arq_task(_reports, timeline=WORK), TIMELINE_ATTRIBUTE) is WORK

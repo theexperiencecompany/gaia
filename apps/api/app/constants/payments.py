@@ -51,6 +51,10 @@ PHONE_PURCHASE_RULE = (
 #: Why GAIA cannot cancel or bill a subscription Apple sold.
 SOLD_BY_APPLE_MESSAGE = "Apple manages this subscription. Change or cancel it with Apple."
 
+NOT_IN_A_GROUP = (
+    "This is a group chat, and that is private to the user. Tell them to ask you in a direct chat, "
+    "or to open Billing in GAIA's settings."
+)
 NO_USER_MESSAGE = "Could not identify the user, so their billing state is unavailable."
 
 #: What the billing tools say where no plan is sold (a self-hosted server).

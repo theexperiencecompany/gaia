@@ -6,17 +6,21 @@ import asyncio
 from collections.abc import Awaitable, Callable
 import contextlib
 from datetime import UTC, datetime
+from unittest.mock import patch
 
 import pytest
-from sqlalchemy import TextClause, text
+from sqlalchemy import Executable, TextClause, select, text, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.contracts.postgres.conftest import MakeUser
 
 from app.constants.db import DEADLOCK_DETECTED, SERIALIZATION_FAILURE
 from app.constants.payments import CLAIMED_STATUS
 import app.db.postgresql as postgresql_module
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.processed_webhooks import ProcessedWebhooksRepository
+from app.db.tables.identity import UserRow
+from app.db.timeline_context import timeline_setting
 from app.db.unit_of_work import (
     AfterCommitError,
     UnitFailedError,
@@ -755,3 +759,30 @@ class TestConflictRetry:
         assert joined == [True, True, True]
         assert sorted(attempts.values()) == [1, 2]
         assert await _tags(pg_engine) == {"a": ["ab", "ba"], "b": ["ab", "ba"]}
+
+
+async def test_who_acts_is_said_once_a_transaction_and_only_before_a_recorded_write(
+    make_user: MakeUser,
+) -> None:
+    user = "6812f0b3c9a14e2b7d5a9e0f"
+    await make_user(user)
+    said = 0
+
+    def counted() -> Executable:
+        nonlocal said
+        said += 1
+        return timeline_setting()
+
+    @unit_of_work
+    async def writes(*statements: Executable) -> None:
+        for statement in statements:
+            await current_unit().execute(statement)
+
+    rename = update(UserRow).where(UserRow.id == user)
+    with patch("app.db.unit_of_work.timeline_setting", counted):
+        await writes(select(UserRow.id), rename.values(updated_at=datetime.now(UTC)))
+        assert said == 0
+        await writes(rename.values(timezone="Asia/Kolkata"), rename.values(timezone="Asia/Tokyo"))
+        assert said == 1
+        await writes(rename.values(timezone="Europe/Paris"))
+        assert said == 2

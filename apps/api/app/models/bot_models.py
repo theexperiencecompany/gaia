@@ -122,7 +122,7 @@ class RedeemLinkCodeRequest(BaseModel):
 
     platform: str = Field(..., description=_PLATFORM_DESC)
     platform_user_id: str = Field(..., description=_PLATFORM_USER_ID_DESC, min_length=1)
-    code: str = Field(..., description="Single-use code minted by the web at onboarding")
+    code: str = Field(..., description="Single-use code minted by the web")
     username: str | None = Field(default=None, description=_USERNAME_DESC)
     display_name: str | None = Field(default=None, description=_DISPLAY_NAME_DESC)
     first_message: str | None = Field(

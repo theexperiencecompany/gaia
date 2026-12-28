@@ -14,6 +14,7 @@ from arq import Retry
 from app.agents.prompts.wait_prompts import WAIT_MET_SENTENCES, wait_met_entry
 from app.agents.tools.run_record import unblock_integration
 from app.constants.log_tags import LogTag
+from app.constants.timeline import Why
 from app.constants.todos import EXECUTE_TRACKED_TODO_TASK
 from app.constants.waits import (
     RESUME_WAITER_MAX_TRIES,
@@ -25,6 +26,7 @@ from app.constants.waits import (
 )
 from app.db.repositories.waits import wait_repository
 from app.models.conversation_log_models import WaitMet
+from app.models.timeline_models import Outcome, done, nothing
 from app.models.trigger_subscription_models import TriggerOrigin
 from app.models.user_models import AuthenticatedUser
 from app.models.wait_models import WaitDocument, WaitMetPayload
@@ -105,7 +107,7 @@ async def _resume(wait: WaitDocument) -> None:
     await _RESUMERS[wait.waiter](wait, user, entry)
 
 
-async def resume_waiter(ctx: ArqJobContext, user_id: str, wait_id: str) -> str:
+async def resume_waiter(ctx: ArqJobContext, user_id: str, wait_id: str) -> Outcome:
     """Claim the wait, tell its waiter what the user did and how long ago it was asked, and let it pick back up.
 
     The wait is dropped only once the resume went through. A failed try keeps the lease and
@@ -114,7 +116,7 @@ async def resume_waiter(ctx: ArqJobContext, user_id: str, wait_id: str) -> str:
     job_id = ctx["job_id"]
     wait = await wait_repository.claim(wait_id, user_id=user_id, job_id=job_id)
     if wait is None:
-        return f"resume_waiter {wait_id}: already picked up or expired"
+        return nothing(Why.ALREADY_HANDLED)
     try:
         await _resume(wait)
     except Exception as e:
@@ -149,4 +151,6 @@ async def resume_waiter(ctx: ArqJobContext, user_id: str, wait_id: str) -> str:
         waiter_id=wait.waiter_id,
         waited_minutes=waited_minutes,
     )
-    return f"resume_waiter {wait.waiter.value}:{wait.waiter_id}"
+    return done(
+        condition=wait.condition.value, waiter=wait.waiter.value, waited_minutes=waited_minutes
+    )

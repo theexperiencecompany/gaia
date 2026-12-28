@@ -174,6 +174,7 @@ class TestFeatureLimits:
         "mail_actions",
         "notes",
         "memory",
+        "memory_import",
         "sandbox_creation",
         "bash_execution",
         "connected_app_run_code",

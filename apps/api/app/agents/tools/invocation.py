@@ -38,9 +38,15 @@ from app.constants.integrations import ConnectMode
 from app.constants.log_tags import LogTag
 from app.models.agent_config import read_agent_configurable
 from app.models.agent_models import AgentConfigurable, agent_configurable
-from app.models.workflow_execution_models import RecordedCall, build_result_digest, parse_result
+from app.models.workflow_execution_models import (
+    RecordedCall,
+    build_result_digest,
+    envelope_failure,
+    parse_result,
+)
 from app.services.integrations.integration_checker import request_integration_connection
 from app.services.integrations.integration_resolver import IntegrationResolver
+from app.services.timeline.tools import record_failed_call
 from app.utils.errors import IntegrationNotConnectedError
 from shared.py.wide_events import log
 
@@ -83,12 +89,35 @@ async def invoke_tool(
         # integration for the run) and answer the call with the instruction.
         prompt = await _connect_prompt(exc, config)
         await _write(pending, prompt, failed=True)
+        await _tell_failed(tool, config, exc)
         return _as_tool_output(tool, tool_input, prompt)
     except Exception as exc:
         await _write(pending, _error_text(exc), failed=True)
+        await _tell_failed(tool, config, exc)
         raise
     await _write(pending, output)
+    if (said := _said_failure(output)) is not None:
+        await _tell_failed(tool, config, said)
     return output
+
+
+async def _tell_failed(
+    tool: BaseTool, config: RunnableConfig | None, error: Exception | str
+) -> None:
+    """Put a failed call on its user's timeline; execute's own failure is the real call's, told there."""
+    user_id = read_agent_configurable(config).user_id if config is not None else None
+    if user_id and tool.name != EXECUTE_TOOL_NAME:
+        await record_failed_call(user_id, tool.name, error)
+
+
+def _said_failure(output: object) -> str | None:
+    """Return what an answer that reports its own failure says went wrong, or None when it worked."""
+    payload = _result_payload(output)
+    said = payload if isinstance(payload, str) else ""
+    if isinstance(output, ToolMessage) and output.status == "error":
+        return said or "the tool reported an error"
+    parsed = parse_result(said) if said else payload
+    return (envelope_failure(parsed) or said) if reports_failure(parsed) else None
 
 
 def invoke_tool_sync(

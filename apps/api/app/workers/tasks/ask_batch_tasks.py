@@ -29,6 +29,7 @@ from app.constants.notifications import (
     NotificationKind,
     ProactiveMessageClass,
 )
+from app.constants.timeline import Why
 from app.constants.waits import AskAnnouncement, WaitCondition, WaiterKind
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.conversations import conversation_repository
@@ -56,6 +57,7 @@ from app.models.tell_models import (
     TellFact,
     TellLink,
 )
+from app.models.timeline_models import Outcome, done, nothing
 from app.models.wait_models import WaitDocument
 from app.services.briefing.held import HeldSource, brief_carries_today, hold_for_brief
 from app.services.browser.store import load_record
@@ -192,7 +194,7 @@ async def _sign_in_ask(waits: list[WaitDocument]) -> _Ask:
     )
 
 
-async def deliver_ask_batch(ctx: ArqJobContext, user_id: str) -> str:
+async def deliver_ask_batch(ctx: ArqJobContext, user_id: str) -> Outcome:
     """Tell the user's queued asks as one message GAIA writes, and hold the ones their todo reports in the brief.
 
     A failed step retries the job with a doubling delay; a batch that never lands lets the
@@ -217,7 +219,9 @@ async def deliver_ask_batch(ctx: ArqJobContext, user_id: str) -> str:
                 await release_handoff_asks(user_id, batch_id)
             raise
         raise Retry(defer=ASK_BATCH_RETRY_DELAY * 2 ** (job_try - 1)) from failure
-    return f"ask batch {user_id}: told {len(plan.asks)}, held {len(plan.held)}"
+    if not plan.asks and not plan.held:
+        return nothing(Why.NOTHING_NEW)
+    return done(told=len(plan.asks), held_for_brief=len(plan.held))
 
 
 async def _attempt(user_id: str, batch_id: str) -> _Plan:

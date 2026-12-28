@@ -14,7 +14,7 @@ from alembic.script import ScriptDirectory
 import psycopg
 from psycopg import sql
 import pytest
-from scripts.schema_db import plpgsql_check, splinter, violations
+from scripts.schema_db import plpgsql_check, splinter, timeline_drift, violations
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.pool import NullPool
@@ -77,12 +77,24 @@ async def test_the_migrated_schema_breaks_no_rule(migrated_url: str) -> None:
     await engine.dispose()
     with psycopg.connect(_sync_url(migrated_url)) as conn:
         assert violations(conn) == []
+        assert timeline_drift(conn) == []
         assert splinter(conn) == []
 
 
 async def test_every_migrated_plpgsql_function_passes_plpgsql_check(migrated_url: str) -> None:
     with psycopg.connect(_sync_url(migrated_url), autocommit=True) as conn:
         assert plpgsql_check(conn) == []
+
+
+async def test_a_timeline_trigger_its_class_no_longer_declares_is_reported_with_the_fix(
+    migrated_url: str,
+) -> None:
+    with psycopg.connect(_sync_url(migrated_url), autocommit=True) as conn:
+        conn.execute("DROP TRIGGER timeline ON reminders")
+        conn.execute("DROP TRIGGER timeline ON workflows")
+        problems = timeline_drift(conn)
+    assert [problem.split(":")[0] for problem in problems] == ["reminders", "workflows"]
+    assert "CREATE TRIGGER timeline AFTER" in problems[0]
 
 
 def test_splinter_reports_a_function_whose_search_path_a_caller_can_change(

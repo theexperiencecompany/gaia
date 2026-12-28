@@ -53,7 +53,7 @@ async def test_documents_come_back_in_input_order_across_batches() -> None:
     def respond(request: httpx.Request) -> httpx.Response:
         texts = json.loads(request.content)["input"]
         # OpenAI does not promise data in input order; the index field is the contract.
-        return _reply([[float(t[0])] for t in texts], reverse=True)
+        return _reply([[float(len(t))] for t in texts], reverse=True)
 
     texts = ["x" * n for n in (9, 3, 8, 4, 7)]
     with (
@@ -115,7 +115,7 @@ async def test_documents_retry_a_retryable_status_with_exponential_backoff() -> 
         == [
             {
                 "model": MEMORY_VECTOR_MODEL,
-                "input": [[1], [1]],
+                "input": ["a", "b"],
                 "dimensions": HOSTED_EMBEDDING_MODEL.dims,
             }
         ]
@@ -159,7 +159,7 @@ async def test_a_query_is_sent_alone_and_never_retried() -> None:
         await hosted.embed_query("hi")
 
     assert bodies == [
-        {"model": MEMORY_VECTOR_MODEL, "input": [[2]], "dimensions": HOSTED_EMBEDDING_MODEL.dims}
+        {"model": MEMORY_VECTOR_MODEL, "input": ["hi"], "dimensions": HOSTED_EMBEDDING_MODEL.dims}
     ]
     sleep.assert_not_awaited()
 
@@ -232,8 +232,8 @@ async def test_a_refusal_quotes_a_bounded_slice_of_the_providers_body() -> None:
     assert str(raised.value).endswith(" " + "x" * 300)
 
 
-def _recorded() -> tuple[httpx.AsyncClient, list[list[list[int]]]]:
-    sent: list[list[list[int]]] = []
+def _recorded() -> tuple[httpx.AsyncClient, list[list[str | list[int]]]]:
+    sent: list[list[str | list[int]]] = []
 
     def respond(request: httpx.Request) -> httpx.Response:
         inputs = json.loads(request.content)["input"]
@@ -252,7 +252,34 @@ async def test_an_input_past_the_models_token_limit_is_cut_to_it() -> None:
         await hosted.embed_documents(["word " * (limit + 500), "short"])
         await hosted.embed_query("word " * (limit + 500))
 
-    assert sent == [[[4] * limit, [5]], [[4] * limit]]
+    # One request takes strings or token arrays, never both, so the short text goes in its own.
+    assert sent == [[[4] * limit], ["short"], [[4] * limit]]
+
+
+async def test_a_text_that_must_fit_is_sent_as_text_without_loading_the_tokenizer() -> None:
+    """The vocabulary holds ~45 MB for the life of the process; a token is at least one byte."""
+    client, sent = _recorded()
+    fits = "é" * (memory_constants.HOSTED_EMBEDDING_MAX_INPUT_TOKENS // 2)
+    with (
+        patch.object(hosted, "_client", return_value=client),
+        patch("tiktoken.encoding_for_model") as load,
+    ):
+        await hosted.embed_query(fits)
+        load.assert_not_called()
+
+        load.return_value.encode_ordinary.return_value = [7]
+        await hosted.embed_query(fits + "é")
+
+    assert sent == [[fits], [[7]]]
+
+
+async def test_a_text_of_exactly_the_limit_in_bytes_is_sent_as_text() -> None:
+    client, sent = _recorded()
+    text = "x" * memory_constants.HOSTED_EMBEDDING_MAX_INPUT_TOKENS
+    with patch.object(hosted, "_client", return_value=client):
+        await hosted.embed_query(text)
+
+    assert sent == [[text]]
 
 
 @pytest.mark.regression
@@ -260,9 +287,10 @@ async def test_batches_fill_the_request_token_budget_exactly_then_start_fresh() 
     client, sent = _recorded()
     with (
         patch.object(hosted, "_client", return_value=client),
-        patch.object(hosted, "HOSTED_EMBEDDING_MAX_REQUEST_TOKENS", 4),
+        patch.object(hosted, "HOSTED_EMBEDDING_MAX_REQUEST_TOKENS", 24),
     ):
-        await hosted.embed_documents(["hello"] * 9)
+        # Six bytes each, counted as bytes: the most tokens they could be.
+        await hosted.embed_documents(["héllo"] * 9)
 
     assert [len(batch) for batch in sent] == [4, 4, 1]
 

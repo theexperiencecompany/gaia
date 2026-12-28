@@ -64,6 +64,7 @@ from app.services.conversation.runtime import install_runtime_ports
 from app.utils.redis_utils import RedisPoolManager
 from shared.py.ids import new_object_id
 from tests._harness.context_sources import unhurried_context
+from tests._harness.timeline import RecordedTimeline
 from tests.conftest import FAKE_USER
 from tests.e2e._harness.background import drain_background_runs
 from tests.e2e._harness.graph_run import StreamingScriptedModel, streaming_model
@@ -355,3 +356,8 @@ async def workflow(owner: AuthenticatedUser) -> WorkflowDocument:
         )
     )
     return created
+
+
+@pytest.fixture(autouse=True)
+def _timeline_in_memory(timeline: RecordedTimeline) -> None:
+    """Keep what a failed or refused call tells the timeline: most of these runs have no Postgres."""

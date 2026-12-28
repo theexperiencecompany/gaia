@@ -23,6 +23,7 @@ from app.db.tables import (
     productivity,
     release,
     rollback_log,
+    timeline,
     usage,
     vectors,
 )
@@ -51,6 +52,7 @@ TABLE_MODULES = (
     broadcasts,
     product_totals,
     rollback_log,
+    timeline,
     vectors,
 )
 metadata = Base.metadata

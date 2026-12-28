@@ -100,6 +100,10 @@ class Settings(BrowserHostSettings):
     # boot-time job scheduling. Requests can still enqueue jobs, so a private copy that
     # must not act on user data needs its own Redis.
     BACKGROUND_WORK: bool = True
+    # How long a stopping process lets its running work finish or hand itself to the next
+    # process, counted from the stop request. Set it with the container's stop grace, which
+    # must be longer by BACKGROUND_CANCEL_SECONDS and the teardown of the services.
+    SHUTDOWN_DRAIN_SECONDS: float = 30.0
     # Where files live; unset is the deployment's default (see deployment_profile).
     BLOB_STORE: BlobStoreKind | None = None
     # Where blobs live under BLOB_STORE=local; the self-host compose mounts the
@@ -523,6 +527,9 @@ class Settings(BrowserHostSettings):
     EXA_API_KEY: str | None = None
     BRAVE_API_KEY: str | None = None
     SEARXNG_BASE_URL: str | None = None
+
+    # GAIA's own released source, searchable (apps/code-map). Unset, GAIA has no such tool.
+    CODE_MAP_URL: str | None = None
 
     # Voice Agent Configuration
     LIVEKIT_URL: str | None = None

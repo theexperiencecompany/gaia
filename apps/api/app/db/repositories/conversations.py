@@ -76,6 +76,7 @@ from app.models.conversation_log_models import (
 )
 from app.models.conversation_models import (
     BotReplyRow,
+    ChatListed,
     ConversationDescriptionHit,
     ConversationDocument,
     ConversationMessageHit,
@@ -172,6 +173,24 @@ class ConversationRepository(
         return await self._summaries(
             _Head.user_id == user_id, _Head.starred.is_(True), *self._listed()
         )
+
+    async def list_for_reading(
+        self, user_id: str, *, title: str | None, source: ConversationSource | None, limit: int
+    ) -> list[ChatListed]:
+        """List the user's chats of every kind and app, the last used first, to be opened by id."""
+        where = [_Head.user_id == user_id]
+        if title:
+            where.append(_Head.description.icontains(title, autoescape=True))
+        if source is not None:
+            where.append(_Head.source == source.value)
+        columns = [_HEAD_COLUMNS[name] for name in ChatListed.model_fields]
+        rows = await self._rows(
+            select(*columns)
+            .where(*where)
+            .order_by(_Head.activity_at.desc().nulls_last(), _Head.created_at.desc())
+            .limit(limit)
+        )
+        return [ChatListed.model_validate(dict(row)) for row in rows]
 
     async def list_active_summaries(
         self, user_id: str, *, skip: int, limit: int

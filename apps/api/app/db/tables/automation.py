@@ -24,6 +24,7 @@ from sqlalchemy.orm import Mapped
 
 from app.agents.skills.models import SkillSource
 from app.constants.notifications import NotificationChannel
+from app.constants.timeline import RUN_MAY_TAKE_SECONDS, Kind, Result, Why
 from app.constants.waits import AskAnnouncement, WaitCondition, WaiterKind
 from app.constants.workflows import WorkflowDelivery
 from app.db.postgresql import Base
@@ -54,6 +55,8 @@ from app.db.tables.columns import (
     updated_at_column,
     user_id_column,
 )
+from app.db.tables.timeline_reasons import RUN_REASONS, RUN_RESULTS
+from app.db.timeline_rules import NotRecorded, Records, RecordsWork, Via
 from app.models.field_types import CLASSIFIER_FINGERPRINT_SHAPE
 from app.models.playbook_models import PlaybookRunStatus
 from app.models.scheduler_models import DeactivationReason, ScheduledTaskStatus
@@ -85,6 +88,26 @@ class WorkflowRow(Base):
     """A workflow: what to run, what starts it, and how its results reach the user."""
 
     __tablename__ = "workflows"
+    timeline = Records(
+        "workflow",
+        name="title",
+        changes=[
+            "status",
+            "activated",
+            "deactivated_reason",
+            "error_message",
+            "trigger_type",
+            "trigger_name",
+            "trigger_cron_expression",
+            "trigger_timezone",
+            "stop_after",
+            "max_occurrences",
+            "delivery",
+            "delivery_channel",
+            "blocked_on_integrations",
+        ],
+        mentions=["prompt", "gate", "trigger_data"],
+    )
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str | None] = system_owned_user_id_column()
@@ -247,6 +270,7 @@ class WorkflowStepRow(Base):
     """One step of a workflow, in the order the workflow runs them."""
 
     __tablename__ = "workflow_steps"
+    timeline = NotRecorded("its workflow's own change says the steps were rewritten")
 
     workflow_id: Mapped[str] = mapped_column(
         Text, ForeignKey(_WORKFLOWS_ID, ondelete="CASCADE"), nullable=False
@@ -271,6 +295,18 @@ class WorkflowGateSkipRow(Base):
     """One event a workflow's gate kept from running it; only the newest few are kept."""
 
     __tablename__ = "workflow_gate_skips"
+    timeline = RecordsWork(
+        Kind.WORKFLOW_SKIPPED,
+        key=["id"],
+        on="workflow_id",
+        name=Via("workflow_id", "workflows", take="title"),
+        owner=Via("workflow_id", "workflows"),
+        state=[],
+        results={"": Result.NOTHING},
+        state_reasons={"": Why.FILTERED_OUT},
+        may_take_seconds=None,
+        started="at",
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     workflow_id: Mapped[str] = mapped_column(
@@ -290,6 +326,22 @@ class WorkflowExecutionRow(Base):
     """One run of a workflow, with the tool calls it made."""
 
     __tablename__ = "workflow_executions"
+    timeline = RecordsWork(
+        Kind.WORKFLOW_RAN,
+        key=["execution_id"],
+        on="workflow_id",
+        name=Via("workflow_id", "workflows", take="title"),
+        state=["status"],
+        results=RUN_RESULTS,
+        reason="end_reason",
+        reasons=RUN_REASONS,
+        error="error_message",
+        started="started_at",
+        ended="completed_at",
+        due="scheduled_for",
+        may_take_seconds=RUN_MAY_TAKE_SECONDS,
+        details=["trigger_type", "end_reason", "delivery", "conversation_id"],
+    )
 
     execution_id: Mapped[str] = mapped_column(Text, nullable=False)
     workflow_id: Mapped[str] = mapped_column(Text, nullable=False)
@@ -386,6 +438,7 @@ class PlaybookRow(Base):
     """The frozen tool-call sequence a workflow replays instead of running the agent."""
 
     __tablename__ = "playbooks"
+    timeline = NotRecorded("GAIA's own notes on how to repeat a run; the run itself is recorded")
 
     playbook_id: Mapped[str] = mapped_column(Text, nullable=False)
     workflow_id: Mapped[str] = mapped_column(Text, nullable=False)
@@ -436,6 +489,18 @@ class WaitRow(Base):
     """A waiter to pick back up once the user does what GAIA asked, live for its condition's TTL per ask."""
 
     __tablename__ = "waits"
+    timeline = RecordsWork(
+        Kind.QUESTION_ASKED,
+        key=["id"],
+        on="id",
+        name="subject_name",
+        state=[],
+        results={"": Result.OPEN},
+        state_reasons={"": Why.AWAITING_ANSWER},
+        may_take_seconds=None,
+        ends_when_deleted=True,
+        details=["condition", "waiter", "waiter_workflow_id", "waiter_todo_id"],
+    )
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
@@ -547,6 +612,9 @@ class SkillRow(Base):
     """An installed agent skill: a user's own, or a system skill every user's agents load."""
 
     __tablename__ = "skills"
+    timeline = Records(
+        "skill", name="name", changes=["enabled", "source"], mentions=["body_content"]
+    )
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str | None] = system_owned_user_id_column()
@@ -590,6 +658,7 @@ class HilToolRiskRow(Base):
     """A cached destructiveness verdict for one custom-integration tool and description."""
 
     __tablename__ = "hil_tool_risk"
+    timeline = NotRecorded("a cached verdict about a tool, not about a user")
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     tool_name: Mapped[str] = mapped_column(Text, nullable=False)
@@ -606,6 +675,7 @@ class ToolReadOnlyVerdictRow(Base):
     """A cached read-only verdict for one tool shape from one classifier, kept 30 days."""
 
     __tablename__ = "tool_read_only_verdicts"
+    timeline = NotRecorded("a cached verdict about a tool, not about a user")
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     tool_hash: Mapped[str] = mapped_column(Text, nullable=False)
@@ -631,6 +701,7 @@ class ToolOutputShapeRow(Base):
     """The observed output schema of one tool, and how often it was seen."""
 
     __tablename__ = "tool_output_shapes"
+    timeline = NotRecorded("what a tool's output looks like, not about a user")
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     tool_name: Mapped[str] = mapped_column(Text, nullable=False)

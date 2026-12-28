@@ -183,6 +183,8 @@ def reply_for(
             return WebhookProcessingStatus.IGNORED, "Stale event"
         case SubscriptionEventOutcome.NO_OWNER:
             return WebhookProcessingStatus.ABANDONED, "User not found"
+        case SubscriptionEventOutcome.UNKNOWN_PRODUCT:
+            return WebhookProcessingStatus.ABANDONED, "Product not in the plan catalogue"
         case SubscriptionEventOutcome.NO_ROW:
             if datetime.now(UTC) - occurred_at > WEBHOOK_ROW_WAIT_MAX:
                 return WebhookProcessingStatus.ABANDONED, "Subscription not found"

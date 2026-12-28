@@ -1,8 +1,6 @@
-"""Composio deliveries are admitted only when signed with this deployment's secret."""
+"""Composio deliveries are admitted only when signed with this deployment's secret, and only while fresh."""
 
-import base64
-import hashlib
-import hmac
+from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
 import pytest
@@ -10,31 +8,19 @@ from starlette.requests import Request
 
 from app.config.settings import settings
 from app.utils.webhook_utils import verify_composio_webhook_signature
+from tests.helpers import composio_webhook_headers
 
 pytestmark = pytest.mark.unit
 
 _BODY = b'{"type":"gmail_new_gmail_message"}'
 _ID = "wh-1"
-_TIMESTAMP = "1700000000"
 _SECRET = "composio-secret"
 
 
-def _signed_with(key: str) -> str:
-    content = f"{_ID}.{_TIMESTAMP}.".encode() + _BODY
-    return (
-        "v1," + base64.b64encode(hmac.new(key.encode(), content, hashlib.sha256).digest()).decode()
-    )
-
-
-def _delivery(signature: str) -> Request:
+def _delivery(headers: dict[str, str], body: bytes = _BODY) -> Request:
     async def receive() -> dict[str, object]:
-        return {"type": "http.request", "body": _BODY, "more_body": False}
+        return {"type": "http.request", "body": body, "more_body": False}
 
-    headers = {
-        "webhook-id": _ID,
-        "webhook-timestamp": _TIMESTAMP,
-        "webhook-signature": signature,
-    }
     return Request(
         {
             "type": "http",
@@ -46,11 +32,35 @@ def _delivery(signature: str) -> Request:
     )
 
 
-async def test_a_delivery_signed_with_the_secret_is_admitted(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+async def _assert_refused(delivery: Request) -> None:
+    with pytest.raises(HTTPException) as refused:
+        await verify_composio_webhook_signature(delivery)
+    assert refused.value.status_code == 401
+    assert refused.value.detail == "Invalid webhook signature"
+
+
+@pytest.fixture(autouse=True)
+def _secret(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "COMPOSIO_WEBHOOK_SECRET", _SECRET)
-    assert await verify_composio_webhook_signature(_delivery(_signed_with(_SECRET))) == (_BODY, _ID)
+
+
+@pytest.mark.parametrize("age", [timedelta(0), timedelta(minutes=4), timedelta(minutes=-4)])
+async def test_a_recent_delivery_signed_with_the_secret_is_admitted(age: timedelta) -> None:
+    headers = composio_webhook_headers(_BODY, _ID, _SECRET, sent_at=datetime.now(UTC) - age)
+    assert await verify_composio_webhook_signature(_delivery(headers)) == _ID
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize("age", [timedelta(minutes=6), timedelta(minutes=-6)])
+async def test_a_genuine_delivery_from_outside_five_minutes_is_refused(age: timedelta) -> None:
+    headers = composio_webhook_headers(_BODY, _ID, _SECRET, sent_at=datetime.now(UTC) - age)
+    await _assert_refused(_delivery(headers))
+
+
+@pytest.mark.regression
+async def test_a_genuine_delivery_without_an_id_is_refused() -> None:
+    """With no id there is nothing to recognise a second copy by."""
+    await _assert_refused(_delivery(composio_webhook_headers(_BODY, "", _SECRET)))
 
 
 @pytest.mark.regression
@@ -59,24 +69,30 @@ async def test_without_a_secret_no_signature_is_accepted(
     monkeypatch: pytest.MonkeyPatch, secret: str | None
 ) -> None:
     monkeypatch.setattr(settings, "COMPOSIO_WEBHOOK_SECRET", secret)
-    with pytest.raises(HTTPException) as refused:
-        await verify_composio_webhook_signature(_delivery(_signed_with(secret or "")))
-    assert refused.value.status_code == 401
-    assert refused.value.detail == "Invalid webhook signature"
+    await _assert_refused(_delivery(composio_webhook_headers(_BODY, _ID, secret or "")))
 
 
 @pytest.mark.parametrize(
-    "signature",
+    "tampered",
     [
-        "v1,forged",
-        pytest.param("v1,forg\u00e9d", marks=pytest.mark.regression),
-        _signed_with("other-secret"),
+        {"webhook-signature": "v1,forged"},
+        pytest.param({"webhook-signature": "v1,forg\u00e9d"}, marks=pytest.mark.regression),
+        {"webhook-signature": "forged"},
+        {"webhook-signature": ""},
+        {"webhook-timestamp": "not-a-time"},
+        {"webhook-id": "wh-2"},
     ],
 )
 async def test_a_wrong_signature_is_refused(
-    monkeypatch: pytest.MonkeyPatch, signature: str
+    tampered: dict[str, str],
 ) -> None:
-    monkeypatch.setattr(settings, "COMPOSIO_WEBHOOK_SECRET", _SECRET)
-    with pytest.raises(HTTPException) as refused:
-        await verify_composio_webhook_signature(_delivery(signature))
-    assert refused.value.status_code == 401
+    await _assert_refused(_delivery(composio_webhook_headers(_BODY, _ID, _SECRET) | tampered))
+
+
+async def test_a_delivery_signed_with_another_secret_is_refused() -> None:
+    await _assert_refused(_delivery(composio_webhook_headers(_BODY, _ID, "other-secret")))
+
+
+@pytest.mark.parametrize("body", [b"\xff", b"not json"])
+async def test_a_body_that_is_not_json_is_refused_not_raised(body: bytes) -> None:
+    await _assert_refused(_delivery(composio_webhook_headers(body, _ID, _SECRET), body))

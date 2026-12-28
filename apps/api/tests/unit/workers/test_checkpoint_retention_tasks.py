@@ -20,22 +20,11 @@ import pytest
 from app.workers.tasks import checkpoint_retention_tasks as tasks
 from app.workers.tasks.checkpoint_retention_tasks import (
     _checkpoint_written_at,
+    _first_checkpoint_id_at,
     prune_checkpoint_versions,
     sweep_stale_spawn_threads,
 )
-from tests.helpers import unchecked
-
-_GREGORIAN_EPOCH = datetime(1582, 10, 15, tzinfo=UTC)
-
-
-def uuid6_aged(days_ago: float) -> str:
-    """Build a uuid6 whose embedded timestamp lies days_ago in the past."""
-    ticks = int(
-        (datetime.now(UTC) - timedelta(days=days_ago) - _GREGORIAN_EPOCH).total_seconds()
-        * 10_000_000
-    )
-    high, mid, low = (ticks >> 28) & 0xFFFFFFFF, (ticks >> 12) & 0xFFFF, ticks & 0x0FFF
-    return f"{high:08x}-{mid:04x}-6{low:03x}-8001-4f618c253aee"
+from tests.helpers import unchecked, uuid6_aged
 
 
 class FakeCursor:
@@ -109,6 +98,22 @@ class TestCheckpointWrittenAt:
         assert _checkpoint_written_at("7c9e6679-7425-40de-944b-e07fc1f90ae7") is None  # uuid4
         assert _checkpoint_written_at("not-a-uuid") is None
         assert _checkpoint_written_at(unchecked(None)) is None
+
+
+class TestFirstCheckpointIdAt:
+    def test_ids_minted_before_the_moment_sort_below_it_and_later_ones_do_not(self) -> None:
+        now = datetime.now(UTC)
+        minted = str(uuid6(clock_seq=1))
+
+        assert _first_checkpoint_id_at(now - timedelta(milliseconds=50)) <= minted
+        assert minted < _first_checkpoint_id_at(now + timedelta(minutes=1))
+
+    def test_it_is_the_id_of_that_very_microsecond(self) -> None:
+        moment = datetime(2026, 12, 20, 4, 30, 1, 234567, tzinfo=UTC)
+
+        assert (
+            _checkpoint_written_at(f"{_first_checkpoint_id_at(moment)}-8000-000000000000") == moment
+        )
 
 
 class TestSweepStaleSpawnThreads:

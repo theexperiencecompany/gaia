@@ -738,6 +738,26 @@ async def test_a_click_on_the_browser_s_own_warning_page_is_the_users_alone() ->
     assert refusal.url == "chrome-error://chromewebdata/"
 
 
+@pytest.mark.regression
+async def test_a_press_whose_control_cannot_be_read_is_refused_not_let_through() -> None:
+    """A form with a field named "id" made the gate's read throw, and the press went through unasked."""
+    engine = _Engine()
+    _at_point(engine, (3, _submit("Place order")))
+    engine.queues[CALL_FUNCTION_METHOD] = [
+        {"result": {"value": None}, "exceptionDetails": {"text": "m.toLowerCase is not a function"}}
+    ]
+    gate, _ = _gate(engine)
+
+    refusal = await _decided(gate, _press())
+
+    assert refusal is not None
+    assert refusal.kind is RefusalKind.FORBIDDEN
+    assert refusal.summary == (
+        "The page could not be checked before this step "
+        "(the page broke the read: m.toLowerCase is not a function); try again"
+    )
+
+
 @pytest.mark.parametrize(
     ("key", "text"),
     [

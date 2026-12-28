@@ -13,7 +13,7 @@ dependencies = [
   "livekit-plugins-deepgram~=1.2",
   "livekit-plugins-silero~=1.2",
   "livekit-plugins-turn-detector~=1.2",
-  "pydantic>=2.12.5",
+  "pydantic>=2.14.4",
   "typing-extensions>=4.15.0",
   "livekit-plugins-elevenlabs~=1.2",
   "hf_transfer",

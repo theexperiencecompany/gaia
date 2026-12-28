@@ -69,6 +69,7 @@ from app.utils.concurrency import reset_captured_loop
 from app.utils.redis_utils import RedisPoolManager
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.context import AnalyticsContext, analytics_context
+from tests._harness.timeline import RecordedTimeline, recorded_timeline
 from tests.model_wire import LedgerRecorder
 
 # Hermetic by default (USE_REAL_SERVICES=0): a bare local run stays offline
@@ -95,6 +96,8 @@ _always_patches = [
     # is inert for _ensure_infisical_loaded; patch the settings binding too.
     patch("app.config.settings.inject_infisical_secrets", return_value=None),
     patch("shared.py.secrets.inject_infisical_secrets", return_value=None),
+    # Cost-4 bcrypt in tests (production stays 12); saves ~10s CPU in auth integration tests.
+    patch("app.utils.password_hashing.BCRYPT_ROUNDS", 4),
 ]
 
 # Started by the _rate_limiting_fence fixture, NOT the import-time loop below:
@@ -1069,3 +1072,10 @@ def llm_ledger(monkeypatch: pytest.MonkeyPatch) -> LedgerRecorder:
     recorder = LedgerRecorder()
     monkeypatch.setattr(llm_calls_repository, "create", recorder.create)
     return recorder
+
+
+@pytest.fixture
+def timeline() -> Iterator[RecordedTimeline]:
+    """Keep what the code tells the user's timeline in memory; a suite without Postgres asks for it always."""
+    with recorded_timeline() as recorded:
+        yield recorded

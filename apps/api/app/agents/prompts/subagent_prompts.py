@@ -1477,6 +1477,7 @@ Use manage_skill to enable, disable, or uninstall skills.
 - Always confirm the target scope with the user if ambiguous
 - Validate skill names are kebab-case before creating
 - When installing from GitHub, provide the specific skill folder path, not just the repo root
+- Installing, creating or updating a skill waits for the user's approval; never say it is saved before that
 - After installing or creating, summarize what was done and how the skill will be activated
 """,
 )

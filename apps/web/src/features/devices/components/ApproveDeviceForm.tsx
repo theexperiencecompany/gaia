@@ -5,7 +5,6 @@ import { CheckmarkCircle02Icon, ComputerIcon } from "@icons";
 import {
   BRIDGE_UP_COMMAND,
   normalizePairingCode,
-  PAIRING_CODE_LENGTH,
   toApiPairingCode,
 } from "@shared/cards/pairing-code";
 import { surfaceVariants } from "@shared/cards/surface";
@@ -13,11 +12,13 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { separatorVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { toast } from "@/lib/toast";
+import { useConfirmedEmail } from "@/features/auth/hooks/useCurrentUser";
 import { devicesApi } from "../api/devicesApi";
 import { DEVICE_APPROVED_REDIRECT_MS } from "../constants";
+import { usePendingDevice } from "../hooks/usePendingDevice";
 import { DeviceSetupGuide } from "./DeviceSetupGuide";
 import { PairingCodeInput } from "./PairingCodeInput";
+import { PendingDeviceDetails } from "./PendingDeviceDetails";
 
 export function ApproveDeviceForm() {
   const searchParams = useSearchParams();
@@ -26,6 +27,8 @@ export function ApproveDeviceForm() {
   const [code, setCode] = useState(() => normalizePairingCode(prefilledCode));
   const [isApproving, setIsApproving] = useState(false);
   const [approved, setApproved] = useState<string | null>(null);
+  const lookup = usePendingDevice(code);
+  const accountEmail = useConfirmedEmail();
 
   // Once paired, take the user back to the devices list on their own rather than
   // leaving them stranded on a terminal success screen.
@@ -43,15 +46,10 @@ export function ApproveDeviceForm() {
   // arrived from Settings and may not have run anything yet.
   const cameFromCli = Boolean(prefilledCode);
 
-  const approve = async (digits: string) => {
-    if (digits.length < PAIRING_CODE_LENGTH) {
-      toast.error("Enter the code shown in your terminal");
-      return;
-    }
-    if (isApproving) return;
+  const approve = async () => {
     setIsApproving(true);
     try {
-      const result = await devicesApi.approve(toApiPairingCode(digits));
+      const result = await devicesApi.approve(toApiPairingCode(code));
       setApproved(result.name);
     } catch {
       // The API client already surfaced the error toast
@@ -104,7 +102,7 @@ export function ApproveDeviceForm() {
           </div>
           <p className="text-pretty text-sm text-ink-muted">
             {cameFromCli
-              ? "Confirm the code from your terminal to link this machine to your account."
+              ? "Check that this is your device, then approve it."
               : "Connect a machine so GAIA can reach its local MCP servers and files."}
           </p>
         </div>
@@ -128,13 +126,13 @@ export function ApproveDeviceForm() {
         <PairingCodeInput
           value={code}
           onChange={setCode}
-          onComplete={approve}
           isDisabled={isApproving}
         />
+        <PendingDeviceDetails lookup={lookup} accountEmail={accountEmail} />
         <GaiaButton
           isPending={isApproving}
-          isDisabled={code.length < PAIRING_CODE_LENGTH}
-          onPress={() => approve(code)}
+          isDisabled={!lookup.isSuccess || !accountEmail}
+          onPress={approve}
           variant="primary"
         >
           Approve device

@@ -18,6 +18,7 @@ from app.constants.todos import ActivityActor, TodoActivityEvent, WaitingOn
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.retry import TRANSIENT_STORE_RETRY
 from app.models.todo_models import TodoActivityEntry
+from app.services.timeline.todo_runs import record_run_event
 from app.services.todo_canvas_storage import append_activity
 from shared.py.wide_events import log
 
@@ -99,6 +100,7 @@ async def record_todo_activity(
 
     A failed append costs the entry, not the operation it records.
     """
+    await record_run_event(todo_id, user_id, event, facts or {})
     try:
         return await append_activity(todo_id, user_id, activity_line(event, facts))
     except Exception as e:

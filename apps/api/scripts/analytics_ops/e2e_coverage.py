@@ -57,6 +57,7 @@ UNCOVERED: dict[str, Gap] = {
     "memory:cleared": Gap.NOT_WRITTEN,
     "memory:created": Gap.NOT_WRITTEN,
     "memory:document_updated": Gap.NOT_WRITTEN,
+    "memory:imported": Gap.NOT_WRITTEN,
     "memory:item_deleted": Gap.NOT_WRITTEN,
     "memory:updated": Gap.NOT_WRITTEN,
     "notes:created": Gap.NOT_WRITTEN,

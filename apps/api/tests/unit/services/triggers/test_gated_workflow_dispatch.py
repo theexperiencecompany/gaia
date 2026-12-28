@@ -544,3 +544,24 @@ async def test_a_workflow_that_fails_to_queue_names_its_trigger(seams: SimpleNam
             "error": "queue down",
         }
     ]
+
+
+@pytest.mark.parametrize(
+    ("workflows", "queued", "message"),
+    [([], 0, "No matching workflows"), ([_workflow(gate=None)], 1, "Queued 1 workflows")],
+)
+async def test_an_event_reports_what_it_matched_queued_and_whether_todos_were_asked(
+    seams: SimpleNamespace, workflows: list[Workflow], queued: int, message: str
+) -> None:
+    data: dict[str, object] = {"thread_id": "t1", "message_id": "t1", "subject": "Sale!"}
+    for asked in (True, False):
+        with patch(f"{_BASE}.TriggerHandler._queue_todo_dispatch", AsyncMock(return_value=asked)):
+            assert await _Handler(workflows).process_event(
+                "GMAIL_NEW_GMAIL_MESSAGE", None, USER_ID, dict(data)
+            ) == {
+                "status": "success",
+                "message": message,
+                "matched": len(workflows),
+                "queued": queued,
+                "todos_asked": asked,
+            }

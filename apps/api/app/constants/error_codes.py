@@ -3,6 +3,9 @@
 # 401 — GAIA session missing/invalid/expired; client shows the login modal.
 NOT_AUTHENTICATED = "NOT_AUTHENTICATED"
 
+# 503 — the session could not be checked against its store; it may still be valid, so retry.
+SESSION_CHECK_UNAVAILABLE = "session_check_unavailable"
+
 # 403 — authenticated but the integration has no active connection.
 INTEGRATION_NOT_CONNECTED = "INTEGRATION_NOT_CONNECTED"
 

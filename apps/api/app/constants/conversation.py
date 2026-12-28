@@ -42,6 +42,8 @@ HINT_TTL_SECONDS = ONE_DAY_TTL
 
 #: How long a stored tool card keeps its tool outputs and thinking; the daily sweep drops them after.
 TOOL_OUTPUT_RETENTION = timedelta(days=30)
+#: What an output keeps for good once the rest is dropped, so an old chat still says what a call came to.
+TOOL_OUTPUT_KEPT_CHARS = 200
 #: Entries one page of that sweep reads and rewrites (~80 KB of cards each on average).
 TOOL_OUTPUT_DROP_PAGE = 100
 
@@ -222,7 +224,7 @@ WORK_LOST_REPORT = (
 WORK_UNRECORDED_REPORT = (
     "The background work ended, but its result could not be saved, so it cannot be shown."
 )
-# The finish save's whole budget, retries included: under the 20 s a shutdown drains steps for and
+# The finish save's whole budget, retries included: under the 20 s a shutdown gives cut-off work and
 # the 60 s a timed-out job has to clean up, with no single store call left to wait its own 30 s.
 WORK_FINISH_SAVE_SECONDS = 15.0
 #: conv:work_ended:{conversation_id}:{task_id} exists once a finish its own process could not save was given up on.
@@ -235,8 +237,6 @@ WORK_ENDED_MARK_SECONDS = 2.0
 APPROVAL_EXPIRY_GRACE = timedelta(minutes=5)
 # The gate asks in the log, then registers the row: a request older than this with no row never will have one.
 APPROVAL_REGISTER_GRACE = timedelta(minutes=1)
-# How long a shutting-down process lets its running conversation steps finish.
-STEP_DRAIN_GRACE_SECONDS = 20.0
 
 # The WebSocket push a user's clients get after a change to a conversation's list row
 # (title, last activity, unread, star), so the conversation list re-syncs.
@@ -244,3 +244,11 @@ CONVERSATION_LIST_CHANGED_EVENT = "conversation.list_changed"
 
 # How much of the user's own message names the work it started, in the list of what runs elsewhere.
 RUNNING_WORK_NAME_CHARS = 80
+
+
+#: How GAIA reads a stored chat: entries a page, chats a list, and where a line or a whole call is cut.
+CHAT_PAGE_ENTRIES = 40
+CHAT_LIST_MAX = 30
+CHAT_LINE_TEXT_CHARS = 700
+CHAT_LINE_CALL_CHARS = 160
+CHAT_CALL_MAX_CHARS = 8000

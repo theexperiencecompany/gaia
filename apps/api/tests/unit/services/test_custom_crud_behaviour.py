@@ -118,16 +118,14 @@ class TestDeleteOwnedIntegration:
 
 class TestUpdateCustomIntegrationClearsThePublicPages:
     @pytest.mark.parametrize(
-        ("was_public", "is_public", "expected"),
+        ("is_public", "expected"),
         [
-            pytest.param(True, True, [PublicPageDomain.INTEGRATIONS], id="published, edited"),
-            pytest.param(True, False, [PublicPageDomain.INTEGRATIONS], id="made private"),
-            pytest.param(False, True, [PublicPageDomain.INTEGRATIONS], id="made public"),
-            pytest.param(False, False, [], id="private, edited"),
+            pytest.param(True, [PublicPageDomain.INTEGRATIONS], id="published, edited"),
+            pytest.param(False, [], id="private, edited"),
         ],
     )
-    async def test_an_edit_clears_them_when_the_integration_is_or_was_published(
-        self, was_public: bool, is_public: bool, expected: list[PublicPageDomain]
+    async def test_an_edit_clears_them_when_the_integration_is_published(
+        self, is_public: bool, expected: list[PublicPageDomain]
     ) -> None:
         with (
             patch(f"{_MODULE}.integration_repository") as repo,
@@ -138,7 +136,7 @@ class TestUpdateCustomIntegrationClearsThePublicPages:
             patch(f"{_MODULE}.invalidate_public_pages", new_callable=AsyncMock) as invalidate_pages,
         ):
             repo.get_custom_for_user = AsyncMock(
-                return_value=MagicMock(is_public=was_public, mcp_config=None)
+                return_value=MagicMock(is_public=is_public, mcp_config=None)
             )
             repo.update = AsyncMock(return_value=MagicMock(is_public=is_public))
             await update_custom_integration(
@@ -169,3 +167,57 @@ class TestUpdateCustomIntegrationClearsThePublicPages:
             )
 
         invalidate_pages.assert_not_awaited()
+
+
+class TestRenamingClearsTheToolRollUp:
+    """The roll-up names each app beside its tools; an unchanged tool list no longer rebuilds it."""
+
+    @pytest.mark.parametrize(
+        ("edit", "stored", "cleared"),
+        [
+            pytest.param({"name": "Renamed"}, True, 1, id="renamed"),
+            pytest.param({"description": "New words"}, True, 0, id="name untouched"),
+            pytest.param({"name": "Renamed"}, False, 0, id="nothing stored"),
+        ],
+    )
+    async def test_only_a_stored_rename_clears_it(
+        self, edit: dict[str, str], stored: bool, cleared: int
+    ) -> None:
+        with (
+            patch(f"{_MODULE}.integration_repository") as repo,
+            patch(
+                f"{_MODULE}.user_integration_repository.user_ids_with_integration",
+                AsyncMock(return_value=[]),
+            ),
+            patch(f"{_MODULE}.invalidate_mcp_tools_cache", new_callable=AsyncMock) as clear,
+        ):
+            repo.get_custom_for_user = AsyncMock(
+                return_value=MagicMock(is_public=False, mcp_config=None)
+            )
+            repo.update = AsyncMock(return_value=MagicMock(is_public=False) if stored else None)
+            await update_custom_integration(
+                "user-1", "int-1", UpdateCustomIntegrationRequest.model_validate(edit)
+            )
+
+        assert clear.await_count == cleared
+
+
+@pytest.mark.parametrize("field", ["name", "description"])
+async def test_an_edit_to_what_the_catalogue_shows_clears_every_members_cache(field: str) -> None:
+    with (
+        patch(f"{_MODULE}.integration_repository") as repo,
+        patch(
+            f"{_MODULE}.user_integration_repository.user_ids_with_integration",
+            AsyncMock(return_value=["user-1", "user-2"]),
+        ),
+        patch(f"{_MODULE}.invalidate_user_integration_caches", new_callable=AsyncMock) as clear,
+    ):
+        repo.get_custom_for_user = AsyncMock(
+            return_value=MagicMock(is_public=False, mcp_config=None)
+        )
+        repo.update = AsyncMock(return_value=MagicMock(is_public=False))
+        await update_custom_integration(
+            "user-1", "int-1", UpdateCustomIntegrationRequest.model_validate({field: "New"})
+        )
+
+    assert [call.args for call in clear.await_args_list] == [("user-1",), ("user-2",)]

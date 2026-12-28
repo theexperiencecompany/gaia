@@ -4,6 +4,7 @@ from arq import cron
 from arq.cron import CronJob
 
 from app.constants.account_deletion import ERASE_MINUTE
+from app.db.timeline_rules import UPKEEP
 from app.services.account_deletion.job import erase_due_accounts
 from app.services.account_deletion.metrics import ErasureOutcome
 from app.workers.task_envelope import ArqJobContext, arq_task
@@ -20,4 +21,10 @@ async def erase_deleted_accounts(_ctx: ArqJobContext) -> str:
 
 def account_erasure_cron() -> CronJob:
     """Return the erasure run, hourly and off the other sweeps' minutes."""
-    return cron(arq_task(erase_deleted_accounts), minute=ERASE_MINUTE)
+    return cron(
+        arq_task(
+            erase_deleted_accounts,
+            timeline=UPKEEP,
+        ),
+        minute=ERASE_MINUTE,
+    )

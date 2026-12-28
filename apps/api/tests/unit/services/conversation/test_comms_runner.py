@@ -48,6 +48,7 @@ from app.constants.conversation import (
 )
 from app.constants.graphs import GraphName
 from app.core.lazy_loader import providers
+from app.db.timeline_context import current_cause
 from app.models.agent_config import StepTurnRef
 from app.models.agent_models import AgentConfigurable, AgentRunnableConfig, agent_configurable
 from app.models.calendar_models import GoogleCalendarEventDateTime
@@ -1418,3 +1419,28 @@ async def test_a_finished_run_closes_the_feed_it_opened(conversation_id: str) ->
             await collect(run)
     (run_id,) = opened.call_args.args
     closed.assert_called_once_with(run_id)
+
+
+async def test_what_a_turn_does_is_caused_by_what_it_answers(conversation_id: str) -> None:
+    bound: list[str | None] = []
+
+    async def note(_run: CommsGraphRun, _state: dict[str, object]) -> None:
+        bound.append(current_cause())
+
+    answering = runner(conversation_id)
+    build = answering._build_turn
+
+    async def caused(claimed: StepClaim, waking: Batch) -> CommsTurn:
+        return replace(await build(claimed, waking), cause="log:u1")
+
+    async with comms_graph([], model=gated("hello there")) as graph:
+        with (
+            patched_graph(graph),
+            patch.object(CommsGraphRun, "_stream", note),
+            patch.object(answering, "_build_turn", caused),
+        ):
+            run = await answering.start(
+                claim(conversation_id), batch(logged(1, user("u1"))), (), LEDGER
+            )
+            await collect(run)
+    assert bound == ["log:u1"]

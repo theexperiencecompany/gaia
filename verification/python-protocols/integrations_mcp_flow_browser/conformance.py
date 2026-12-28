@@ -15,6 +15,7 @@ from harness.traces import Behaviour, Step
 from app.api.v1.endpoints import mcp as endpoint
 from app.db.redis import redis_cache
 from app.models.user_models import AuthenticatedUser
+from app.schemas.mcp.requests import McpOAuthRedirect
 from app.services.mcp import mcp_token_store as store
 
 STARTER = "6812f0b3c9a14e2b7d5a91cc"
@@ -50,11 +51,8 @@ async def replay(behaviour: Behaviour) -> None:
         )
         await endpoint.mcp_oauth_callback(
             _request(cookies),
-            state=f"{STATE}:{INTEGRATION}",
-            code="c",
-            error=None,
-            error_description=None,
-            user=user,
+            McpOAuthRedirect(state=f"{STATE}:{INTEGRATION}", code="c"),
+            user,
         )
 
     async def check(model: dict[str, object]) -> None:

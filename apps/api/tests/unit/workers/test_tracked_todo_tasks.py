@@ -107,6 +107,7 @@ from app.constants.waits import (
 )
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.todos import todo_repository
+from app.db.timeline_rules import NotRecorded
 from app.models.brief_settings_models import BriefingSchedule
 from app.models.conversation_log_models import (
     ApprovalDecided,
@@ -3572,7 +3573,9 @@ async def _queued(arq_queue: ArqRedis) -> list[JobDef]:
 
 async def _fire(arq_queue: ArqRedis, job: JobDef) -> str:
     """Run one queued job through the worker envelope, then retire it as ARQ does."""
-    result = await arq_task(execute_tracked_todo)({}, *job.args, **job.kwargs)
+    result = await arq_task(execute_tracked_todo, timeline=NotRecorded("a test job"))(
+        {}, *job.args, **job.kwargs
+    )
     await arq_queue.delete(job_key_prefix + present(job.job_id))
     await arq_queue.zrem(default_queue_name, job.job_id)
     return result
@@ -3839,7 +3842,9 @@ class TestOneRunPerOccurrence:
 
         with self._worker(row) as run:
             assert (
-                await arq_task(execute_tracked_todo)({}, "d7071d09ca908f903e13d1b4", _TRIGGER)
+                await arq_task(execute_tracked_todo, timeline=NotRecorded("a test job"))(
+                    {}, "d7071d09ca908f903e13d1b4", _TRIGGER
+                )
                 == "success:d7071d09ca908f903e13d1b4"
             )
             assert row.doc.scheduled_at == friday
@@ -3856,7 +3861,9 @@ class TestOneRunPerOccurrence:
         await schedule_execution("d7071d09ca908f903e13d1b4", next_run)
 
         with self._worker(row):
-            await arq_task(execute_tracked_todo)({}, "d7071d09ca908f903e13d1b4", _TRIGGER)
+            await arq_task(execute_tracked_todo, timeline=NotRecorded("a test job"))(
+                {}, "d7071d09ca908f903e13d1b4", _TRIGGER
+            )
 
         assert row.doc.scheduled_at == next_run
         assert len(await _queued(arq_queue)) == 1
@@ -3878,7 +3885,9 @@ class TestOneRunPerOccurrence:
                 clock.now.return_value = start + timedelta(hours=hour)
                 for job in await _queued(arq_queue):
                     await _fire(arq_queue, job)
-                await arq_task(execute_tracked_todo)({}, "d7071d09ca908f903e13d1b4", _TRIGGER)
+                await arq_task(execute_tracked_todo, timeline=NotRecorded("a test job"))(
+                    {}, "d7071d09ca908f903e13d1b4", _TRIGGER
+                )
                 assert len(await _queued(arq_queue)) == 1
 
         # One scheduled and one triggered run an hour; the stray job never ran.
@@ -3964,7 +3973,9 @@ class TestOneRunPerOccurrence:
 
         with self._worker(row, failing), patch(f"{MODULE}.datetime", wraps=datetime) as clock:
             clock.now.return_value = now
-            result = await arq_task(execute_tracked_todo)({}, "d7071d09ca908f903e13d1b4", _TRIGGER)
+            result = await arq_task(execute_tracked_todo, timeline=NotRecorded("a test job"))(
+                {}, "d7071d09ca908f903e13d1b4", _TRIGGER
+            )
 
         assert result == "retry:d7071d09ca908f903e13d1b4 (attempt 1)"
         jobs = await _queued(arq_queue)
@@ -5903,6 +5914,16 @@ class TestContinueTrackedTodo:
         assert paused.answered == TypedAnswer(question=QUESTION_TEXT, words="Use Tasks.")
         assert pool.set.await_args.args[0] == RUN_LOCK_KEY.format(todo_id=_paused_run().todo_id)
         pool.delete.assert_awaited_once_with(RUN_LOCK_KEY.format(todo_id=_paused_run().todo_id))
+
+    @pytest.mark.regression
+    async def test_a_todo_that_may_only_read_the_apps_stays_so_when_continued(self) -> None:
+        """The continuation dropped the limit, so past a pause the run could write to the user's apps."""
+        agent = AsyncMock()
+        doc = _doc(user_id="user-7", reads_only_from_apps=True)
+        with self._patched(_pool(), agent, doc=doc):
+            await continue_tracked_todo({}, _paused_run())
+
+        assert last_await(agent).args[0].apps_read_only is True
 
     async def test_a_first_continuation_that_waits_takes_the_first_backoff_step(self) -> None:
         pool = _pool()

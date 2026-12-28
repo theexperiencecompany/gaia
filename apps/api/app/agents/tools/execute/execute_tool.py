@@ -1,6 +1,6 @@
 """The LLM-facing execute proxy tool."""
 
-from collections.abc import Mapping
+from collections.abc import Container, Mapping
 import json
 from typing import Annotated
 
@@ -34,7 +34,11 @@ def output_for_model(output: object, account: str | None) -> str:
     return json.dumps({RAN_AS_ACCOUNT_KEY: account, "result": output}, default=str)
 
 
-def build_execute_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> BaseTool:
+def build_execute_tool(
+    scoped_tools: Mapping[str, BaseTool] | None = None,
+    *,
+    excluded_tool_names: Container[str] = frozenset(),
+) -> BaseTool:
     """The execute proxy, optionally confined to one agent's tool space.
 
     ``scoped_tools`` is a subagent's live tool dict — read at call time, so it
@@ -43,7 +47,8 @@ def build_execute_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> Ba
     refuses to bind one; the executor passes nothing, because its space is the
     registry. Without this the proxy resolved every name globally and a Gmail
     subagent could run Slack's tools, leaving the retrieve_tools guard
-    decorative for every integration tool.
+    decorative for every integration tool. excluded_tool_names are refused on top:
+    a spawn of the executor reaches the registry less the executor's own tools.
     """
 
     @tool
@@ -91,7 +96,7 @@ def build_execute_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> Ba
         # task_description labels the card and amends links the approval; the gate reads both.
         del task_description, amends
         configurable: AgentConfigurable = agent_configurable(config)
-        space = await _tool_space(configurable, scoped_tools)
+        space = await _tool_space(configurable, scoped_tools, excluded_tool_names)
         if space is None:
             return _error_for_model(ASK_GRANT_ENDED)
         result = await dispatch_tool(
@@ -113,14 +118,21 @@ def build_execute_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> Ba
 
 
 async def _tool_space(
-    configurable: AgentConfigurable, scoped_tools: Mapping[str, BaseTool] | None
+    configurable: AgentConfigurable,
+    scoped_tools: Mapping[str, BaseTool] | None,
+    excluded_tool_names: Container[str],
 ) -> ToolSpace | None:
     """Return the run's space: GAIA's own, or in an app's ask the app's; None once that app's grant ended."""
     effect = run_effect(configurable)
     tool_names = None if scoped_tools is None else set(scoped_tools)
     grant_id = configurable.get("connected_app_grant_id")
     if not grant_id:
-        return ToolSpace(effect=effect, exposure=Exposure.INTERNAL, tool_names=tool_names)
+        return ToolSpace(
+            effect=effect,
+            exposure=Exposure.INTERNAL,
+            tool_names=tool_names,
+            excluded_tool_names=excluded_tool_names,
+        )
     grant = await live_ask_grant(grant_id, configurable.get("user_id"))
     if grant is None:
         return None
@@ -128,6 +140,7 @@ async def _tool_space(
         effect=effect,
         exposure=Exposure.EXTERNAL,
         tool_names=tool_names,
+        excluded_tool_names=excluded_tool_names,
         app=await connected_app(grant.id, grant.client_id),
     )
 

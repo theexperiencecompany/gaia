@@ -20,6 +20,7 @@ from app.agents.llm.lane import ModelLane
 from app.constants.chat import ConversationSource
 from app.constants.llm import LLMProviderName
 from app.constants.llm_ledger import EMBEDDING_LABEL, LlmJob
+from app.db.timeline_context import caused_by, current_cause
 from app.helpers import agent_helpers
 from app.helpers.agent_helpers import (
     AgentIdentity,
@@ -324,7 +325,9 @@ async def test_a_todos_run_and_the_turn_reporting_it_are_one_request(
         their_words=TheirWords(),
     )
 
-    await _log_the_wake(request, "t1")
+    with caused_by("event.received:1"):
+        await _log_the_wake(request, "t1")
+        assert current_cause() == "log:todo:run_1"
     with patch.object(comms_turn, "write_up_note", AsyncMock(return_value="write it up")):
         delivering = await _turn_on(chat, await _finish(chat, "t1"))
 

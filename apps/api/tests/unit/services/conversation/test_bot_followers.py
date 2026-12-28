@@ -3,15 +3,27 @@
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, call, patch
 
 import pytest
 
+from app.constants.chat import ConversationSource
 from app.constants.conversation import ACTIVE_BOT_CONVERSATIONS_LIMIT, OWED_REACTION_MAX_AGE
 from app.constants.platform_links import Platform
 from app.db.repositories.conversation_sweep import SweepHead
-from app.models.bot_models import BotDelivery, BotSessionDocument, OwedReaction, PartialReply
-from app.services.conversation.bot_followers import follow_start, list_active_bot_conversations
+from app.models.bot_models import (
+    BotDelivery,
+    BotSessionDocument,
+    MessageReaction,
+    OwedReaction,
+    PartialReply,
+)
+from app.models.conversation_send_models import BotDeliveryReport
+from app.services.conversation.bot_followers import (
+    follow_start,
+    list_active_bot_conversations,
+    record_bot_delivery,
+)
 from app.services.conversation.runtime import install_runtime_ports
 from tests.unit.services.conversation.log_helpers import fold, replied, user
 from tests.unit.services.conversation.runtime_doubles import Runtime
@@ -216,3 +228,30 @@ async def test_a_boot_drops_the_reactions_owed_longer_than_a_day_before_it_lists
         sessions=2,
         max_age_hours=24.0,
     )
+
+
+@pytest.mark.parametrize("recorded", [True, False])
+async def test_what_a_bot_put_on_the_platform_moves_its_cursor_and_ends_those_messages(
+    recorded: bool,
+) -> None:
+    report = BotDeliveryReport(
+        platform=ConversationSource.TELEGRAM,
+        delivered_seq=7,
+        partial_reply=PartialReply(reply_id="r8", bubbles=1),
+        placed_reactions=[MessageReaction(message_id="u6", emoji="👍")],
+    )
+    cursor, told = AsyncMock(return_value=recorded), AsyncMock()
+    with (
+        patch(f"{FOLLOWERS}.bot_session_repository.record_delivered", cursor),
+        patch(f"{FOLLOWERS}.record_delivered", told),
+    ):
+        assert await record_bot_delivery("c1", report) is recorded
+    cursor.assert_awaited_once_with(
+        "c1",
+        platform="telegram",
+        delivered_seq=7,
+        partial_reply=report.partial_reply,
+        placed_reactions=report.placed_reactions,
+    )
+    # A cursor that was already past it says nothing new.
+    assert told.await_args_list == ([call("c1", 7)] if recorded else [])

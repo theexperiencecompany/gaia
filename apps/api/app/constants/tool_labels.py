@@ -162,6 +162,13 @@ TOOL_DISPLAY_NAMES: dict[str, str] = {
     "complete_tracked_todo": "Wrapping that up",
     # ── Native: billing ────────────────────────────────────────────────
     "get_subscription_details": "Checking your subscription",
+    "timeline": "Looking at what happened",
+    "read_chat": "Reading the chat",
+    "read_own_code": "Checking how I work",
+    "get_payment_details": "Checking that charge",
+    "save_invoice": "Getting your invoice",
+    "get_billing_link": "Opening your billing page",
+    "send_support_request": "Writing to support",
     "create_upgrade_link": "Getting your upgrade link",
     # ── Native: support, manual, skills ────────────────────────────────
     "create_support_ticket": "Creating a support ticket",

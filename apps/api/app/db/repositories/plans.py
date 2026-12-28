@@ -7,7 +7,7 @@ where it is, so this repository holds no policy.
 
 from app.db.repositories.postgres_base import ASCENDING, PostgresRepository
 from app.db.tables.billing import SubscriptionPlanRow
-from app.models.payment_models import PlanDocument, PlanDuration, PlanUpdate
+from app.models.payment_models import PlanDocument, PlanDuration, PlanTier, PlanUpdate
 
 
 class PlansRepository(PostgresRepository[PlanDocument, PlanUpdate]):
@@ -25,9 +25,18 @@ class PlansRepository(PostgresRepository[PlanDocument, PlanUpdate]):
     async def get_by_name_and_duration(
         self, name: str, duration: PlanDuration
     ) -> PlanDocument | None:
-        """Return the catalogue row the seed script reconciles: one per (name, duration)."""
+        """Return the plan on sale that the seed script reconciles: one per (name, duration)."""
         return await self._find_one(
-            SubscriptionPlanRow.name == name, SubscriptionPlanRow.duration == duration.value
+            SubscriptionPlanRow.name == name,
+            SubscriptionPlanRow.duration == duration.value,
+            SubscriptionPlanRow.is_active.is_(True),
+        )
+
+    async def get_pro_by_product_id(self, product_id: str) -> PlanDocument | None:
+        """Return the Pro plan sold as this Dodo product, on sale or retired."""
+        return await self._find_one(
+            SubscriptionPlanRow.dodo_product_id == product_id,
+            SubscriptionPlanRow.plan_type == PlanTier.PRO.value,
         )
 
 

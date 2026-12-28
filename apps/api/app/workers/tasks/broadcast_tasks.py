@@ -3,6 +3,7 @@
 from arq import cron
 from arq.cron import CronJob
 
+from app.db.timeline_rules import UPKEEP
 from app.services.broadcasts.sending import run_broadcasts
 from app.workers.task_envelope import ArqJobContext, arq_task
 
@@ -14,4 +15,10 @@ async def run_broadcasts_task(_ctx: ArqJobContext) -> str:
 
 def broadcasts_cron() -> CronJob:
     """Return the run, once a minute: a pause is felt within one."""
-    return cron(arq_task(run_broadcasts_task), second=30)
+    return cron(
+        arq_task(
+            run_broadcasts_task,
+            timeline=UPKEEP,
+        ),
+        second=30,
+    )

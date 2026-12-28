@@ -87,9 +87,8 @@ USER_PRESENCE_PREFIX = "user_presence"
 # Cache key prefixes
 OAUTH_STATE_PREFIX = "mcp_oauth_state"
 OAUTH_EXCLUDED_SCOPES_PREFIX = "mcp_oauth_excluded_scopes"
-# v2: discovery is now cached as the OAuthDiscovery model (model_dump) rather
-# than the old ad-hoc dict; bump busts stale dict-shaped entries.
-OAUTH_DISCOVERY_PREFIX = "mcp_oauth_discovery_v2"
+# v3: entries cached before the resource, issuer and HTTPS checks existed must miss.
+OAUTH_DISCOVERY_PREFIX = "mcp_oauth_discovery_v3"
 OAUTH_STATUS_KEY = "OAUTH_STATUS"
 
 # Composio's toolkit catalog, shared by every admin; refreshed from Composio after the TTL.
@@ -224,7 +223,10 @@ EXECUTOR_CONTINUE_BACKOFF: tuple[timedelta, ...] = (
     timedelta(minutes=3),
     timedelta(minutes=10),
 )
-#: Together inside the 10 s Docker stop grace: a cancelled todo job's stop request, then its run's finalize.
+#: The paused todo's job lets go of the todo's lock right after queueing its continuation, which
+#: another server may pick up at once: found held, it would wait a whole minute.
+TODO_CONTINUATION_DELAY = timedelta(seconds=2)
+#: A cancelled todo job's stop request, then its run's finalize.
 TODO_RUN_STOP_REQUEST_SECONDS = 2
 TODO_RUN_STOP_FINALIZE_SECONDS = 5
 # ElevenLabs voice lists (account + shared library) cached for the voice picker.

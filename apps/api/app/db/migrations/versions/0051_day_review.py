@@ -1,7 +1,7 @@
 """Let a todo be the user's day review: a new kind of external_ref_source.
 
-Revision ID: 0049_day_review
-Revises: 0048_experience_cap
+Revision ID: 0051_day_review
+Revises: 0050_timeline
 Create Date: 2026-12-28
 """
 
@@ -9,8 +9,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0049_day_review"
-down_revision: str | Sequence[str] | None = "0048_experience_cap"
+revision: str = "0051_day_review"
+down_revision: str | Sequence[str] | None = "0050_timeline"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

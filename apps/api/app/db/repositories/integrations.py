@@ -29,6 +29,7 @@ from sqlalchemy import (
     null,
     or_,
     select,
+    true,
     update as sql_update,
 )
 from sqlalchemy.dialects.postgresql import JSONB, Insert, aggregate_order_by, insert as pg_insert
@@ -259,7 +260,8 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
 
     async def _replace_tools(
         self, integration_id: str, tools: Sequence[StoredIntegrationTool]
-    ) -> None:
+    ) -> bool:
+        """Make tools the integration's stored list; False when it already was, and nothing was written."""
         # A racing replace waits here for the other's commit, then deletes what it wrote.
         await self._scalars(
             select(
@@ -268,6 +270,9 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
                 )
             )
         )
+        # Every connect reports its server's list, nearly always the one already stored.
+        if await self.get_tools(integration_id) == list(tools):
+            return False
         await self._rowcount(delete(_Tool).where(_Tool.integration_id == integration_id))
         if tools:
             await self._rowcount(
@@ -283,6 +288,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
                     ]
                 )
             )
+        return True
 
     # ------------------------------------------------- reads
 
@@ -424,7 +430,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
     async def get_public_by_slug(self, slug: str) -> IntegrationWithCreator | None:
         """Return a published integration by exact slug, with its creator."""
         found = await self._find_with_creators(
-            IntegrationRow.slug == slug, IntegrationRow.is_public.is_(True)
+            IntegrationRow.slug == slug, IntegrationRow.is_public == true()
         )
         return found[0] if found else None
 
@@ -526,7 +532,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
         ):
             taken = await self._exists(
                 IntegrationRow.slug == candidate,
-                IntegrationRow.is_public.is_(True),
+                IntegrationRow.is_public == true(),
             )
             if not taken:
                 return candidate
@@ -582,21 +588,25 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
     # ---- stored MCP tool metadata (frontend display), for custom and platform integrations alike ----
 
     @unit_of_work
-    async def store_tools(self, integration_id: str, tools: list[StoredIntegrationTool]) -> None:
-        """Replace the stored tools for an integration id and refresh its cached integration."""
-        await self._replace_tools(integration_id, tools)
+    async def store_tools(self, integration_id: str, tools: list[StoredIntegrationTool]) -> bool:
+        """Replace an integration's stored tools and refresh its cache; False when they were already these."""
+        if not await self._replace_tools(integration_id, tools):
+            return False
         stored = await self._fetch(integration_id)
         if stored is not None:
             await self._after_write([stored])
+        return True
 
     @unit_of_work
-    async def store_tools_batch(self, items: list[tuple[str, list[StoredIntegrationTool]]]) -> None:
-        """Replace the stored tools of several integrations (catalogue metadata population).
+    async def store_tools_batch(self, items: list[tuple[str, list[StoredIntegrationTool]]]) -> bool:
+        """Replace the stored tools of several integrations; False when every list was already stored.
 
         Ids are locked in sorted order, so two batches over shared ids queue instead of deadlocking.
         """
+        changed = False
         for integration_id, tools in sorted(items, key=lambda item: item[0]):
-            await self.store_tools(integration_id, tools)
+            changed = await self.store_tools(integration_id, tools) or changed
+        return changed
 
     async def get_tools(self, integration_id: str) -> list[StoredIntegrationTool]:
         """Return the stored tools for an integration id, in stored order (empty when none)."""

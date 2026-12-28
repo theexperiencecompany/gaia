@@ -30,6 +30,7 @@ from app.constants.outbox import (
 from app.constants.payments import SubscriptionWorkflowSync
 from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.subscriptions import subscription_repository
+from app.db.timeline_rules import NotRecorded
 from app.db.unit_of_work import unit_of_work
 from app.models.email_models import EmailMessage
 from app.models.outbox_models import (
@@ -105,7 +106,10 @@ async def outbox_loses_a_deadlock_once(pg_engine: AsyncEngine) -> AsyncIterator[
 def ran() -> Iterator[AsyncMock]:
     """Stand in for the support-emails effect, recording each payload it is run with."""
     recorder = AsyncMock()
-    with patch.dict(effects.EFFECTS, {OutboxEffect.SUPPORT_EMAILS: recorder}):
+    with patch.dict(
+        effects.EFFECTS,
+        {OutboxEffect.SUPPORT_EMAILS: effects.Effect(recorder, NotRecorded("a test"))},
+    ):
         yield recorder
 
 
@@ -254,6 +258,7 @@ def after_commit_effects() -> Iterator[None]:
         yield
 
 
+@pytest.mark.usefixtures("pro_plan")
 async def test_billing_writes_its_outbox_rows_with_the_change_and_the_drain_runs_them(
     pg_engine: AsyncEngine, make_user: MakeUser, after_commit_effects: None
 ) -> None:
@@ -333,6 +338,7 @@ async def test_a_billing_change_that_rolls_back_owes_nothing(
     assert await _rows(pg_engine, "SELECT id FROM outbox") == []
 
 
+@pytest.mark.usefixtures("pro_plan")
 async def test_a_billing_change_that_loses_a_deadlock_is_re_run_whole_and_owes_each_effect_once(
     pg_engine: AsyncEngine,
     make_user: MakeUser,

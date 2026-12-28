@@ -1,5 +1,6 @@
 """Memory and notes events."""
 
+from enum import StrEnum
 from typing import ClassVar
 
 from shared.py.analytics.catalog.base import ServerEvent
@@ -9,6 +10,8 @@ __all__ = [
     "MemoryCleared",
     "MemoryCreated",
     "MemoryDocumentUpdated",
+    "MemoryImportSource",
+    "MemoryImported",
     "MemoryItemDeleted",
     "MemoryUpdated",
     "NotesCreated",
@@ -22,6 +25,25 @@ class MemoryCreated(ServerEvent):
 
     event: ClassVar[str] = "memory:created"
     budget_per_user_day: ClassVar[int] = 50
+
+
+class MemoryImportSource(StrEnum):
+    """The assistant an imported list of memories came from."""
+
+    CHATGPT = "chatgpt"
+    CLAUDE = "claude"
+    OTHER = "other"
+
+
+class MemoryImported(ServerEvent):
+    """GAIA saved what another assistant remembered about the user."""
+
+    event: ClassVar[str] = "memory:imported"
+    budget_per_user_day: ClassVar[int] = 20
+
+    source: MemoryImportSource
+    added_count: int
+    updated_count: int
 
 
 class MemoryUpdated(ServerEvent):

@@ -216,6 +216,17 @@ The repo-wide rules are in the root `CLAUDE.md` ("Debt Guardrails"). In the API,
 - **A rule the web, bots or CLI also apply is sent, not copied.** The API owns it, and the other surfaces read it through a response field or an enum in OpenAPI. They never keep their own copy of the constant or re-derive the decision (for example, which items were left out, or the state labels).
 - **New stateful data has its whole lifecycle in the design note.** That covers what deletes it with the account or the chat, what a retry does after a killed worker (idempotent, keyed per side effect), and what a plan change or a timezone/DST change does to it.
 
+## The timeline — what happened for a user, and why
+
+GAIA answers "what happened?" from `timeline_entries`. Code writes it, never a model, and nobody writes an entry by hand:
+
+- **A new table** sets `timeline` on its class (`app/db/timeline_rules.py`): `Records` when its rows are things the user has, `RecordsWork` when each row is one attempt with a status, `NotRecorded("why")` when a change is no news. A table without it does not load. After changing one, `mise db:schema-lint` prints the trigger to put in the migration.
+- **A new background job** passes `timeline=` to `arq_task`: `Work(Kind.X, proof=...)` and returns an `Outcome` (`done`, `nothing`, `refused`, `failed`), or `NotRecorded("why")`. The envelope opens the entry, ends it on a crash, a timeout or a retry, and says "unconfirmed" when the job claims a success its proof never followed.
+- **A new status or reason** is mapped in `app/db/tables/timeline_reasons.py`; a test names the ones that are not.
+- **A new kind of work** is one line in `Kind` and `KIND_MEANINGS` (`app/constants/timeline.py`).
+
+Work that starts other work binds its key with `caused_by(...)`, so the chain reads from the failure back to what set it off. Never put message text or a secret in `about`.
+
 ## Service Layer
 
 Services are async module-level functions, not classes.

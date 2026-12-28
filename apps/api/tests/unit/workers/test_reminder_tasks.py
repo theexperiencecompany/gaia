@@ -7,7 +7,11 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from app.constants.timeline import Kind, Why
+from app.models.scheduler_models import TaskExecutionResult, TaskOutcome
+from app.models.timeline_models import done, failed, nothing, refused
 from app.services.analytics_service import capture
+from app.services.timeline.job import NoProof, Work
 from app.workers.queue import enqueue_worker_job
 from app.workers.task_envelope import arq_task
 from app.workers.tasks.reminder_tasks import (
@@ -23,6 +27,8 @@ from tests.helpers import captured_wide_event, unchecked
 REMINDER_ID = "688f55d2263a1ab3d79db728"
 REMINDER_OWNER = UserId("6812f0b3c9a14e2b7d5a91cc")
 
+FIRED = TaskExecutionResult(outcome=TaskOutcome.EXECUTED, message="")
+
 
 class TestProcessReminder:
     """Tests for process_reminder ARQ task."""
@@ -31,16 +37,26 @@ class TestProcessReminder:
     def ctx(self) -> dict:
         return {}
 
-    async def test_success_returns_success_message(self, ctx):
+    @pytest.mark.parametrize(
+        ("fired", "told"),
+        [
+            (TaskOutcome.EXECUTED, done()),
+            (TaskOutcome.FAILED, failed(Why.OUR_ERROR, "said why")),
+            (TaskOutcome.ENTITLEMENT_BLOCKED, refused(Why.NO_PLAN)),
+            (TaskOutcome.OWNER_LEAVING, refused(Why.ACCOUNT_LEAVING)),
+            (TaskOutcome.NOT_CLAIMED, nothing(Why.ALREADY_HANDLED)),
+        ],
+    )
+    async def test_says_how_the_reminder_ended(self, ctx, fired, told):
         with patch("app.workers.tasks.reminder_tasks.reminder_scheduler") as mock_scheduler:
-            mock_scheduler.process_task_execution = AsyncMock()
-            result = await process_reminder(ctx, "reminder_123")
-
-        assert result == "Successfully processed reminder reminder_123"
+            mock_scheduler.process_task_execution = AsyncMock(
+                return_value=TaskExecutionResult(outcome=fired, message="said why")
+            )
+            assert await process_reminder(ctx, "reminder_123") == told
 
     async def test_reminder_scheduler_called_with_id(self, ctx):
         with patch("app.workers.tasks.reminder_tasks.reminder_scheduler") as mock_scheduler:
-            mock_scheduler.process_task_execution = AsyncMock()
+            mock_scheduler.process_task_execution = AsyncMock(return_value=FIRED)
             await process_reminder(ctx, "reminder_abc")
 
         # Unstamped (a job enqueued before the stamp existed) claims on status alone.
@@ -50,7 +66,7 @@ class TestProcessReminder:
         """The armed occurrence pins the claim, so a stale sibling job is rejected."""
         armed = datetime(2099, 1, 15, 12, 0, tzinfo=UTC)
         with patch("app.workers.tasks.reminder_tasks.reminder_scheduler") as mock_scheduler:
-            mock_scheduler.process_task_execution = AsyncMock()
+            mock_scheduler.process_task_execution = AsyncMock(return_value=FIRED)
             await process_reminder(ctx, "reminder_abc", int(armed.timestamp()))
 
         mock_scheduler.process_task_execution.assert_awaited_once_with("reminder_abc", armed)
@@ -58,7 +74,7 @@ class TestProcessReminder:
     async def test_garbage_stamp_is_ignored_not_crashed(self, ctx):
         """A non-numeric stamp degrades to an unstamped claim instead of raising."""
         with patch("app.workers.tasks.reminder_tasks.reminder_scheduler") as mock_scheduler:
-            mock_scheduler.process_task_execution = AsyncMock()
+            mock_scheduler.process_task_execution = AsyncMock(return_value=FIRED)
             # A non-numeric stamp degrades to an unstamped claim.
             await process_reminder(ctx, "reminder_abc", unchecked("not-a-number"))
 
@@ -73,7 +89,7 @@ class TestProcessReminder:
                 "app.workers.tasks.reminder_tasks.parse_occurrence_stamp", return_value="OCC"
             ) as parse,
         ):
-            mock_scheduler.process_task_execution = AsyncMock()
+            mock_scheduler.process_task_execution = AsyncMock(return_value=FIRED)
             await process_reminder(ctx, "reminder_abc", 777)
 
         parse.assert_called_once_with(777, "reminder_abc")
@@ -81,7 +97,7 @@ class TestProcessReminder:
 
     async def test_stamps_the_wide_event_with_the_reminder_and_schedule(self, ctx):
         with patch("app.workers.tasks.reminder_tasks.reminder_scheduler") as mock_scheduler:
-            mock_scheduler.process_task_execution = AsyncMock()
+            mock_scheduler.process_task_execution = AsyncMock(return_value=FIRED)
             async with captured_wide_event() as event:
                 await process_reminder(ctx, "reminder_abc", 777)
 
@@ -99,9 +115,9 @@ class TestProcessReminder:
     async def test_ctx_unused_does_not_affect_outcome(self):
         for ctx in [{}, {"redis": AsyncMock()}, {"job_id": "j1"}]:
             with patch("app.workers.tasks.reminder_tasks.reminder_scheduler") as mock_scheduler:
-                mock_scheduler.process_task_execution = AsyncMock()
+                mock_scheduler.process_task_execution = AsyncMock(return_value=FIRED)
                 result = await process_reminder(ctx, "r1")
-            assert result == "Successfully processed reminder r1"
+            assert result == done()
 
 
 class TestCleanupExpiredReminders:
@@ -186,14 +202,18 @@ class TestScheduledFireAttribution:
             if key.startswith("_gaia_") or not key.startswith("_")
         }
 
-        async def _remind(task_id: str, occurrence: object) -> None:
+        async def _remind(task_id: str, occurrence: object) -> TaskExecutionResult:
             capture(REMINDER_OWNER, ReminderCompleted(reminder_id=task_id))
+            return FIRED
 
         with patch("app.workers.tasks.reminder_tasks.reminder_scheduler") as scheduler:
             scheduler.process_task_execution = AsyncMock(side_effect=_remind)
             # A fresh context, as in the worker: only the job payload carries attribution.
             await contextvars.Context().run(
-                asyncio.create_task, arq_task(process_reminder)({}, REMINDER_ID, **job_kwargs)
+                asyncio.create_task,
+                arq_task(
+                    process_reminder, timeline=Work(Kind.REMINDER_SENT, proof=NoProof("a test job"))
+                )({}, REMINDER_ID, **job_kwargs),
             )
 
         [event] = posthog_events

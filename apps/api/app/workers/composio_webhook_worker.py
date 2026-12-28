@@ -8,6 +8,9 @@ from app.constants.composio_webhooks import (
     DISPATCH_TRIGGER_EVENT_TASK,
     EXPIRE_CONNECTION_TASK,
 )
+from app.constants.timeline import Kind
+from app.db.timeline_rules import NotRecorded
+from app.services.timeline.job import NoProof, Work
 from app.workers.config.worker_settings import WORKER_JOB_TIMEOUT_SECONDS
 from app.workers.queue_workers import queue_worker
 from app.workers.task_envelope import arq_function
@@ -22,11 +25,13 @@ def build_composio_webhook_worker() -> Worker:
     # mutmut reads a keyword argument's pragma on its call's first line.
     dispatch = arq_function(  # pragma: no mutate — name=None registers the same name
         dispatch_trigger_event,
+        timeline=Work(Kind.EVENT_RECEIVED, proof=NoProof("what it started names it as the cause")),
         name=DISPATCH_TRIGGER_EVENT_TASK,
         timeout_seconds=WORKER_JOB_TIMEOUT_SECONDS,
     )
     expire = arq_function(  # pragma: no mutate — name=None registers the same name
         expire_composio_connection,
+        timeline=NotRecorded("the app it disconnects is recorded"),
         name=EXPIRE_CONNECTION_TASK,
         timeout_seconds=WORKER_JOB_TIMEOUT_SECONDS,
     )

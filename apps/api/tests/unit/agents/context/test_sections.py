@@ -138,6 +138,7 @@ class TestTheTableIsWellFormed:
             "said_before",
             "gaia_knowledge",
             "tracked_todos",
+            "trouble",
             # Live work beside the chat, comms-only: the executor IS that work.
             "executor_status",
             # What runs outside the chat: only comms is asked to stop it.
@@ -195,6 +196,7 @@ class TestTheTableIsWellFormed:
             "said_before",
             "gaia_knowledge",
             "tracked_todos",
+            "trouble",
             "bg_banner",
             "active_todo_banner",
         ]

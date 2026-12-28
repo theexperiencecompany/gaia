@@ -6,6 +6,7 @@ connect, skipped by startup tool indexing). The model validator makes
 "available with no auth config" impossible.
 """
 
+import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -18,6 +19,7 @@ from app.config.oauth_config import (
     get_integration_by_id,
     get_integration_by_tool_slug,
 )
+from app.constants.catalog import CATALOG_WARMUP_CONCURRENCY
 from app.models.mcp_config import ComposioConfig
 from app.models.oauth_models import OAuthIntegration
 from tests.helpers import present
@@ -228,3 +230,42 @@ async def test_provider_catalog_narrows_each_toolkit_and_survives_one_that_break
     assert index.await_args is not None
     [(meta, space)] = index.await_args.args[0]
     assert (meta.name, space) == ("LIVE_TOOL", "live_space")
+
+
+@pytest.mark.unit
+async def test_provider_catalog_fetches_a_few_toolkits_at_a_time() -> None:
+    """Each fetch holds a toolkit's full schemas and grows the default executor by a thread."""
+    integrations = [
+        SimpleNamespace(
+            id=f"i{n}",
+            available=True,
+            managed_by="composio",
+            composio_config=SimpleNamespace(toolkit=f"I{n}"),
+            subagent_config=SimpleNamespace(
+                has_subagent=True, tool_space=f"i{n}", specific_tools=None, exclude_tools=None
+            ),
+        )
+        for n in range(CATALOG_WARMUP_CONCURRENCY * 3)
+    ]
+    running = peak = 0
+
+    async def _metadata(*, tool_kit: str, specific_tools: None) -> list[SimpleNamespace]:
+        nonlocal running, peak
+        running += 1
+        peak = max(peak, running)
+        await asyncio.sleep(0)
+        running -= 1
+        return [SimpleNamespace(slug=f"{tool_kit}_TOOL", description="d")]
+
+    composio_service = MagicMock()
+    composio_service.get_raw_tools_metadata = _metadata
+
+    with (
+        patch("app.config.oauth_config.OAUTH_INTEGRATIONS", integrations),
+        patch("app.agents.tools.core.registry.get_composio_service", return_value=composio_service),
+        patch("app.db.vector.tool_catalog.index_tools_to_store", new=AsyncMock()),
+        patch("app.agents.tools.core.registry.store_mcp_tools_batch", new=AsyncMock()),
+    ):
+        total = await ToolRegistry().populate_provider_catalog()
+
+    assert (total, peak) == (len(integrations), CATALOG_WARMUP_CONCURRENCY)

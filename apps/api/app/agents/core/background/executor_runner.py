@@ -82,7 +82,9 @@ from app.constants.executor import (
     EXECUTOR_ERROR_PREP_FAILED,
 )
 from app.constants.log_tags import LogTag
+from app.core.shutdown_signal import shutdown_requested
 from app.db.repositories.conversations import conversation_repository
+from app.db.timeline_context import caused_by, current_cause
 from app.helpers.agent_helpers import recent_conversation, recent_user_messages
 from app.models.agent_models import (
     AgentConfigurable,
@@ -115,6 +117,7 @@ from app.services.latency_metrics import (
     observe_executor_ttft,
     span,
 )
+from app.services.timeline.chat import log_key
 from app.utils.background_tasks import spawn_background_task
 from app.utils.errors import ConversationNotFoundError
 from app.utils.redis_utils import RedisPoolManager
@@ -154,32 +157,52 @@ async def run_executor_background(
     """Run the executor agent in background and hand its result to delivery; return how it was cut short.
 
     Never raises: an exception ends the run failed, and comms hears it as the failed WorkFinished's note.
-    A run whose time slot ended is continued by a fresh job, its owner's when it has one.
-    Attributed to the turn that started the run tree.
+    A run whose time slot ended, or whose process is stopping, is continued by a fresh job, its
+    owner's when it has one. Attributed to the turn that started the run tree.
     """
-    with analytics_context(run_analytics_context(configurable)):
-        cut = await _run_executor(run, task, configurable)
+    # Kept from the start: the finalize drops the session a cut run is judged by.
+    session = get_session(run.stream_id)
+    try:
+        with (
+            analytics_context(run_analytics_context(configurable)),
+            caused_by(log_key(work_entry_id(run.task_id)) if run.task_id else current_cause()),
+        ):
+            cut = await _run_executor(run, task, configurable)
+    except asyncio.CancelledError:  # NOSONAR python:S7497
+        if not shutdown_requested().is_set():
+            raise
+        # The cancel is this process's time running out, and the work goes on in the next one.
+        cut = RunCut.PAUSED
     if cut is RunCut.PAUSED and not run.owner_continues:
-        item = build_run_item(
-            task=task,
-            configurable=configurable,
-            identity=replace(run.identity, resumes=True),
-            workflow_execution_id=run.workflow_execution_id,
-            paused_stream_id=run.stream_id,
-        )
-        try:
-            await queue_continuation(run.conversation_id, item)
-        except Exception as e:  # nothing else would ever continue it, so its work ends here
-            log.error(
-                f"{LogTag.AGENT} Paused executor run's continuation could not be queued",
-                conversation_id=run.conversation_id,
-                task_id=run.task_id,
-                error_type=type(e).__name__,
-            )
-            await end_paused_work(
-                run.conversation_id, run.user.user_id, run.task_id or "", run.stream_id
-            )
+        # Cut before its first frame, the thread never took its task: it starts over, having done nothing.
+        started = session is None or session.executor_first_frame_perf is not None
+        await _continue_in_a_job(run, task, configurable, resumes=run.resumes or started)
     return cut
+
+
+async def _continue_in_a_job(
+    run: ExecutorRun, task: str, configurable: AgentConfigurable, *, resumes: bool
+) -> None:
+    """Queue the job that takes over the run's hold on the chat and drives it: on from its checkpoint, or from its task."""
+    item = build_run_item(
+        task=task,
+        configurable=configurable,
+        identity=replace(run.identity, resumes=resumes),
+        workflow_execution_id=run.workflow_execution_id,
+        paused_stream_id=run.stream_id,
+    )
+    try:
+        await queue_continuation(run.conversation_id, item)
+    except Exception as e:  # nothing else would ever continue it, so its work ends here
+        log.error(
+            f"{LogTag.AGENT} Paused executor run's continuation could not be queued",
+            conversation_id=run.conversation_id,
+            task_id=run.task_id,
+            error_type=type(e).__name__,
+        )
+        await end_paused_work(
+            run.conversation_id, run.user.user_id, run.task_id or "", run.stream_id
+        )
 
 
 async def paused_work_open(conversation_id: str, user_id: str, task_id: str) -> bool:
@@ -307,8 +330,9 @@ async def _run_executor(
                         result = await _execute_executor(task, configurable, run)
                 except asyncio.CancelledError:
                     # Cut off mid-run: its work ends interrupted, never done with an empty result,
-                    # unless its owner cut it at the end of its time slot to continue it.
-                    cut = RunCut.PAUSED if executor_paused(run.stream_id) else RunCut.INTERRUPTED
+                    # unless it goes on in a later job, as at the end of its time slot or its process.
+                    goes_on = executor_paused(run.stream_id) or shutdown_requested().is_set()
+                    cut = RunCut.PAUSED if goes_on else RunCut.INTERRUPTED
                     raise
                 active_ms = round(elapsed_active() * 1000.0, 2)
                 result_text, result_type, run_ctx = result.text, result.type, result.ctx
@@ -490,8 +514,7 @@ async def _execute_executor(
             ctx.configurable["bot_message_id"] = message_id
             run_configurable["bot_message_id"] = message_id
         ctx.slot_ends_at = time.monotonic() + EXECUTOR_TIME_SLOT_SECONDS
-        # An owner is stopped with the process and runs its job again itself.
-        ctx.slot_ends_with_process = not run.owner_continues
+        ctx.slot_ends_with_process = True
         if run.resumes:
             ctx = resume_subagent(ctx)
         progress = ProgressRecorder(
@@ -1025,6 +1048,11 @@ async def _start_executor_run(
         await release_lock_if_owned(conversation_id, prepared.run.stream_id, task_id)
         teardown_session(prepared.run.stream_id)
         return False
+    if shutdown_requested().is_set():
+        # The next process runs it from the start: this one could be cut off before its first step.
+        await _continue_in_a_job(prepared.run, prepared.task, prepared.configurable, resumes=False)
+        teardown_session(prepared.run.stream_id)
+        return True
     # Equivalent under mutation: the spawn reads conversation_id only for its log.info.
     _spawn_detached_run(prepared, conversation_id)  # pragma: no mutate
     return True

@@ -32,6 +32,9 @@ from __future__ import annotations
 import ast
 from collections import Counter
 from collections.abc import Iterable
+from concurrent.futures import ProcessPoolExecutor
+import multiprocessing
+import os
 from pathlib import Path
 import sys
 from typing import Literal
@@ -569,24 +572,16 @@ def _string_key_reads(tree: ast.AST, typeddicts: set[str]) -> list[int]:
     ]
 
 
-def scan(
-    files: list[Path], shape_sources: list[Path] | None = None
+def _scan_chunk(
+    args: tuple[list[Path], set[str]],
 ) -> dict[tuple[str, str], list[int]]:
-    """Every violating line per (file, rule), for the files given; shape_sources only declare TypedDicts."""
-    out: dict[tuple[str, str], list[int]] = {}
-    parsed = {
-        path: ast.parse(path.read_text(encoding="utf-8"), filename=str(path)) for path in files
-    }
-    declaring = [
-        ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        for path in shape_sources or []
-    ]
-    typeddicts = typeddict_names([*parsed.values(), *declaring])
-    for path in files:
+    paths, typeddicts = args
+    chunk_out: dict[tuple[str, str], list[int]] = {}
+    for path in paths:
         relative = path.resolve().relative_to(REPO_ROOT).as_posix()
         if any(relative == entry or relative.startswith(entry) for entry in BOUNDARY_MODULES):
             continue
-        tree = parsed[path]
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for rule, lines in (
             (LOOSE_ANNOTATION, _loose_annotations(tree)),
             (
@@ -595,7 +590,94 @@ def scan(
             ),
         ):
             if lines:
-                out[(relative, rule)] = sorted(lines)
+                chunk_out[(relative, rule)] = sorted(lines)
+    return chunk_out
+
+
+def _extract_typeddict_clues(
+    paths: list[Path],
+) -> tuple[list[tuple[str, list[str]]], list[tuple[str, list[str]]], set[str]]:
+    """Collect (class_name, base_names), module-level union aliases, and imported external TypedDicts."""
+    classes: list[tuple[str, list[str]]] = []
+    aliases: list[tuple[str, list[str]]] = []
+    external: set[str] = set()
+    for path in paths:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in tree.body:
+            if (
+                isinstance(node, ast.Assign)
+                and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name)
+            ):
+                arms = [
+                    arm
+                    for arm in _union_arms(node.value)
+                    if not (isinstance(arm, ast.Constant) and arm.value is None)
+                ]
+                if arms and all(isinstance(arm, ast.Name | ast.Attribute) for arm in arms):
+                    aliases.append((node.targets[0].id, [_base_name(arm) for arm in arms]))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ClassDef):
+                classes.append((node.name, [_base_name(b) for b in node.bases]))
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                for alias in node.names:
+                    if f"{node.module}.{alias.name}" in EXTERNAL_TYPEDDICT_PATHS:
+                        external.add(alias.asname or alias.name)
+    return classes, aliases, external
+
+
+def _typeddicts_from_files(all_paths: list[Path], workers: int) -> set[str]:
+    if workers > 1 and len(all_paths) >= 64:
+        chunk_size = max(1, (len(all_paths) + workers - 1) // workers)
+        chunks = [all_paths[i : i + chunk_size] for i in range(0, len(all_paths), chunk_size)]
+        with ProcessPoolExecutor(
+            max_workers=workers, mp_context=multiprocessing.get_context("fork")
+        ) as pool:
+            parts = list(pool.map(_extract_typeddict_clues, chunks))
+    else:
+        parts = [_extract_typeddict_clues(all_paths)]
+    classes = [item for part in parts for item in part[0]]
+    aliases = [item for part in parts for item in part[1]]
+    names: set[str] = {"TypedDict", *EXTERNAL_TYPEDDICTS}
+    for part in parts:
+        names.update(part[2])
+    while True:
+        subclasses = {
+            name for name, bases in classes if name not in names and any(b in names for b in bases)
+        }
+        known = names - {"TypedDict"}
+        union_hits = {
+            name for name, arms in aliases if name not in names and all(a in known for a in arms)
+        }
+        found = subclasses | union_hits
+        if not found:
+            break
+        names.update(found)
+    return names - {"TypedDict"}
+
+
+def scan(
+    files: list[Path], shape_sources: list[Path] | None = None
+) -> dict[tuple[str, str], list[int]]:
+    """Every violating line per (file, rule), for the files given; shape_sources only declare TypedDicts."""
+    cpu = os.cpu_count() or 1
+    workers = (
+        min(cpu, 8)
+        if len(files) >= 64 and cpu >= 2 and "fork" in multiprocessing.get_all_start_methods()
+        else 1
+    )
+    all_paths = [*files, *(shape_sources or [])]
+    typeddicts = _typeddicts_from_files(all_paths, workers)
+    if workers == 1:
+        return _scan_chunk((files, typeddicts))
+    chunk_size = max(1, (len(files) + workers * 2 - 1) // (workers * 2))
+    tasks = [(files[i : i + chunk_size], typeddicts) for i in range(0, len(files), chunk_size)]
+    out: dict[tuple[str, str], list[int]] = {}
+    with ProcessPoolExecutor(
+        max_workers=workers, mp_context=multiprocessing.get_context("fork")
+    ) as pool:
+        for part in pool.map(_scan_chunk, tasks):
+            out.update(part)
     return out
 
 

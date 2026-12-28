@@ -487,7 +487,7 @@ export interface paths {
         put?: never;
         /**
          * Redeem Platform Link Code
-         * @description Link a platform account using a one-tap code minted by the web at onboarding.
+         * @description Link a platform account using a one-tap code minted by the web.
          */
         post: operations["bot_redeem_link_code"];
         delete?: never;
@@ -1663,6 +1663,26 @@ export interface paths {
          * @description Approve a pending pairing from the signed-in browser by its short user code.
          */
         post: operations["device_bridge_pair_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/device/pair/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pair Lookup
+         * @description Show a signed-in user which device is behind a code, before they approve it.
+         */
+        post: operations["device_bridge_pair_lookup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3148,6 +3168,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/memory/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Memories
+         * @description Start saving what another assistant remembers about the user, pasted as text.
+         */
+        post: operations["memory_import_memories"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memory/import/{import_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Memory Import Status
+         * @description How far an import has got, and what it changed once done.
+         */
+        get: operations["memory_get_memory_import_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/memory/overview": {
         parameters: {
             query?: never;
@@ -4617,9 +4677,9 @@ export interface paths {
          * Mint Link Code
          * @description Mint a single-use code that links the user on their first bot message.
          *
-         *     The code carries the opening message composed from their onboarding answers,
+         *     An onboarding code carries the opening message composed from their answers,
          *     so the platform they pick starts a real conversation instead of asking them
-         *     to type /auth.
+         *     to type /auth. A settings code only links: GAIA does not introduce itself again.
          */
         post: operations["platform_links_mint_link_code"];
         delete?: never;
@@ -7499,14 +7559,6 @@ export interface components {
             request_id: string;
         };
         /**
-         * ApprovePairingRequest
-         * @description The signed-in browser approves a pairing by its short user_code.
-         */
-        ApprovePairingRequest: {
-            /** User Code */
-            user_code: string;
-        };
-        /**
          * ArtifactCard
          * @description Where a create_artifact run stands: the artifact_done tool_data entry's data.
          */
@@ -7642,7 +7694,10 @@ export interface components {
             /** Size Bytes */
             size_bytes: number;
         };
-        /** ArtifactInfo */
+        /**
+         * ArtifactInfo
+         * @description A single listed artifact/upload: relative path, size, mtime, MIME type.
+         */
         ArtifactInfo: {
             /** Content Type */
             content_type: string | null;
@@ -10658,11 +10713,6 @@ export interface components {
             category?: string;
             /** Description */
             description?: string | null;
-            /**
-             * Is Public
-             * @default false
-             */
-            is_public?: boolean;
             /** Name */
             name: string;
             /**
@@ -10820,10 +10870,11 @@ export interface components {
             product_id: string;
             /**
              * Quantity
-             * @description Quantity of subscriptions
+             * @description Always 1: a plan covers one person
              * @default 1
+             * @constant
              */
-            quantity?: number;
+            quantity?: 1;
             /** @description Where in the product this checkout was started */
             source?: components["schemas"]["CheckoutSource"] | null;
         };
@@ -13376,6 +13427,19 @@ export interface components {
             origin: string;
         };
         /**
+         * ImportMemoriesRequest
+         * @description What another assistant remembers about the user, as they pasted it.
+         */
+        ImportMemoriesRequest: {
+            /**
+             * Content
+             * @description The assistant's reply, pasted whole
+             */
+            content: string;
+            /** @description The assistant the list came from */
+            source: components["schemas"]["MemoryImportSource"];
+        };
+        /**
          * ImportTokenResponse
          * @description The short-lived code the CLI presents, and how long it lives.
          */
@@ -13808,8 +13872,6 @@ export interface components {
              * @default 0
              */
             cloneCount?: number;
-            /** Createdby */
-            createdBy?: string | null;
             /** Creator */
             creator?: {
                 [key: string]: string | null;
@@ -14048,6 +14110,12 @@ export interface components {
          * @enum {string}
          */
         LinkAccess: "public" | "unlisted" | "owner";
+        /**
+         * LinkCodeOrigin
+         * @description Where a one-tap link code was minted, which decides what linking with it says.
+         * @enum {string}
+         */
+        LinkCodeOrigin: "onboarding" | "settings";
         /**
          * LinkContent
          * @description The bytes a link frames from the content origin; the page asks for a content token to load them.
@@ -15214,6 +15282,44 @@ export interface components {
             nodes: components["schemas"]["MemoryGraphNode"][];
         };
         /**
+         * MemoryImportResponse
+         * @description An import and how far it has got.
+         */
+        MemoryImportResponse: {
+            /**
+             * Added
+             * @description Memories GAIA did not have; set once done
+             * @default 0
+             */
+            added: number;
+            /**
+             * Import Id
+             * Format: uuid
+             * @description Names this import when asking how it is going
+             */
+            import_id: string;
+            /** @description Whether it is running, done or failed */
+            status: components["schemas"]["MemoryImportStatus"];
+            /**
+             * Updated
+             * @description Memories the import corrected or completed; set once done
+             * @default 0
+             */
+            updated: number;
+        };
+        /**
+         * MemoryImportSource
+         * @description The assistant an imported list of memories came from.
+         * @enum {string}
+         */
+        MemoryImportSource: "chatgpt" | "claude" | "other";
+        /**
+         * MemoryImportStatus
+         * @description How far an import of another assistant's memories has got.
+         * @enum {string}
+         */
+        MemoryImportStatus: "running" | "done" | "failed";
+        /**
          * MemoryJournalCard
          * @description Journal days read or searched; query is set only for a search.
          */
@@ -15528,8 +15634,13 @@ export interface components {
              */
             code: string;
             /**
+             * Expires In
+             * @description Seconds until the code stops working
+             */
+            expires_in: number;
+            /**
              * First Message
-             * @description Opening message composed from the user's onboarding answers
+             * @description What the user sends to link: an opener composed from their onboarding answers, or a plain request when the code was minted in settings
              */
             first_message: string;
             /**
@@ -16659,6 +16770,14 @@ export interface components {
             total: number;
         };
         /**
+         * PairingCodeRequest
+         * @description The signed-in browser names a pending pairing by its short user_code.
+         */
+        PairingCodeRequest: {
+            /** User Code */
+            user_code: string;
+        };
+        /**
          * PartialReply
          * @description A reply a bot follower had put only part of on the platform.
          *
@@ -16744,6 +16863,21 @@ export interface components {
              * @description Conversation holding the card
              */
             conversation_id: string;
+        };
+        /**
+         * PendingDeviceResponse
+         * @description What the device asking to be paired said about itself, and when it asked.
+         */
+        PendingDeviceResponse: {
+            /** Name */
+            name: string;
+            /** Platform */
+            platform: string | null;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
         };
         /**
          * PeopleSearchDataCard
@@ -18536,7 +18670,7 @@ export interface components {
         RedeemLinkCodeRequest: {
             /**
              * Code
-             * @description Single-use code minted by the web at onboarding
+             * @description Single-use code minted by the web
              */
             code: string;
             /**
@@ -22263,8 +22397,6 @@ export interface components {
             auth_type?: ("none" | "oauth" | "bearer") | null;
             /** Description */
             description?: string | null;
-            /** Is Public */
-            is_public?: boolean | null;
             /** Name */
             name?: string | null;
             /** Requires Auth */
@@ -22480,8 +22612,6 @@ export interface components {
          * @description Request model for updating an existing workflow.
          */
         UpdateWorkflowRequest: {
-            /** Activated */
-            activated?: boolean | null;
             delivery?: components["schemas"]["WorkflowDelivery"] | null;
             /** @description Where a 'now' result is sent; explicit null sends it where the user is reached */
             delivery_channel?: components["schemas"]["NotificationChannel"] | null;
@@ -23940,7 +24070,6 @@ export type ApprovalRequestEntryData = components['schemas']['ApprovalRequestEnt
 export type ApprovalRequestGroupCard = components['schemas']['ApprovalRequestGroupCard'];
 export type ApprovalStatus = components['schemas']['ApprovalStatus'];
 export type ApproveConsentRequest = components['schemas']['ApproveConsentRequest'];
-export type ApprovePairingRequest = components['schemas']['ApprovePairingRequest'];
 export type ArtifactCard = components['schemas']['ArtifactCard'];
 export type ArtifactDataCard = components['schemas']['ArtifactDataCard'];
 export type ArtifactDataGroupCard = components['schemas']['ArtifactDataGroupCard'];
@@ -24286,6 +24415,7 @@ export type Impersonator = components['schemas']['Impersonator'];
 export type ImportedCookie = components['schemas']['ImportedCookie'];
 export type ImportedLocalStorageItem = components['schemas']['ImportedLocalStorageItem'];
 export type ImportedOrigin = components['schemas']['ImportedOrigin'];
+export type ImportMemoriesRequest = components['schemas']['ImportMemoriesRequest'];
 export type ImportTokenResponse = components['schemas']['ImportTokenResponse'];
 export type InitiatePlatformConnectRequest = components['schemas']['InitiatePlatformConnectRequest'];
 export type InitiatePlatformConnectResponse = components['schemas']['InitiatePlatformConnectResponse'];
@@ -24325,6 +24455,7 @@ export type LinearCommentAddedConfig = components['schemas']['LinearCommentAdded
 export type LinearIssueCreatedConfig = components['schemas']['LinearIssueCreatedConfig'];
 export type LinearIssueUpdatedConfig = components['schemas']['LinearIssueUpdatedConfig'];
 export type LinkAccess = components['schemas']['LinkAccess'];
+export type LinkCodeOrigin = components['schemas']['LinkCodeOrigin'];
 export type LinkContent = components['schemas']['LinkContent'];
 export type LinkDenial = components['schemas']['LinkDenial'];
 export type LinkDenialEnvelope = components['schemas']['LinkDenialEnvelope'];
@@ -24395,6 +24526,9 @@ export type MemoryForgetCard = components['schemas']['MemoryForgetCard'];
 export type MemoryGraphEdge = components['schemas']['MemoryGraphEdge'];
 export type MemoryGraphNode = components['schemas']['MemoryGraphNode'];
 export type MemoryGraphResponse = components['schemas']['MemoryGraphResponse'];
+export type MemoryImportResponse = components['schemas']['MemoryImportResponse'];
+export type MemoryImportSource = components['schemas']['MemoryImportSource'];
+export type MemoryImportStatus = components['schemas']['MemoryImportStatus'];
 export type MemoryJournalCard = components['schemas']['MemoryJournalCard'];
 export type MemoryJournalDay = components['schemas']['MemoryJournalDay'];
 export type MemoryJournalLine = components['schemas']['MemoryJournalLine'];
@@ -24478,11 +24612,13 @@ export type OpenWeatherWind = components['schemas']['OpenWeatherWind'];
 export type OwnOnboardingStatus = components['schemas']['OwnOnboardingStatus'];
 export type PaginatedNotificationsResponse = components['schemas']['PaginatedNotificationsResponse'];
 export type PaginationMeta = components['schemas']['PaginationMeta'];
+export type PairingCodeRequest = components['schemas']['PairingCodeRequest'];
 export type PartialReply = components['schemas']['PartialReply'];
 export type PaymentHistoryEntry = components['schemas']['PaymentHistoryEntry'];
 export type PaymentVerificationResponse = components['schemas']['PaymentVerificationResponse'];
 export type PaymentWebhookAckResponse = components['schemas']['PaymentWebhookAckResponse'];
 export type PendingApprovalRef = components['schemas']['PendingApprovalRef'];
+export type PendingDeviceResponse = components['schemas']['PendingDeviceResponse'];
 export type PeopleSearchDataCard = components['schemas']['PeopleSearchDataCard'];
 export type PermissionScope = components['schemas']['PermissionScope'];
 export type PersistedTriageSummary = components['schemas']['PersistedTriageSummary'];
@@ -29677,7 +29813,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ApprovePairingRequest"];
+                "application/json": components["schemas"]["PairingCodeRequest"];
             };
         };
         responses: {
@@ -29706,6 +29842,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DevicePairApproveResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    device_bridge_pair_lookup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PairingCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingDeviceResponse"];
                 };
             };
             /** @description Bad Request */
@@ -33156,9 +33352,14 @@ export interface operations {
     mcp_mcp_oauth_callback: {
         parameters: {
             query: {
+                /** @description Missing when the server answers an error */
                 code?: string | null;
+                /** @description OAuth error code */
                 error?: string | null;
+                /** @description OAuth error description */
                 error_description?: string | null;
+                /** @description The answering authorization server (RFC 9207) */
+                iss?: string | null;
                 state: string;
             };
             header?: never;
@@ -33521,6 +33722,15 @@ export interface operations {
             };
             /** @description User ID not found */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description The server does not offer the tool or does not declare it read-only */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -34370,6 +34580,115 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MemoryGraphResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    memory_import_memories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportMemoriesRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemoryImportResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    memory_get_memory_import_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemoryImportResponse"];
+                };
+            };
+            /** @description No such import, or its result has expired */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -38789,7 +39108,10 @@ export interface operations {
     };
     platform_links_mint_link_code: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The screen that asks for the code */
+                origin?: components["schemas"]["LinkCodeOrigin"];
+            };
             header?: never;
             path?: never;
             cookie?: never;

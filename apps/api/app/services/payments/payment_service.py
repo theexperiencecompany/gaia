@@ -6,7 +6,7 @@ from enum import StrEnum
 from typing import Any, Literal, TypedDict, cast
 
 from dodopayments import DodoPayments, NotFoundError
-from dodopayments.types import Subscription
+from dodopayments.types import Payment, Subscription
 from fastapi import HTTPException
 from pydantic import BaseModel
 
@@ -40,7 +40,9 @@ from app.models.payment_models import (
     CheckoutSource,
     CreateSubscriptionResponse,
     CustomerPortalLink,
+    PaymentDetail,
     PaymentHistoryEntry,
+    PaymentRefund,
     PaymentVerificationResponse,
     PlanDuration,
     PlanResponse,
@@ -272,6 +274,16 @@ class DodoPaymentService:
         if existing and not existing.is_test_purchase:
             raise HTTPException(409, "Active subscription exists")
 
+        # The cached catalogue may predate a product that just went on sale or was retired.
+        plan = await plan_repository.get_pro_by_product_id(product_id)
+        if plan is None or not plan.is_active:
+            log.warning(
+                f"{LogTag.PAYMENT} Checkout refused: not an active Pro plan",
+                product_id=product_id,
+                user_id=user_id,
+            )
+            raise HTTPException(400, "Plan not available")
+
         # Create hosted checkout session (preferred over deprecated subscriptions.create)
         try:
             customer: dict[str, str] = {
@@ -328,20 +340,10 @@ class DodoPaymentService:
             )
             raise HTTPException(502, f"Payment service error: {e!s}") from e
 
-        # Look up plan name for richer logging
-        plan_name: str | None = None
-        try:
-            plans = await self.get_plans(active_only=False)
-            matched_plan = next((p for p in plans if p.dodo_product_id == product_id), None)
-            if matched_plan:
-                plan_name = matched_plan.name
-        except Exception as e:  # nosec B110
-            log.warning(f"{LogTag.PAYMENT} Failed to resolve plan name for logging", error=str(e))
-
         log.set(
             payment={
                 "subscription_id": checkout_session.session_id,
-                "plan_name": plan_name,
+                "plan_name": plan.name,
                 "status": "created",
                 "provider": "dodo",
             }
@@ -870,9 +872,51 @@ class DodoPaymentService:
     async def get_invoice_pdf_bytes(self, user_id: str, payment_id: str) -> bytes:
         """Return the PDF bytes for one of this user's payments; ownership is checked first.
 
-        Dodo is the ledger, so ownership is settled against Dodo's own payment
-        record: a payment whose subscription is not one of this user's is a 404,
-        never a leak of another customer's invoice.
+        A payment that is not this user's is a 404, never a leak of another customer's invoice.
+        """
+        await self._own_payment(user_id, payment_id)
+
+        def _download() -> bytes:
+            return self.client.invoices.payments.retrieve(payment_id).read()
+
+        try:
+            return await asyncio.to_thread(_download)
+        except NotFoundError as e:
+            raise HTTPException(404, INVOICE_NOT_FOUND) from e
+        except Exception as e:
+            log.error(
+                f"{LogTag.PAYMENT} Error downloading invoice PDF",
+                error_type=type(e).__name__,
+                error=str(e),
+                user_id=user_id,
+                payment_id=payment_id,
+            )
+            raise HTTPException(502, f"Payment service error: {e!s}") from e
+
+    async def get_payment(self, user_id: str, payment_id: str) -> PaymentDetail:
+        """Return one of this user's charges in full: how it ended, why it failed, and what was given back."""
+        payment = await self._own_payment(user_id, payment_id)
+        return PaymentDetail(
+            payment_id=payment.payment_id,
+            status=payment.status,
+            amount=payment.total_amount,
+            currency=payment.currency,
+            created_at=payment.created_at,
+            card_last_four=payment.card_last_four,
+            error_code=payment.error_code,
+            error_message=payment.error_message,
+            refunds=[
+                PaymentRefund(
+                    status=refund.status, amount=refund.amount, created_at=refund.created_at
+                )
+                for refund in payment.refunds
+            ],
+        )
+
+    async def _own_payment(self, user_id: str, payment_id: str) -> Payment:
+        """Return Dodo's record of a payment whose subscription is this user's; a 404 for any other.
+
+        Dodo is the ledger, so ownership is settled against its own record of the payment.
         """
         subscriptions = await subscription_repository.list_for_user(user_id)
         own_ids = {sub.dodo_subscription_id for sub in subscriptions if sub.dodo_subscription_id}
@@ -893,23 +937,7 @@ class DodoPaymentService:
             raise HTTPException(502, f"Payment service error: {e!s}") from e
         if getattr(payment, "subscription_id", None) not in own_ids:
             raise HTTPException(404, INVOICE_NOT_FOUND)
-
-        def _download() -> bytes:
-            return self.client.invoices.payments.retrieve(payment_id).read()
-
-        try:
-            return await asyncio.to_thread(_download)
-        except NotFoundError as e:
-            raise HTTPException(404, INVOICE_NOT_FOUND) from e
-        except Exception as e:
-            log.error(
-                f"{LogTag.PAYMENT} Error downloading invoice PDF",
-                error_type=type(e).__name__,
-                error=str(e),
-                user_id=user_id,
-                payment_id=payment_id,
-            )
-            raise HTTPException(502, f"Payment service error: {e!s}") from e
+        return payment
 
     async def get_subscription_details(
         self, user_id: str, history_limit: int = PAYMENT_HISTORY_LIMIT

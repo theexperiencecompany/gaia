@@ -91,6 +91,9 @@ NEVER_EXPOSED = [
     "run_on_device",
     # billing
     "create_upgrade_link",
+    "get_billing_link",
+    "get_payment_details",
+    "save_invoice",
     # bound to a conversation or the user's screen
     "create_artifact",
     "search_uploaded_files",
@@ -102,6 +105,8 @@ NEVER_EXPOSED = [
     "generate_image",
     "create_workflow",
     "create_support_ticket",
+    # an email to our team in the user's name
+    "send_support_request",
     # a tracked todo's recurring executor runs outlive a revoke and skip the ask-turn limit
     "complete_tracked_todo",
     "create_tracked_todo",

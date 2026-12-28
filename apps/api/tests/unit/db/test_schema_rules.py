@@ -31,10 +31,12 @@ from app.db.tables.schema_rules import (
     _usable_for,
     apply_schema_rules,
 )
+from app.db.timeline_rules import NotRecorded, Records
 
 
 class _Base(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
+    timeline = NotRecorded("a test table")
 
 
 class _Owner(_Base):
@@ -251,3 +253,33 @@ def test_apply_schema_rules_refuses_a_class_mapped_to_something_other_than_a_tab
     Base.registry.map_imperatively(Joined, parents.join(kids, parents.c.id == kids.c.kid_id))
     with pytest.raises(TypeError, match="Joined maps something other than a table"):
         apply_schema_rules(Base, Base.metadata)
+
+
+def _mapped(**declared: object) -> type[DeclarativeBase]:
+    """Return a base holding one table that declares what is given, and nothing else."""
+    base = type("Lone", (DeclarativeBase,), {"metadata": MetaData()})
+    fields = {
+        "__tablename__": "things",
+        "__annotations__": {"id": Mapped[str]},
+        "id": mapped_column(Text, primary_key=True),
+        "__doc__": "A thing.",
+        **declared,
+    }
+    type("Thing", (base,), fields)
+    return base
+
+
+def test_a_table_that_never_says_what_it_tells_the_timeline_does_not_load() -> None:
+    silent = _mapped()
+    with pytest.raises(TypeError) as refused:
+        apply_schema_rules(silent, silent.metadata)
+    assert str(refused.value) == (
+        "Thing declares no timeline: say what a change to things means to the user with Records or"
+        " RecordsWork, or why it is no news with NotRecorded (app/db/timeline_rules.py)"
+    )
+
+
+def test_a_timeline_that_names_a_column_the_table_lacks_does_not_load() -> None:
+    wrong = _mapped(timeline=Records("thing", changes=["colour"], owner="id"))
+    with pytest.raises(TypeError, match="things.timeline names no such column: colour"):
+        apply_schema_rules(wrong, wrong.metadata)

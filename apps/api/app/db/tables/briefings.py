@@ -28,6 +28,7 @@ from app.constants.briefing import (
 )
 from app.constants.desk_buckets import DeskBucket
 from app.constants.notifications import DELIVERY_CHANNEL_TYPES
+from app.constants.timeline import BRIEF_MAY_TAKE_SECONDS, Kind, Result
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import IdIssuer, external_id
 from app.db.tables.columns import (
@@ -50,6 +51,7 @@ from app.db.tables.columns import (
     updated_at_column,
     user_id_column,
 )
+from app.db.timeline_rules import ANY_VALUE, NotRecorded, Records, RecordsWork
 from app.models.brief_document_models import BriefDelivery, DeliveryStep
 from app.models.brief_item_models import ItemState
 from app.models.brief_preference_models import BriefPreferenceKind
@@ -72,6 +74,17 @@ class BriefingRow(Base):
     """One user's brief for one local date and kind, with its edition and delivery progress."""
 
     __tablename__ = "briefings"
+    timeline = RecordsWork(
+        Kind.BRIEF_SENT,
+        key=["id"],
+        on="id",
+        name="kind",
+        state=["delivery_completed_at"],
+        results={"": Result.OPEN, ANY_VALUE: Result.DONE},
+        ended="delivery_completed_at",
+        may_take_seconds=BRIEF_MAY_TAKE_SECONDS,
+        details=["date", "form", "delivered_channels"],
+    )
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
@@ -144,6 +157,7 @@ class BriefingStateRow(Base):
     """A user's brief settings and the brief engine's state between runs: one row per user."""
 
     __tablename__ = "briefing_state"
+    timeline = Records("brief_settings", changes=["schedule", "wind_down_date"], id="user_id")
 
     user_id: Mapped[str] = user_id_column()
     schedule: Mapped[dict[str, object]] = mapped_column(
@@ -178,6 +192,7 @@ class BriefingShuffleBagRow(Base):
     """One shuffle bag's state for a user: the member order and how far the draws have gone."""
 
     __tablename__ = "briefing_state_shuffle_bags"
+    timeline = NotRecorded("which greeting comes next")
 
     user_id: Mapped[str] = mapped_column(
         Text, ForeignKey("briefing_state.user_id", ondelete="CASCADE"), nullable=False
@@ -198,6 +213,7 @@ class PendingBriefItemRow(Base):
     """A run result held for the user's next brief, kept 30 days."""
 
     __tablename__ = "pending_brief_items"
+    timeline = Records("held_for_brief", name="source_title", changes=["source"])
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
@@ -261,6 +277,7 @@ class ScoutRecipeRow(Base):
     """A learned watch for one integration's tool list: shared when user_id is NULL, else that user's."""
 
     __tablename__ = "scout_recipes"
+    timeline = NotRecorded("how GAIA reads an app for the brief")
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     integration_id: Mapped[str] = mapped_column(
@@ -289,6 +306,7 @@ class ScoutRow(Base):
     """What GAIA learned to watch in one of a user's integrations for the brief."""
 
     __tablename__ = "scouts"
+    timeline = Records("app_watch", changes=["status", "down_since"], id="integration_id")
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
@@ -318,6 +336,9 @@ class BriefAppPreferenceRow(Base):
     """A rule the user set in chat for how the brief reads one of their apps."""
 
     __tablename__ = "brief_app_preferences"
+    timeline = Records(
+        "brief_rule", keeps_name=True, name="integration_id", changes=["kind", "rule"]
+    )
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
@@ -339,6 +360,7 @@ class SignalMemoryRow(Base):
     """One outside item a user's scouts have seen, and when the brief last showed it; kept 90 days."""
 
     __tablename__ = "signal_memory"
+    timeline = NotRecorded("which outside items a brief has already shown")
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
@@ -395,6 +417,7 @@ class EmailVerdictRow(Base):
     """The Inbox desk's judgment of one email for one user, kept 48 hours."""
 
     __tablename__ = "email_verdicts"
+    timeline = NotRecorded("a two-day cache of how one email was sorted")
 
     user_id: Mapped[str] = user_id_column()
     message_id: Mapped[str] = mapped_column(Text, nullable=False)

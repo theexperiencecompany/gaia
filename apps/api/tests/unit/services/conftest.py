@@ -145,7 +145,15 @@ def _make_webhook_event(event_type: str, data: dict[str, Any]) -> dict[str, Any]
 
 
 @pytest.fixture
-def mock_webhook_subscription_repository():
+def mock_webhook_plan_repository() -> Iterator[MagicMock]:
+    """Mock the plan catalogue the billing writer checks a new Dodo subscription against."""
+    with patch("app.services.payments.subscription_events.plan_repository") as mock_repo:
+        mock_repo.get_pro_by_product_id = AsyncMock(return_value=MagicMock())
+        yield mock_repo
+
+
+@pytest.fixture
+def mock_webhook_subscription_repository(mock_webhook_plan_repository):
     """Mock the repository behind subscription_events, the one writer of rows.
 
     By default the subscription already exists as an active row with no
@@ -199,7 +207,7 @@ class OwedEffects:
         """Run the owed effects of kind through their real handlers, as the outbox drain would."""
         for payload in self.payloads:
             if isinstance(payload, kind):
-                await EFFECTS[payload.effect](payload.model_dump(mode="json"))
+                await EFFECTS[payload.effect].run(payload.model_dump(mode="json"))
 
 
 @pytest.fixture

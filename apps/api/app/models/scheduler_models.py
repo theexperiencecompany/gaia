@@ -57,6 +57,8 @@ class TaskOutcome(str, Enum):
     ENTITLEMENT_BLOCKED = "entitlement_blocked"
     #: The owner's account is being deleted: the occurrence is missed, the series carries on.
     OWNER_LEAVING = "owner_leaving"
+    #: Another job holds this occurrence, or the task moved on from it: nothing was done here.
+    NOT_CLAIMED = "not_claimed"
 
 
 class EnqueueOutcome(str, Enum):

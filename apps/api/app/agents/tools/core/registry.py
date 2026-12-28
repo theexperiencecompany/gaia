@@ -8,6 +8,7 @@ from langchain_core.tools import BaseTool
 from app.config.oauth_config import all_integrations
 from app.config.settings import settings
 from app.constants.browser import BROWSER_TOOL_CATEGORY, BrowserTool
+from app.constants.catalog import CATALOG_WARMUP_CONCURRENCY
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
 from app.models.execute_models import ToolEffect
@@ -397,6 +398,8 @@ class ToolRegistry:
             account_tools,
             artifact_tool,
             browser_tools,
+            chat_tool,
+            code_tool,
             context_tool,
             day_review_tools,
             desktop_tools,
@@ -418,6 +421,7 @@ class ToolRegistry:
             skill_tools,
             subscription_tool,
             support_tool,
+            timeline_tool,
             todo_tool,
             tracked_todo_tools,
             weather_tool,
@@ -555,7 +559,9 @@ class ToolRegistry:
                 consent_label="Your installed skills",
             ),
             risk=CategoryRisk(
-                read_tools=frozenset({"list_installed_skills"}), destructive_tools=set()
+                # Installing, creating and updating ask in every HIL mode (ALWAYS_ASK_TOOLS).
+                read_tools=frozenset({"list_installed_skills"}),
+                destructive_tools=set(),
             ),
         )
 
@@ -601,9 +607,11 @@ class ToolRegistry:
         if settings.deployment.gaia_support:
             self._add_category(
                 "support",
-                # The ticket is a draft card the user submits in the chat.
-                tools=[support_tool.create_support_ticket],
-                risk=CategoryRisk(read_tools=frozenset(), destructive_tools=set()),
+                # A draft card the user submits, or sent for them where no card can be: that one asks.
+                tools=[*support_tool.tools],
+                risk=CategoryRisk(
+                    read_tools=frozenset(), destructive_tools={"send_support_request"}
+                ),
             )
         # A checkout link is inert until the user chooses to pay it, so nothing
         # here is destructive — gating "show me how to upgrade" behind an
@@ -616,7 +624,26 @@ class ToolRegistry:
                 consent_label="Your GAIA plan",
             ),
             risk=CategoryRisk(
-                read_tools=frozenset({"get_subscription_details"}), destructive_tools=set()
+                read_tools=frozenset(
+                    {"get_subscription_details", "get_payment_details", "get_billing_link"}
+                ),
+                destructive_tools=set(),
+            ),
+        )
+        if settings.CODE_MAP_URL is not None:
+            self._add_category(
+                "own_code",
+                tools=[*code_tool.tools],
+                options=CategoryOptions(internal=True),
+                risk=CategoryRisk(read_tools=frozenset({"read_own_code"}), destructive_tools=set()),
+            )
+        # What GAIA did and why, failures included: never an outside app's to read.
+        self._add_category(
+            "timeline",
+            tools=[*timeline_tool.tools, *chat_tool.tools],
+            options=CategoryOptions(internal=True),
+            risk=CategoryRisk(
+                read_tools=frozenset({"timeline", "read_chat"}), destructive_tools=set()
             ),
         )
         self._add_category(
@@ -850,6 +877,7 @@ class ToolRegistry:
 
         catalog_batch: list[tuple[str, list[RawToolMetadata]]] = []
         total = 0
+        warmup_slots = asyncio.Semaphore(CATALOG_WARMUP_CONCURRENCY)
 
         async def load_metadata(
             integration: OAuthIntegration,
@@ -862,46 +890,47 @@ class ToolRegistry:
             space = subagent_config.tool_space
             specific = subagent_config.specific_tools
             exclude = set(subagent_config.exclude_tools or [])
-            try:
-                raw_tools = await composio_service.get_raw_tools_metadata(
-                    tool_kit=toolkit, specific_tools=specific
-                )
-            except Exception as e:
-                log.error(
-                    f"{LogTag.TOOL} Failed to load catalog metadata",
-                    toolkit=toolkit,
-                    error_type=type(e).__name__,
-                )
-                return
+            async with warmup_slots:
+                try:
+                    raw_tools = await composio_service.get_raw_tools_metadata(
+                        tool_kit=toolkit, specific_tools=specific
+                    )
+                except Exception as e:
+                    log.error(
+                        f"{LogTag.TOOL} Failed to load catalog metadata",
+                        toolkit=toolkit,
+                        error_type=type(e).__name__,
+                    )
+                    return
 
-            metas = [
-                _CatalogToolMeta(name=t.slug, description=getattr(t, "description", "") or "")
-                for t in raw_tools
-                if t.slug not in exclude
-            ]
-            if not metas:
-                return
+                metas = [
+                    _CatalogToolMeta(name=t.slug, description=t.description)
+                    for t in raw_tools
+                    if t.slug not in exclude
+                ]
+                if not metas:
+                    return
 
-            # Reuse the existing indexing path; it only reads .name/.description
-            # and is idempotent via the content-hash diff, so the
-            # later per-provider register_provider_tools re-index is a no-op.
-            try:
-                await index_tools_to_store([(m, space) for m in metas])
-            except Exception as e:
-                log.error(
-                    f"{LogTag.TOOL} Failed to index catalog metadata",
-                    toolkit=toolkit,
-                    error_type=type(e).__name__,
-                )
-                return
+                # Reuse the existing indexing path; it only reads .name/.description
+                # and is idempotent via the content-hash diff, so the
+                # later per-provider register_provider_tools re-index is a no-op.
+                try:
+                    await index_tools_to_store([(m, space) for m in metas])
+                except Exception as e:
+                    log.error(
+                        f"{LogTag.TOOL} Failed to index catalog metadata",
+                        toolkit=toolkit,
+                        error_type=type(e).__name__,
+                    )
+                    return
 
-            catalog_batch.append(
-                (
-                    integration.id,
-                    [{"name": m.name, "description": m.description} for m in metas],
+                catalog_batch.append(
+                    (
+                        integration.id,
+                        [{"name": m.name, "description": m.description} for m in metas],
+                    )
                 )
-            )
-            total += len(metas)
+                total += len(metas)
 
         # return_exceptions so one toolkit's failure can't abort the whole
         # population run and leave the catalog half-indexed.

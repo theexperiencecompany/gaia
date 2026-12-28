@@ -50,7 +50,7 @@ FACTS = """const facts = (e, withDefault = true) => {
     ancestry: (() => {
       const marks = [];
       for (let a = e, depth = 0; a && a.nodeType === 1 && depth < 8; a = a.parentElement, depth++) {
-        marks.push(...[a.id, ...a.classList].filter(Boolean).map(m => m.toLowerCase()));
+        marks.push(...[attr(a, 'id'), ...attr(a, 'class').split(/\\s+/)].filter(Boolean).map(m => m.toLowerCase()));
       }
       return marks;
     })(),

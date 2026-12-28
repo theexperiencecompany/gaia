@@ -727,6 +727,8 @@ export class GaiaClient {
         {
           headers: {
             "X-Bot-API-Key": this.apiKey,
+            "X-Bot-Platform": platform,
+            "X-Bot-Platform-User-Id": platformUserId,
           },
         },
       );

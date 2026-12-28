@@ -82,10 +82,20 @@ class TestResolveOAuthClient:
 
         assert client is None
 
-    async def test_a_localhost_api_never_offers_its_metadata_document(
-        self, monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize(
+        "host",
+        [
+            "http://localhost:8000",
+            "https://localhost:8000",
+            "http://0.0.0.0:8000",
+            "http://[::]:8000",
+            "http://api.gaia.test",
+        ],
+    )
+    async def test_an_api_no_authorization_server_can_fetch_never_offers_its_metadata_document(
+        self, monkeypatch: pytest.MonkeyPatch, host: str
     ) -> None:
-        monkeypatch.setattr(settings, "HOST", "http://localhost:8000")
+        monkeypatch.setattr(settings, "HOST", host)
 
         client = await resolve_oauth_client(
             _store(), INTEGRATION_ID, _config(), _discovery(metadata_document=True)

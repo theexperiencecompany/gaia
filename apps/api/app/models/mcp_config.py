@@ -92,6 +92,16 @@ class OAuthStateOwner(BaseModel):
     integration_id: str
 
 
+class McpGrant(BaseModel):
+    """What an MCP server's callback carried: the state it answers, the code to exchange and its issuer."""
+
+    model_config = ConfigDict(frozen=True)
+
+    state: str
+    code: str
+    iss: str | None = None
+
+
 class MCPUseServerConfig(TypedDict, total=False):
     """One entry under ``mcpServers`` in the config handed to ``mcp_use``.
 

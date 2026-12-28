@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from string import Formatter
 
+from app.agents.tools.core.shown_args import shown_args
 from app.constants.hil_descriptions import (
     HIL_DESCRIPTION_MAX_DETAILS,
     HIL_DESCRIPTION_MAX_LIST_ITEMS,
@@ -61,8 +62,9 @@ def describe_call(
     amended_args is the call the user approved with a change; the facts that differ from it
     are the changes.
     """
-    spec = _spec(tool_name, args, integration_name)
-    facts = _facts(spec, args, clock)
+    shown = shown_args(args, validated=True)
+    spec = _spec(tool_name, shown, integration_name)
+    facts = _facts(spec, shown, clock)
     phrase = _phrase(spec, facts)
     if account:
         phrase += f" as {account}"
@@ -73,15 +75,20 @@ def describe_call(
         details=(
             details if tool_name in HIL_TOOL_DESCRIPTIONS else details[:HIL_DESCRIPTION_MAX_DETAILS]
         ),
-        changes=[] if amended_args is None else _changed(facts, _facts(spec, amended_args, clock)),
+        changes=(
+            []
+            if amended_args is None
+            else _changed(facts, _facts(spec, shown_args(amended_args, validated=True), clock))
+        ),
     )
 
 
 def readable_args(tool_name: str, args: Mapping[str, object]) -> dict[str, object]:
-    """Return the arguments a person may read in full, without the ones only GAIA uses."""
+    """Return the arguments a person may read in full, credentials masked, without the ones only GAIA uses."""
     spec = HIL_TOOL_DESCRIPTIONS.get(tool_name)
     internal = spec.internal if spec is not None else frozenset[str]()
-    return {key: value for key, value in args.items() if key not in internal}
+    shown = shown_args(args, validated=True)
+    return {key: value for key, value in shown.items() if key not in internal}
 
 
 def call_titles(tool_name: str, args: Mapping[str, object]) -> tuple[str, ...]:
@@ -173,7 +180,7 @@ def _values(args: Mapping[str, object], key: str) -> list[str]:
         return _items(_nested(args, key.split(".")))
     # The one key with []. (events[].summary) splits alike under rsplit or any maxsplit.
     list_key, sub_key = key.split(_EACH, 1)  # pragma: no mutate
-    rows = args.get(list_key)
+    rows = _nested(args, list_key.split("."))
     if not isinstance(rows, list):
         return []
     return [item for row in rows for item in _items(_nested(row, sub_key.split(".")))]

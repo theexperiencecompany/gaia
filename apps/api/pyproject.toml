@@ -8,7 +8,7 @@ requires-python = ">=3.12"
 dependencies = [
   "gaia-shared",
   "uvloop>=0.21.0; sys_platform != 'win32'",
-  "pydantic>=2.12.3",
+  "pydantic>=2.14.4",
   "stackprinter>=0.2.12",
   "beartype>=0.21.0",
   "meteorjson[orjson]>=3.13.0",
@@ -125,7 +125,6 @@ dev = [
   "pytest-cov>=6.0",
   "pytest-mock>=3.14.0",
   "respx>=0.22.0",
-  "freezegun>=1.5.0",
   "pyyaml>=6.0.3",
   "fakeredis[lua]>=2.0.0",
   "pytest-xdist>=3.8.0",
@@ -365,6 +364,14 @@ ignore_imports = [
   "app.config.oauth_config -> app.agents.prompts.memory_prompts",
   "app.config.oauth_config -> app.agents.prompts.subagent_prompts",
 ]
+
+[[tool.importlinter.contracts]]
+# A plain change is written by its table's trigger and everything else by the doors in
+# app.services.timeline, so no feature writes an entry by hand and none can forget to.
+name = "the timeline is written only by app.services.timeline"
+type = "protected"
+protected_modules = ["app.db.repositories.timeline_entries"]
+allowed_importers = ["app.services.timeline"]
 
 [[tool.importlinter.contracts]]
 # The browser host is its own deployable: the CDP gate and its rules run there,

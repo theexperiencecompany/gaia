@@ -17,12 +17,12 @@ from urllib.parse import urljoin, urlparse
 
 from bs4 import BeautifulSoup
 from pydantic import BaseModel, ConfigDict
-import tldextract
 
 from app.constants.cache import FAVICON_CACHE_TTL
 from app.constants.log_tags import LogTag
 from app.db.redis import get_cache, set_cache
 from app.utils.mcp_oauth_utils import mcp_http_client
+from app.utils.sites import host_of, registrable_domain
 from shared.py.wide_events import log
 
 IconFormat = Literal["png", "svg", "ico", "other"]
@@ -140,7 +140,8 @@ async def _fetch_smithery_icon(server_url: str) -> str | None:
 
 def legacy_favicon_url(server_url: str) -> str | None:
     """Google's favicon service keyed by the registered domain; None for an IP, localhost or empty host."""
-    domain = tldextract.extract(server_url).top_domain_under_public_suffix
+    host = host_of(server_url)
+    domain = registrable_domain(host, private_suffixes=False) if host else None
     return GOOGLE_FAVICON_URL.format(domain=domain) if domain else None
 
 

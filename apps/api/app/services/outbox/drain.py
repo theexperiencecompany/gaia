@@ -23,12 +23,17 @@ from app.constants.outbox import (
     OutboxEffect,
     OutboxOutcome,
 )
+from app.constants.timeline import Who
 from app.db.repositories.account_deletions import account_deletion_repository
 from app.db.repositories.outbox import outbox_repository
+from app.db.timeline_context import caused_by
 from app.models.outbox_models import OutboxDocument
+from app.models.timeline_models import Outcome
 from app.services.outbox.effects import EFFECTS
 from app.services.outbox.errors import EffectGivenUpError
 from app.services.outbox.metrics import OUTBOX_EFFECT_TOTAL
+from app.services.timeline.failure import failure_of
+from app.services.timeline.job import OpenJob, Work, WorkAttempt, open_work
 from shared.py.wide_events import log
 
 _NEVER_REPORTED = "every attempt ended without an outcome: the drainer died running it"
@@ -41,17 +46,14 @@ async def drain_outbox() -> Counter[OutboxOutcome]:
 
 
 async def _attempt(row: OutboxDocument) -> OutboxOutcome:
+    opened = await _opened(row)
     if row.attempts > OUTBOX_MAX_ATTEMPTS:
-        return await _settle_failure(row, _NEVER_REPORTED, given_up=True)
+        return await _settle_failure(row, EffectGivenUpError(_NEVER_REPORTED), opened)
     try:
-        async with asyncio.timeout(OUTBOX_EFFECT_TIMEOUT.total_seconds()):
-            if await _withheld(row):
-                log.info(f"{LogTag.MAIL} Email to a locked account not sent", outbox_id=row.id)
-            else:
-                await EFFECTS[row.effect](row.payload)
+        with caused_by(opened.key if opened else row.cause):
+            ended = await _run(row)
     except Exception as error:
-        given_up = isinstance(error, EffectGivenUpError) or row.attempts >= OUTBOX_MAX_ATTEMPTS
-        return await _settle_failure(row, f"{type(error).__name__}: {error}", given_up=given_up)
+        return await _settle_failure(row, error, opened)
     if not await outbox_repository.complete(row.id, row.attempts):
         log.warning(
             f"{LogTag.WORKER} Outbox effect finished after its claim lapsed",
@@ -59,8 +61,32 @@ async def _attempt(row: OutboxDocument) -> OutboxOutcome:
             effect=row.effect.value,
             attempt=row.attempts,
         )
+    if opened is not None and ended is not None:
+        await opened.end(ended)
     OUTBOX_EFFECT_TOTAL.labels(row.effect.value, OutboxOutcome.DONE.value).inc()
     return OutboxOutcome.DONE
+
+
+async def _opened(row: OutboxDocument) -> OpenJob | None:
+    """Open the row's timeline entry when its effect declares one; a retry is another try of it."""
+    work = EFFECTS[row.effect].timeline
+    if not isinstance(work, Work):
+        return None
+    attempt = WorkAttempt(
+        run=row.id,
+        who=row.started_by or Who.SYSTEM,
+        cause=row.cause,
+        timeout_seconds=OUTBOX_LEASE.total_seconds(),
+    )
+    return await open_work(work, row.payload, attempt, user_id=row.user_id)
+
+
+async def _run(row: OutboxDocument) -> Outcome | None:
+    async with asyncio.timeout(OUTBOX_EFFECT_TIMEOUT.total_seconds()):
+        if await _withheld(row):
+            log.info(f"{LogTag.MAIL} Email to a locked account not sent", outbox_id=row.id)
+            return None
+        return await EFFECTS[row.effect].run(row.payload)
 
 
 async def _withheld(row: OutboxDocument) -> bool:
@@ -79,11 +105,24 @@ def retry_delay(attempt: int) -> timedelta:
     return min(OUTBOX_RETRY_BASE * (1 << (attempt - 1)), OUTBOX_RETRY_MAX)
 
 
-async def _settle_failure(row: OutboxDocument, error: str, *, given_up: bool) -> OutboxOutcome:
+async def _settle_failure(
+    row: OutboxDocument, failure: Exception, opened: OpenJob | None
+) -> OutboxOutcome:
+    given_up = isinstance(failure, EffectGivenUpError) or row.attempts >= OUTBOX_MAX_ATTEMPTS
+    error = (
+        str(failure)
+        if row.attempts > OUTBOX_MAX_ATTEMPTS
+        else f"{type(failure).__name__}: {failure}"
+    )
     retry_in = None if given_up else retry_delay(row.attempts)
     await outbox_repository.settle_failure(
         row.id, row.attempts, error[:OUTBOX_ERROR_MAX_CHARS], retry_in
     )
+    if opened is not None:
+        if retry_in is None:
+            await opened.end(failure_of(failure))
+        else:
+            await opened.retry(failure, retry_in)
     fields = {
         "outbox_id": row.id,
         "effect": row.effect.value,

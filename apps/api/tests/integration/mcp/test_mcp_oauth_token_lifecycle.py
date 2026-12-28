@@ -22,7 +22,7 @@ import pytest
 
 from app.config.settings import settings
 from app.constants.integrations import IntegrationStatus
-from app.models.mcp_config import MCPConfig, OAuthDiscovery
+from app.models.mcp_config import MCPConfig, McpGrant, OAuthDiscovery
 from app.services.mcp import mcp_token_store
 from app.services.mcp.mcp_client import MCPClient
 from app.services.mcp.mcp_oauth import build_oauth_auth_url, handle_oauth_callback
@@ -198,8 +198,7 @@ async def _connect(store: MCPTokenStore, server: _FakeAuthorizationServer) -> No
     await handle_oauth_callback(
         store,
         INTEGRATION_ID,
-        code=server.issue_code(client_id),
-        state="state-token",
+        grant=McpGrant(state="state-token", code=server.issue_code(client_id)),
         redirect_uri=REDIRECT_URI,
         connect_after_oauth=AsyncMock(),
     )

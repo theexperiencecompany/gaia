@@ -1027,7 +1027,7 @@ async def ask_once(
                 args=call.args,
                 account=call.account,
                 summary=description.headline,
-                preview=call_preview(call.args),
+                preview=call_preview(readable_args(call.name, call.args)),
                 about=integration_name,
                 owner_agent=ledger_call.owner_agent,
                 proposing_run_id=ledger_call.stream_id,

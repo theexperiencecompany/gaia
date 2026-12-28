@@ -90,6 +90,7 @@ export type ServerEventName =
   | "memory:cleared"
   | "memory:created"
   | "memory:document_updated"
+  | "memory:imported"
   | "memory:item_deleted"
   | "memory:updated"
   | "notes:created"
@@ -1121,6 +1122,14 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+  };
+  "memory:imported": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "source": "chatgpt" | "claude" | "other";
+    "added_count": number;
+    "updated_count": number;
   };
   "memory:item_deleted": {
     "actor": "user" | "staff" | "agent";

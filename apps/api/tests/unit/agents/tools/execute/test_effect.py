@@ -13,8 +13,8 @@ from app.agents.llm.client import SILENT_LLM_CONFIG, StructuredCallOptions
 from app.agents.llm.lane import ModelLane
 from app.agents.tools.execute.effect import (
     _ReadOnlyJudgement,
+    app_write_refusal,
     classifier_fingerprint,
-    declared_effect,
     effect_refusal,
     run_effect,
     tool_effect,
@@ -23,10 +23,11 @@ from app.agents.tools.execute.effect import (
     writes_to_an_app,
 )
 from app.agents.tools.execute.resolver import ResolvedTool
-from app.constants.hil import COMPOSIO_TAGS_METADATA_KEY, HIL_LLM_TIMEOUT_SECONDS
+from app.constants.hil import HIL_LLM_TIMEOUT_SECONDS
 from app.constants.llm import LLMProviderName, ModelUse
+from app.constants.log_tags import LogTag
 from app.models.agent_models import AgentConfigurable
-from app.models.execute_models import AllowedEffect, DispatchErrorKind, ToolEffect
+from app.models.execute_models import AllowedEffect, DispatchError, DispatchErrorKind, ToolEffect
 from app.models.hil_models import ToolReadOnlyVerdict
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 from tests.factories import make_tool
@@ -66,48 +67,30 @@ class TestWritesToAnApp:
         assert await writes_to_an_app(None) is False
 
 
-class TestDeclaredEffect:
-    def test_an_mcp_read_only_hint_declares_a_read(self) -> None:
-        assert declared_effect(make_tool(metadata=READ_ONLY_HINT)) is ToolEffect.READ
+class TestAppWriteRefusal:
+    async def test_an_apps_write_is_refused_and_says_so(self) -> None:
+        tool = make_tool("GMAIL_SEND_EMAIL")
 
-    def test_a_read_only_hint_that_is_also_destructive_declares_a_write(self) -> None:
-        annotations = {"readOnlyHint": True, "destructiveHint": True}
-        tool = make_tool(metadata={MCP_ANNOTATIONS_METADATA_KEY: annotations})
-        assert declared_effect(tool) is ToolEffect.WRITE
+        with patch(f"{MODULE}.log") as log:
+            refusal = await app_write_refusal(_resolved(tool, ToolEffect.WRITE))
 
-    @pytest.mark.parametrize("annotations", [{"readOnlyHint": False}, {"readOnlyHint": "true"}])
-    def test_a_read_only_hint_that_is_not_true_declares_a_write(
-        self, annotations: dict[str, object]
-    ) -> None:
-        tool = make_tool(metadata={MCP_ANNOTATIONS_METADATA_KEY: annotations})
-        assert declared_effect(tool) is ToolEffect.WRITE
-
-    @pytest.mark.parametrize("annotations", [{}, {"title": "x"}, {"destructiveHint": False}])
-    def test_annotations_without_a_read_only_hint_are_silent(
-        self, annotations: dict[str, object]
-    ) -> None:
-        tool = make_tool(metadata={MCP_ANNOTATIONS_METADATA_KEY: annotations})
-        assert declared_effect(tool) is None
-
-    def test_a_composio_read_only_tag_declares_a_read(self) -> None:
-        tags = ["important", "openWorldHint", "readOnlyHint"]
-        assert declared_effect(make_tool(metadata={COMPOSIO_TAGS_METADATA_KEY: tags})) is (
-            ToolEffect.READ
+        assert refusal == DispatchError(
+            kind=DispatchErrorKind.READ_ONLY,
+            detail=(
+                "'GMAIL_SEND_EMAIL' can change a connected app, and this run may only read from apps."
+            ),
+            hint=(
+                "Nothing was run. Do not retry it. Use a tool that only reads, "
+                "or tell the user this needs write access."
+            ),
+        )
+        log.warning.assert_called_once_with(
+            f"{LogTag.TOOL} app write refused on an apps-read-only space",
+            tool_name="GMAIL_SEND_EMAIL",
         )
 
-    @pytest.mark.parametrize("write_tag", ["destructiveHint", "updateHint", "createHint"])
-    def test_a_composio_write_tag_beats_a_read_only_tag(self, write_tag: str) -> None:
-        tags = ["readOnlyHint", write_tag]
-        tool = make_tool(metadata={COMPOSIO_TAGS_METADATA_KEY: tags})
-        assert declared_effect(tool) is ToolEffect.WRITE
-
-    def test_a_composio_tool_tagged_without_read_only_declares_a_write(self) -> None:
-        tool = make_tool(metadata={COMPOSIO_TAGS_METADATA_KEY: ["important", "tasks"]})
-        assert declared_effect(tool) is ToolEffect.WRITE
-
-    @pytest.mark.parametrize("metadata", [None, {}, {COMPOSIO_TAGS_METADATA_KEY: "readOnlyHint"}])
-    def test_no_metadata_is_silent(self, metadata: dict[str, object] | None) -> None:
-        assert declared_effect(make_tool(metadata=metadata)) is None
+    async def test_an_apps_read_runs(self) -> None:
+        assert await app_write_refusal(_resolved(make_tool("LIST"), ToolEffect.READ)) is None
 
 
 class TestVoicesWriteIntent:

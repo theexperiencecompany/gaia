@@ -1,7 +1,10 @@
 """Scout work ahead of a brief: learn a newly connected integration, refresh a brief's scouts before its slot."""
 
+from app.constants.timeline import Why
 from app.db.repositories.users import user_repository
 from app.db.repositories.workflows import workflow_repository
+from app.models.scout_models import ScoutOutcome
+from app.models.timeline_models import Outcome, done, nothing
 from app.services.briefing.scouts.lifecycle import forget_integration
 from app.services.briefing.scouts.service import learn_connected_integration, refresh_scouts
 from app.utils.occurrence import occurrence_stamp
@@ -9,7 +12,7 @@ from app.workers.task_envelope import ArqJobContext
 from shared.py.wide_events import log
 
 
-async def learn_scout_task(_ctx: ArqJobContext, user_id: str, integration_id: str) -> str:
+async def learn_scout_task(_ctx: ArqJobContext, user_id: str, integration_id: str) -> Outcome:
     """Scout the new integration once; a failure raises so the job records it."""
     log.set(user_id=user_id, integration_id=integration_id)
     user = await user_repository.get(user_id)
@@ -18,7 +21,9 @@ async def learn_scout_task(_ctx: ArqJobContext, user_id: str, integration_id: st
     result = await learn_connected_integration(user, integration_id)
     outcome = result.outcome.value if result is not None else "not_scouted"
     log.set_ns("scouts", learn_outcome=outcome)
-    return f"learn_scout {integration_id}: {outcome}"
+    if result is None or result.outcome is ScoutOutcome.SKIPPED:
+        return nothing(Why.NOT_FOR_GAIA, app=integration_id)
+    return done(app=integration_id, outcome=outcome)
 
 
 async def forget_scout_task(_ctx: ArqJobContext, user_id: str, integration_id: str) -> str:

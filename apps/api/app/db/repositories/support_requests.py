@@ -5,6 +5,8 @@ visitor's ticket has no owning user; the listings are scoped to their user by th
 with an optional status filter and newest-first pagination.
 """
 
+from datetime import datetime
+
 from sqlalchemy import ColumnElement, or_
 
 from app.db.repositories.postgres_base import DESCENDING, PostgresRepository
@@ -50,6 +52,12 @@ class SupportRequestsRepository(PostgresRepository[SupportRequestDocument, Suppo
     ) -> int:
         """Count a user's requests, optionally in one status."""
         return await self._count(*_user_filter(user_id, status))
+
+    async def count_since(self, user_id: str, since: datetime) -> int:
+        """Count the requests a user has sent since a moment."""
+        return await self._count(
+            SupportRequestRow.user_id == user_id, SupportRequestRow.created_at >= since
+        )
 
     async def attachment_urls_for_user(self, user_id: str) -> list[str]:
         """Return where every file the user attached to a request is stored."""

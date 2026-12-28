@@ -28,7 +28,6 @@ class CreateCustomIntegrationRequest(BaseModel):
     server_url: str = Field(..., description="MCP server URL")
     requires_auth: bool = Field(False)
     auth_type: Literal["none", "oauth", "bearer"] | None = Field(None)
-    is_public: bool = Field(False)
     bearer_token: str | None = Field(None)
 
     @field_validator("server_url")
@@ -57,7 +56,6 @@ class UpdateCustomIntegrationRequest(BaseModel):
     server_url: str | None = None
     requires_auth: bool | None = None
     auth_type: Literal["none", "oauth", "bearer"] | None = None
-    is_public: bool | None = None
 
     @field_validator("server_url")
     @classmethod

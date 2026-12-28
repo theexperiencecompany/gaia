@@ -31,6 +31,7 @@ from app.constants.db import OUTBOX_ORDERING_LOCK_CLASS
 from app.constants.outbox import EMAIL_EFFECTS, OutboxEffect, OutboxStatus
 from app.db.repositories.postgres_base import PostgresRepository
 from app.db.tables.outbox import OutboxRow
+from app.db.timeline_context import current_cause, who_started
 from app.db.unit_of_work import unit_of_work
 from app.models.outbox_models import OutboxDocument, OutboxUpdate, Owed
 
@@ -75,6 +76,8 @@ class OutboxRepository(PostgresRepository[OutboxDocument, OutboxUpdate]):
                     payload=item.payload.model_dump(mode="json"),
                     ordering_key=item.payload.ordering_key(),
                     user_id=user_id,
+                    cause=current_cause(),
+                    started_by=who_started(),
                 )
             )
             for item in owed

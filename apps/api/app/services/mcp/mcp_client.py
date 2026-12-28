@@ -17,7 +17,6 @@ from app.constants.device_bridge import DEVICE_TRANSPORT
 from app.constants.integrations import IntegrationStatus, ReadIssue, ToolsSetup
 from app.constants.log_tags import LogTag
 from app.constants.mcp import (
-    COMPOSIO_MCP_HOST,
     MCP_TOOLS_SETUP_TIMEOUT_SECONDS,
     MCP_UNLISTED_CONNECT_MAX,
 )
@@ -91,6 +90,7 @@ from app.services.providers.provider_credentials_service import (
     resolve as resolve_composio_config,
 )
 from app.utils.background_tasks import spawn_background_task
+from app.utils.mcp_oauth_utils import is_composio_mcp_url
 from app.utils.url_safety import assert_endpoint_url_allowed, assert_may_carry_credentials
 from shared.py.wide_events import log, log_context, spawn_logged_task
 
@@ -236,7 +236,7 @@ class MCPClient:
 
         # Composio gateway auth is a platform x-api-key header, not per-user
         # OAuth; requires_auth stays False because there is no user credential.
-        if mcp_config.server_url and COMPOSIO_MCP_HOST in mcp_config.server_url:
+        if is_composio_mcp_url(mcp_config.server_url):
             # Resolved store-first so a key configured in Settings applies
             # without a restart; env remains the fallback.
             composio_config: ProviderConfig | None = await resolve_composio_config(

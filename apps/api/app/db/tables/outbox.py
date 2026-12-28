@@ -15,7 +15,8 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped
 
-from app.constants.outbox import OutboxEffect, OutboxStatus
+from app.constants.outbox import USER_EMAIL_EFFECTS, OutboxEffect, OutboxStatus
+from app.constants.timeline import EMAIL_MAY_TAKE_SECONDS, Kind, Who
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import Reader, recorded_fact
 from app.db.tables.columns import (
@@ -30,6 +31,8 @@ from app.db.tables.columns import (
     one_of,
     updated_at_column,
 )
+from app.db.tables.timeline_reasons import OUTBOX_RESULTS
+from app.db.timeline_rules import RecordsWork
 from app.db.typed_sql import typed_sql
 
 
@@ -37,6 +40,18 @@ class OutboxRow(Base):
     """An effect a committed change owes (an email, a job, a billing follow-up), run until it succeeds or fails for good."""
 
     __tablename__ = "outbox"
+    timeline = RecordsWork(
+        Kind.EMAIL_SENT,
+        key=["id"],
+        on="id",
+        name="payload.message.subject",
+        state=["status"],
+        results=OUTBOX_RESULTS,
+        error="last_error",
+        may_take_seconds=EMAIL_MAY_TAKE_SECONDS,
+        details=["effect", "attempts"],
+        only=("effect", USER_EMAIL_EFFECTS),
+    )
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     seq: Mapped[int] = mapped_column(
@@ -75,6 +90,12 @@ class OutboxRow(Base):
         server_default=typed_sql(func.now()),
         comment="When the row may next be claimed: its first run, a retry's backoff, or a claim's lease",
     )
+    cause: Mapped[str | None] = mapped_column(
+        Text, comment="The key of the timeline entry whose work owed the effect"
+    )
+    started_by: Mapped[str | None] = mapped_column(
+        Text, comment="Who set that work in motion, as the timeline names them"
+    )
     last_error: Mapped[str | None] = mapped_column(Text, **recorded_fact(Reader.OPERATOR_QUERIES))
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
@@ -84,6 +105,7 @@ class OutboxRow(Base):
         not_blank("ordering_key"),
         one_of("effect", members(OutboxEffect)),
         one_of("status", members(OutboxStatus)),
+        one_of("started_by", members(Who)),
         UniqueConstraint("effect", "key"),
         Index(
             "ix_outbox_run_after_pending",

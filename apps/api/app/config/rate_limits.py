@@ -18,6 +18,7 @@ from app.constants.llm import (
     PRO_DAILY_COST_BUDGET_USD,
     PRO_PER_REQUEST_TOKEN_CEILING,
 )
+from app.constants.memory import MEMORY_IMPORT_FEATURE_KEY
 from app.constants.openui_artifacts import (
     ARTIFACT_CREATION_DAILY_CAP,
     ARTIFACT_CREATION_MONTHLY_CAP,
@@ -243,6 +244,14 @@ FEATURE_LIMITS: dict[str, TieredRateLimits] = {
         pro=RateLimitConfig(day=750, month=22500),  # +50% (500→750, 15000→22500)
         info=FeatureInfo(title="Memory Operations", description="Store and retrieve memories"),
     ),
+    MEMORY_IMPORT_FEATURE_KEY: TieredRateLimits(
+        # Moving in is a one-off per assistant; one import is up to ten extraction calls.
+        free=RateLimitConfig(day=3, month=10),
+        pro=RateLimitConfig(day=20, month=100),
+        info=FeatureInfo(
+            title="Memory Import", description="Bring memories over from another assistant"
+        ),
+    ),
     # Coding tools (persistent E2B workspace)
     "sandbox_creation": TieredRateLimits(
         # Each create provisions a fresh E2B VM — real infra cost the LLM cost
@@ -378,8 +387,8 @@ FEATURE_LIMITS: dict[str, TieredRateLimits] = {
         ),
     ),
     PLATFORM_LINK_CODE_FEATURE_KEY: TieredRateLimits(
-        # Minted once per visit to the onboarding platform-pick step, so real use
-        # is a handful. Wide enough for a re-run of onboarding, tight enough that
+        # Minted once per visit to the onboarding platform-pick step and each time settings
+        # shows a QR code, so real use is a handful. Wide enough for a re-run, tight enough that
         # a stolen session cannot flood Redis with live link credentials.
         free=RateLimitConfig(day=20, month=100),
         pro=RateLimitConfig(day=50, month=500),

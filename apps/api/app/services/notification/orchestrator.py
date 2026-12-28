@@ -59,6 +59,7 @@ from app.services.notification.channels.email import EmailRenderers
 from app.services.notification.storage import (
     NotificationStorage,
 )
+from app.services.timeline.notifications import record_repeat
 from shared.py.wide_events import NotificationContext, log
 
 
@@ -180,6 +181,8 @@ class NotificationOrchestrator:
         log.set(notification=NotificationContext(operation="send", notification_id=request.id))
         channels, target = await self._route(request)
         claimed = await self._claim(request, channels)
+        if not claimed:
+            await record_repeat(request.user_id, request.id)
         outcomes = await asyncio.gather(
             *(
                 self._deliver_via_channel(request, self.channel_adapters[channel])

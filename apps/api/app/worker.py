@@ -13,6 +13,7 @@ from app.constants.email import (
     SIGNUP_EMAIL_TASK,
 )
 from app.constants.mcp import RENEW_MCP_GRANT_TASK
+from app.constants.memory import MEMORY_IMPORT_RESULT_TTL_SECONDS, MEMORY_IMPORT_TASK
 from app.constants.notifications import (
     ASK_BATCH_MAX_TRIES,
     ASK_BATCH_TASK,
@@ -30,6 +31,7 @@ from app.constants.notifications import (
 from app.constants.onboarding import INTELLIGENCE_TASK
 from app.constants.platform_links import DAY_ZERO_HELLO_TASK
 from app.constants.scouts import FORGET_SCOUT_TASK, LEARN_SCOUT_TASK
+from app.constants.timeline import Kind
 from app.constants.todos import (
     EXECUTE_TRACKED_TODO_TASK,
     EXPIRE_TRIGGER_SUBSCRIPTION_TASK,
@@ -43,6 +45,10 @@ from app.constants.todos import (
 from app.constants.user_activity import REACTIVATE_USER_MAX_TRIES, REACTIVATE_USER_TASK
 from app.constants.waits import RESUME_WAITER_MAX_TRIES, RESUME_WAITER_TASK
 from app.constants.workflows import RESUME_PAUSED_WORK_TASK
+from app.db.tables.automation import WorkflowRow
+from app.db.tables.productivity import ReminderRow
+from app.db.timeline_rules import UPKEEP, NotRecorded
+from app.services.timeline.job import NoProof, Work
 from app.workers.config.worker_settings import WorkerFunction, WorkerSettings
 from app.workers.task_envelope import arq_task
 from app.workers.tasks import (
@@ -55,6 +61,7 @@ from app.workers.tasks import (
     execute_workflow_by_id,
     fill_missing_vectors,
     generate_workflow_steps,
+    import_memories,
     learn_memory_patterns,
     process_gmail_emails_to_memory,
     process_onboarding_intelligence_task,
@@ -108,6 +115,7 @@ from app.workers.tasks.ring_tasks import ring_for_approval, ring_for_reply, send
 from app.workers.tasks.scheduler_recovery_tasks import rescan_pending_scheduled_tasks
 from app.workers.tasks.scout_tasks import forget_scout_task, learn_scout_task
 from app.workers.tasks.tell_tasks import tell_user_job
+from app.workers.tasks.timeline_tasks import timeline_crons
 from app.workers.tasks.tracked_todo_tasks import (
     continue_tracked_todo,
     execute_tracked_todo,
@@ -124,130 +132,347 @@ from app.workers.tasks.user_tasks import reactivate_user_task
 from app.workers.tasks.wait_tasks import resume_waiter
 from app.workers.tasks.workflow_tasks import continue_workflow_fire
 
-# Wraps every task in the standard envelope (wide event + Prometheus histogram)
-# so arq-worker.json shows real p50/p95/p99 latency and each run emits one
-# correlated worker_task event; cron jobs reuse these same wrapped functions.
-_process_reminder = arq_task(process_reminder)
-_cleanup_expired_reminders = arq_task(cleanup_expired_reminders)
-_sweep_step_conversations = arq_task(sweep_step_conversations)
-_check_inactive_users = arq_task(check_inactive_users)
+#: No later entry would show that the job did what it says.
+_ITS_OWN_WORD = NoProof("nothing it leaves behind is an entry of its own")
+
+# Why several jobs tell the user nothing of their own.
+_ITS_EMAILS = NotRecorded("each email is its own entry")
+_WHAT_IT_SWITCHES_ON = NotRecorded("each thing it switches back on is recorded")
+_ITS_RUN = NotRecorded("part of the run it picks back up")
+_ITS_PUSH = NotRecorded("the push it sends is its own entry")
+
+# Every task runs in the standard envelope: one wide event, its Prometheus latency, and the
+# timeline entry it declares (Work), or why the user is told nothing (NotRecorded).
+_process_reminder = arq_task(
+    process_reminder,
+    timeline=Work(
+        Kind.REMINDER_SENT, proof=(Kind.NOTIFICATION_SENT, Kind.MESSAGE_SENT), on=ReminderRow
+    ),
+)
+_cleanup_expired_reminders = arq_task(
+    cleanup_expired_reminders,
+    timeline=UPKEEP,
+)
+_sweep_step_conversations = arq_task(
+    sweep_step_conversations,
+    timeline=UPKEEP,
+)
+_check_inactive_users = arq_task(
+    check_inactive_users, timeline=NotRecorded("each thing it switches off is recorded")
+)
 # Named from the constant mark_user_seen enqueues by, so the two cannot drift.
 _reactivate_user = func(
-    arq_task(reactivate_user_task), name=REACTIVATE_USER_TASK, max_tries=REACTIVATE_USER_MAX_TRIES
+    arq_task(reactivate_user_task, timeline=_WHAT_IT_SWITCHES_ON),
+    name=REACTIVATE_USER_TASK,
+    max_tries=REACTIVATE_USER_MAX_TRIES,
 )
-_process_workflow_generation_task = arq_task(process_workflow_generation_task)
+_process_workflow_generation_task = arq_task(
+    process_workflow_generation_task,
+    timeline=Work(Kind.WORKFLOW_PLANNED, proof=_ITS_OWN_WORD),
+)
 # max_tries=2: one crash redelivery (admission + batch drain dedupe it);
 # in-body failures never raise, so attempt 2 only follows process loss.
-_execute_workflow_by_id = func(arq_task(execute_workflow_by_id), max_tries=2)
-_regenerate_workflow_steps = arq_task(regenerate_workflow_steps)
-_generate_workflow_steps = arq_task(generate_workflow_steps)
-_process_gmail_emails_to_memory = arq_task(process_gmail_emails_to_memory)
+_execute_workflow_by_id = func(
+    arq_task(
+        execute_workflow_by_id,
+        timeline=NotRecorded("the run it makes is recorded (workflow_executions)"),
+    ),
+    max_tries=2,
+)
+_regenerate_workflow_steps = arq_task(
+    regenerate_workflow_steps,
+    timeline=Work(Kind.WORKFLOW_PLANNED, proof=_ITS_OWN_WORD, on=WorkflowRow),
+)
+_generate_workflow_steps = arq_task(
+    generate_workflow_steps,
+    timeline=Work(Kind.WORKFLOW_PLANNED, proof=_ITS_OWN_WORD, on=WorkflowRow),
+)
+_process_gmail_emails_to_memory = arq_task(
+    process_gmail_emails_to_memory, timeline=Work(Kind.INBOX_SCANNED, proof=_ITS_OWN_WORD)
+)
 # The job id is per user and doubles as the "one run at a time" claim
 # (`intelligence_job.personalization_job_id`); a kept result would make ARQ
 # refuse the next enqueue for an hour after a failed run, so keep none.
 _process_onboarding_intelligence_task = func(
-    arq_task(process_onboarding_intelligence_task),
+    arq_task(
+        process_onboarding_intelligence_task,
+        timeline=Work(Kind.PROFILE_WRITTEN, proof=_ITS_OWN_WORD),
+    ),
     name=INTELLIGENCE_TASK,
     keep_result=0,
 )
-_cleanup_stuck_personalization = arq_task(cleanup_stuck_personalization)
-_reconcile_integrations = arq_task(reconcile_integrations)
-_backfill_active_users = arq_task(backfill_active_users)
-_backfill_user_memories = arq_task(backfill_user_memories)
-_sweep_idle_sandboxes = arq_task(sweep_idle_sandboxes)
-_refresh_lab_sandboxes = arq_task(refresh_lab_sandboxes)
-_prune_inactive_sessions = arq_task(prune_inactive_sessions)
-_renew_mcp_grants = arq_task(renew_mcp_grants)
+_cleanup_stuck_personalization = arq_task(
+    cleanup_stuck_personalization,
+    timeline=UPKEEP,
+)
+_reconcile_integrations = arq_task(
+    reconcile_integrations,
+    timeline=UPKEEP,
+)
+_backfill_active_users = arq_task(
+    backfill_active_users,
+    timeline=UPKEEP,
+)
+_backfill_user_memories = arq_task(
+    backfill_user_memories,
+    timeline=UPKEEP,
+)
+# keep_result: the settings page reads how the import ended from ARQ's own result.
+_import_memories = func(
+    arq_task(
+        import_memories,
+        timeline=Work(
+            Kind.MEMORIES_IMPORTED, proof=NoProof("a list GAIA already knew changes nothing")
+        ),
+    ),
+    name=MEMORY_IMPORT_TASK,
+    keep_result=MEMORY_IMPORT_RESULT_TTL_SECONDS,
+)
+_sweep_idle_sandboxes = arq_task(
+    sweep_idle_sandboxes,
+    timeline=UPKEEP,
+)
+_refresh_lab_sandboxes = arq_task(
+    refresh_lab_sandboxes,
+    timeline=UPKEEP,
+)
+_prune_inactive_sessions = arq_task(
+    prune_inactive_sessions,
+    timeline=UPKEEP,
+)
+_renew_mcp_grants = arq_task(
+    renew_mcp_grants,
+    timeline=UPKEEP,
+)
 # max_tries=1: the hourly job queues it again, and a repeat would spend a rotating refresh token twice.
 # keep_result=0: the per-grant job id would otherwise block that next hour's re-queue.
 _renew_mcp_grant = func(
-    arq_task(renew_mcp_grant),
+    arq_task(
+        renew_mcp_grant, timeline=NotRecorded("the app's own status says when a sign-in is lost")
+    ),
     name=RENEW_MCP_GRANT_TASK,
     max_tries=1,
     keep_result=0,
 )
-_prune_checkpoint_versions = arq_task(prune_checkpoint_versions)
+_prune_checkpoint_versions = arq_task(
+    prune_checkpoint_versions,
+    timeline=UPKEEP,
+)
 # Named from the constant its per-occurrence job ids are built from.
-_execute_tracked_todo = func(arq_task(execute_tracked_todo), name=EXECUTE_TRACKED_TODO_TASK)
-_provision_inbox_desk = func(arq_task(provision_inbox_desk_task), name=PROVISION_INBOX_DESK_TASK)
-_provision_day_review = func(arq_task(provision_day_review_task), name=PROVISION_DAY_REVIEW_TASK)
-_wake_reviewed_chat = func(arq_task(wake_reviewed_chat), name=WAKE_REVIEWED_CHAT_TASK)
-_provision_app_learner = func(arq_task(provision_app_learner_task), name=PROVISION_APP_LEARNER_TASK)
+_execute_tracked_todo = func(
+    arq_task(
+        execute_tracked_todo,
+        timeline=NotRecorded("the run it makes is recorded (services/timeline/todo_runs.py)"),
+    ),
+    name=EXECUTE_TRACKED_TODO_TASK,
+)
+_provision_inbox_desk = func(
+    arq_task(provision_inbox_desk_task, timeline=NotRecorded("the todo it makes is recorded")),
+    name=PROVISION_INBOX_DESK_TASK,
+)
+_provision_day_review = func(
+    arq_task(
+        provision_day_review_task,
+        timeline=NotRecorded("GAIA's own nightly look back, which the user never sees"),
+    ),
+    name=PROVISION_DAY_REVIEW_TASK,
+)
+_wake_reviewed_chat = func(
+    arq_task(
+        wake_reviewed_chat, timeline=NotRecorded("the work it starts in the chat is recorded")
+    ),
+    name=WAKE_REVIEWED_CHAT_TASK,
+)
+_provision_app_learner = func(
+    arq_task(provision_app_learner_task, timeline=NotRecorded("the workflow it makes is recorded")),
+    name=PROVISION_APP_LEARNER_TASK,
+)
 # Named from the constant the connect path enqueues by.
-_learn_scout = func(arq_task(learn_scout_task), name=LEARN_SCOUT_TASK)
+_learn_scout = func(
+    arq_task(learn_scout_task, timeline=Work(Kind.APP_LEARNED, proof=_ITS_OWN_WORD)),
+    name=LEARN_SCOUT_TASK,
+)
 # Only drops what a disconnected app left behind.
 _forget_scout = func(
-    arq_task(forget_scout_task, runs_for_leaving_owner=True), name=FORGET_SCOUT_TASK
+    arq_task(
+        forget_scout_task,
+        timeline=NotRecorded("clean-up after an app was disconnected, which is recorded"),
+        runs_for_leaving_owner=True,
+    ),
+    name=FORGET_SCOUT_TASK,
 )
-_resume_paused_work = func(arq_task(resume_paused_work_task), name=RESUME_PAUSED_WORK_TASK)
+_resume_paused_work = func(
+    arq_task(resume_paused_work_task, timeline=_WHAT_IT_SWITCHES_ON),
+    name=RESUME_PAUSED_WORK_TASK,
+)
 _resume_waiter = func(
-    arq_task(resume_waiter), name=RESUME_WAITER_TASK, max_tries=RESUME_WAITER_MAX_TRIES
+    arq_task(resume_waiter, timeline=Work(Kind.WORK_RESUMED, proof=_ITS_OWN_WORD)),
+    name=RESUME_WAITER_TASK,
+    max_tries=RESUME_WAITER_MAX_TRIES,
 )
 # Named from the constant the ask queue enqueues by.
 _deliver_ask_batch = func(
-    arq_task(deliver_ask_batch), name=ASK_BATCH_TASK, max_tries=ASK_BATCH_MAX_TRIES
+    arq_task(
+        deliver_ask_batch,
+        timeline=Work(
+            Kind.QUESTION_SENT, proof=NoProof("the message it hands on is its own entry")
+        ),
+    ),
+    name=ASK_BATCH_TASK,
+    max_tries=ASK_BATCH_MAX_TRIES,
 )
-_resume_tracked_todo = arq_task(resume_tracked_todo)
-_continue_executor_run = arq_task(continue_executor_run)
-_continue_tracked_todo = arq_task(continue_tracked_todo)
-_continue_workflow_fire = arq_task(continue_workflow_fire)
-_dispatch_todo_subscriptions = arq_task(dispatch_todo_subscriptions)
+_resume_tracked_todo = arq_task(resume_tracked_todo, timeline=_ITS_RUN)
+_continue_executor_run = arq_task(continue_executor_run, timeline=_ITS_RUN)
+_continue_tracked_todo = arq_task(continue_tracked_todo, timeline=_ITS_RUN)
+_continue_workflow_fire = arq_task(continue_workflow_fire, timeline=_ITS_RUN)
+_dispatch_todo_subscriptions = arq_task(
+    dispatch_todo_subscriptions,
+    timeline=NotRecorded("part of the app event it sorts, which it ends"),
+)
 # keep_result=0: the per-subscription job id means a kept result blocks the safety net's re-arm.
 _expire_trigger_subscription = func(
-    arq_task(expire_trigger_subscription), name=EXPIRE_TRIGGER_SUBSCRIPTION_TASK, keep_result=0
+    arq_task(expire_trigger_subscription, timeline=NotRecorded("the watch it ends is recorded")),
+    name=EXPIRE_TRIGGER_SUBSCRIPTION_TASK,
+    keep_result=0,
 )
-_safety_net_expire_trigger_subscriptions = arq_task(safety_net_expire_trigger_subscriptions)
-_safety_net_check_orphaned_todos = arq_task(safety_net_check_orphaned_todos)
-_maintenance_sweep_tracked_todos = arq_task(maintenance_sweep_tracked_todos)
-_rescan_pending_scheduled_tasks = arq_task(rescan_pending_scheduled_tasks)
-_run_nurture_sequence_task = arq_task(run_nurture_sequence_task)
-_promote_usage_badges = arq_task(promote_usage_badges)
-_sweep_abandoned_imessage_registrations = arq_task(sweep_abandoned_imessage_registrations)
-_sweep_expired_memories = arq_task(sweep_expired_memories)
-_learn_memory_patterns = arq_task(learn_memory_patterns)
-_fill_missing_vectors = arq_task(fill_missing_vectors)
-_sweep_expired_briefings = arq_task(sweep_expired_briefings)
-_replay_missed_apple_notifications = arq_task(replay_missed_apple_notifications)
-_purge_expired_rows = arq_task(purge_expired_rows)
-_drop_expired_tool_outputs = arq_task(drop_expired_tool_outputs)
+_safety_net_expire_trigger_subscriptions = arq_task(
+    safety_net_expire_trigger_subscriptions,
+    timeline=UPKEEP,
+)
+_safety_net_check_orphaned_todos = arq_task(
+    safety_net_check_orphaned_todos,
+    timeline=UPKEEP,
+)
+_maintenance_sweep_tracked_todos = arq_task(
+    maintenance_sweep_tracked_todos,
+    timeline=UPKEEP,
+)
+_rescan_pending_scheduled_tasks = arq_task(
+    rescan_pending_scheduled_tasks,
+    timeline=NotRecorded("queues again what was lost; the run says how late it was"),
+)
+_run_nurture_sequence_task = arq_task(run_nurture_sequence_task, timeline=_ITS_EMAILS)
+_promote_usage_badges = arq_task(
+    promote_usage_badges,
+    timeline=UPKEEP,
+)
+_sweep_abandoned_imessage_registrations = arq_task(
+    sweep_abandoned_imessage_registrations,
+    timeline=UPKEEP,
+)
+_sweep_expired_memories = arq_task(
+    sweep_expired_memories,
+    timeline=UPKEEP,
+)
+_learn_memory_patterns = arq_task(
+    learn_memory_patterns,
+    timeline=UPKEEP,
+)
+_fill_missing_vectors = arq_task(
+    fill_missing_vectors,
+    timeline=UPKEEP,
+)
+_sweep_expired_briefings = arq_task(
+    sweep_expired_briefings,
+    timeline=UPKEEP,
+)
+_replay_missed_apple_notifications = arq_task(
+    replay_missed_apple_notifications,
+    timeline=UPKEEP,
+)
+_purge_expired_rows = arq_task(
+    purge_expired_rows,
+    timeline=UPKEEP,
+)
+_drop_expired_tool_outputs = arq_task(
+    drop_expired_tool_outputs,
+    timeline=UPKEEP,
+)
 # Named from the constant platform linking enqueues it by, so the two cannot drift.
-_send_day_zero_hello = func(arq_task(send_day_zero_hello), name=DAY_ZERO_HELLO_TASK)
+_send_day_zero_hello = func(
+    arq_task(send_day_zero_hello, timeline=Work(Kind.HELLO_SENT, proof=(Kind.MESSAGE_SENT,))),
+    name=DAY_ZERO_HELLO_TASK,
+)
 # keep_result=0: the per-user job id means a kept result blocks re-enqueue for
 # an hour, including the hourly recovery sweep's retry of an ESP-rejected
 # delivery. Re-runs are made harmless by delivery stamps, not by the result.
 _deliver_signup_emails = func(
-    arq_task(deliver_signup_emails),
+    arq_task(deliver_signup_emails, timeline=_ITS_EMAILS),
     name=SIGNUP_EMAIL_TASK,
     keep_result=0,
 )
-_sweep_undelivered_signup_emails = arq_task(sweep_undelivered_signup_emails)
+_sweep_undelivered_signup_emails = arq_task(
+    sweep_undelivered_signup_emails,
+    timeline=UPKEEP,
+)
 # Named from the constants the support service enqueues by; each retries itself, bounded by max_tries.
-_warm_device_servers = arq_task(warm_device_servers)
+_warm_device_servers = arq_task(
+    warm_device_servers,
+    timeline=UPKEEP,
+)
 # Named from the constant delivery enqueues by; finish_tracked_todo_run bounds its own tries.
 _finish_tracked_todo_run = func(
-    arq_task(finish_tracked_todo_run),
+    arq_task(finish_tracked_todo_run, timeline=NotRecorded("part of the run it finishes")),
     name=TODO_RUN_FINISH_TASK,
     max_tries=TODO_RUN_FINISH_MAX_TRIES,
 )
 # tell_user_job bounds its own write tries; the worker allows the one extra pickup a cancelled last write takes.
-_tell_user = func(arq_task(tell_user_job), name=TELL_TASK, max_tries=TELL_WORKER_MAX_TRIES)
+_tell_user = func(
+    arq_task(
+        tell_user_job,
+        timeline=Work(Kind.RESULT_TOLD, proof=(Kind.MESSAGE_SENT, Kind.NOTIFICATION_SENT)),
+    ),
+    name=TELL_TASK,
+    max_tries=TELL_WORKER_MAX_TRIES,
+)
 # Named from the constant post_to_platform_chat schedules quiet-hours deliveries by.
 _deliver_deferred_chat_message = func(
-    arq_task(deliver_deferred_chat_message), name=DEFERRED_CHAT_MESSAGE_TASK
+    arq_task(
+        deliver_deferred_chat_message,
+        timeline=NotRecorded("the message it lets go is its own entry"),
+    ),
+    name=DEFERRED_CHAT_MESSAGE_TASK,
 )
 # Named from the constants their producers enqueue by.
-_send_push = func(arq_task(send_push), name=PUSH_SEND_TASK, max_tries=PUSH_SEND_MAX_TRIES)
-_check_push_receipts = func(
-    arq_task(check_push_receipts), name=PUSH_RECEIPTS_TASK, max_tries=PUSH_RECEIPTS_MAX_TRIES
+_send_push = func(
+    arq_task(
+        send_push,
+        timeline=Work(Kind.PUSH_SENT, proof=NoProof("what the phone answers is its own entry")),
+    ),
+    name=PUSH_SEND_TASK,
+    max_tries=PUSH_SEND_MAX_TRIES,
 )
-_ring_for_reply = func(arq_task(ring_for_reply), name=RING_FOR_REPLY_TASK)
-_ring_for_approval = func(arq_task(ring_for_approval), name=RING_FOR_APPROVAL_TASK)
-_send_badge = func(arq_task(send_badge), name=PUSH_BADGE_TASK, max_tries=PUSH_SEND_MAX_TRIES)
+_check_push_receipts = func(
+    arq_task(check_push_receipts, timeline=Work(Kind.PUSH_RECEIVED, proof=_ITS_OWN_WORD)),
+    name=PUSH_RECEIPTS_TASK,
+    max_tries=PUSH_RECEIPTS_MAX_TRIES,
+)
+_ring_for_reply = func(
+    arq_task(ring_for_reply, timeline=_ITS_PUSH),
+    name=RING_FOR_REPLY_TASK,
+)
+_ring_for_approval = func(
+    arq_task(ring_for_approval, timeline=_ITS_PUSH),
+    name=RING_FOR_APPROVAL_TASK,
+)
+_send_badge = func(
+    arq_task(send_badge, timeline=NotRecorded("a number on an app icon")),
+    name=PUSH_BADGE_TASK,
+    max_tries=PUSH_SEND_MAX_TRIES,
+)
 _record_delivery_failure = func(
-    arq_task(record_delivery_failure), name=RECORD_DELIVERY_FAILURE_TASK
+    arq_task(
+        record_delivery_failure,
+        timeline=NotRecorded("our alert; the message that failed says so itself"),
+    ),
+    name=RECORD_DELIVERY_FAILURE_TASK,
 )
 _refresh_delivery_incident = func(
-    arq_task(refresh_delivery_incident_task), name=REFRESH_DELIVERY_INCIDENT_TASK
+    arq_task(
+        refresh_delivery_incident_task,
+        timeline=NotRecorded("our own alert; the message that failed says so itself"),
+    ),
+    name=REFRESH_DELIVERY_INCIDENT_TASK,
 )
 
 __all__ = ["TASK_FUNCTIONS", "build_main_worker"]
@@ -292,6 +517,7 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _expire_trigger_subscription,
     _backfill_active_users,
     _backfill_user_memories,
+    _import_memories,
     _send_day_zero_hello,
     _promote_usage_badges,
     _sweep_abandoned_imessage_registrations,
@@ -326,6 +552,8 @@ WorkerSettings.cron_jobs = [
     # Every 10s: what a committed change owes (billing follow-ups, emails) runs within seconds.
     outbox_drain_cron(),
     broadcasts_cron(),
+    # Every five minutes: what died or never started is told to the user it was for.
+    *timeline_crons(),
     # Hourly: accounts deleted 14 days ago are erased, and one that failed is tried again.
     account_erasure_cron(),
     # Nightly: yesterday's use, counted without a user id, so an erased account never changes it.

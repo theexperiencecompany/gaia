@@ -48,7 +48,7 @@ async def resolve_oauth_client(
     """Return the client from config or env, a stored DCR registration, else the metadata document URL.
 
     None means no client exists yet: authorization may register one via DCR; a refresh cannot.
-    The metadata document URL needs an API base the authorization server can fetch, so not localhost.
+    A metadata document URL must be https, at a host the authorization server can fetch.
     """
     configured_id, configured_secret = resolve_client_credentials(mcp_config)
     if configured_id:
@@ -59,8 +59,10 @@ async def resolve_oauth_client(
         return OAuthClient(registration.client_id, registration.client_secret)
 
     api_base = get_api_base_url()
-    if oauth_config.as_metadata.client_id_metadata_document_supported and not is_localhost_url(
-        api_base
+    if (
+        oauth_config.as_metadata.client_id_metadata_document_supported
+        and api_base.startswith("https://")
+        and not is_localhost_url(api_base)
     ):
         metadata_document_url = get_client_metadata_document_url(api_base)
         log.debug(

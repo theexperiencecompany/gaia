@@ -1,6 +1,6 @@
 """Unit tests for the support service (app/services/support_service.py)."""
 
-from datetime import UTC, datetime, tzinfo
+from datetime import UTC, datetime, timedelta, tzinfo
 import re
 from typing import Self, cast
 from unittest.mock import AsyncMock, MagicMock, call, patch
@@ -8,6 +8,7 @@ import uuid
 
 from fastapi import HTTPException, UploadFile
 import pytest
+import time_machine
 
 from app.constants.files import BlobKind
 from app.db.repositories.errors import RepositoryError
@@ -20,15 +21,18 @@ from app.models.support_models import (
     SupportRequestStatus,
     SupportRequestType,
 )
+from app.models.user_models import UserDocument
 from app.services.support_service import (
     MAX_ATTACHMENTS,
     SUPPORT_EMAILS,
+    SupportLimitReachedError,
     _delete_uploaded_files,
     _process_attachments,
     _upload_single_attachment,
     create_support_request,
     create_support_request_with_attachments,
     get_user_support_requests,
+    submit_from_chat,
 )
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.support import SupportFormSubmitted
@@ -39,6 +43,7 @@ from tests.helpers import last_await
 # ---------------------------------------------------------------------------
 
 # An ObjectId-format id: a successful submission captures on it.
+_SERVICE = "app.services.support_service"
 USER_ID = "6ac74a19fa5dfaf1f5770471"
 USER_EMAIL = "testuser@example.com"
 USER_NAME = "Test User"
@@ -837,3 +842,25 @@ class TestProcessAttachmentsPins:
         assert isinstance(exc_info.value.__cause__, RuntimeError)
         assert str(exc_info.value.__cause__) == "cloudinary down"
         assert deleted == [["support/GAIA-2_a.png"]]
+
+
+@pytest.mark.parametrize(("sent_today", "goes"), [(9, True), (10, False)])
+async def test_a_request_from_a_chat_counts_against_the_same_day_as_the_forms(
+    sample_request_data: SupportRequestCreate, sent_today: int, goes: bool
+) -> None:
+    user = UserDocument(id=USER_ID, email=USER_EMAIL, name=USER_NAME)
+    now = datetime(2026, 12, 28, 10, tzinfo=UTC)
+    count, create = AsyncMock(return_value=sent_today), AsyncMock(return_value="sent")
+    with (
+        patch(f"{_SERVICE}.support_request_repository.count_since", count),
+        patch(f"{_SERVICE}.create_support_request", create),
+        time_machine.travel(now, tick=False),
+    ):
+        if goes:
+            assert await submit_from_chat(user, sample_request_data) == "sent"
+        else:
+            with pytest.raises(SupportLimitReachedError, match="^10 requests were already sent"):
+                await submit_from_chat(user, sample_request_data)
+    count.assert_awaited_once_with(USER_ID, now - timedelta(days=1))
+    sent = [call.args for call in create.await_args_list]
+    assert sent == ([(sample_request_data, USER_ID, USER_EMAIL, USER_NAME)] if goes else [])

@@ -10,13 +10,14 @@ from app.constants.composio_webhooks import (
     DISPATCH_TRIGGER_EVENT_TASK,
     EXPIRE_CONNECTION_TASK,
 )
+from app.models.timeline_models import Outcome
 from app.workers.tasks.composio_webhook_tasks import (
     dispatch_trigger_event,
     expire_composio_connection,
 )
 
 #: ARQ calls a task with whatever the job carried.
-_TASKS: dict[str, Callable[..., Coroutine[object, object, None]]] = {
+_TASKS: dict[str, Callable[..., Coroutine[object, object, Outcome | None]]] = {
     DISPATCH_TRIGGER_EVENT_TASK: dispatch_trigger_event,
     EXPIRE_CONNECTION_TASK: expire_composio_connection,
 }

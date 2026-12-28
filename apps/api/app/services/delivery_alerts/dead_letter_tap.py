@@ -200,7 +200,7 @@ def start_dead_letter_tap(ctx: MutableMapping[str, object]) -> None:
         log.warning("dead-letter tap not started: RABBITMQ_URL is not configured")
         return
     holder = _TapConnection()
-    task = spawn_background_task(_run(holder), name="dead_letter_tap")
+    task = spawn_background_task(_run(holder), name="dead_letter_tap", endless=True)
     ctx[DEAD_LETTER_TAP_CTX_KEY] = _RunningTap(task=task, holder=holder)
 
 

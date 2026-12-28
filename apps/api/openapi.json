@@ -1215,22 +1215,6 @@
         "title": "ApproveConsentRequest",
         "type": "object"
       },
-      "ApprovePairingRequest": {
-        "description": "The signed-in browser approves a pairing by its short user_code.",
-        "properties": {
-          "user_code": {
-            "maxLength": 32,
-            "minLength": 1,
-            "title": "User Code",
-            "type": "string"
-          }
-        },
-        "required": [
-          "user_code"
-        ],
-        "title": "ApprovePairingRequest",
-        "type": "object"
-      },
       "ArtifactCard": {
         "description": "Where a create_artifact run stands: the artifact_done tool_data entry's data.",
         "properties": {
@@ -1574,6 +1558,7 @@
         "type": "object"
       },
       "ArtifactInfo": {
+        "description": "A single listed artifact/upload: relative path, size, mtime, MIME type.",
         "properties": {
           "content_type": {
             "anyOf": [
@@ -2711,6 +2696,8 @@
         "properties": {
           "overlay_color": {
             "description": "Overlay color or gradient",
+            "maxLength": 2000,
+            "pattern": "(?i)^(?:(?:#[0-9a-f]{3,8}|rgba?\\([0-9]+(?:\\.[0-9]+)?(?: *, *[0-9]+(?:\\.[0-9]+)?){2,3}\\))|(?:linear|radial|conic)-gradient\\((?:(?:from|to|at|circle|ellipse|center|top|left|right|bottom|[0-9]+(?:\\.[0-9]+)?deg)(?: +(?:from|to|at|circle|ellipse|center|top|left|right|bottom|[0-9]+(?:\\.[0-9]+)?deg))* *, *)?(?:#[0-9a-f]{3,8}|rgba?\\([0-9]+(?:\\.[0-9]+)?(?: *, *[0-9]+(?:\\.[0-9]+)?){2,3}\\))(?: +[0-9]+(?:\\.[0-9]+)?%)?(?: *, *(?:#[0-9a-f]{3,8}|rgba?\\([0-9]+(?:\\.[0-9]+)?(?: *, *[0-9]+(?:\\.[0-9]+)?){2,3}\\))(?: +[0-9]+(?:\\.[0-9]+)?%)?)+\\))$",
             "title": "Overlay Color",
             "type": "string"
           },
@@ -8582,11 +8569,6 @@
             ],
             "title": "Description"
           },
-          "is_public": {
-            "default": false,
-            "title": "Is Public",
-            "type": "boolean"
-          },
           "name": {
             "maxLength": 100,
             "minLength": 1,
@@ -8883,8 +8865,9 @@
             "type": "string"
           },
           "quantity": {
+            "const": 1,
             "default": 1,
-            "description": "Quantity of subscriptions",
+            "description": "Always 1: a plan covers one person",
             "title": "Quantity",
             "type": "integer"
           },
@@ -14198,6 +14181,28 @@
         "title": "Impersonator",
         "type": "object"
       },
+      "ImportMemoriesRequest": {
+        "description": "What another assistant remembers about the user, as they pasted it.",
+        "properties": {
+          "content": {
+            "description": "The assistant's reply, pasted whole",
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Content",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/MemoryImportSource",
+            "description": "The assistant the list came from"
+          }
+        },
+        "required": [
+          "source",
+          "content"
+        ],
+        "title": "ImportMemoriesRequest",
+        "type": "object"
+      },
       "ImportTokenResponse": {
         "description": "The short-lived code the CLI presents, and how long it lives.",
         "properties": {
@@ -15218,17 +15223,6 @@
             "title": "Clonecount",
             "type": "integer"
           },
-          "createdBy": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Createdby"
-          },
           "creator": {
             "anyOf": [
               {
@@ -15698,6 +15692,15 @@
           "owner"
         ],
         "title": "LinkAccess",
+        "type": "string"
+      },
+      "LinkCodeOrigin": {
+        "description": "Where a one-tap link code was minted, which decides what linking with it says.",
+        "enum": [
+          "onboarding",
+          "settings"
+        ],
+        "title": "LinkCodeOrigin",
         "type": "string"
       },
       "LinkContent": {
@@ -18412,6 +18415,61 @@
         "title": "MemoryGraphResponse",
         "type": "object"
       },
+      "MemoryImportResponse": {
+        "description": "An import and how far it has got.",
+        "properties": {
+          "added": {
+            "default": 0,
+            "description": "Memories GAIA did not have; set once done",
+            "title": "Added",
+            "type": "integer"
+          },
+          "import_id": {
+            "description": "Names this import when asking how it is going",
+            "format": "uuid",
+            "title": "Import Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MemoryImportStatus",
+            "description": "Whether it is running, done or failed"
+          },
+          "updated": {
+            "default": 0,
+            "description": "Memories the import corrected or completed; set once done",
+            "title": "Updated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "import_id",
+          "status",
+          "added",
+          "updated"
+        ],
+        "title": "MemoryImportResponse",
+        "type": "object"
+      },
+      "MemoryImportSource": {
+        "description": "The assistant an imported list of memories came from.",
+        "enum": [
+          "chatgpt",
+          "claude",
+          "other"
+        ],
+        "title": "MemoryImportSource",
+        "type": "string"
+      },
+      "MemoryImportStatus": {
+        "description": "How far an import of another assistant's memories has got.",
+        "enum": [
+          "running",
+          "done",
+          "failed"
+        ],
+        "title": "MemoryImportStatus",
+        "type": "string"
+      },
       "MemoryJournalCard": {
         "description": "Journal days read or searched; query is set only for a search.",
         "properties": {
@@ -19005,8 +19063,13 @@
             "title": "Code",
             "type": "string"
           },
+          "expires_in": {
+            "description": "Seconds until the code stops working",
+            "title": "Expires In",
+            "type": "integer"
+          },
           "first_message": {
-            "description": "Opening message composed from the user's onboarding answers",
+            "description": "What the user sends to link: an opener composed from their onboarding answers, or a plain request when the code was minted in settings",
             "title": "First Message",
             "type": "string"
           },
@@ -19026,6 +19089,7 @@
         },
         "required": [
           "code",
+          "expires_in",
           "first_message",
           "handoff_text",
           "links"
@@ -21745,6 +21809,22 @@
         "title": "PaginationMeta",
         "type": "object"
       },
+      "PairingCodeRequest": {
+        "description": "The signed-in browser names a pending pairing by its short user_code.",
+        "properties": {
+          "user_code": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "User Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_code"
+        ],
+        "title": "PairingCodeRequest",
+        "type": "object"
+      },
       "PartialReply": {
         "description": "A reply a bot follower had put only part of on the platform.\n\nbubbles are final; open_message_ids are the platform messages of the next bubble, still being\nwritten, which a restarted follower finishes by editing instead of posting again.",
         "properties": {
@@ -21904,6 +21984,38 @@
           "conversation_id"
         ],
         "title": "PendingApprovalRef",
+        "type": "object"
+      },
+      "PendingDeviceResponse": {
+        "description": "What the device asking to be paired said about itself, and when it asked.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "platform": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Platform"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "platform",
+          "requested_at"
+        ],
+        "title": "PendingDeviceResponse",
         "type": "object"
       },
       "PeopleSearchDataCard": {
@@ -25813,7 +25925,7 @@
         "description": "Request model for redeeming a web-minted one-tap link code.",
         "properties": {
           "code": {
-            "description": "Single-use code minted by the web at onboarding",
+            "description": "Single-use code minted by the web",
             "title": "Code",
             "type": "string"
           },
@@ -34565,17 +34677,6 @@
             ],
             "title": "Description"
           },
-          "is_public": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Public"
-          },
           "name": {
             "anyOf": [
               {
@@ -35036,17 +35137,6 @@
       "UpdateWorkflowRequest": {
         "description": "Request model for updating an existing workflow.",
         "properties": {
-          "activated": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Activated"
-          },
           "delivery": {
             "anyOf": [
               {
@@ -39570,7 +39660,7 @@
     },
     "/api/v1/bot/redeem-link-code": {
       "post": {
-        "description": "Link a platform account using a one-tap code minted by the web at onboarding.",
+        "description": "Link a platform account using a one-tap code minted by the web.",
         "operationId": "bot_redeem_link_code",
         "requestBody": {
           "content": {
@@ -44162,7 +44252,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ApprovePairingRequest"
+                "$ref": "#/components/schemas/PairingCodeRequest"
               }
             }
           },
@@ -44221,6 +44311,78 @@
           }
         },
         "summary": "Pair Approve",
+        "tags": [
+          "Device Bridge"
+        ]
+      }
+    },
+    "/api/v1/device/pair/lookup": {
+      "post": {
+        "description": "Show a signed-in user which device is behind a code, before they approve it.",
+        "operationId": "device_bridge_pair_lookup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairingCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingDeviceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Pair Lookup",
         "tags": [
           "Device Bridge"
         ]
@@ -48788,6 +48950,7 @@
             }
           },
           {
+            "description": "Missing when the server answers an error",
             "in": "query",
             "name": "code",
             "required": false,
@@ -48800,10 +48963,12 @@
                   "type": "null"
                 }
               ],
+              "description": "Missing when the server answers an error",
               "title": "Code"
             }
           },
           {
+            "description": "OAuth error code",
             "in": "query",
             "name": "error",
             "required": false,
@@ -48816,10 +48981,12 @@
                   "type": "null"
                 }
               ],
+              "description": "OAuth error code",
               "title": "Error"
             }
           },
           {
+            "description": "OAuth error description",
             "in": "query",
             "name": "error_description",
             "required": false,
@@ -48832,7 +48999,26 @@
                   "type": "null"
                 }
               ],
+              "description": "OAuth error description",
               "title": "Error Description"
+            }
+          },
+          {
+            "description": "The answering authorization server (RFC 9207)",
+            "in": "query",
+            "name": "iss",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The answering authorization server (RFC 9207)",
+              "title": "Iss"
             }
           }
         ],
@@ -49239,6 +49425,16 @@
               }
             },
             "description": "User ID not found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The server does not offer the tool or does not declare it read-only"
           },
           "422": {
             "content": {
@@ -50136,6 +50332,142 @@
           }
         },
         "summary": "Get Memory Graph",
+        "tags": [
+          "Memory"
+        ]
+      }
+    },
+    "/api/v1/memory/import": {
+      "post": {
+        "description": "Start saving what another assistant remembers about the user, pasted as text.",
+        "operationId": "memory_import_memories",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportMemoriesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryImportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Import Memories",
+        "tags": [
+          "Memory"
+        ]
+      }
+    },
+    "/api/v1/memory/import/{import_id}": {
+      "get": {
+        "description": "How far an import has got, and what it changed once done.",
+        "operationId": "memory_get_memory_import_status",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryImportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No such import, or its result has expired"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Get Memory Import Status",
         "tags": [
           "Memory"
         ]
@@ -55683,8 +56015,21 @@
     },
     "/api/v1/platform-links/code": {
       "post": {
-        "description": "Mint a single-use code that links the user on their first bot message.\n\nThe code carries the opening message composed from their onboarding answers,\nso the platform they pick starts a real conversation instead of asking them\nto type /auth.",
+        "description": "Mint a single-use code that links the user on their first bot message.\n\nAn onboarding code carries the opening message composed from their answers,\nso the platform they pick starts a real conversation instead of asking them\nto type /auth. A settings code only links: GAIA does not introduce itself again.",
         "operationId": "platform_links_mint_link_code",
+        "parameters": [
+          {
+            "description": "The screen that asks for the code",
+            "in": "query",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/LinkCodeOrigin",
+              "default": "onboarding",
+              "description": "The screen that asks for the code"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {

@@ -6,12 +6,14 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from app.constants.timeline import Why
 from app.db.repositories.scouts import scouts_repository
 from app.db.repositories.signal_memory import signal_memory_repository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.db.repositories.users import user_repository
 from app.db.repositories.workflows import workflow_repository
 from app.models.scout_models import ScoutOutcome, ScoutResult
+from app.models.timeline_models import done, nothing
 from app.models.user_models import UserDocument
 from app.utils.occurrence import occurrence_stamp
 from app.workers.tasks import scout_tasks
@@ -40,7 +42,9 @@ async def test_the_job_learns_the_connected_integration_for_its_user(
     monkeypatch.setattr(scout_tasks, "learn_connected_integration", learn)
 
     async with captured_wide_event() as event:
-        assert await learn_scout_task({}, USER_ID, "linear") == "learn_scout linear: learned"
+        assert await learn_scout_task({}, USER_ID, "linear") == done(
+            app="linear", outcome="learned"
+        )
 
     get.assert_awaited_once_with(USER_ID)
     learn.assert_awaited_once_with(USER, "linear")
@@ -78,7 +82,7 @@ async def test_an_integration_no_scout_watches_is_reported_not_scouted(
     monkeypatch.setattr(user_repository, "get", AsyncMock(return_value=USER))
     monkeypatch.setattr(scout_tasks, "learn_connected_integration", AsyncMock(return_value=None))
 
-    assert await learn_scout_task({}, USER_ID, "gmail") == "learn_scout gmail: not_scouted"
+    assert await learn_scout_task({}, USER_ID, "gmail") == nothing(Why.NOT_FOR_GAIA, app="gmail")
 
 
 async def test_a_job_for_an_unknown_user_fails_loud(monkeypatch: pytest.MonkeyPatch) -> None:

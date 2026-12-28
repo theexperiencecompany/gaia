@@ -18,6 +18,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped
 
 from app.constants.payments import CLAIMED_STATUS
+from app.constants.timeline import PAYMENT_MAY_TAKE_SECONDS, Kind
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import (
     IdIssuer,
@@ -40,6 +41,8 @@ from app.db.tables.columns import (
     updated_at_column,
     user_id_column,
 )
+from app.db.tables.timeline_reasons import PAYMENT_RESULTS
+from app.db.timeline_rules import NotRecorded, Records, RecordsWork
 from app.models.payment_models import PlanDuration, PlanTier, SubscriptionStatus
 from app.models.webhook_models import WebhookProcessingStatus
 
@@ -48,6 +51,7 @@ class SubscriptionPlanRow(Base):
     """One catalogue plan, seeded by scripts/payment_setup.py and read-only in the app."""
 
     __tablename__ = "subscription_plans"
+    timeline = NotRecorded("the catalogue, not about a user")
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     dodo_product_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.DODO))
@@ -83,6 +87,17 @@ class SubscriptionRow(Base):
     """A user's subscription, sold by Dodo or Apple, kept current by the billing writer."""
 
     __tablename__ = "subscriptions"
+    timeline = Records(
+        "plan",
+        changes=[
+            "status",
+            "product_id",
+            "next_product_id",
+            "cancel_at_next_billing_date",
+            "next_billing_date",
+            "grace_until",
+        ],
+    )
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     # Exactly one of the two is set, and says who sold it.
@@ -147,6 +162,7 @@ class CheckoutSessionRow(Base):
     """A Dodo checkout session, read when the redirect beats the activation webhook."""
 
     __tablename__ = "checkout_sessions"
+    timeline = Records("checkout", changes=["product_id"])
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
@@ -166,6 +182,18 @@ class ProcessedWebhookRow(Base):
     """One webhook delivery's claim and outcome, so a redelivery is handled once."""
 
     __tablename__ = "processed_webhooks"
+    timeline = RecordsWork(
+        Kind.PAYMENT_RECEIVED,
+        key=["webhook_id"],
+        on="payment_id",
+        name="event_type",
+        state=["status"],
+        results=PAYMENT_RESULTS,
+        error="error_code",
+        started="occurred_at",
+        may_take_seconds=PAYMENT_MAY_TAKE_SECONDS,
+        details=["amount_minor", "currency", "error_code"],
+    )
 
     webhook_id: Mapped[str] = mapped_column(Text, nullable=False)
     event_type: Mapped[str] = mapped_column(

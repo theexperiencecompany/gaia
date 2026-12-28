@@ -44,7 +44,11 @@ from app.services.integrations.user_integrations import (
 from app.services.mcp.mcp_client import MCPClient, drop_local_sessions
 from app.services.mcp.mcp_errors import DCRNotSupportedError, DCRRegistrationError
 from app.services.mcp.mcp_oauth import build_oauth_auth_url
-from app.services.mcp.mcp_token_store import MCPTokenStore
+from app.services.mcp.mcp_token_store import (
+    MCPTokenStore,
+    delete_every_credential,
+    delete_oauth_discovery,
+)
 from app.services.mcp.mcp_tools_service import invalidate_mcp_tools_cache
 from app.services.public_pages import invalidate_public_pages
 from app.utils.favicon_utils import fetch_favicon_from_url
@@ -88,7 +92,7 @@ async def create_custom_integration(
         category=request.category,
         managed_by="mcp",
         source="custom",
-        is_public=request.is_public,
+        is_public=False,
         created_by=user_id,
         icon_url=icon_url,
         display_priority=0,
@@ -129,8 +133,6 @@ async def create_custom_integration(
 async def _build_updated_mcp_config(
     request: UpdateCustomIntegrationRequest,
     doc: Integration,
-    integration_id: str,
-    user_id: str,
 ) -> MCPConfig | None:
     """Merge server_url/auth changes onto the existing MCP config, or None if unchanged."""
     if not any([request.server_url, request.requires_auth, request.auth_type]):
@@ -153,22 +155,73 @@ async def _build_updated_mcp_config(
     )
     if updated.requires_auth:
         await assert_may_carry_credentials(updated.server_url)
-
-    if request.server_url is not None:
-        old_server_url = doc.mcp_config.server_url if doc.mcp_config else ""
-        # Clean up the old catalog namespace when server_url changes
-        if old_server_url and old_server_url != request.server_url:
-            try:
-                await cleanup_integration_catalog(integration_id, old_server_url)
-            except Exception as e:
-                log.warning(
-                    f"{LogTag.INTEGRATION} Failed to clean old namespace for",
-                    integration_id=integration_id,
-                    error=str(e),
-                    error_type=type(e).__name__,
-                    user_id=user_id,
-                )
     return updated
+
+
+async def _forget_oauth_flows(integration_id: str, user_ids: list[str]) -> None:
+    """Drop the discovered OAuth endpoints and the sign-ins the users have started but not finished."""
+    await delete_oauth_discovery(integration_id)
+    for user_id in user_ids:
+        await MCPTokenStore(user_id).delete_oauth_state(integration_id)
+
+
+async def _move_to_new_server(
+    integration_id: str, user_id: str, old_server_url: str, update: IntegrationUpdate
+) -> Integration | None:
+    """Save an edit that changes the server URL, signing every user out so no credential reaches the new server."""
+    user_ids = await user_integration_repository.user_ids_with_integration(integration_id)
+    await _forget_oauth_flows(integration_id, user_ids)
+    # Per user first: each delete waits for a token refresh in flight, which would store after it.
+    for member_id in user_ids:
+        await MCPTokenStore(member_id).delete_credentials(integration_id)
+
+    @unit_of_work
+    async def move() -> Integration | None:
+        await delete_every_credential(integration_id)
+        for member_id in user_ids:
+            await user_integration_repository.set_status(
+                member_id, integration_id, status=IntegrationStatus.CREATED
+            )
+        return await integration_repository.update(integration_id, update)
+
+    updated = await move()
+    # Again: a connect to the old server may have cached its endpoints before the move committed.
+    await _forget_oauth_flows(integration_id, user_ids)
+    await drop_local_sessions(integration_id, user_ids)
+    if not old_server_url:
+        return updated
+    try:
+        await cleanup_integration_catalog(integration_id, old_server_url)
+    except Exception as e:
+        log.warning(
+            f"{LogTag.INTEGRATION} Failed to clean old namespace for",
+            integration_id=integration_id,
+            error=str(e),
+            error_type=type(e).__name__,
+            user_id=user_id,
+        )
+    return updated
+
+
+async def _clear_caches_showing(
+    integration_id: str, updated: Integration | None, update: IntegrationUpdate, *, moved: bool
+) -> None:
+    """Drop what caches show of an edited integration: its public page, its name, its members' catalogs."""
+    edited = update.model_dump(exclude_unset=True).keys()
+    if updated is not None and updated.is_public:
+        await invalidate_public_pages(PublicPageDomain.INTEGRATIONS)
+    if updated is not None and "name" in edited:
+        # The roll-up names each app beside its tools.
+        await invalidate_mcp_tools_cache()
+
+    # name / description and the connection status all embed into every user's cached
+    # catalog item (MyIntegrationItem + connected-list). Bust those users so the
+    # change shows next turn instead of lingering for the 24h cache TTL.
+    if moved or {"name", "description"} & edited:
+        for affected_user_id in await user_integration_repository.user_ids_with_integration(
+            integration_id
+        ):
+            await invalidate_user_integration_caches(affected_user_id)
 
 
 async def update_custom_integration(
@@ -188,30 +241,21 @@ async def update_custom_integration(
         changes["name"] = request.name
     if request.description is not None:
         changes["description"] = request.description
-    if request.is_public is not None:
-        changes["is_public"] = request.is_public
 
-    mcp_config = await _build_updated_mcp_config(request, doc, integration_id, user_id)
+    mcp_config = await _build_updated_mcp_config(request, doc)
     if mcp_config is not None:
         changes["mcp_config"] = mcp_config
 
     if not changes:
         return doc
     update = IntegrationUpdate.model_validate(changes)
-    updated = await integration_repository.update(integration_id, update)
-    if updated is not None and (doc.is_public or updated.is_public):
-        await invalidate_public_pages(PublicPageDomain.INTEGRATIONS)
-
-    # name / description / is_public all embed into every connected user's cached
-    # catalog item (MyIntegrationItem + connected-list). Bust those users so the
-    # change shows next turn instead of lingering for the 24h cache TTL.
-    catalog_fields = {"name", "description", "is_public"}
-    if catalog_fields & update.model_dump(exclude_unset=True).keys():
-        for affected_user_id in await user_integration_repository.user_ids_with_integration(
-            integration_id
-        ):
-            await invalidate_user_integration_caches(affected_user_id)
-
+    old_server_url = doc.mcp_config.server_url if doc.mcp_config else ""
+    moved = request.server_url is not None and request.server_url != old_server_url
+    if moved:
+        updated = await _move_to_new_server(integration_id, user_id, old_server_url, update)
+    else:
+        updated = await integration_repository.update(integration_id, update)
+    await _clear_caches_showing(integration_id, updated, update, moved=moved)
     return updated
 
 

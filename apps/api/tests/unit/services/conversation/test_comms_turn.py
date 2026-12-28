@@ -1,6 +1,6 @@
 """build_comms_turn: the run config, context and attribution of one comms attempt on its batch."""
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -30,6 +30,7 @@ from app.constants.conversation import (
 from app.constants.notifications import ProactiveMessageClass
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.conversation_log import conversation_log_repository
+from app.db.timeline_context import current_cause
 from app.models.conversation_log_models import (
     Batch,
     Entry,
@@ -66,6 +67,7 @@ from tests.unit.services.conversation.log_helpers import (
     logged,
     settled,
     todo_run,
+    wait_met,
 )
 from tests.unit.services.conversation.runtime_doubles import CONVERSATION, USER
 
@@ -843,3 +845,33 @@ async def test_a_batch_of_the_users_own_messages_keeps_the_whole_tool_set(
     message, ran = await _run_unexposed_tool(turn.config)
     assert message.content == "rule set"
     assert ran == ["r"]
+
+
+@pytest.mark.parametrize(
+    ("entries", "cause"),
+    [
+        ([_said("u1", ConversationSource.WEB), _said("u2", ConversationSource.WEB)], "log:u2"),
+        ([fired("f1", "ex_1")], "workflow.ran:ex_1"),
+        ([_said("u1", ConversationSource.WEB), wait_met("w1")], "log:u1"),
+        ([wait_met("w1")], None),
+    ],
+    ids=["the newest message", "a workflow's run", "the newest with an entry", "nothing told"],
+)
+async def test_a_turn_and_all_it_does_is_caused_by_the_newest_thing_it_answers(
+    seams: Seams, entries: list[Entry], cause: str | None
+) -> None:
+    bound: list[str | None] = []
+    seams.agent_config.side_effect = _noting(seams.agent_config, bound)
+    turn = await build_comms_turn(CLAIM, _batch(1, entries))
+    assert (turn.cause, bound) == (cause, [cause])
+
+
+def _noting(agent_config: AsyncMock, bound: list[str | None]) -> Callable[..., object]:
+    """Note the cause bound when the turn's config is built, and answer as before."""
+    answer = agent_config.return_value
+
+    def note(*_args: object, **_kwargs: object) -> object:
+        bound.append(current_cause())
+        return answer
+
+    return note

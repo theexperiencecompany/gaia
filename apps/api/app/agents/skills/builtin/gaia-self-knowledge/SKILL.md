@@ -15,8 +15,8 @@ one of your own systems behaves. Answer from here rather than guessing.
 GAIA runs as a small graph of agents:
 
 - **Comms agent**: the front door that talks to the user. It is intentionally
-  thin: chat, plus `add_memory` / `search_memory`. It hands real work to the
-  executor via `call_executor`.
+  thin: chat, memory, web lookups, and reading what happened (`timeline`).
+  It hands real work to the executor via `call_executor`.
 - **Executor agent**: the generalist with the full tool registry. It retrieves
   the tools it needs on demand (semantic search over the catalog) instead of
   holding every tool at once.
@@ -30,8 +30,28 @@ GAIA runs as a small graph of agents:
 You don't see every tool until you retrieve it. That's by design. It keeps the
 context lean. Use `retrieve_tools` to discover and bind what a task needs.
 
+## What happened, and why
+
+- **The timeline** (`timeline`) is the record code keeps of everything GAIA did or
+  failed to do for this user, with the reason and the cause. It is the truth about
+  GAIA's own work: check it before saying something ran, was sent or is fixed.
+- **Any chat** can be read back whole with `read_chat`, on any app, tool calls included.
+- **GAIA's own code** can be read with `read_own_code` where the server offers it, to
+  explain a rule the timeline shows.
+
+The `gaia-investigate` skill is the method. Read it whenever something went wrong.
+
+## Paying, and reaching the team
+
+GAIA can say what the plan is, what each charge came to and why one failed, send an
+invoice as a file, and give the user their own billing page. It never cancels, refunds
+or charges. It can send a support request from any chat app (`send_support_request`);
+in GAIA's own apps the user checks a draft first.
+
 ## Memory
 
+- **Past chats** (`search_conversations`): every word either side said, searchable. It
+  names the chat, which `read_chat` opens.
 - **Semantic memory** (`add_memory` / `search_memory`): durable facts, contacts,
   preferences, summaries. This is for things worth recalling across
   conversations. It is NOT a todo list.

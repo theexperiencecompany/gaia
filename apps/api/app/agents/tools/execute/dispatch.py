@@ -23,7 +23,7 @@ from prometheus_client import Counter
 from pydantic import BaseModel, ValidationError
 
 from app.agents.tools.execute.account_choice import choose_account, tool_used, with_account
-from app.agents.tools.execute.effect import effect_refusal
+from app.agents.tools.execute.effect import app_write_refusal, effect_refusal
 from app.agents.tools.execute.effect_claims import (
     EffectClaim,
     EffectInterrupted,
@@ -68,6 +68,7 @@ from app.models.execute_models import (
 )
 from app.models.workflow_execution_models import envelope_failure
 from app.services.analytics_service import capture
+from app.services.timeline.tools import record_refused_call
 from app.services.tool_shape_service import record_observed_shape
 from app.utils.prometheus_registry import register_once
 from shared.py.analytics import UserId
@@ -148,8 +149,11 @@ class ToolSpace:
     tool_names is a subagent's complete legitimate space (its toolkit, its MCP tools,
     the internals); any resolved tool outside it is refused, so a scoped subagent
     cannot reach another integration on demand. None is the executor's space: the
-    whole registry. exposure is EXTERNAL for an outside app, which reaches only the
-    tools exposed to it (see exposure.py); app names that app, and only its space has one.
+    whole registry. excluded_tool_names are refused whatever tool_names says: an executor's
+    spawn has its space less the executor-only tools. exposure is EXTERNAL for an outside
+    app, which reaches only the tools exposed to it (see exposure.py); app names that app,
+    and only its space has one. apps_read_only is the sandbox route's: in a graph the HIL
+    gate refuses the same writes before dispatch sees them.
     """
 
     effect: AllowedEffect
@@ -157,6 +161,8 @@ class ToolSpace:
     integration_only: bool = False
     tool_names: Container[str] | None = None
     app: ConnectedApp | None = None
+    excluded_tool_names: Container[str] = frozenset()
+    apps_read_only: bool = False
 
     def __post_init__(self) -> None:
         if (self.exposure is Exposure.EXTERNAL) != (self.app is not None):
@@ -202,7 +208,9 @@ async def _refusal(
                 "Notion, MCP, ...). Use internal tools from the conversation instead."
             ),
         )
-    if space.tool_names is not None and resolved.name not in space.tool_names:
+    if resolved.name in space.excluded_tool_names or (
+        space.tool_names is not None and resolved.name not in space.tool_names
+    ):
         log.warning(
             f"{LogTag.TOOL} execute: tool refused outside the calling agent's tool space",
             tool_name=resolved.name,
@@ -215,6 +223,8 @@ async def _refusal(
                 "finish your task here and let the executor handle it."
             ),
         )
+    if space.apps_read_only and (refusal := await app_write_refusal(resolved)) is not None:
+        return refusal
     return await effect_refusal(space.effect, resolved.name, resolved)
 
 
@@ -312,6 +322,29 @@ async def _doc_create_guard(
 
 
 async def dispatch_tool(
+    *,
+    user_id: str | None,
+    tool_name: str,
+    data: dict[str, object],
+    config: RunnableConfig,
+    account: str | None = None,
+    space: ToolSpace,
+) -> ToolExecutionResult:
+    """Run one proxied tool as _dispatch does, and tell the user's timeline when it was turned down or cut off."""
+    result = await _dispatch(
+        user_id=user_id,
+        tool_name=tool_name,
+        data=data,
+        config=config,
+        account=account,
+        space=space,
+    )
+    if user_id and result.error is not None:
+        await record_refused_call(user_id, result.resolved_name, result.error)
+    return result
+
+
+async def _dispatch(
     *,
     user_id: str | None,
     tool_name: str,

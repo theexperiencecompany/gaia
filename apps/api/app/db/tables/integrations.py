@@ -40,6 +40,7 @@ from app.db.tables.columns import (
     updated_at_column,
     user_id_column,
 )
+from app.db.timeline_rules import NotRecorded, Records, Via
 from app.models.composio_toolkit_models import UNCATEGORISED_TOOLKIT_CATEGORY
 from app.models.integration_models import Integration
 from app.models.mcp_config import MCPConfig
@@ -62,6 +63,7 @@ class IntegrationRow(Base):
     """One row per integration id: a custom integration, or the identity row of a platform one defined elsewhere."""
 
     __tablename__ = "integrations"
+    timeline = NotRecorded("the catalogue; what a user connected is recorded")
 
     integration_id: Mapped[str] = mapped_column(Text, nullable=False)
     name: Mapped[str] = mapped_column(Text, nullable=False)
@@ -145,6 +147,7 @@ class IntegrationToolRow(Base):
     """One tool an integration exposes, stored for display; keyed by integration id, catalogue row or not."""
 
     __tablename__ = "integration_tools"
+    timeline = NotRecorded("the catalogue, not about a user")
 
     # Deferred: an integration's create writes its tools before its row, so RETURNING reads them.
     integration_id: Mapped[str] = mapped_column(
@@ -167,6 +170,13 @@ class UserIntegrationRow(Base):
     """An integration a user added, and whether it is connected."""
 
     __tablename__ = "user_integrations"
+    timeline = Records(
+        "app",
+        keeps_name=True,
+        name=Via("integration_id", "integrations", take="name", key="integration_id"),
+        changes=["status", "expired_reason", "read_issue", "primary_account_id"],
+        id="integration_id",
+    )
 
     user_id: Mapped[str] = user_id_column()
     integration_id: Mapped[str] = mapped_column(
@@ -222,6 +232,12 @@ class UserIntegrationAccountRow(Base):
     """One provider account linked to a user's integration, in the order it was connected."""
 
     __tablename__ = "user_integration_accounts"
+    timeline = Records(
+        "app_account",
+        keeps_name=True,
+        name="integration_id",
+        changes=["identity", "label", "nickname", "expired_reason"],
+    )
 
     user_id: Mapped[str] = mapped_column(Text, nullable=False)
     integration_id: Mapped[str] = mapped_column(Text, nullable=False)
@@ -266,6 +282,7 @@ class ProviderCredentialRow(Base):
     """A self-hosted instance's encrypted bring-your-own credential for one provider."""
 
     __tablename__ = "provider_credentials"
+    timeline = NotRecorded("a self-hosted install's key, not about a user")
 
     provider: Mapped[str] = mapped_column(Text, nullable=False)
     data_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
@@ -281,6 +298,7 @@ class ComposioToolkitRow(Base):
     """A Composio toolkit an instance offers beyond the code catalogue: one shared definition per slug."""
 
     __tablename__ = "composio_toolkits"
+    timeline = NotRecorded("the catalogue, not about a user")
 
     slug: Mapped[str] = mapped_column(Text, nullable=False)
     name: Mapped[str] = mapped_column(Text, nullable=False)

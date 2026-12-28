@@ -111,7 +111,10 @@ def _cases() -> list[Case]:
     by_table: dict[str, type[_PostgresBase[Any, Any]]] = {}
     for repository in sorted(_concrete(_PostgresBase), key=lambda r: (r.__module__, r.__name__)):
         table = getattr(repository, "_table", None)
-        if table is not None and table.name not in by_table:
+        # A row Postgres numbers itself is written by named methods, never create().
+        if table is None or table.columns[repository.identity_field].identity is not None:
+            continue
+        if table.name not in by_table:
             by_table[table.name] = repository
     return [Case(repository) for repository in by_table.values()]
 
@@ -179,11 +182,12 @@ for _url_type in (AnyUrl, AnyHttpUrl):
     st.register_type_strategy(_url_type, _URLS.map(_url_type))
 
 
+#: Days this product could store: asyncpg writes date.min as -infinity, which reads back as no day.
+_FIRST_DAY, _LAST_DAY = datetime(1900, 1, 1), datetime(2200, 1, 1)
+_DAYS = st.dates(min_value=_FIRST_DAY.date(), max_value=_LAST_DAY.date())
 st.register_type_strategy(
     cast(Any, AwareDatetime),  # hypothesis takes an Annotated type, its stub does not say so
-    st.datetimes(
-        min_value=datetime(1900, 1, 1), max_value=datetime(2200, 1, 1), timezones=st.just(UTC)
-    ),
+    st.datetimes(min_value=_FIRST_DAY, max_value=_LAST_DAY, timezones=st.just(UTC)),
 )
 
 
@@ -205,8 +209,8 @@ _ZONE_NAMES = sorted(
 )
 _ZONE_VALIDATOR = cast(Callable[[str], str], cast(AfterValidator, get_args(ValidTimezone)[1]).func)
 _VALIDATED_SHAPES: dict[Callable[..., object], st.SearchStrategy[object]] = {
-    is_iso_day: st.dates().map(date.isoformat),
-    is_month_start: st.dates().map(lambda day: day.replace(day=1)),
+    is_iso_day: _DAYS.map(date.isoformat),
+    is_month_start: _DAYS.map(lambda day: day.replace(day=1)),
     _ZONE_VALIDATOR: st.sampled_from([*_ZONE_NAMES, "+05:30", "-08:00"]),
 }
 

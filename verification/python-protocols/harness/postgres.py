@@ -56,7 +56,8 @@ import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass, field
-from typing import TypeVar
+from datetime import datetime
+from typing import TypeVar, cast
 from unittest.mock import patch
 
 import asyncpg
@@ -67,6 +68,7 @@ from tests.helpers import ensure_migrated_database, worker_database_url
 
 from app.db import postgresql
 from app.db.tables import metadata
+from shared.py.ids import new_object_id
 
 #: How long a terminated backend gets to exit before the fault is called stuck.
 TERMINATE_WAIT_SECONDS = 5.0
@@ -99,6 +101,17 @@ def operation_of(statement: object) -> str:
     return "pg.sql"
 
 
+def _only_attributes(statement: object) -> bool:
+    """Whether statement is a unit's note to the timeline triggers of who acts and why.
+
+    It is one with the write it precedes: it reads and locks nothing, a crash between the two is a
+    crash before the write, which is modelled, and the transaction (so now()) starts with it.
+    """
+    return isinstance(statement, Select) and any(
+        getattr(column, "name", None) == "set_config" for column in statement.selected_columns
+    )
+
+
 @dataclass
 class PostgresWorld:
     """The replay's database: the observer's own connection, and the backends each actor used.
@@ -125,6 +138,17 @@ class PostgresWorld:
         async with self._lock:
             await self.observer.execute(sql, *arguments)
         _written_tables.update(_tables_in(sql))
+
+    async def sell_pro_plan(self, product_id: str, created_at: datetime) -> None:
+        """Put a Pro plan in the catalogue; a new subscription is written only for a plan in it."""
+        await self.execute(
+            "INSERT INTO subscription_plans "
+            "(id, name, plan_type, dodo_product_id, amount, currency, duration, created_at, updated_at) "
+            "VALUES ($1, 'Pro', 'pro', $2, 3000, 'USD', 'monthly', $3, $3)",
+            new_object_id(),
+            product_id,
+            created_at,
+        )
 
     async def blocked(self, names: Iterable[str]) -> dict[str, str]:
         """Return the actors among names Postgres has waiting on a lock a quiet backend holds."""
@@ -266,6 +290,8 @@ class _Gate:
         self.world = world
         # Each connection's backend as of its last statement: a dropped one can no longer say.
         self.backend_of: dict[int, int] = {}
+        #: Each connection's note to the timeline, waiting for the write it is about.
+        self.notes: dict[int, Executable] = {}
 
     async def remember(self, connection: AsyncConnection) -> int | None:
         """Record which backend the calling actor's connection is on; None outside every actor."""
@@ -310,19 +336,25 @@ class _Gate:
             *,
             execution_options: Mapping[str, object] | None = None,
         ) -> Result[tuple[object, ...]]:
+            if _only_attributes(statement):
+                # Held until the write's own step: sent now, it would start the transaction early.
+                self.notes[id(connection)] = statement
+                return cast("Result[tuple[object, ...]]", None)
             operation = operation_of(statement)
             if isinstance(statement, Insert | Update | Delete):
                 _written_tables.add(statement.table.name)
             elif operation == "pg.sql":
                 _written_tables.update(_written_by(str(statement)))
             pid = await self.remember(connection)
-            return await self.through(
-                operation,
-                pid,
-                lambda: original(
+
+            async def call() -> Result[tuple[object, ...]]:
+                if (note := self.notes.pop(id(connection), None)) is not None:
+                    await original(connection, note)
+                return await original(
                     connection, statement, parameters, execution_options=execution_options
-                ),
-            )
+                )
+
+            return await self.through(operation, pid, call)
 
         return execute
 

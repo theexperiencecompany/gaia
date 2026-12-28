@@ -13,8 +13,10 @@ import respx
 
 from app.constants.notifications import NotificationKind
 from app.constants.push_policy import Loudness, PushCategory, PushChannel, PushScreen
+from app.constants.timeline import Result, Why
 from app.models.device_token_models import PlatformType
 from app.models.push_models import PushData, PushMessage, PushTickets
+from app.models.timeline_models import done, failed, nothing, unconfirmed
 from app.workers.tasks.push_tasks import check_push_receipts, send_push
 from app.workers.tasks.ring_tasks import send_badge
 from tests.helpers import captured_wide_event
@@ -110,7 +112,7 @@ async def test_every_phone_is_sent_the_message_and_its_receipts_are_checked_late
         return_value=_tickets({**OK, "id": "t1"}, {**OK, "id": "t2"})
     )
 
-    assert await send_push({"job_try": 1}, MESSAGE) == "accepted:2"
+    assert await send_push({"job_try": 1}, MESSAGE) == done(phones=2)
 
     world.in_reach.assert_awaited_once_with("u1")
     world.count_unread.assert_awaited_once_with("u1")
@@ -222,7 +224,7 @@ async def test_news_no_phone_is_left_to_take_goes_to_the_users_next_place(world:
     world.in_reach.return_value = []
     route = world.expo.post(SEND_URL)
 
-    assert await send_push({"job_try": 1}, MESSAGE) == "accepted:0"
+    assert await send_push({"job_try": 1}, MESSAGE) == nothing(Why.NOT_CONNECTED)
 
     assert not route.called
     world.enqueue.assert_not_awaited()
@@ -232,7 +234,7 @@ async def test_news_no_phone_is_left_to_take_goes_to_the_users_next_place(world:
 async def test_news_every_phone_refused_goes_to_the_users_next_place(world: World) -> None:
     world.expo.post(SEND_URL).mock(return_value=_tickets(TOO_BIG, UNEXPLAINED))
 
-    assert await send_push({"job_try": 1}, MESSAGE) == "accepted:0"
+    assert await send_push({"job_try": 1}, MESSAGE) == nothing(Why.NOT_CONNECTED)
 
     world.enqueue.assert_not_awaited()
     world.next_place.assert_awaited_once_with("n1", "u1")
@@ -242,7 +244,7 @@ async def test_a_gone_phone_is_retired_and_any_other_refusal_is_reported(world: 
     world.in_reach.return_value = [PHONE, TABLET, OLD_PHONE]
     world.expo.post(SEND_URL).mock(return_value=_tickets(TOO_BIG, {**OK, "id": "t2"}, GONE))
 
-    assert await send_push({"job_try": 1}, MESSAGE) == "accepted:1"
+    assert await send_push({"job_try": 1}, MESSAGE) == done(phones=1)
 
     world.phones.deactivate.assert_awaited_once_with([OLD_PHONE])
     world.errors.assert_called_once_with(
@@ -270,7 +272,9 @@ async def test_the_last_failed_send_is_given_up_on_loudly(world: World) -> None:
     world.expo.post(SEND_URL).mock(return_value=httpx.Response(503))
 
     async with captured_wide_event() as live:
-        assert await send_push({"job_try": 5}, MESSAGE) == "expo_unavailable"
+        assert await send_push({"job_try": 5}, MESSAGE) == failed(
+            Why.SERVICE_DOWN, "Expo answered 503"
+        )
         event = dict(live)
 
     assert (event["outcome"], event["reason"]) == ("failed", "expo_unavailable")
@@ -317,7 +321,7 @@ async def test_receipts_retire_the_phones_that_uninstalled_the_app(world: World)
 
     outcome = await check_push_receipts({"job_try": 1}, _sent(t1=PHONE, t2=TABLET, t3=OLD_PHONE))
 
-    assert outcome == "read:3"
+    assert outcome == done(phones=3)
     assert json.loads(route.calls.last.request.content) == {"ids": ["t1", "t2", "t3"]}
     world.phones.deactivate.assert_awaited_once_with([TABLET])
     world.errors.assert_called_once_with(
@@ -332,7 +336,9 @@ async def test_news_no_receipt_says_arrived_goes_to_the_users_next_place(world: 
         return_value=httpx.Response(200, json={"data": {"t1": GONE, "t2": TOO_BIG}})
     )
 
-    assert await check_push_receipts({"job_try": 1}, _sent(t1=PHONE, t2=TABLET)) == "read:2"
+    assert await check_push_receipts({"job_try": 1}, _sent(t1=PHONE, t2=TABLET)) == failed(
+        Why.SERVICE_REJECTED, "no phone took it"
+    )
 
     world.next_place.assert_awaited_once_with("n1", "u1")
 
@@ -342,7 +348,7 @@ async def test_receipts_with_a_phone_reached_send_nothing_elsewhere(world: World
         return_value=httpx.Response(200, json={"data": {"t1": OK, "t2": OK}})
     )
 
-    assert await check_push_receipts({"job_try": 1}, _sent(t1=PHONE, t2=TABLET)) == "read:2"
+    assert await check_push_receipts({"job_try": 1}, _sent(t1=PHONE, t2=TABLET)) == done(phones=2)
 
     world.phones.deactivate.assert_not_awaited()
     world.next_place.assert_not_awaited()
@@ -362,7 +368,9 @@ async def test_a_receipt_that_is_not_ready_is_asked_for_again_before_any_is_acte
     world.phones.deactivate.assert_not_awaited()
 
     with patch("app.workers.tasks.push_tasks.log.warning") as warned:
-        assert await check_push_receipts({"job_try": 4}, tickets) == "read:1"
+        assert await check_push_receipts({"job_try": 4}, tickets) == unconfirmed(
+            message="1 of 2 phones never answered"
+        )
     world.phones.deactivate.assert_awaited_once_with([TABLET])
     warned.assert_called_once_with("[NOTIFICATION] push receipts missing", missing=1)
 
@@ -377,7 +385,9 @@ async def test_receipts_are_asked_for_again_while_expo_is_away_then_given_up_on(
     assert retried.value.defer_score == 15 * 60 * 1000
 
     async with captured_wide_event() as live:
-        assert await check_push_receipts({"job_try": 4}, _sent(t1=PHONE)) == "expo_unavailable"
+        assert await check_push_receipts({"job_try": 4}, _sent(t1=PHONE)) == unconfirmed(
+            Why.SERVICE_DOWN, "Expo answered 503"
+        )
         event = dict(live)
     assert (event["outcome"], event["reason"]) == ("failed", "expo_unavailable")
 
@@ -385,6 +395,6 @@ async def test_receipts_are_asked_for_again_while_expo_is_away_then_given_up_on(
 async def test_receipts_that_never_came_send_nothing_elsewhere(world: World) -> None:
     world.expo.post(RECEIPTS_URL).mock(return_value=httpx.Response(200, json={"data": {}}))
 
-    assert await check_push_receipts({"job_try": 4}, _sent(t1=PHONE)) == "read:0"
+    assert (await check_push_receipts({"job_try": 4}, _sent(t1=PHONE))).result is Result.UNCONFIRMED
 
     world.next_place.assert_not_awaited()

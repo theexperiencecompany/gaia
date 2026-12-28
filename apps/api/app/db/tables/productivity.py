@@ -22,6 +22,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped
 
+from app.constants.timeline import Kind, Result, Why
 from app.constants.todos import InboxDeskAsk, TodoCompleter, WaitingOn
 from app.constants.workflows import WorkflowDelivery
 from app.db.postgresql import Base
@@ -42,6 +43,7 @@ from app.db.tables.columns import (
     updated_at_column,
     user_id_column,
 )
+from app.db.timeline_rules import NotRecorded, Records, RecordsWork, Via
 from app.db.typed_sql import typed_sql
 from app.models.scheduler_models import DeactivationReason, ScheduledTaskStatus
 from app.models.todo_models import ExternalRefSource, Priority
@@ -65,6 +67,7 @@ class ProjectRow(Base):
     """A user's todo project; the default one is the Inbox."""
 
     __tablename__ = "projects"
+    timeline = Records("project", name="name", changes=["name"])
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
@@ -95,6 +98,26 @@ class TodoRow(Base):
     """A todo; tracked todos also carry their schedule, open state and note bodies."""
 
     __tablename__ = "todos"
+    timeline = Records(
+        "todo",
+        name="title",
+        changes=[
+            "title",
+            "completed",
+            "completed_by",
+            "due_date",
+            "priority",
+            "recurrence",
+            "expires_at",
+            "pause_reason",
+            "waiting_on",
+            "delivery",
+            "project_id",
+            "workflow_id",
+        ],
+        mentions=["description"],
+        schedule=["scheduled_at"],
+    )
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
@@ -243,6 +266,9 @@ class TodoSubtaskRow(Base):
     """One checklist item of a todo, in the todo's order."""
 
     __tablename__ = "todo_subtasks"
+    timeline = Records(
+        "todo_step", name="title", changes=["completed"], owner=Via("todo_id", "todos")
+    )
 
     todo_id: Mapped[str] = mapped_column(
         Text, ForeignKey(TODO_ID, ondelete="CASCADE"), nullable=False
@@ -264,6 +290,7 @@ class TodoReferenceRow(Base):
     """A past tracked todo a todo builds on; the link goes with either todo, and position keeps the order given."""
 
     __tablename__ = "todo_references"
+    timeline = NotRecorded("which past todos a todo builds on")
 
     todo_id: Mapped[str] = mapped_column(
         Text, ForeignKey(TODO_ID, ondelete="CASCADE"), nullable=False
@@ -283,6 +310,7 @@ class TodoInboxDeskAccountRow(Base):
     """An Inbox desk's cursor for one Gmail account: the last Unix second it processed."""
 
     __tablename__ = "todo_inbox_desk_accounts"
+    timeline = NotRecorded("how far an inbox was read")
 
     todo_id: Mapped[str] = mapped_column(
         Text, ForeignKey(TODO_ID, ondelete="CASCADE"), nullable=False
@@ -297,6 +325,7 @@ class TodoInboxDeskQuestionRow(Base):
     """A question an Inbox desk asks once ever, and the day it first asked it."""
 
     __tablename__ = "todo_inbox_desk_questions"
+    timeline = NotRecorded("a question already asked once; the ask is recorded")
 
     todo_id: Mapped[str] = mapped_column(
         Text, ForeignKey(TODO_ID, ondelete="CASCADE"), nullable=False
@@ -314,6 +343,14 @@ class TodoTriggerSubscriptionRow(Base):
     """One trigger watch on a todo: which event wakes it, under what conditions, to do what."""
 
     __tablename__ = "todo_trigger_subscriptions"
+    timeline = Records(
+        "watch",
+        keeps_name=True,
+        name="trigger_name",
+        changes=["status", "expires_at", "max_fires", "todo_id"],
+        mentions=["conditions", "match", "gate"],
+        owner=Via("todo_id", "todos"),
+    )
 
     todo_id: Mapped[str] = mapped_column(
         Text, ForeignKey(TODO_ID, ondelete="CASCADE"), nullable=False
@@ -398,6 +435,18 @@ class TodoTriggerSubscriptionGateSkipRow(Base):
     """One event a watch's gate kept from running its todo; only the newest few are kept."""
 
     __tablename__ = "todo_watch_gate_skips"
+    timeline = RecordsWork(
+        Kind.TODO_SKIPPED,
+        key=["id"],
+        on="todo_id",
+        name=Via("todo_id", "todos", take="title"),
+        owner=Via("todo_id", "todos"),
+        state=[],
+        results={"": Result.NOTHING},
+        state_reasons={"": Why.FILTERED_OUT},
+        may_take_seconds=None,
+        started="at",
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     todo_id: Mapped[str] = mapped_column(Text, nullable=False)
@@ -426,6 +475,7 @@ class TodoWatchRepeatClaimRow(Base):
     """When one subject last fired a watch with a repeat hold; a claim older than the hold is stale."""
 
     __tablename__ = "todo_watch_repeat_claims"
+    timeline = NotRecorded("keeps one event from waking a todo twice")
 
     todo_id: Mapped[str] = mapped_column(Text, nullable=False)
     subscription_id: Mapped[str] = mapped_column(Text, nullable=False)
@@ -448,6 +498,7 @@ class NoteRow(Base):
     """A user's note, as rich content plus its plaintext for search."""
 
     __tablename__ = "notes"
+    timeline = Records("note", mentions=["content"])
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
@@ -466,6 +517,13 @@ class ReminderRow(Base):
     """A one-off or recurring reminder the scheduler fires as a notification."""
 
     __tablename__ = "reminders"
+    timeline = Records(
+        "reminder",
+        name="title",
+        changes=["title", "status", "repeat", "timezone", "stop_after", "pause_reason"],
+        mentions=["body"],
+        schedule=["scheduled_at"],
+    )
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
@@ -518,6 +576,7 @@ class CalendarPreferencesRow(Base):
     """The calendars a user chose to surface in the app: one row per user."""
 
     __tablename__ = "calendar"
+    timeline = Records("calendar_choice", changes=["selected_calendars"], id="user_id")
 
     user_id: Mapped[str] = user_id_column()
     selected_calendars: Mapped[list[str]] = mapped_column(

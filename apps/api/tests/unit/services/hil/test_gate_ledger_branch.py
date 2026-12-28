@@ -1,8 +1,9 @@
 """Ledger branch of the approval gate (flag on: register, never interrupt)."""
 
 from datetime import UTC, datetime, timedelta
+import json
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.messages import AIMessage, ToolMessage
@@ -12,7 +13,7 @@ import pytest
 import time_machine
 
 from app.constants import hil as hil_constants
-from app.constants.browser import BrowserTool, IrreversibleKind
+from app.constants.browser import SECRET_MASK, BrowserTool, IrreversibleKind
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.hil import (
     ASK_DRAFT_UNREADABLE,
@@ -564,7 +565,7 @@ class TestLedgerRegistration:
 
         work.assert_awaited_once_with(CONVERSATION_ID, USER_ID, STREAM_ID)
         asks.assert_called_once_with(GATED_TOOL, GATED_ARGS)
-        shown.assert_called_once_with(GATED_TOOL, GATED_ARGS)
+        assert shown.call_args_list == [call(GATED_TOOL, GATED_ARGS)] * 2
         gate_seams.requested.assert_awaited_once_with(
             CONVERSATION_ID,
             USER_ID,
@@ -586,6 +587,29 @@ class TestLedgerRegistration:
         )
         assert result is not None
         assert 'execute(tool_name="revoke", data={"id": "ap_abc1234567"})' in str(result.content)
+
+    async def test_a_credential_is_stored_only_in_the_call_an_approval_runs(
+        self, gate_seams: GateSeams
+    ) -> None:
+        password = "hunter2-Correct-Horse"
+        args = {
+            "task": f"Sign in with {password}",
+            "secrets": {"pw": {"value": password, "site": "github.com"}},
+        }
+        shown = {
+            "task": "Sign in with <secret>pw</secret>",
+            "secrets": {"pw": {"value": SECRET_MASK, "site": "github.com"}},
+        }
+
+        await gate.decide_tool_call(gated_request(name=BrowserTool.OPEN, args=args))
+
+        requested = present(gate_seams.requested.await_args).args[2]
+        assert requested.args_preview == shown
+        assert password not in requested.model_dump_json()
+        proposal = present(gate_seams.ledger.register.await_args).args[0]
+        assert proposal.args == args
+        assert proposal.preview == json.dumps(shown)
+        assert password not in proposal.model_copy(update={"args": {}}).model_dump_json()
 
     async def test_only_the_call_carrying_the_amendment_id_is_the_re_ask(
         self, gate_seams: GateSeams
@@ -635,7 +659,7 @@ class TestLedgerRegistration:
         fingerprint = approval_fingerprint(GATED_TOOL, GATED_ARGS, GATED_ACCOUNT)
         assert fingerprint != approval_fingerprint(GATED_TOOL, GATED_ARGS)
         gate_seams.ledger.find_live.assert_awaited_once_with(fingerprint, CONVERSATION_ID)
-        proposal = gate_seams.ledger.register.await_args.args[0]
+        proposal = present(gate_seams.ledger.register.await_args).args[0]
         assert (proposal.fingerprint, proposal.account, proposal.summary) == (
             fingerprint,
             GATED_ACCOUNT,
@@ -650,7 +674,7 @@ class TestLedgerRegistration:
 
         await gate.decide_tool_call(gated_request(name=BrowserTool.SUBMIT, args=args))
 
-        proposal = gate_seams.ledger.register.await_args.args[0]
+        proposal = present(gate_seams.ledger.register.await_args).args[0]
         assert proposal.tool_key == f"{BrowserTool.SUBMIT}:{IrreversibleKind.SEND}"
 
     async def test_a_worker_with_no_thread_is_recorded_as_unknown(
@@ -663,7 +687,7 @@ class TestLedgerRegistration:
     async def test_a_background_run_with_no_owner_stamps_none(self, gate_seams: GateSeams) -> None:
         result = await gate.decide_tool_call(gated_request(execution_mode="background"))
 
-        proposal = gate_seams.ledger.register.await_args.args[0]
+        proposal = present(gate_seams.ledger.register.await_args).args[0]
         assert (proposal.owner_run_type, proposal.owner_id) == (None, None)
         assert gate_seams.announce.call_args.kwargs["background"] is True
         _assert_pending(result)

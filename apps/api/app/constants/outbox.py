@@ -26,6 +26,14 @@ class OutboxEffect(StrEnum):
 #: The effects that are one email each; every other email is owed as one of these by its effect.
 EMAIL_EFFECTS: Final = (OutboxEffect.EMAIL, OutboxEffect.ACCOUNT_DELETION_EMAIL)
 
+#: Every effect that ends in an email to the user it is for.
+USER_EMAIL_EFFECTS: Final = (
+    *EMAIL_EFFECTS,
+    OutboxEffect.SUBSCRIPTION_WELCOME_EMAIL,
+    OutboxEffect.APPLE_ENDED_EMAIL,
+    OutboxEffect.SUPPORT_EMAILS,
+)
+
 
 class OutboxStatus(StrEnum):
     """Where an outbox row is: still owed, run to completion, or given up on after every attempt."""

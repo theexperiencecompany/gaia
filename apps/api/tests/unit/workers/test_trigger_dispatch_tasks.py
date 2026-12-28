@@ -6,10 +6,13 @@ concurrently and one failing name must neither cancel nor strand the others.
 """
 
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, call, patch
 
 import pytest
 
+from app.constants.timeline import Kind
+from app.db.timeline_context import caused_by
+from app.models.timeline_models import done
 from app.workers.tasks.trigger_dispatch_tasks import dispatch_todo_subscriptions
 from tests.helpers import captured_wide_event
 
@@ -82,3 +85,26 @@ class TestDispatchTodoSubscriptions:
         assert event["trigger_id"] == "ti_1"
         assert event["user_id"] == "user-1"
         assert event["trigger_names"] == ["gmail_new_message"]
+
+
+@pytest.mark.parametrize(
+    ("fired", "event", "user_id", "told"),
+    [
+        (2, "event.received:1", "user-1", True),
+        (0, "event.received:1", "user-1", False),
+        (2, None, "user-1", False),
+        (2, "event.received:1", None, False),
+    ],
+)
+async def test_an_event_a_todo_ran_for_did_set_something_off(
+    fired: int, event: str | None, user_id: str | None, told: bool
+) -> None:
+    end = AsyncMock()
+    with (
+        patch(f"{_MOD}.dispatch_to_subscribed_todos", AsyncMock(return_value=fired)),
+        patch(f"{_MOD}.end", end),
+        caused_by(event),
+    ):
+        await dispatch_todo_subscriptions({}, ["gmail_new_message"], "ti_1", user_id, {})
+    expected = [call(user_id, Kind.EVENT_RECEIVED, event, done(todos=fired))] if told else []
+    assert end.await_args_list == expected

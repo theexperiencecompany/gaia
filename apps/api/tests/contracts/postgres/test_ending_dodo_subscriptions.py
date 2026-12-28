@@ -97,7 +97,7 @@ async def _has(user_id: str, seller_id: str, status: SubscriptionStatus, **field
 
 
 async def _settle(user_id: str) -> None:
-    await EFFECTS[OutboxEffect.SELLER_OVERLAP]({"user_id": user_id})
+    await EFFECTS[OutboxEffect.SELLER_OVERLAP].run({"user_id": user_id})
 
 
 async def test_buying_with_apple_ends_the_web_subscription_that_was_on_hold(
@@ -213,7 +213,7 @@ async def test_someone_whose_apple_plan_ended_is_told_the_web_price_unless_back_
     plan = MagicMock(amount=3000, currency="USD")
 
     with patch.object(payment_service, "get_pro_plan", AsyncMock(return_value=plan)) as priced:
-        await EFFECTS[OutboxEffect.APPLE_ENDED_EMAIL](
+        await EFFECTS[OutboxEffect.APPLE_ENDED_EMAIL].run(
             {"user_id": user_id, "subscription_id": "2000000001"}
         )
 

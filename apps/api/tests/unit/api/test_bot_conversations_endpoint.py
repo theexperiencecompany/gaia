@@ -26,22 +26,15 @@ async def test_the_report_is_recorded_on_the_conversations_session_for_its_platf
     request = MagicMock()
     with (
         patch.object(endpoint, "require_bot_api_key", new=AsyncMock()) as key,
-        patch(
-            "app.api.v1.endpoints.bot_conversations.bot_session_repository.record_delivered",
-            new=AsyncMock(return_value=recorded),
+        patch.object(
+            endpoint, "record_bot_delivery", new=AsyncMock(return_value=recorded)
         ) as record,
         patch.object(endpoint, "log") as logger,
     ):
         response = await endpoint.record_delivered(request, "conv-1", REPORT)
 
     key.assert_awaited_once_with(request)
-    record.assert_awaited_once_with(
-        "conv-1",
-        platform="telegram",
-        delivered_seq=7,
-        partial_reply=REPORT.partial_reply,
-        placed_reactions=REPORT.placed_reactions,
-    )
+    record.assert_awaited_once_with("conv-1", REPORT)
     assert response == BotDeliveryRecorded(recorded=recorded)
     logger.set.assert_called_once_with(
         operation="record_bot_delivery",
@@ -58,10 +51,7 @@ async def test_a_report_without_the_bot_key_records_nothing() -> None:
         patch.object(
             endpoint, "require_bot_api_key", new=AsyncMock(side_effect=PermissionError("no key"))
         ),
-        patch(
-            "app.api.v1.endpoints.bot_conversations.bot_session_repository.record_delivered",
-            new=AsyncMock(),
-        ) as record,
+        patch.object(endpoint, "record_bot_delivery", new=AsyncMock()) as record,
         pytest.raises(PermissionError),
     ):
         await endpoint.record_delivered(MagicMock(), "conv-1", REPORT)

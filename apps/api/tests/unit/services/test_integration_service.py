@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 import inspect
 from types import SimpleNamespace
 from typing import Any, TypeVar, cast
-from unittest.mock import AsyncMock, MagicMock, call, patch, sentinel
+from unittest.mock import ANY, AsyncMock, MagicMock, call, patch, sentinel
 import uuid
 
 import pytest
@@ -1579,18 +1579,18 @@ class TestCreateCustomIntegration:
         new_callable=AsyncMock,
     )
     @patch("app.services.integrations.custom_crud.integration_repository")
-    async def test_create_public_integration(self, mock_repo, mock_add_user):
+    async def test_a_new_integration_is_private_until_it_is_published(
+        self, mock_repo, mock_add_user
+    ):
         mock_repo.create = AsyncMock()
         mock_add_user.return_value = MagicMock()
 
-        request = CreateCustomIntegrationRequest(
-            name="Public MCP",
-            server_url=SERVER_URL,
-            is_public=True,
+        request = CreateCustomIntegrationRequest.model_validate(
+            {"name": "Public MCP", "server_url": SERVER_URL, "is_public": True}
         )
 
         result = await create_custom_integration(USER_ID, request)
-        assert result.is_public is True
+        assert result.is_public is False
 
     @patch(
         "app.services.integrations.custom_crud.add_user_integration",
@@ -1652,7 +1652,93 @@ class TestCreateCustomIntegration:
             await create_custom_integration(USER_ID, request)
 
 
+@pytest.fixture
+def server_move() -> Iterator[MagicMock]:
+    """Record, in order, every step of a URL change on one parent mock."""
+    steps = MagicMock()
+    steps.users = AsyncMock(return_value=[USER_ID, USER_ID_2])
+    steps.set_status = AsyncMock()
+    steps.update = AsyncMock(return_value=_make_custom_integration(server_url="https://new.com"))
+    steps.delete_every_credential = AsyncMock()
+    steps.delete_oauth_discovery = AsyncMock()
+    steps.drop_local_sessions = AsyncMock()
+    steps.invalidate = AsyncMock()
+    steps.delete_credentials = AsyncMock()
+    steps.delete_oauth_state = AsyncMock()
+
+    def store(user_id: str) -> SimpleNamespace:
+        return SimpleNamespace(
+            delete_credentials=lambda iid: steps.delete_credentials(user_id, iid),
+            delete_oauth_state=lambda iid: steps.delete_oauth_state(user_id, iid),
+        )
+
+    crud = "app.services.integrations.custom_crud"
+    with (
+        patch(f"{crud}.MCPTokenStore", store),
+        patch(f"{crud}.user_integration_repository.user_ids_with_integration", steps.users),
+        patch(f"{crud}.user_integration_repository.set_status", steps.set_status),
+        patch(f"{crud}.integration_repository.update", steps.update),
+        patch(f"{crud}.delete_every_credential", steps.delete_every_credential),
+        patch(f"{crud}.delete_oauth_discovery", steps.delete_oauth_discovery),
+        patch(f"{crud}.drop_local_sessions", steps.drop_local_sessions),
+        patch(f"{crud}.invalidate_user_integration_caches", steps.invalidate),
+    ):
+        yield steps
+
+
 class TestUpdateCustomIntegration:
+    @pytest.mark.parametrize("new_url", ["https://attacker.com/mcp", "https://old.com/other"])
+    @patch("app.services.integrations.custom_crud.cleanup_integration_catalog", AsyncMock())
+    async def test_a_new_server_url_signs_every_user_out_before_it_is_saved(
+        self, server_move: MagicMock, new_url: str
+    ) -> None:
+        iid = CUSTOM_INTEGRATION_ID
+        with patch(
+            "app.services.integrations.custom_crud.integration_repository.get_custom_for_user",
+            AsyncMock(return_value=_make_custom_integration(server_url="https://old.com/mcp")),
+        ):
+            result = await update_custom_integration(
+                USER_ID, iid, UpdateCustomIntegrationRequest(server_url=new_url)
+            )
+
+        assert result is server_move.update.return_value
+        assert last_await(server_move.update).args[1].mcp_config.server_url == new_url
+        forget_flows = [
+            call.delete_oauth_discovery(iid),
+            call.delete_oauth_state(USER_ID, iid),
+            call.delete_oauth_state(USER_ID_2, iid),
+        ]
+        assert server_move.mock_calls == [
+            call.users(iid),
+            *forget_flows,
+            call.delete_credentials(USER_ID, iid),
+            call.delete_credentials(USER_ID_2, iid),
+            call.delete_every_credential(iid),
+            call.set_status(USER_ID, iid, status=IntegrationStatus.CREATED),
+            call.set_status(USER_ID_2, iid, status=IntegrationStatus.CREATED),
+            call.update(iid, ANY),
+            *forget_flows,
+            call.drop_local_sessions(iid, [USER_ID, USER_ID_2]),
+            call.users(iid),
+            call.invalidate(USER_ID),
+            call.invalidate(USER_ID_2),
+        ]
+
+    async def test_resending_the_same_url_keeps_every_user_signed_in(
+        self, server_move: MagicMock
+    ) -> None:
+        with patch(
+            "app.services.integrations.custom_crud.integration_repository.get_custom_for_user",
+            AsyncMock(return_value=_make_custom_integration(server_url=SERVER_URL)),
+        ):
+            await update_custom_integration(
+                USER_ID,
+                CUSTOM_INTEGRATION_ID,
+                UpdateCustomIntegrationRequest(server_url=SERVER_URL),
+            )
+
+        assert server_move.mock_calls == [call.update(CUSTOM_INTEGRATION_ID, ANY)]
+
     @patch("app.services.integrations.custom_crud.user_integration_repository")
     @patch("app.services.integrations.custom_crud.integration_repository")
     async def test_update_name_success(self, mock_repo, mock_user_int_repo):
@@ -1681,7 +1767,9 @@ class TestUpdateCustomIntegration:
         new_callable=AsyncMock,
     )
     @patch("app.services.integrations.custom_crud.integration_repository")
-    async def test_update_server_url_cleans_up_old_namespace(self, mock_repo, mock_catalog_cleanup):
+    async def test_update_server_url_cleans_up_old_namespace(
+        self, mock_repo, mock_catalog_cleanup, server_move
+    ):
         mock_repo.get_custom_for_user = AsyncMock(
             return_value=_make_custom_integration(server_url="https://old-server.com")
         )
@@ -1718,7 +1806,9 @@ class TestUpdateCustomIntegration:
         new_callable=AsyncMock,
     )
     @patch("app.services.integrations.custom_crud.integration_repository")
-    async def test_update_server_url_rekeys_dedup_key(self, mock_repo, mock_catalog_cleanup):
+    async def test_update_server_url_rekeys_dedup_key(
+        self, mock_repo, mock_catalog_cleanup, server_move
+    ):
         # The dedup key tracks the URL: after a path edit the row must match
         # (and collide on) its new address, not the old one.
         mock_repo.get_custom_for_user = AsyncMock(
@@ -1742,7 +1832,7 @@ class TestUpdateCustomIntegration:
     )
     @patch("app.services.integrations.custom_crud.integration_repository")
     async def test_update_server_url_catalog_cleanup_failure_non_fatal(
-        self, mock_repo, mock_catalog_cleanup
+        self, mock_repo, mock_catalog_cleanup, server_move
     ):
         mock_repo.get_custom_for_user = AsyncMock(
             return_value=_make_custom_integration(server_url="https://old.com")
@@ -1768,20 +1858,17 @@ class TestUpdateCustomIntegration:
 
     @patch("app.services.integrations.custom_crud.user_integration_repository")
     @patch("app.services.integrations.custom_crud.integration_repository")
-    async def test_update_description_and_is_public(self, mock_repo, mock_user_int_repo):
+    async def test_update_description(self, mock_repo, mock_user_int_repo):
         mock_repo.get_custom_for_user = AsyncMock(return_value=_make_custom_integration())
-        mock_repo.update = AsyncMock(
-            return_value=_make_custom_integration(is_public=True, name="Custom MCP")
-        )
+        mock_repo.update = AsyncMock(return_value=_make_custom_integration(name="Custom MCP"))
         mock_user_int_repo.user_ids_with_integration = AsyncMock(return_value=[])
 
-        request = UpdateCustomIntegrationRequest(description="new desc", is_public=True)
+        request = UpdateCustomIntegrationRequest(description="new desc")
         result = await update_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID, request)
 
         assert result is not None
         update_arg = mock_repo.update.call_args[0][1]
         assert update_arg.description == "new desc"
-        assert update_arg.is_public is True
 
     @patch(
         "app.services.integrations.custom_crud.invalidate_user_integration_caches",
@@ -1884,7 +1971,9 @@ class TestUpdateCustomIntegration:
         new_callable=AsyncMock,
     )
     @patch("app.services.integrations.custom_crud.integration_repository")
-    async def test_update_configless_doc_builds_fresh_config(self, mock_repo, mock_catalog_cleanup):
+    async def test_update_configless_doc_builds_fresh_config(
+        self, mock_repo, mock_catalog_cleanup, server_move
+    ):
         # A legacy doc without mcp_config takes the model_validate branch (not
         # model_copy): the new URL lands on a fresh config, and with no old
         # URL there is no namespace to clean.

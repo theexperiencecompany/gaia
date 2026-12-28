@@ -49,11 +49,14 @@ from app.agents.core.background.todo_run_delivery import (
 from app.agents.llm.lane import AgentRole
 from app.constants.cache import (
     BACKGROUND_EXECUTOR_WAIT_TIMEOUT,
+    TODO_CONTINUATION_DELAY,
     TODO_RUN_STOP_FINALIZE_SECONDS,
     TODO_RUN_STOP_REQUEST_SECONDS,
 )
 from app.constants.log_tags import LogTag
 from app.constants.todos import CONTINUE_TRACKED_TODO_TASK
+from app.core.shutdown_signal import shutdown_requested
+from app.db.timeline_context import continue_as
 from app.helpers.agent_helpers import (
     AgentIdentity,
     AgentLane,
@@ -73,6 +76,7 @@ from app.services.conversation.request_booking import request_id
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.work_log import record_work_carried
 from app.services.hil.their_words import TheirWords
+from app.services.timeline.chat import log_key
 from app.utils.background_tasks import spawn_background_task
 from app.utils.errors import ConversationNotFoundError
 from app.utils.redis_utils import RedisPoolManager
@@ -258,18 +262,17 @@ async def _wait_for_the_run(
 ) -> RunCut | None:
     """Wait out the run's time slot and return how it was cut short, if it was.
 
-    A run still mid-step when the wait ends is cut there, as paused: its checkpoint holds
-    every step it finished, and the job continuing it resumes from that one.
+    A run still mid-step when the wait, or this process's time, ends is cut there, as paused: its
+    checkpoint holds every step it finished, and the job continuing it resumes from that one.
     """
     try:
         # Shielded so it is marked paused, or stopped, before it is cancelled.
         return await asyncio.wait_for(asyncio.shield(run_task), BACKGROUND_EXECUTOR_WAIT_TIMEOUT)
-    except asyncio.CancelledError:
-        # The job was cancelled (a worker shutting down): a run left going would hold the
-        # chat past this process, so the job's retry finds it busy.
-        await _stop_with_the_job(conversation_id, stream_id, run_task)
-        raise
-    except TimeoutError:
+    except (TimeoutError, asyncio.CancelledError) as ended:  # NOSONAR python:S7497
+        if isinstance(ended, asyncio.CancelledError) and not shutdown_requested().is_set():
+            # The job was aborted: a run left going would hold the chat past it.
+            await _stop_with_the_job(conversation_id, stream_id, run_task)
+            raise
         mark_executor_paused(stream_id)
         run_task.cancel()
         await asyncio.wait({run_task})
@@ -277,7 +280,7 @@ async def _wait_for_the_run(
 
 
 async def hand_paused_run_to_job(
-    paused: PausedTodoRun, *, attempt: int = 0, after: timedelta = timedelta(0)
+    paused: PausedTodoRun, *, attempt: int = 0, after: timedelta = TODO_CONTINUATION_DELAY
 ) -> None:
     """Queue the job that continues the paused run on its thread and delivers what it finishes as."""
     await hold_paused_work(paused.conversation_id, paused.task_id, after)
@@ -288,7 +291,7 @@ async def hand_paused_run_to_job(
         attempt,
         _defer_by=after,
     )
-    log.set_ns("tracked_todo", paused="ran past its time slot")
+    log.set_ns("tracked_todo", paused="its time slot or its process ended")
 
 
 async def _stop_with_the_job(
@@ -330,6 +333,7 @@ async def _log_the_wake(request: TodoRunRequest, task_id: str) -> LoggedEntry:
         TodoWoke(id=_wake_entry_id(run), run=run),
     )
     woke = accepted.appended.logged
+    continue_as(log_key(woke.entry.id))
     if not await record_work_carried(request.conversation_id, request.user.user_id, task_id, woke):
         raise TodoRunCancelledError(
             f"a Stop in conversation {request.conversation_id} came before the run started"

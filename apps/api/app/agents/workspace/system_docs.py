@@ -163,7 +163,9 @@ ACCOUNT_LINKED_ACCOUNTS_GUIDE_MD = """# linked-accounts
 
 One file per supported platform (`telegram.json`, `whatsapp.json`,
 `discord.json`, `slack.json`, `imessage.json`): connected or not, and if
-connected, since when and which handle.
+connected, since when, which handle and which `account` there: the phone number
+on WhatsApp and iMessage. When messages never arrive, check it is the number the
+user is writing from.
 
 TO LINK a new platform: `manage_linked_account(platform, action="generate_link")`
 returns a single-use URL the user opens to finish connecting. This does not

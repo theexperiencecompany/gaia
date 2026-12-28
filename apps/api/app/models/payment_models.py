@@ -4,7 +4,7 @@ Payment and subscription related models for Dodo Payments integration.
 
 from datetime import UTC, datetime
 from enum import Enum, StrEnum
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -108,7 +108,7 @@ class CreateSubscriptionRequest(BaseModel):
     """Simplified request model for creating a subscription - backend handles security."""
 
     product_id: Identifier = Field(..., description="Product ID to subscribe to")
-    quantity: int = Field(1, description="Quantity of subscriptions")
+    quantity: Literal[1] = Field(1, description="Always 1: a plan covers one person")
     discount_code: str | None = Field(
         None, description="Discount code pre-applied on the hosted checkout page"
     )
@@ -468,6 +468,28 @@ class PaymentHistoryEntry(BaseModel):
     currency: str
     created_at: datetime
     payment_method: str | None = None
+
+
+class PaymentRefund(BaseModel):
+    """Money given back on a charge."""
+
+    status: str
+    amount: int | None = Field(default=None, description="In the currency's minor unit")
+    created_at: datetime
+
+
+class PaymentDetail(BaseModel):
+    """One charge in full, with the bank's own reason when it failed."""
+
+    payment_id: str
+    status: str | None = None
+    amount: int = Field(..., description="Charged amount in the currency's minor unit")
+    currency: str
+    created_at: datetime
+    card_last_four: str | None = None
+    error_code: str | None = None
+    error_message: str | None = None
+    refunds: list[PaymentRefund] = Field(default_factory=list)
 
 
 class CustomerPortalLink(ResponseModel):

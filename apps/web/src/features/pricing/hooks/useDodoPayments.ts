@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "@/lib/toast";
+import { requireSafeUrl } from "@/lib/url-safety";
 
 import { pricingApi } from "../api/pricingApi";
 import { LAST_CHECKOUT_PRODUCT_KEY } from "../constants";
@@ -59,7 +60,7 @@ export const useDodoPayments = () => {
         if (result.payment_link) {
           // Remember the plan so the result page can restart checkout on retry.
           localStorage.setItem(LAST_CHECKOUT_PRODUCT_KEY, productId);
-          window.location.href = result.payment_link;
+          window.location.href = requireSafeUrl(result.payment_link);
         } else {
           throw new Error("Payment link not received");
         }

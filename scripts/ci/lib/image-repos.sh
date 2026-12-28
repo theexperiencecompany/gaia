@@ -9,7 +9,7 @@
 # shellcheck disable=SC2034  # consumed by sourcing scripts
 GHCR_NAMESPACE="ghcr.io/theexperiencecompany"
 # release group "apps"; one commit tags every backend image alike.
-APPS_IMAGE_REPOS=(gaia gaia-voice-agent)
+APPS_IMAGE_REPOS=(gaia gaia-voice-agent gaia-code-map)
 # release group "bots".
 BOTS_IMAGE_REPOS=(gaia-bot-discord gaia-bot-slack gaia-bot-telegram gaia-bot-whatsapp gaia-bot-imessage)
 # The bots `gaia bots add` runs on a self-host install, pinned per CLI release

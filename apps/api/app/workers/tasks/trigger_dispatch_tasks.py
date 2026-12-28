@@ -16,6 +16,10 @@ inside process_event, after handler normalization, with the trigger names handle
 
 import asyncio
 
+from app.constants.timeline import Kind
+from app.db.timeline_context import current_cause
+from app.models.timeline_models import done
+from app.services.timeline.writer import end
 from app.services.triggers.subscription_dispatch import dispatch_to_subscribed_todos
 from app.workers.task_envelope import ArqJobContext
 from shared.py.wide_events import log
@@ -67,4 +71,7 @@ async def dispatch_todo_subscriptions(
             fired += result
 
     log.info("todo_subscription.dispatch_complete", fired=fired)
+    event = current_cause()
+    if fired and event is not None and user_id is not None:
+        await end(user_id, Kind.EVENT_RECEIVED, event, done(todos=fired))
     return f"fired:{fired}"

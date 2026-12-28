@@ -16,6 +16,7 @@ from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.types import TypeEngine
 
 from app.db.tables.columns import not_blank
+from app.db.timeline_rules import NotRecorded, Records, RecordsWork, register_rule
 
 _T = TypeVar("_T")
 
@@ -98,6 +99,18 @@ def _add_foreign_key_indexes(table: Table) -> None:
             Index(f"ix_{table.name}_{'_'.join(key)}", *fk.columns)
 
 
+def _check_timeline(table: Table, row: type[DeclarativeBase]) -> None:
+    """Raise when row never says what its table tells the timeline."""
+    rule = getattr(row, "timeline", None)
+    if not isinstance(rule, Records | RecordsWork | NotRecorded):
+        raise TypeError(
+            f"{row.__name__} declares no timeline: say what a change to {table.name} means to the"
+            " user with Records or RecordsWork, or why it is no news with NotRecorded"
+            " (app/db/timeline_rules.py)"
+        )
+    register_rule(table, rule)
+
+
 def apply_schema_rules(base: type[DeclarativeBase], metadata: MetaData) -> None:
     """Apply the schema rules to every table of base once all its table modules are imported."""
     for mapper in base.registry.mappers:
@@ -105,6 +118,7 @@ def apply_schema_rules(base: type[DeclarativeBase], metadata: MetaData) -> None:
         if not isinstance(described, Table):
             raise TypeError(f"{mapper.class_.__name__} maps something other than a table")
         described.comment = inspect.getdoc(mapper.class_)
+        _check_timeline(described, mapper.class_)
     for table in metadata.sorted_tables:
         _add_key_checks(table)
         _add_foreign_key_indexes(table)

@@ -4,10 +4,9 @@ import type { McpProxyRoutes } from "@shared/cards/mcp-app-host.types";
 import dynamic from "next/dynamic";
 import { useMemo } from "react";
 import { MCPAppLoading } from "@/features/chat/components/tools/MCPAppLoading";
-import { sendMessage } from "@/features/chat/live/sendMessage";
 import { api } from "@/lib/api/typed";
-import { sanitizeRedirectUrl } from "@/lib/url-safety";
-import { openUrl } from "./notifications";
+import { openUrl } from "@/lib/open-url";
+import { useComposerTextActions } from "@/stores/composerStore";
 
 // @mcp-ui/client ships its own zod, whose eval probe the CSP reports; load it only when an MCP app renders.
 // Its own loading card keeps the suspend local instead of blanking the surrounding messages.
@@ -35,18 +34,16 @@ const routes: McpProxyRoutes = {
 /** A tool's own interface, running sandboxed in the chat. */
 export function McpApp({ data }: Readonly<{ data: McpAppData }>) {
   const { server_url } = data;
+  const { appendToInputText } = useComposerTextActions();
   const host = useMemo(
     () =>
       createMcpAppHost({ server_url }, routes, {
-        openLink: async (url) => {
-          const safeUrl = sanitizeRedirectUrl(url);
-          if (safeUrl) openUrl(safeUrl, { newTab: true });
-        },
+        openLink: async (url) => openUrl(url, { newTab: true }),
         sendMessage: async (text) => {
-          await sendMessage(text);
+          appendToInputText(text);
         },
       }),
-    [server_url],
+    [server_url, appendToInputText],
   );
   return (
     <MCPAppRenderer

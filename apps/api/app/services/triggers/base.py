@@ -64,6 +64,11 @@ class TriggerEventResult(TypedDict):
 
     status: Literal["success"]
     message: str
+    #: How many workflows the event was for, and how many of those it was queued to run.
+    matched: int
+    queued: int
+    #: Whether the todos watching for it were handed the event.
+    todos_asked: bool
 
 
 class _EventTiming(BaseModel):
@@ -414,7 +419,8 @@ class TriggerHandler(ABC):
 
         Each handler's find_workflows() determines how to match: most match by
         trigger_id (stored in composio_trigger_ids), Gmail matches by user_id
-        (account-level triggers).
+        (account-level triggers). A match owned by someone other than the event's
+        user is dropped, whatever ids its row stores.
         """
         now_utc = datetime.now(UTC)
         trigger_ctx = TriggerContext(operation="dispatch", trigger_type=event_type)
@@ -436,10 +442,18 @@ class TriggerHandler(ABC):
 
         # Find matching workflows using handler's find_workflows method
         # Each handler decides what identifiers it needs (trigger_id, user_id, etc.)
+        matched = await self.find_workflows(event_type, trigger_id or "", data)
+        # Some Gmail poll deliveries name no user, so only a named one can rule a workflow out.
+        owned = [w for w in matched if not user_id or w.owner_id == user_id]
+        if len(owned) != len(matched):
+            log.warning(
+                "trigger_foreign_workflows_dropped",
+                event_type=event_type,
+                trigger_id=trigger_id,
+                dropped_count=len(matched) - len(owned),
+            )
         workflows = [
-            workflow
-            for workflow in await self.find_workflows(event_type, trigger_id or "", data)
-            if not await is_being_deleted(workflow.owner_id)
+            workflow for workflow in owned if not await is_being_deleted(workflow.owner_id)
         ]
         log.set_ns("trigger", matched_count=len(workflows))
 
@@ -456,7 +470,13 @@ class TriggerHandler(ABC):
                 trigger_id=trigger_id,
                 todo_dispatch_queued=todos_queued,
             )
-            return TriggerEventResult(status="success", message="No matching workflows")
+            return TriggerEventResult(
+                status="success",
+                message="No matching workflows",
+                matched=0,
+                queued=0,
+                todos_asked=todos_queued,
+            )
 
         await workflow_repository.note_trigger_event([workflow.id for workflow in workflows])
 
@@ -477,7 +497,13 @@ class TriggerHandler(ABC):
 
         log.set_ns("trigger", fired=queued_count > 0, result_count=queued_count)
 
-        return TriggerEventResult(status="success", message=f"Queued {queued_count} workflows")
+        return TriggerEventResult(
+            status="success",
+            message=f"Queued {queued_count} workflows",
+            matched=len(workflows),
+            queued=queued_count,
+            todos_asked=todos_queued,
+        )
 
     async def _queue_todo_dispatch(
         self, event_type: str, trigger_id: str | None, user_id: str | None, data: dict[str, object]
