@@ -833,6 +833,39 @@ class TestStoredTools:
         assert await repo.get_tools(iid) == many
         assert await repo.get_tools(_iid("absent")) == []
 
+    async def test_storing_the_list_already_stored_writes_nothing(
+        self, make_integration: MakeIntegration, pg_engine: AsyncEngine
+    ) -> None:
+        """Production rewrote 450,000 rows in five days to keep a 4,700-row table the same."""
+        iid = await make_integration(_iid("same"))
+        tools = [StoredIntegrationTool(name=f"t{n}", description=f"does {n}") for n in range(3)]
+        written_by = (
+            "SELECT string_agg(xmin::text, ',' ORDER BY position) FROM integration_tools"
+            " WHERE integration_id = :i"
+        )
+        assert await repo.store_tools(iid, tools) is True
+        before = await _scalar(pg_engine, written_by, i=iid)
+
+        assert await repo.store_tools(iid, list(tools)) is False
+        assert await repo.store_tools_batch([(iid, tools)]) is False
+
+        assert await _scalar(pg_engine, written_by, i=iid) == before
+
+    async def test_a_reordered_or_reworded_list_is_a_change(
+        self, make_integration: MakeIntegration
+    ) -> None:
+        iid, other = await make_integration(_iid("moved")), await make_integration(_iid("other"))
+        a, b = StoredIntegrationTool(name="a"), StoredIntegrationTool(name="b")
+        await repo.store_tools_batch([(iid, [a, b]), (other, [a])])
+
+        assert await repo.store_tools(iid, [b, a]) is True
+        reworded = [b, a.model_copy(update={"description": "new words"})]
+        ids = sorted([iid, other])
+        lists = {iid: reworded, other: [a]}
+        assert await repo.store_tools_batch([(each, lists[each]) for each in ids]) is True
+
+        assert await repo.get_tools(iid) == reworded
+
     async def test_tools_read_back_in_stored_position_wherever_they_are_read(
         self, make_integration: MakeIntegration, pg_engine: AsyncEngine
     ) -> None:

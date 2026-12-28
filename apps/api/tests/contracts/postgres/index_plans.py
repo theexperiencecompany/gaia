@@ -49,6 +49,12 @@ UNJUDGED_FINDERS: Mapping[str, str] = {
     "SupportRequestsRepository.delete_for_requester": "account deletion, by id or email",
     "UsageDailyRepository.latest_active_days": "the one-shot last_active_at backfill",
     "WorkflowsRepository.replace_explore_templates": "the explore seed script",
+    "memory_vectors.fill_short_vectors": "the one-shot release step that fills a new column",
+    # Looking for the rows with no vector reads every row; test_read_volume.py budgets the pages.
+    "memory_fill._memory_pages": "the hourly gap check over every live memory",
+    "memory_fill._episode_pages": "the hourly gap check over every summarized day",
+    "TodosRepository.page_lacking_vectors": "the hourly gap check over every todo",
+    "FilesRepository.page_lacking_vectors": "the hourly gap check over every file",
     # Case-insensitive substring searches: no btree index answers '%term%'.
     "IntegrationsRepository.community_search": "substring search of public integration tools",
     "IntegrationsRepository.count_community_search": "substring search of public integration tools",
@@ -127,9 +133,11 @@ def finder_name(code_name: str) -> str:
 
 @dataclass
 class StatementRecorder:
-    """Collects the explainable statements repository methods send through one engine."""
+    """Collects the explainable statements repository methods send through one engine, each SQL once."""
 
     statements: dict[str, IssuedStatement] = field(default_factory=dict)
+    #: Every one of them in order, repeats with their own parameters included.
+    executions: list[IssuedStatement] = field(default_factory=list)
 
     def __call__(
         self,
@@ -143,8 +151,10 @@ class StatementRecorder:
         if executemany or not statement.lstrip().upper().startswith(_EXPLAINABLE):
             return
         finder = _repository_caller()
-        if finder is not None and statement not in self.statements:
-            self.statements[statement] = IssuedStatement(finder, statement, parameters)
+        if finder is not None:
+            issued = IssuedStatement(finder, statement, parameters)
+            self.statements.setdefault(statement, issued)
+            self.executions.append(issued)
 
 
 def _scan_nodes(
