@@ -88,9 +88,9 @@ READS_BY_DESIGN: Mapping[str, str] = {
     "WorkflowsRepository.find_public_matching": "a pattern search of public workflows",
     "IntegrationsRepository.all_with_tools": "every app's tools, cached for a day",
 }
-#: What a statement reads is only its own keys.
+#: An insert of literal values reads only its own keys; one with a query inside reads what that does.
+_PLAIN_INSERT = re.compile(r"\s*INSERT INTO (?!.*\bSELECT\b)", re.IGNORECASE | re.DOTALL)
 _WORD = re.compile(r"\w+")
-_PLAIN_INSERT = re.compile(r"\s*INSERT INTO \w+ \([^)]*\) VALUES", re.IGNORECASE)
 
 # Rows stand alone here: no triggers or foreign keys run, and a check would refuse made-up words.
 _LOOSEN = """

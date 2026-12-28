@@ -58,6 +58,20 @@ async def test_a_users_own_rows_are_cheap_however_many_others_have(
     assert held == ROWS / USERS
 
 
+async def test_a_query_inside_an_insert_is_judged(volume: AsyncEngine, scan: VolumeScan) -> None:
+    copied = (
+        "INSERT INTO instance_settings (key, value) VALUES"
+        " ((SELECT id FROM todos WHERE title = 'no such title' UNION ALL SELECT 'a-key' LIMIT 1), '{}')"
+    )
+    plain = "INSERT INTO instance_settings (key, value) VALUES ('another-key', '{}')"
+
+    [costly] = await scan.costly_reads(
+        volume, [IssuedStatement("Probe.copy", copied, ()), IssuedStatement("Probe.add", plain, ())]
+    )
+
+    assert costly.finder == "Probe.copy"
+
+
 async def test_a_page_of_results_is_not_costly(volume: AsyncEngine, scan: VolumeScan) -> None:
     page = IssuedStatement("Probe.page", "SELECT id FROM todos ORDER BY title LIMIT 100", ())
 
