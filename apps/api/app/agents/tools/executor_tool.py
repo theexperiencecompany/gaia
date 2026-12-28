@@ -117,29 +117,29 @@ def _resolve_for_messages(config: RunnableConfig, for_messages: list[int] | None
 async def call_executor(
     config: RunnableConfig,
     tool_call_id: Annotated[str, InjectedToolCallId],
-    task: Annotated[
-        str,
-        "Short 1-clause delta: resolved IDs/emails/URLs/pinned tool (verbatim msg rides auto; don't restate it).",
-    ],
     ack: Annotated[
         str,
-        "2-5w plain hand-off ack shown now ('On it.'); never claim outcomes or ask Qs; '' only on background banners or with react.",
+        "2-5w plain hand-off ack shown immediately ('On it.'); never claim outcomes or ask Qs; '' only on background banners or with react.",
+    ],
+    task: Annotated[
+        str,
+        "3-8w tag + any resolved ID/email/URL (verbatim msg rides auto; NEVER restate it).",
     ],
     integration_ids: Annotated[
         list[str] | None,
-        "1-2 connected/built-in app ids to preload (e.g. ['gmail'], ['todos'], ['googlecalendar']); omit if none.",
+        "1-2 app ids to preload (e.g. ['gmail'], ['todos'], ['reminders']); omit if none.",
     ] = None,
     for_messages: Annotated[
         list[int] | None,
-        "[#n] handles covered (omit when 1 msg open; required when 2+ open).",
+        "[#n] handles (omit when 1 msg open; required when 2+ open).",
     ] = None,
     acceptance_criteria: Annotated[
         list[str] | None,
-        "1-2 done checks (<=8w; omit if simple).",
+        "OMIT on simple 1-2 step asks; only for 3+ step or ambiguous done state.",
     ] = None,
     desired_outcome: Annotated[
         str | None,
-        "End goal (<=10w; omit if obvious).",
+        "OMIT unless non-obvious.",
     ] = None,
     time_horizon: Annotated[
         TimeHorizon,
@@ -147,7 +147,7 @@ async def call_executor(
     ] = TimeHorizon.ONE_SHOT,
     defaults_assumed: Annotated[
         list[str] | None,
-        "Safe L1 defaults picked (omit if none).",
+        "OMIT unless an L1 default was silently picked.",
     ] = None,
     answer_words: Annotated[
         str | None,

@@ -15,6 +15,7 @@ import {
 } from "@/features/chat/utils/messageBreakUtils";
 import { shouldShowTextBubble } from "@/features/chat/utils/messageContentUtils";
 import type {
+  BubbleGrouping,
   BubbleTurn,
   ChatBubbleBotProps,
 } from "@/types/features/chatBubbleTypes";
@@ -322,9 +323,11 @@ export default function TextBubble({
   isRetrying,
   partChoreography = DEFAULT_PART_CHOREOGRAPHY,
   turn = "earlier",
+  grouping,
 }: Readonly<ChatBubbleBotProps> & {
   partChoreography?: PartChoreography;
   turn?: BubbleTurn;
+  grouping?: BubbleGrouping;
 }) {
   const baseId = useId();
   const isWorking = turn === "working";
@@ -403,8 +406,10 @@ export default function TextBubble({
             >
               <div className="flex flex-col">
                 {visibleParts.map(({ part, originalIndex }, visibleIndex) => {
-                  const isFirst = visibleIndex === 0;
-                  const isLast = visibleIndex === visibleParts.length - 1;
+                  const isFirst = visibleIndex === 0 && !grouping?.withPrev;
+                  const isLast =
+                    visibleIndex === visibleParts.length - 1 &&
+                    !grouping?.withNext;
                   const hasOpenUI = part.includes(":::openui");
                   const partKey = `${baseId}-text-part-${originalIndex}`;
                   const partTransition: PartTransition = {

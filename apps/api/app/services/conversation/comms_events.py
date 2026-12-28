@@ -14,7 +14,6 @@ from pydantic import ValidationError
 
 from app.agents.core.agent_utils import NodeMessagesUpdate
 from app.agents.core.held_replies import last_ai_message
-from app.agents.core.subagents.call_record import tool_call_failed
 from app.agents.llm.multimodal import extract_text_content
 from app.agents.tools.comms_turn_tools import (
     AnsweredArgs,
@@ -23,7 +22,6 @@ from app.agents.tools.comms_turn_tools import (
     StaySilentArgs,
     turn_ending,
 )
-from app.constants.general import CALL_EXECUTOR_NAME
 from app.models.agent_models import StreamChunkMetadata
 from app.models.conversation_frame_models import (
     FollowUpActionsEvent,
@@ -55,8 +53,6 @@ from shared.py.conversation_wire import ToolDataEntry
 
 #: The comms graph node that runs the model.
 _MODEL_NODE = "agent"
-#: The comms graph node that runs tools.
-_TOOLS_NODE = "tools"
 GraphEvent = tuple[tuple[str, ...], str, object]
 
 
@@ -95,7 +91,6 @@ class CommsEventMapper:
         self._cards: list[ToolDataEntry] = []
         self._follow_ups: tuple[str, ...] = ()
         self._answer = ""
-        self._ack_to_stream = ""
         # pragma: no mutate start — before a model update only isinstance reads it
         self._ending: AnsweredArgs | ReactArgs | StaySilentArgs | HandedOffArgs | None = None
         # pragma: no mutate end
@@ -116,38 +111,9 @@ class CommsEventMapper:
             out.append(self._streamed(streamed, by_model=by_model))
         if top_level and mode == "updates":
             out.extend(self._model_output(payload))
-            out.extend(self._tools_output(payload))
         if top_level and mode == "custom" and _marks_answer_complete(payload):
             out.extend(self._answer_final())
         return out
-
-    def _emit_pending_ack(self) -> list[RunEvent]:
-        if not self._ack_to_stream:
-            return []
-        ack = self._ack_to_stream
-        self._ack_to_stream = ""
-        # by_model=False keeps the ack inside the current hand-off segment instead of settling empty first.
-        return [self._streamed(ResponseEvent(response=ack), by_model=False)]
-
-    def _tools_output(self, payload: object) -> list[RunEvent]:
-        if not is_str_mapping(payload) or _TOOLS_NODE not in payload or not self._ack_to_stream:
-            return []
-        update = payload[_TOOLS_NODE]
-        if not isinstance(update, Mapping):
-            return []
-        calls = [
-            msg
-            for msg in NodeMessagesUpdate.model_validate(update).messages
-            if isinstance(msg, ToolMessage) and msg.name == CALL_EXECUTOR_NAME
-        ]
-        if not calls:
-            return []
-        if any(tool_call_failed(msg) for msg in calls):
-            self._ack_to_stream = ""
-            self._answer = ""
-            self._answered = False
-            return []
-        return self._emit_pending_ack()
 
     def _answer_final(self) -> list[RunEvent]:
         """Return the held tail and the answer as final: what follows is only follow-up suggestions."""
@@ -156,14 +122,12 @@ class CommsEventMapper:
         self._final_reported = True
         owed = flush_held_payloads(self._graph)
         tail = [self._streamed(payload) for payload in owed]
-        tail.extend(self._emit_pending_ack())
         return [*tail, Answered(outcome=self._outcome())]
 
     def finish(self) -> list[RunEvent]:
         """Return the frames still owed once the stream ended, then the run's outcome."""
         owed = flush_held_payloads(self._graph)
         tail = [self._streamed(payload) for payload in owed]
-        tail.extend(self._emit_pending_ack())
         return [*tail, Finished(outcome=self._outcome())]
 
     def _is_summary_call(self, payload: object) -> bool:
@@ -194,23 +158,24 @@ class CommsEventMapper:
         self._ending = turn_ending(answer, self._config)
         # A call that ends the turn is the answer: no model call follows it.
         has_tool_calls = bool(answer.tool_calls) and self._ending is None
+        out: list[RunEvent] = [ModelOutput(has_tool_calls=has_tool_calls)]
         if not has_tool_calls:
             text = extract_text_content(answer.content)
-            self._ack_to_stream = ""
             if (
                 not text.strip()
                 and isinstance(self._ending, HandedOffArgs)
                 and self._ending.ack.strip()
             ):
                 text = self._ending.ack.strip()
-                self._ack_to_stream = text
+                # Emit the hand-off ack immediately before the tools node runs call_executor,
+                # so Reply ("On it.") opens at an earlier seq than WorkStarted (tools + cards).
+                out.append(self._streamed(ResponseEvent(response=text), by_model=False))
             self._answered = True
             self._answer = text
         else:
             self._answered = False
             self._answer = ""
-            self._ack_to_stream = ""
-        return [ModelOutput(has_tool_calls=has_tool_calls)]
+        return out
 
     def _outcome(self) -> RunOutcome:
         text = strip_partial_message_break(self._answer)

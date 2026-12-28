@@ -79,3 +79,30 @@ describe("a turn the user stopped", () => {
     expect(screen.queryByText("Stopped")).toBeNull();
   });
 });
+
+describe("consecutive GAIA bubble grouping", () => {
+  it("drops the bottom tail when another GAIA row follows below", () => {
+    const { container } = render(
+      <TextBubble
+        {...turn({ text: "On it.", bubbles: ["On it."] })}
+        grouping={{ withPrev: false, withNext: true }}
+      />,
+    );
+
+    const bubble = container.querySelector(".imessage-bubble");
+    expect(bubble?.className).toContain("imessage-grouped-first");
+    expect(bubble?.className).not.toContain("imessage-grouped-last");
+  });
+
+  it("keeps the tail on the final GAIA bubble of a grouped run", () => {
+    const { container } = render(
+      <TextBubble
+        {...turn({ text: "Done.", bubbles: ["Done."] })}
+        grouping={{ withPrev: true, withNext: false }}
+      />,
+    );
+
+    const bubble = container.querySelector(".imessage-bubble");
+    expect(bubble?.className).toContain("imessage-grouped-last");
+  });
+});
