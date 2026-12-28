@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from typing import Annotated, Final, cast
 
 from pydantic import Field, JsonValue, TypeAdapter
+from typing_extensions import TypeForm
 
 from app.models.artifact_models import ArtifactEvent
 from app.models.brief_view_models import BriefCard
@@ -55,7 +56,7 @@ from app.models.workflow_card_models import WorkflowCreatedData, WorkflowDraftDa
 from app.schemas.browser import BrowserCardSnapshot
 
 #: Each card's data type: its payload model, or a list or union of payload models.
-TOOL_CARDS: Final[Mapping[str, object]] = {
+TOOL_CARDS: Final[Mapping[str, TypeForm[object]]] = {
     "artifact_data": ArtifactEvent,
     "artifact_done": ArtifactCard,
     "screenshot_data": ScreenshotCard,

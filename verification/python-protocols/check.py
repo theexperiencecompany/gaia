@@ -154,16 +154,30 @@ def _verdict(area: str, mutant: Mutant | None, scratch: Path, jar: Path) -> tupl
     return check_model(model, jar), time.monotonic() - started
 
 
+_WORKER_RUNNER: asyncio.Runner | None = None
+
+
 def _check_conformance(areas: list[str]) -> list[Failure]:
     """Replay every area on the real code, a few areas at a time, each process with its own stores."""
+
+    # Dispatch Postgres-backed areas first (largest models first) so heavy areas never tail-straggle.
+    def _area_priority(area: str) -> tuple[int, int, str]:
+        conformance_path = HERE / area / "conformance.py"
+        text = conformance_path.read_text(encoding="utf-8") if conformance_path.is_file() else ""
+        uses_pg = 0 if "postgres" in text else 1
+        model_path = HERE / area / "model.py"
+        size = model_path.stat().st_size if model_path.is_file() else 0
+        return (uses_pg, -size, area)
+
+    ordered = sorted(areas, key=_area_priority)
     context = multiprocessing.get_context("spawn")
-    processes = min(MAX_REPLAY_PROCESSES, os.cpu_count() or 1, len(areas))
+    processes = min(MAX_REPLAY_PROCESSES, os.cpu_count() or 1, len(ordered))
     failures = []
     with ProcessPoolExecutor(
         processes, mp_context=context, initializer=_boot_app, initargs=(context.Value("i", 0),)
     ) as pool:
         for area, (behaviours, seconds, failure) in zip(
-            areas, pool.map(_replay_area, areas), strict=True
+            ordered, pool.map(_replay_area, ordered), strict=True
         ):
             print(
                 f"{'ok ' if failure is None else 'BAD'} {area} conformance: "
@@ -176,6 +190,7 @@ def _check_conformance(areas: list[str]) -> list[Failure]:
 
 def _boot_app(started: "Synchronized[int]") -> None:
     """Boot the app the way the API's tests do, hermetic and vault-free, in one replay process."""
+    global _WORKER_RUNNER
     with started.get_lock():
         # The tests' helpers name each worker's database after this, so no two processes share one.
         os.environ["PYTEST_XDIST_WORKER"] = f"gw{started.value}"
@@ -183,6 +198,8 @@ def _boot_app(started: "Synchronized[int]") -> None:
     sys.path.insert(0, str(API))
     importlib.import_module("tests.offline_env")
     importlib.import_module("app.utils.password_hashing").BCRYPT_ROUNDS = REPLAY_BCRYPT_ROUNDS
+    # One persistent event loop per worker so harness/postgres.py's _databases[loop] reuses its pool.
+    _WORKER_RUNNER = asyncio.Runner()
 
 
 def _replay_area(area: str) -> tuple[int, float, str | None]:
@@ -190,7 +207,12 @@ def _replay_area(area: str) -> tuple[int, float, str | None]:
     replay: Replay = _load(area, "conformance").replay
     behaviours = leaf_behaviours(HERE / area / "model.py")
     started = time.monotonic()
-    failure = asyncio.run(_replay_all(replay, behaviours))
+    runner = _WORKER_RUNNER
+    failure = (
+        runner.run(_replay_all(replay, behaviours))
+        if runner is not None
+        else asyncio.run(_replay_all(replay, behaviours))
+    )
     return len(behaviours), time.monotonic() - started, failure
 
 

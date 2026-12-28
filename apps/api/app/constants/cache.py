@@ -87,9 +87,8 @@ USER_PRESENCE_PREFIX = "user_presence"
 # Cache key prefixes
 OAUTH_STATE_PREFIX = "mcp_oauth_state"
 OAUTH_EXCLUDED_SCOPES_PREFIX = "mcp_oauth_excluded_scopes"
-# v2: discovery is now cached as the OAuthDiscovery model (model_dump) rather
-# than the old ad-hoc dict; bump busts stale dict-shaped entries.
-OAUTH_DISCOVERY_PREFIX = "mcp_oauth_discovery_v2"
+# v3: entries cached before the resource, issuer and HTTPS checks existed must miss.
+OAUTH_DISCOVERY_PREFIX = "mcp_oauth_discovery_v3"
 OAUTH_STATUS_KEY = "OAUTH_STATUS"
 
 # Composio's toolkit catalog, shared by every admin; refreshed from Composio after the TTL.

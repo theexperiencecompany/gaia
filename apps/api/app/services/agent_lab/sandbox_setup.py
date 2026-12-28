@@ -65,6 +65,7 @@ def mint_lab_hooks_token(user_id: str, run_id: str) -> str:
             run_id=run_id,
             scoped_tool_names=[],
             effect=AllowedEffect.READ_ONLY,
+            apps_read_only=True,
             app=None,
         ),
         ttl_seconds=SANDBOX_LAB_EVENTS_TOKEN_TTL_SECONDS,

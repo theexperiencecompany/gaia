@@ -68,7 +68,6 @@ async def create_custom_mcp_integration(
                 server_url=request.server_url,
                 requires_auth=request.requires_auth,
                 auth_type=request.auth_type,
-                is_public=request.is_public,
                 bearer_token=request.bearer_token,
             ),
             mcp_client,
@@ -125,7 +124,6 @@ async def update_custom_mcp_integration(
                 server_url=request.server_url,
                 requires_auth=request.requires_auth,
                 auth_type=request.auth_type,
-                is_public=request.is_public,
             ),
         )
         if not updated:

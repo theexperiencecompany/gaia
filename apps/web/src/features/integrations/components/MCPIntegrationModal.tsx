@@ -39,7 +39,6 @@ interface MCPFormData {
   bearer_token: string;
   requires_auth: boolean;
   auth_type: "none" | "oauth" | "bearer";
-  is_public: boolean;
   [key: string]: unknown;
 }
 
@@ -66,7 +65,6 @@ export const MCPIntegrationModal: React.FC<MCPIntegrationModalProps> = ({
       bearer_token: "",
       requires_auth: false,
       auth_type: "none",
-      is_public: false,
     }),
     [],
   );
@@ -96,7 +94,6 @@ export const MCPIntegrationModal: React.FC<MCPIntegrationModalProps> = ({
           server_url: data.server_url,
           requires_auth: !!data.bearer_token,
           auth_type: data.bearer_token ? "bearer" : "none",
-          is_public: false,
           bearer_token: data.bearer_token || undefined,
         });
 

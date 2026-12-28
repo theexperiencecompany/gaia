@@ -40,8 +40,9 @@ from pydantic import AnyHttpUrl, BaseModel, ConfigDict
 
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
+from app.constants.mcp import COMPOSIO_MCP_HOST
 from app.models.mcp_config import McpAuthChallenge, OAuthErrorResponse
-from app.utils.url_safety import endpoint_http_client
+from app.utils.url_safety import endpoint_http_client, http_origin
 from shared.py.wide_events import log
 
 # Sent in the MCP-Protocol-Version header on OAuth discovery/token requests for
@@ -171,6 +172,14 @@ def validate_https_url(url: str, allow_localhost: bool = True) -> None:
         f"OAuth endpoint must use HTTPS: {url}. "
         "HTTP is only allowed for localhost during development."
     )
+
+
+def is_composio_mcp_url(server_url: str) -> bool:
+    """Return True only for Composio's HTTPS gateway host, never a look-alike URL."""
+    try:
+        return http_origin(server_url) == http_origin(f"https://{COMPOSIO_MCP_HOST}")
+    except ValueError:  # not an HTTP(S) URL, e.g. device://
+        return False
 
 
 def is_localhost_url(url: str) -> bool:
