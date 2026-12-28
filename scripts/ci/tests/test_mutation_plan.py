@@ -76,6 +76,7 @@ def _install(scripts: Path) -> None:
     lib = scripts / "lib"
     lib.mkdir(exist_ok=True)
     shutil.copy(REPORT_LIB, lib / "mutation_report.py")
+    shutil.copy(REPORT_LIB.with_name("local_store.py"), lib / "local_store.py")
     shutil.copy(GITHUB_LIB, lib / "github.py")
 
 
@@ -1041,6 +1042,7 @@ class TestReuse:
             f"apps/api/{REUSED_MODULE}",
             f"apps/api/{REUSED_TEST}",
             "apps/api/tests/conftest.py",
+            "apps/api/tests/unit/index_plans.py",
             "apps/api/tests/helpers.py",
             "uv.lock",
             "scripts/ci/lib/mutation_report.py",
@@ -1048,6 +1050,7 @@ class TestReuse:
             "scripts/test/mutmut_diff_scope.py",
             "scripts/test/mutmut_new_helper.py",
             "apps/api/tests/hypothesis_profiles.py",
+            "apps/api/tests/_harness/forks.py",
         ],
     )
     def test_a_change_to_anything_the_proof_rests_on_mutates_every_line_again(
