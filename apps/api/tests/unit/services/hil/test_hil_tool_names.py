@@ -3,9 +3,18 @@
 test_composio_custom_tool_contract.py holds the rules to every tool of every app.
 """
 
+import re
+
 import pytest
 
-from app.constants.hil_tool_names import asks_by_name, name_rule
+from app.constants.hil_tool_names import (
+    NameRule,
+    _asks,
+    _safe,
+    _safe_change,
+    asks_by_name,
+    name_rule,
+)
 from app.models.oauth_models import OAuthIntegration
 from app.services.hil.classification import curated_flag
 
@@ -87,6 +96,20 @@ def test_a_custom_tool_is_read_without_its_mark_unless_it_is_a_declared_read() -
     assert asks_by_name("GMAIL", "GMAIL_CUSTOM_CREATE_LABEL") is False
     assert name_rule("GMAIL", "GMAIL_CUSTOM_GATHER_CONTEXT") is None
     assert asks_by_name("GMAIL", "GMAIL_CUSTOM_GATHER_CONTEXT") is False
+
+
+def test_a_rule_keeps_its_reason_its_words_its_answer_and_its_apps() -> None:
+    words = re.compile("_ROCKET_")
+    apps = frozenset({"NOTION", "TRELLO"})
+    assert _safe("Why.", "_ROCKET_", "NOTION", "TRELLO") == NameRule("Why.", words, False, apps)
+    assert _asks("Why.", "_ROCKET_", "NOTION", "TRELLO") == NameRule("Why.", words, True, apps)
+
+
+def test_a_safe_change_is_a_known_verb_on_a_known_kind_of_thing() -> None:
+    rule = _safe_change("Why.", "ROCKET|PROBE", "NOTION")
+    assert (rule.why, rule.asks, rule.apps) == ("Why.", False, frozenset({"NOTION"}))
+    names = ["_CREATE_ROCKET_", "_UPDATE_A_PROBE_", "_DELETE_ROCKET_", "_CREATE_ROCKETS_"]
+    assert [bool(rule.names.search(name)) for name in names] == [True, True, False, False]
 
 
 def _reviewed(destructive_tools: list[str] | None) -> OAuthIntegration:
