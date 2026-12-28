@@ -1,4 +1,3 @@
-import { surfaceVariants } from "@shared/cards/surface";
 import { ALLOWED_FILE_TYPES } from "@shared/constants/attachments";
 import type React from "react";
 import { useEffect, useImperativeHandle, useMemo, useRef } from "react";
@@ -11,6 +10,7 @@ import { useFileAttachments } from "@/features/chat/hooks/useFileAttachments";
 import { useSlashCommandDropdownControl } from "@/features/chat/hooks/useSlashCommandDropdownControl";
 import { useSlashCommandDropdownState } from "@/features/chat/hooks/useSlashCommandDropdownState";
 import { useWorkflowSelection } from "@/features/chat/hooks/useWorkflowSelection";
+import { ComposerShell } from "@/features/chat/voice/ComposerShell";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import {
   useComposerFiles,
@@ -37,6 +37,7 @@ interface MainSearchbarProps {
   } | null>;
   hasMessages: boolean;
   voiceModeActive: () => void;
+  onEndCall: () => void;
   /** Hover intent on the voice button — used to prefetch the session token. */
   onVoiceModeHover?: () => void;
 }
@@ -47,6 +48,7 @@ const Composer: React.FC<MainSearchbarProps> = ({
   fileUploadRef,
   hasMessages,
   voiceModeActive,
+  onEndCall,
   onVoiceModeHover,
 }) => {
   const searchbarRef = useRef<HTMLDivElement>(null);
@@ -170,16 +172,7 @@ const Composer: React.FC<MainSearchbarProps> = ({
 
   return (
     <div className="searchbar_container relative flex w-full flex-col justify-center pb-1">
-      <div
-        ref={searchbarRef}
-        className={surfaceVariants({
-          tone: "input",
-          size: "lg",
-          pad: "none",
-          className:
-            "searchbar relative transition-[height] z-2 px-1 pt-1 pb-2",
-        })}
-      >
+      <ComposerShell boxRef={searchbarRef} onEndCall={onEndCall}>
         {/* Child of this stacking context; see IntegrationsBanner's file header. */}
         <IntegrationsBanner
           integrations={integrations}
@@ -246,7 +239,7 @@ const Composer: React.FC<MainSearchbarProps> = ({
           voiceModeActive={voiceModeActive}
           onVoiceModeHover={onVoiceModeHover}
         />
-      </div>
+      </ComposerShell>
       <input
         type="file"
         ref={fileInputRef}

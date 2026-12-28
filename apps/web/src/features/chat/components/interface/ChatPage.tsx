@@ -1,12 +1,6 @@
 "use client";
 
-import React, {
-  lazy,
-  type ReactNode,
-  Suspense,
-  useCallback,
-  useEffect,
-} from "react";
+import React, { lazy, Suspense, useCallback, useEffect } from "react";
 import {
   MessageScrollerProvider,
   useMessageScroller,
@@ -21,8 +15,6 @@ import { useChatLayout } from "@/features/chat/components/interface/hooks/useCha
 import { useVoiceModeControls } from "@/features/chat/components/interface/hooks/useVoiceModeControls";
 import { useWorkflowAutoSend } from "@/features/chat/components/interface/hooks/useWorkflowAutoSend";
 import { NewChatLayout } from "@/features/chat/components/interface/layouts/NewChatLayout";
-import { VoiceControlBarPending } from "@/features/chat/components/voice-agent/VoiceControlBarPending";
-import { VoiceModeBackground } from "@/features/chat/components/voice-agent/VoiceModeBackground";
 import { useConversationSync } from "@/features/chat/hooks/useConversationSync";
 import { useOpenConversation } from "@/features/chat/live/useLiveChat";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
@@ -32,9 +24,9 @@ import { useChatStore } from "@/stores/chatStore";
 
 // LiveKit (~125 KB gzip) loads only when the user starts voice mode.
 const VoiceSession = lazy(() =>
-  import("@/features/chat/components/voice-agent/VoiceSession").then(
-    (module) => ({ default: module.VoiceSession }),
-  ),
+  import("@/features/chat/voice/VoiceSession").then((module) => ({
+    default: module.VoiceSession,
+  })),
 );
 
 // The transcript (markdown, every tool card: ~250 KB gzip) loads beside the page, so a new chat never waits for it.
@@ -93,45 +85,8 @@ const MainChat = React.memo(function MainChat() {
     hasMessages,
     onVoiceModeHover,
     voiceModeActive: startVoiceMode,
+    onEndCall: endVoiceCall,
   };
-
-  // Voice mode forces the messages layout so the gradient + bar always have
-  // a stable container; the user can speak from a fresh /c without flipping
-  // layouts mid-call.
-  const useMessagesLayout = voiceModeActive || hasMessages;
-
-  if (voiceModeActive) {
-    const renderVoiceConversation = (bottomBar: ReactNode) => (
-      <>
-        <VoiceModeBackground />
-        <Suspense fallback={bottomBar}>
-          <ChatWithMessages
-            chatRef={chatRef}
-            dragHandlers={dragHandlers}
-            bottomBar={bottomBar}
-          />
-        </Suspense>
-      </>
-    );
-    return (
-      // `isolate` creates a stacking context so the gradient (z-index: -10)
-      // paints behind content but ABOVE the ancestor <main>'s bg-zinc —
-      // without it, the parent's background covers the gradient entirely.
-      <div className="relative isolate flex h-full min-h-0 flex-col">
-        {/* Only the voice bar waits for LiveKit; the conversation stays up meanwhile. */}
-        <Suspense
-          fallback={renderVoiceConversation(
-            <VoiceControlBarPending onEndCall={endVoiceCall} />,
-          )}
-        >
-          <VoiceSession
-            onEndCall={endVoiceCall}
-            renderConversation={renderVoiceConversation}
-          />
-        </Suspense>
-      </div>
-    );
-  }
 
   const newChat = (
     <NewChatLayout dragHandlers={dragHandlers} composerProps={composerProps} />
@@ -140,10 +95,15 @@ const MainChat = React.memo(function MainChat() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <FileDropModal isDragging={isDragging} />
+      {voiceModeActive && (
+        <Suspense fallback={null}>
+          <VoiceSession onEnd={endVoiceCall} />
+        </Suspense>
+      )}
       {/* The founder's letter — bottom-right of every chat, hidden during voice calls. */}
       <FounderLetter hidden={voiceModeActive} />
 
-      {useMessagesLayout ? (
+      {hasMessages ? (
         <Suspense fallback={newChat}>
           <ChatWithMessages
             chatRef={chatRef}

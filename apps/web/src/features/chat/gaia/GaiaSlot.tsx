@@ -22,7 +22,7 @@ export function GaiaSlot({
   className,
 }: Readonly<GaiaSlotProps>) {
   const ref = useRef<HTMLDivElement>(null);
-  const isInChat = useSlot(ref, name, size, act);
+  const { isInChat, isElsewhere } = useSlot(ref, name, size, act);
   return (
     <div
       ref={ref}
@@ -30,7 +30,7 @@ export function GaiaSlot({
       className={cn("relative shrink-0", className)}
       style={{ width: size, height: size }}
     >
-      {!isInChat && <GaiaPicture size={size} />}
+      {(!isInChat || isElsewhere) && <GaiaPicture size={size} />}
     </div>
   );
 }

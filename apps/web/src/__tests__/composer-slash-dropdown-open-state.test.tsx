@@ -102,6 +102,7 @@ function renderComposer() {
       inputRef={{ current: null }}
       hasMessages={false}
       voiceModeActive={vi.fn()}
+      onEndCall={vi.fn()}
     />,
   );
   return {

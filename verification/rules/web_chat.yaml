@@ -269,12 +269,12 @@ rules:
 
   - id: web_chat.voice_turn_once
     rule: "A spoken turn and its answer show once each in the conversation."
-    source: "apps/web/src/features/chat/components/voice-agent/hooks/useVoiceMessages.test.tsx:98"
-    code: "apps/web/src/features/chat/components/voice-agent/hooks/useVoiceMessages.ts:30"
+    source: "apps/web/src/features/chat/voice/hooks/useCallTurns.test.tsx:112"
+    code: "apps/web/src/features/chat/voice/hooks/useCallTurns.ts:78"
     kind: sequence
     tool: unit-level
     harm: "medium: duplicated voice transcripts"
-    status: "covered-by:apps/web/src/features/chat/components/voice-agent/hooks/useVoiceMessages.test.tsx"
+    status: "covered-by:apps/web/src/features/chat/voice/hooks/useCallTurns.test.tsx"
 
   - id: web_chat.unread_dot_only_elsewhere
     rule: "A conversation that changes lights its unread dot only when the user is elsewhere; the one on screen is read at once."

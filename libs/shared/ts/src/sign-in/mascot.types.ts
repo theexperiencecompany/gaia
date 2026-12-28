@@ -46,6 +46,8 @@ export interface MascotHandle {
   give: (picture: MascotPicture | null) => void;
   /** Being picked up: `rush` is how fast it flies, 0 to 1, and `tumble` how far it is turned over. */
   carry: (how: { isHeld: boolean; rush: number; tumble: number }) => void;
+  /** How loud the voice it listens to is, 0 to 1: its eyes are bars that follow it. */
+  hear: (level: number) => void;
   /** The hour on the clock: woken at night, it is grumpy. */
   tellTime: (hour: number) => void;
   /** Hear of every face it puts on, by the animated file's own name, the one a click gave it included. */

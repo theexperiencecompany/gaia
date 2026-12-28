@@ -1,8 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useEffect } from "react";
 
-import { usePrefetchConnectionDetails } from "@/features/chat/components/voice-agent/hooks/useConnectionDetails";
+import { usePrefetchConnectionDetails } from "@/features/chat/voice/hooks/useConnectionDetails";
 import { useIsPaid } from "@/features/pricing/hooks/useIsPaid";
 import { track } from "@/lib/analytics";
 import { syncSingleConversation } from "@/services/syncService";
@@ -26,7 +26,6 @@ interface UseVoiceModeControlsReturn {
 export const useVoiceModeControls = (
   convoIdParam: string,
 ): UseVoiceModeControlsReturn => {
-  const router = useRouter();
   const voiceModeActive = useVoiceModeActive();
   const { enterVoiceMode, exitVoiceMode } = useVoiceModeActions();
   const openUpgradeModal = useUpgradeModalStore((s) => s.openModal);
@@ -34,6 +33,9 @@ export const useVoiceModeControls = (
   const prefetchConnectionDetails = usePrefetchConnectionDetails(
     convoIdParam || undefined,
   );
+
+  // Another chat is another page: the call stays with this one, and ends with it.
+  useEffect(() => exitVoiceMode, [exitVoiceMode]);
 
   // Gated on subscription — /token is plan-limited, free users get the
   // modal. Only warms when we positively know paid; skipping while unknown
@@ -71,12 +73,6 @@ export const useVoiceModeControls = (
     const activeId = useChatStore.getState().activeConversationId;
     exitVoiceMode();
     if (activeId) {
-      // During voice the URL updated in-place via history.replaceState, so
-      // the App Router segment is still /c (convoIdParam undefined for a
-      // new chat) — a real navigation resolves the route so the finished chat renders without a reload.
-      if (!convoIdParam) {
-        router.replace(`/c/${activeId}`);
-      }
       // Pull server canonical messages so the chat shows them without the
       // in-memory voice turns; prevents duplicate-after-refresh.
       syncSingleConversation(activeId).catch((err) =>

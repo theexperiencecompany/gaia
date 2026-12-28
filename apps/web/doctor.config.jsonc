@@ -210,18 +210,6 @@
         "files": ["src/config/openui/hooks/useSafeTriggerAction.ts"],
         "rules": ["react-doctor/rules-of-hooks"]
       },
-      // Voice-spectrum rAF analyser: refs intentionally read/mutated inside the
-      // audio frame callback and the cleanup detaches the AudioContext listener;
-      // restructuring would drop frames on stop.
-      {
-        "files": [
-          "src/features/chat/components/voice-agent/hooks/useVoiceSpectrum.ts"
-        ],
-        "rules": [
-          "react-doctor/effect-needs-cleanup",
-          "react-doctor/no-ref-current-in-render"
-        ]
-      },
       {
         "files": ["src/features/desktop-popup/sync.ts"],
         "rules": ["react-doctor/effect-needs-cleanup"]
