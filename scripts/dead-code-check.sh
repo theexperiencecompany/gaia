@@ -234,14 +234,23 @@ run_knip() {
   # Findings go to stdout; warnings (node's DEP0205, for one) go to stderr.
   # Folding stderr into the findings buffer made a clean run look dirty, so
   # stderr is reported separately and never counted as a finding.
-  local raw_output stderr_file knip_status=0
-  stderr_file=$(mktemp)
-  raw_output=$(pnpm exec knip --config config/knip.config.ts --no-progress --no-config-hints 2>"$stderr_file") \
-    || knip_status=$?
-  if [[ -s "$stderr_file" ]]; then
-    echo -e "  ${DIM}$(cat "$stderr_file")${RESET}"
+  local raw_output="" stderr_file knip_status=0
+  if [[ -n "${PRECOMPUTED_KNIP_OUT:-}" ]]; then
+    raw_output=$(cat "$PRECOMPUTED_KNIP_OUT")
+    stderr_file="$PRECOMPUTED_KNIP_ERR"
+    knip_status=$(cat "$PRECOMPUTED_KNIP_RC")
+    if [[ -s "$stderr_file" ]]; then
+      echo -e "  ${DIM}$(cat "$stderr_file")${RESET}"
+    fi
+  else
+    stderr_file=$(mktemp)
+    raw_output=$(pnpm exec knip --config config/knip.config.ts --no-progress --no-config-hints 2>"$stderr_file") \
+      || knip_status=$?
+    if [[ -s "$stderr_file" ]]; then
+      echo -e "  ${DIM}$(cat "$stderr_file")${RESET}"
+    fi
+    rm -f "$stderr_file"
   fi
-  rm -f "$stderr_file"
 
   # Count total knip findings from its section headers ("Unused files (12)").
   local knip_total=0
@@ -321,8 +330,32 @@ run_knip() {
 
 print_header
 
+# Overlap knip (Node) with vulture (Python) so the two independent scanners run in parallel
+# while keeping deterministic report ordering and exit-status accounting.
+KNIP_BG_DIR=""
+if command -v pnpm &>/dev/null; then
+  KNIP_BG_DIR=$(mktemp -d)
+  PRECOMPUTED_KNIP_OUT="$KNIP_BG_DIR/out"
+  PRECOMPUTED_KNIP_ERR="$KNIP_BG_DIR/err"
+  PRECOMPUTED_KNIP_RC="$KNIP_BG_DIR/rc"
+  (
+    rc=0
+    pnpm exec knip --config config/knip.config.ts --no-progress --no-config-hints \
+      >"$PRECOMPUTED_KNIP_OUT" 2>"$PRECOMPUTED_KNIP_ERR" || rc=$?
+    printf '%s\n' "$rc" >"$PRECOMPUTED_KNIP_RC"
+  ) &
+  KNIP_PID=$!
+fi
+
 run_vulture
-run_knip
+
+if [[ -n "$KNIP_BG_DIR" ]]; then
+  wait "$KNIP_PID" || true
+  run_knip
+  rm -rf "$KNIP_BG_DIR"
+else
+  run_knip
+fi
 
 # Show health score if issues were found
 if $FOUND_ISSUES; then

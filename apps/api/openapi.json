@@ -14824,6 +14824,28 @@
         "title": "Impersonator",
         "type": "object"
       },
+      "ImportMemoriesRequest": {
+        "description": "What another assistant remembers about the user, as they pasted it.",
+        "properties": {
+          "content": {
+            "description": "The assistant's reply, pasted whole",
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Content",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/MemoryImportSource",
+            "description": "The assistant the list came from"
+          }
+        },
+        "required": [
+          "source",
+          "content"
+        ],
+        "title": "ImportMemoriesRequest",
+        "type": "object"
+      },
       "ImportTokenResponse": {
         "description": "The short-lived code the CLI presents, and how long it lives.",
         "properties": {
@@ -16411,6 +16433,15 @@
           "owner"
         ],
         "title": "LinkAccess",
+        "type": "string"
+      },
+      "LinkCodeOrigin": {
+        "description": "Where a one-tap link code was minted, which decides what linking with it says.",
+        "enum": [
+          "onboarding",
+          "settings"
+        ],
+        "title": "LinkCodeOrigin",
         "type": "string"
       },
       "LinkContent": {
@@ -19125,6 +19156,61 @@
         "title": "MemoryGraphResponse",
         "type": "object"
       },
+      "MemoryImportResponse": {
+        "description": "An import and how far it has got.",
+        "properties": {
+          "added": {
+            "default": 0,
+            "description": "Memories GAIA did not have; set once done",
+            "title": "Added",
+            "type": "integer"
+          },
+          "import_id": {
+            "description": "Names this import when asking how it is going",
+            "format": "uuid",
+            "title": "Import Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MemoryImportStatus",
+            "description": "Whether it is running, done or failed"
+          },
+          "updated": {
+            "default": 0,
+            "description": "Memories the import corrected or completed; set once done",
+            "title": "Updated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "import_id",
+          "status",
+          "added",
+          "updated"
+        ],
+        "title": "MemoryImportResponse",
+        "type": "object"
+      },
+      "MemoryImportSource": {
+        "description": "The assistant an imported list of memories came from.",
+        "enum": [
+          "chatgpt",
+          "claude",
+          "other"
+        ],
+        "title": "MemoryImportSource",
+        "type": "string"
+      },
+      "MemoryImportStatus": {
+        "description": "How far an import of another assistant's memories has got.",
+        "enum": [
+          "running",
+          "done",
+          "failed"
+        ],
+        "title": "MemoryImportStatus",
+        "type": "string"
+      },
       "MemoryJournalCard": {
         "description": "Journal days read or searched; query is set only for a search.",
         "properties": {
@@ -19718,8 +19804,13 @@
             "title": "Code",
             "type": "string"
           },
+          "expires_in": {
+            "description": "Seconds until the code stops working",
+            "title": "Expires In",
+            "type": "integer"
+          },
           "first_message": {
-            "description": "Opening message composed from the user's onboarding answers",
+            "description": "What the user sends to link: an opener composed from their onboarding answers, or a plain request when the code was minted in settings",
             "title": "First Message",
             "type": "string"
           },
@@ -19739,6 +19830,7 @@
         },
         "required": [
           "code",
+          "expires_in",
           "first_message",
           "handoff_text",
           "links"
@@ -26613,7 +26705,7 @@
         "description": "Request model for redeeming a web-minted one-tap link code.",
         "properties": {
           "code": {
-            "description": "Single-use code minted by the web at onboarding",
+            "description": "Single-use code minted by the web",
             "title": "Code",
             "type": "string"
           },
@@ -40376,7 +40468,7 @@
     },
     "/api/v1/bot/redeem-link-code": {
       "post": {
-        "description": "Link a platform account using a one-tap code minted by the web at onboarding.",
+        "description": "Link a platform account using a one-tap code minted by the web.",
         "operationId": "bot_redeem_link_code",
         "requestBody": {
           "content": {
@@ -51362,6 +51454,142 @@
         ]
       }
     },
+    "/api/v1/memory/import": {
+      "post": {
+        "description": "Start saving what another assistant remembers about the user, pasted as text.",
+        "operationId": "memory_import_memories",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportMemoriesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryImportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Import Memories",
+        "tags": [
+          "Memory"
+        ]
+      }
+    },
+    "/api/v1/memory/import/{import_id}": {
+      "get": {
+        "description": "How far an import has got, and what it changed once done.",
+        "operationId": "memory_get_memory_import_status",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryImportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No such import, or its result has expired"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Get Memory Import Status",
+        "tags": [
+          "Memory"
+        ]
+      }
+    },
     "/api/v1/memory/overview": {
       "get": {
         "description": "Headline counts and core-document previews for the settings UI.",
@@ -56904,8 +57132,21 @@
     },
     "/api/v1/platform-links/code": {
       "post": {
-        "description": "Mint a single-use code that links the user on their first bot message.\n\nThe code carries the opening message composed from their onboarding answers,\nso the platform they pick starts a real conversation instead of asking them\nto type /auth.",
+        "description": "Mint a single-use code that links the user on their first bot message.\n\nAn onboarding code carries the opening message composed from their answers,\nso the platform they pick starts a real conversation instead of asking them\nto type /auth. A settings code only links: GAIA does not introduce itself again.",
         "operationId": "platform_links_mint_link_code",
+        "parameters": [
+          {
+            "description": "The screen that asks for the code",
+            "in": "query",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/LinkCodeOrigin",
+              "default": "onboarding",
+              "description": "The screen that asks for the code"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {

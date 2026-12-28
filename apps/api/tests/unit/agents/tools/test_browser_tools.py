@@ -287,9 +287,7 @@ class TestBrowserOpen:
         assert service.opened == [(_SAFE_URL, "buy the mug", secrets)]
         assert service.prepared == [_USER]
         assert service.sessions_shown == ["buy the mug"]
-        assert service.cells == [
-            ('goto_url("https://shop.test/cart")\n_ = wait_for_load()', _OPEN_GOAL)
-        ]
+        assert service.cells == [('_ = goto_url("https://shop.test/cart")', _OPEN_GOAL)]
         assert await _touched(service)
 
     async def test_a_browser_already_on_the_page_is_not_sent_there_again(
