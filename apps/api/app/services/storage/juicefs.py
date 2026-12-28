@@ -149,7 +149,7 @@ def _content_size(content: bytes | str) -> int:
 
 def _write_durably(target: WorkspacePath, content: bytes | str) -> None:
     target.parent.mkdir()
-    data = content.encode("utf-8") if isinstance(content, str) else content
+    data = content.encode() if isinstance(content, str) else content
     target.write_bytes(data, durable=True)
 
 
@@ -246,7 +246,7 @@ async def read_user_file(
         total = 0
         with (
             workspace_file(user_id, workspace_rel_path).open() as file,
-            io.TextIOWrapper(file, encoding="utf-8", errors="replace") as handle,
+            io.TextIOWrapper(file, "utf-8", "replace") as handle,  # pragma: no mutate -- codec name
         ):
             for idx, line in enumerate(handle, start=1):
                 total = idx

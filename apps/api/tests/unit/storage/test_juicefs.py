@@ -15,6 +15,7 @@ not a mount" regression is pinned.
 from __future__ import annotations
 
 from collections.abc import Callable
+import os
 from pathlib import Path
 from unittest.mock import patch
 
@@ -170,7 +171,7 @@ def test_the_skills_tree_is_a_sibling_of_the_users_tree_not_a_child(mount: Path)
 def test_a_traversing_user_id_names_no_folder(
     mount: Path, make: Callable[[str], WorkspacePath]
 ) -> None:
-    with pytest.raises(ValueError, match="user_id"):
+    with pytest.raises(ValueError, match="^unsafe user_id:"):
         make(f"../users/{OTHER}")
 
 
@@ -358,6 +359,17 @@ def test_a_traversing_conversation_id_is_rejected_before_anything_is_written(
     with pytest.raises(ValueError, match="conversation_id"):
         write_session_file_sync(USER, f"../../{OTHER}", "a.txt", "owned")
     assert not (mount / "users" / OTHER).exists()
+
+
+async def test_a_written_file_is_on_the_volume_before_the_call_returns(
+    mount: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The sandbox reads the same volume right after, through a mount of its own.
+    synced: list[int] = []
+    monkeypatch.setattr(os, "fsync", synced.append)
+    write_session_file_sync(USER, CONV, "a.txt", "hello")
+    await write_skill_file(USER, "my-skill", "SKILL.md", "# body")
+    assert len(synced) == 2
 
 
 def test_rewriting_a_session_file_truncates_the_previous_contents(mount: Path) -> None:
@@ -744,6 +756,19 @@ async def test_uninstalling_a_skill_removes_only_that_skill(mount: Path) -> None
 
     assert not (mount / "skills" / USER / "remove-me").exists()
     assert (mount / "skills" / USER / "keep-me" / "SKILL.md").read_text() == "keep-me"
+
+
+async def test_a_skill_file_that_will_not_go_does_not_fail_the_uninstall(
+    mount: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await write_skill_file(USER, "my-skill", "SKILL.md", "# body")
+
+    def refuse(path: str, *, dir_fd: int | None = None) -> None:
+        raise PermissionError(path)
+
+    monkeypatch.setattr(os, "unlink", refuse)
+    await delete_user_skill(USER, "my-skill")
+    assert (mount / "skills" / USER / "my-skill" / "SKILL.md").exists()
 
 
 async def test_uninstalling_a_skill_that_is_not_on_disk_is_a_no_op(mount: Path) -> None:

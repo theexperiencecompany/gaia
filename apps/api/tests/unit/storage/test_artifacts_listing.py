@@ -48,6 +48,7 @@ class _FakeEntry:
         return True
 
     def stat(self, follow_symlinks: bool = True) -> os.stat_result:
+        assert follow_symlinks is False, "an entry is described as it is, never as what it links to"
         if self._error is not None:
             raise self._error(errno.EIO, "read failed")
         return os.stat_result((0o100644, 0, 0, 1, 0, 0, 7, 1_000.0, 1_000.0, 1_000.0))
