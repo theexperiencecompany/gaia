@@ -446,7 +446,6 @@ async def transcribe_bot_audio(
     except Exception as e:
         log.error(
             f"{LogTag.API} Transcription failed",
-            filename=filename,
             error_type=type(e).__name__,
             error=str(e),
             exc_info=True,

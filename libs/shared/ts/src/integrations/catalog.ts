@@ -33,14 +33,18 @@ export const usesBearerAuth = ({
   requiresAuth,
 }: MyIntegrationItem): boolean => authType === "bearer" && !!requiresAuth;
 
-/** Whether a custom integration is the user's own, or one they added from the marketplace. */
+/**
+ * Whether a custom integration is the user's own, or one they added from the marketplace.
+ * The API names the creator only to that creator, so no createdBy means someone else made it.
+ */
 export function integrationOwnership(
   { source, createdBy }: MyIntegrationItem,
   userId: string | undefined,
 ) {
-  const isCustom = source === "custom" && !!createdBy;
+  const isCustom = source === "custom";
+  const isOwnIntegration = isCustom && !!createdBy && createdBy === userId;
   return {
-    isOwnIntegration: isCustom && createdBy === userId,
-    isForkedIntegration: isCustom && createdBy !== userId,
+    isOwnIntegration,
+    isForkedIntegration: isCustom && !isOwnIntegration,
   };
 }

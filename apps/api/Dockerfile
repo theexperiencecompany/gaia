@@ -49,6 +49,8 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 # RERANKER_MODEL_NAME in app/constants/memory.py (scripts/ci/audit.sh model-pin).
 FROM python:${PYTHON_VERSION}-slim AS models
 ARG HF_HUB_VERSION=1.5.0
+# Writes the model files the runtime reads: never newer than uv.lock's onnxruntime.
+ARG ONNXRUNTIME_VERSION=1.32.0
 # Same index override as the browsers stage.
 ARG PIP_INDEX_URL=https://pypi.org/simple
 ENV PIP_INDEX_URL=${PIP_INDEX_URL}
@@ -58,7 +60,7 @@ ARG RERANKER_MODEL=jinaai/jina-reranker-v1-turbo-en
 ARG RERANKER_MODEL_REVISION=b8c14f4e723d9e0aab4732a7b7b93741eeeb77c2
 RUN --mount=type=cache,target=/root/.cache/pip \
     --mount=type=bind,source=apps/api/scripts/bake_models.py,target=/bake_models.py \
-    pip install --only-binary :all: "huggingface_hub==${HF_HUB_VERSION}" \
+    pip install --only-binary :all: "huggingface_hub==${HF_HUB_VERSION}" "onnxruntime==${ONNXRUNTIME_VERSION}" \
     && python /bake_models.py /opt/models \
        "${EMBEDDING_MODEL}@${EMBEDDING_MODEL_REVISION}" "${RERANKER_MODEL}@${RERANKER_MODEL_REVISION}"
 
@@ -265,9 +267,14 @@ RUN python -c "import tiktoken; tiktoken.get_encoding('cl100k_base')"
 COPY --from=artifact-validator /usr/local/bin/node /usr/local/bin/node
 COPY --from=artifact-validator /src/tools/artifact-validate/dist ./tools/artifact-validate/dist
 
+# MALLOC_*: glibc gives each thread its own pool (up to 8 per core) and keeps what is freed in
+# them. Two pools that return free memory hold about 170 MB less after a day's chats.
 # SSL_CERT_FILE: psycopg's wheel bundles an OpenSSL that cannot find Debian's CA store, so a
 # verify-full URL's sslrootcert=system fails without it (libpq reads this variable).
 ENV ENV=production \
+    MALLOC_ARENA_MAX=2 \
+    MALLOC_TRIM_THRESHOLD_=131072 \
+    MALLOC_MMAP_THRESHOLD_=65536 \
     SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
     PYTHONUNBUFFERED=1 \
     UV_COMPILE_BYTECODE=1 \
