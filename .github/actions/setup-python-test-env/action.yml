@@ -94,6 +94,8 @@ runs:
 
     - name: Export test-suite environment
       shell: bash
+      env:
+        SERVICES: ${{ inputs.services }}
       run: |
         # ~1.3 GB of ONNX weights, restored through actions/cache below.
         MODEL_CACHE_DIR=/tmp/fastembed_cache
@@ -103,7 +105,7 @@ runs:
         # started with services=false told the suite to reach Postgres and Redis
         # that the lane never launched: a unit test on that path hung on the
         # firewalled port until the 22-minute job cap killed the slice.
-        if [ "${{ inputs.services }}" = "true" ]; then
+        if [ "$SERVICES" = "true" ]; then
           echo "USE_REAL_SERVICES=1" >> "$GITHUB_ENV"
         fi
         {
