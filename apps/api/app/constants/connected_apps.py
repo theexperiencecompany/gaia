@@ -24,7 +24,8 @@ CONNECTED_APP_RUN_CODE_FEATURE_KEY: Final[str] = "connected_app_run_code"
 
 # Client ID Metadata Documents (an https client_id whose document describes the app).
 CIMD_DOCUMENT_TTL: Final[timedelta] = timedelta(hours=24)
-CIMD_DOCUMENT_MAX_BYTES: Final[int] = 5 * 1024
+#: The largest metadata an app may describe itself with, fetched or registered.
+CLIENT_METADATA_MAX_BYTES: Final[int] = 5 * 1024
 CIMD_FETCH_TIMEOUT_SECONDS: Final[float] = 5.0
 #: The token endpoint auth method of a public client: it proves itself with PKCE, never a secret.
 PUBLIC_CLIENT_AUTH_METHOD: Final = "none"
