@@ -82,7 +82,7 @@ Behavioral guidelines to reduce common LLM coding mistakes. Bias toward caution 
 - Turn vague tasks into verifiable goals before starting.
 - For multi-step tasks, state a brief plan with a verify check per step.
 - Strong success criteria let you loop independently; weak criteria ("make it work") require constant clarification.
-- GAIA caveat: do not write tests as the verification unless explicitly asked (see Testing). Use `nx lint` / `nx type-check` or a manual run as the verify step instead.
+- GAIA caveat: do not write tests as the verification unless explicitly asked (see Testing). Use `mise ci:local` or a manual run as the verify step instead.
 
 ## mise
 
@@ -119,17 +119,15 @@ docker compose up -d                       # infra only
 docker compose --profile backend up -d    # + API
 docker compose --profile all up -d        # everything
 
-# Quality (run after changes — see After Major Changes below)
-nx run-many -t lint
-nx run-many -t type-check
-nx run-many -t format
+# Quality: `git push` runs it (see Verify with the CI command). By hand:
+mise ci:local
 
 # Build
 nx build web
 nx build api
 
-# API tests
-cd apps/api && uv run pytest
+# Tests, one or more files
+mise test:one apps/api/tests/unit/x.py
 ```
 
 ### Project Management
@@ -383,11 +381,11 @@ A bug that ships without a failing-then-passing test is a bug that will come bac
 
 ### After Major Changes
 
-One-shot gate mirror: `mise ci:local` runs the CI checks this change reaches, the same nx tasks CI runs and the same way (per-check results, logs in `verify-logs/`). Iterate with `mise ci:local --only <check,…>`, go full with `mise ci:local --all --with-heavy`, machine-readable via `--json`, `--list` for every check. A check that already passed on exactly these changes is not run again, in any worktree and by the pre-push hook too (`--fresh` runs it), and the big suites (harness-tests, protocol-models, db-migration-tests) run only when their own code changed (`metadata.ci.local_paths`): CI runs them on every PR they reach, and `--only <check>` runs one here. The PostHog checks, which need live secrets, are CI's alone. For PR review state: `mise pr:comments` (read-only; unresolved threads + exact resolve/reply syntax). Before handing over several PRs to merge, `mise pr:conflicts [PR…]` replays the merge queue for each one and each pair and names the files that would eject one, with the order to queue them; two parallel PRs that touch the same file get stacked with `gh stack` instead. When a PR is red, `mise ci:remote [branch|PR#]` is the only command you need: it prints the PR header (mergeable, review decision, unresolved threads, check counts), then for every non-green lane the failure itself — the lane's `verdict-*` artifact when it uploaded one (artifacts are readable while the run is still in progress; job logs are not), else the job log windowed on the last `##[error]` with timestamp prefixes and ANSI stripped — then the `gh stack`, warning when a PR's GitHub base differs from its stack parent. A red mutation shard additionally gets its `mutation-log-N` record read, so each failing module reads either `survivors: <file>:<line> — <change>` or, where mutmut produced no state, whether tests were being killed at the per-test cap (safe to re-run), the runner ran out of threads, processes, memory or file handles (re-run once; a repeat means the tests leak that resource) or the suite simply failed in the mutation workdir (a re-run will not help); `--rerun-timeouts` re-runs the failed jobs only in the first case. `--verbose` for full finding detail and passing lanes, `--json` to parse it, `--watch` to poll (`--fail-fast` stops at the first red check that blocks merge), `--no-stack` to skip the stack section, and `--stack` for the stack alone — one line per PR with its head sha, mergeable/mergeStateStatus, unresolved threads, check counts, failing lane names and the latest Greptile score next to the commit it actually reviewed.
+One-shot gate mirror: `mise ci:local` runs the CI checks this change reaches, the same nx tasks CI runs and the same way (per-check results, logs in `verify-logs/`). Iterate with `mise ci:local --only <check,…>`, go full with `mise ci:local --all --with-heavy`, machine-readable via `--json`, `--list` for every check. A check that already passed on exactly these changes is not run again, in any worktree and by the pre-push hook too (`--fresh` runs it), and the big suites (harness-tests, protocol-models, formal-ts, db-migration-tests) run only when their own code changed (`metadata.ci.local_paths`): CI runs them on every PR they reach, and `--only <check>` runs one here. The PostHog checks, which need live secrets, are CI's alone. For PR review state: `mise pr:comments` (read-only; unresolved threads + exact resolve/reply syntax). Before handing over several PRs to merge, `mise pr:conflicts [PR…]` replays the merge queue for each one and each pair and names the files that would eject one, with the order to queue them; two parallel PRs that touch the same file get stacked with `gh stack` instead. When a PR is red, `mise ci:remote [branch|PR#]` is the only command you need: it prints the PR header (mergeable, review decision, unresolved threads, check counts), then for every non-green lane the failure itself — the lane's `verdict-*` artifact when it uploaded one (artifacts are readable while the run is still in progress; job logs are not), else the job log windowed on the last `##[error]` with timestamp prefixes and ANSI stripped — then the `gh stack`, warning when a PR's GitHub base differs from its stack parent. A red mutation shard additionally gets its `mutation-log-N` record read, so each failing module reads either `survivors: <file>:<line> — <change>` or, where mutmut produced no state, whether tests were being killed at the per-test cap (safe to re-run), the runner ran out of threads, processes, memory or file handles (re-run once; a repeat means the tests leak that resource) or the suite simply failed in the mutation workdir (a re-run will not help); `--rerun-timeouts` re-runs the failed jobs only in the first case. `--verbose` for full finding detail and passing lanes, `--json` to parse it, `--watch` to poll (`--fail-fast` stops at the first red check that blocks merge), `--no-stack` to skip the stack section, and `--stack` for the stack alone — one line per PR with its head sha, mergeable/mergeStateStatus, unresolved threads, check counts, failing lane names and the latest Greptile score next to the commit it actually reviewed.
 
 **CI is one pass at the end, never a wait between rounds of work.**
 
-- Local checks are never skipped, only serialized. Before every push, run once locally, one at a time, the lanes the diff can break: the touched test files (`mise test:one`), the lint and type lanes for the changed languages, and the integration files your change reaches (see the `shipping` skill). Push when they are green.
+- Local checks are never skipped, only serialized. Before a push, run the tests your change reaches, once: `mise test:one`, or `mise test:one:services` when one needs a database (search for callers, not only files you edited); `pnpm nx test <project>` for TypeScript. Then `git push`: its hook runs the CI checks the change reaches and mutation. Run no other lint, type or format command by hand first; each repeats part of the hook.
 - Size the checks to the change, not to fear: the lanes the diff reaches, not a broad sweep "to be safe". A docs-only change runs nothing.
 - One heavy command at a time across all agents (a single `nx run-many` with its own `--parallel` counts as one). Check the load first; if another agent is running tests, a type-check or a build, wait for it instead of stacking a second one.
 - Never wait on or poll remote CI between rounds of work. Push and keep going. Read remote CI once, after all the work is done. If it is red, reproduce every failing lane locally, fix them in one batch and push once more. A second red round means finding out why the local pass missed it.
@@ -396,7 +394,7 @@ One-shot gate mirror: `mise ci:local` runs the CI checks this change reaches, th
 
 **Fix the tool, not just the task.** When tooling gets in the way (a gate that misreports, a script that dies with a raw traceback, a watcher that trips on a superseded run, a fresh worktree that cannot run checks, a hook whose error names no fix), fix the tool at the root instead of routing around it: every papercut you route around costs the next agent the same time. The fix goes in its own PR off `master`, with a test where the tool has a test home. Only a genuinely large fix may wait, and then it is announced loudly to the user, never left in a commit message.
 
-**Landing a PR: read the `shipping` skill** (`.agents/skills/shipping/`). A push runs lint and types; `mise pr:ship` only adds the queue label; the merge queue (gitea-mq) runs everything else (unit tests, mutation, integration, builds) once per batch of up to 5 PRs and lands it. Before shipping, run the tests your diff reaches yourself, integration files included (`mise test:one:services`, or `mise test:remote <files>` when your machine can't run the services). When the queue itself misbehaves, read the `merge-queue` skill.
+**Landing a PR: read the `shipping` skill** (`.agents/skills/shipping/`). A push runs lint, types, schema and contract checks, but no product tests; `mise pr:ship` only adds the queue label; the merge queue (gitea-mq) runs everything else (unit tests, mutation, integration, builds) once per batch of up to 5 PRs and lands it. Before shipping, run the tests your diff reaches yourself, integration files included (`mise test:one:services`, or `mise test:remote <files>` when your machine can't run the services). When the queue itself misbehaves, read the `merge-queue` skill.
 
 **To wait on CI, run `mise ci:watch <PR|branch>` as a background run and read it when it exits.** It is `ci:remote --watch --fail-fast --max-wait 3600`: it polls for up to an hour and exits at the first red check that blocks merge (one the base's ruleset requires, or a job of that check's workflow run, like a lane `quality-gate` needs) with that check's failure printed. A red check merge does not wait for (react-doctor, SonarCloud) is printed as `[not required for merge]` and the watch keeps going. It never exits green before every check the base requires has reported (quality-gate is created only after its last lane), and after a fail-fast stop it names `mise ci:remote --watch <PR>` to collect the lanes still running, so one push fixes them all. A branch with no PR (`mise ci:watch master`) is watched at its head commit, gated by the required checks a push to it runs, until every job of its runs has finished. Once that gate has passed, a red job is the deploy's, and `--fail-fast` waits for its run to finish instead of stopping, so the rollback's outcome is in the report: `mise ci:watch master` is the one command to watch a deploy. Never hand-write a `gh` poll loop or a foreground `sleep`: the repo's PreToolUse hook (`.claude/hooks/block_ci_polling.py`) refuses `gh run watch`, `gh run list/view` or `gh pr checks` in a loop that re-reads the same CI state (a `while`/`until`, a loop that sleeps, a `for` whose `gh` call ignores its variable), and any foreground `sleep` over 30s. A `python3 -c` program or heredoc and a `for` over a fixed list of workflows are fetches, not polling.
 
@@ -408,7 +406,7 @@ One-shot gate mirror: `mise ci:local` runs the CI checks this change reaches, th
 
 ### Verify with the CI command, not a lookalike
 
-**Run the gate the lane actually runs.** A local command that merely resembles CI's is worse than no check, because it reports green over work CI will reject — and the rejection costs a CI round trip, a runner, and a fix cycle. `nx run-many -t lint` is the canonical example: it lints the 15 Nx projects and **no Python at all**, while ci.yml's `lint-python` job runs 14 checks over every `.py` in the repo. An agent that runs it after editing `apps/api/app/**.py` has verified nothing.
+**Run the gate the lane actually runs.** A local command that merely resembles CI's is worse than no check, because it reports green over work CI will reject — and the rejection costs a CI round trip, a runner, and a fix cycle. `nx run-many -t lint` is the canonical example: it lints each Nx project's own folder and misses the Python that belongs to none, while ci.yml's `lint-python` job runs 14 checks over every `.py` in the repo. An agent that runs it after editing `apps/api/app/**.py` has verified nothing.
 
 Use these, which are CI's exact commands at CI's exact pins:
 
@@ -424,21 +422,16 @@ mise ci:local --only <check> # any CI check, by name (--list prints them)
 
 Why the repo-wide ruff task exists rather than relying on `nx run-many -t format`: CI formats `.` from the repo root, which includes the ~161 Python files under `scripts/`, `tools/`, `.agents/skills/`, `docs/` and `libs/wake-word/` that **belong to no Nx project**. Two of them (`scripts/ci/tests/test_workflow_suites.py`, `scripts/test/mutation_classify.py`) sat unformatted for a week and surfaced only as a red python-ruff check — the single most common CI failure in this repo's recent history.
 
-**Before pushing, run the gates your change can break.** Cheap and specific beats a broad guess:
+**`git push` is the check.** Its hook runs `mise ci:local` (the CI checks the change reaches), then `mise mutation:one`. It leaves the heavy ones to the merge queue: semgrep, trivy, the builds and the web tests (`mise ci:local --with-heavy` runs those it can here), and the big suites whose own code did not change. One of those failing ejects the PR, so run `mise ci:local --only semgrep` yourself when the change builds SQL, shell commands, file paths or outbound URLs from input; it takes about 10 minutes on a laptop. It needs the `pre-push` hook: `test -x "$(git rev-parse --git-path hooks)/pre-push"` must succeed, and without it nothing is checked, so run `mise run pre-commit:install` once per clone (its worktrees share the hooks). The commands above are for fixing one thing or repeating one check: `mise run lint`, `lint:py`, `type-check` and `ratchets` are each part of it. `mise ci:local --only <check>` always runs the check again, for every project, so use it after a fix and never after a green `mise ci:local`. Two changes need one more command:
 
 | Changed | Run |
 |---|---|
-| any `.py` | `mise run lint:py` and `mise ci:local` (it runs the ty checks — api, shared, voice-agent, tooling — nx says the change reaches) |
-| `apps/api/app/**` | the above, plus `mise ci:local --only custom-lints,lint-imports` |
-| any `.ts`/`.tsx` | `mise run lint`, `mise run type-check` and `mise ci:local --only circular` |
-| `apps/api` routes or models | `mise api:types` (the `api-schema` lane fails on drift) |
-| new/changed dependency | `mise ci:local --only dead-code,package-hygiene` |
-
-**`mise run ratchets` runs the `plr-complexity` ratchet** at CI's exact command. It is also a commit hook (~4 s, repo-wide scan, but it only fails on a file this change touches), so a complexity violation stops at `git commit`. Coverage is not in it — it gates in the merge queue and is not measured on PRs, so nothing local can catch it.
+| `apps/api` routes or models | `mise api:types`, and commit what it regenerates (the `api-schema` check fails on drift) |
+| a Python dependency | `mise ci:local --only pip-audit` |
 
 Commit hooks catch the fast, per-file share of this automatically (ruff, biome and the per-file custom lints on the staged files, ty on the staged API files and the files that import them, doc-comments, plr-complexity); the custom lints that index the whole app, biome's import-cycle scan (`quality:circular`, the only place `noImportCycles` runs), bandit and `mise api:types` drift are left to the pre-push `mise ci:local` and CI, so a commit stays seconds. pip-audit is a heavy lane the default pre-push skips: CI runs it in the merge queue, and after a dependency change run `mise ci:local --only pip-audit` yourself — **if they are installed**. `mise run pre-commit:install` must have been run in this clone; `core.hooksPath` pointing at a shared hooks dir makes `prek install` refuse, and the symptom is that nothing local ever fails while CI keeps failing. If a local gate you expected to catch something passes cleanly, confirm the hooks exist before trusting it.
 
-For a fast pre-push check on the lanes that are reproducible offline, `mise ci:local --all` (without `--with-heavy`) runs the fast set, which includes the API pytest suite; `--with-heavy` adds the `scan` and `ts-build-test` jobs. Run the heavy lanes the diff reaches (mutation, ts-tests, semgrep) once before you push, one at a time; read a red PR with `mise ci:remote` and reproduce its failing lanes locally. Landing is the `shipping` skill.
+For a fast pre-push check on the lanes that are reproducible offline, `mise ci:local --all` runs every check, changed or not, and `--with-heavy` adds the `scan`, `ts-build-test` and `web-test` jobs. Neither runs the API pytest suite: the merge queue does. Read a red PR with `mise ci:remote` and reproduce its failing lanes locally. Landing is the `shipping` skill.
 
 ## Environment Variables
 
@@ -493,12 +486,12 @@ nx docker:build voice-agent
 - **CodeRabbit reviews only on request.** When the PR is ready, comment `@coderabbitai review`, then fix or answer and resolve its threads before `mise pr:ship`. Every review thread must still be resolved before merging.
 - Work is **not complete until `git push` succeeds.** Always push before ending a session.
 - **Stacked PRs are managed with `gh stack`, and only `gh stack` makes a stack.** Read `gh stack view --json` (never bare `gh stack view` — it opens a TUI) before assuming any PR's base; link with `gh stack link <pr> <pr> ...` bottom to top. A chain of `baseRefName`s and a hand-written "Stacked on #N" in a PR body is not a stack: GitHub shows no stack, and a PR left on `master` scopes every diff-driven gate to the whole stack (119 modules instead of 11, one CI round wasted). Retargeting a PR fires `edited`; `pr-title.yml` re-runs the head's CI run on it (`runner.py rescope`), so the lanes re-scope to the new base without a push. Every PR push of a stack runs the normal PR tier.
-- **Never use `git pull --rebase` or `git rebase` when pulling/merging `origin/master`.** Always use plain `git merge` — rebase inverts conflict markers (HEAD vs incoming) and causes confusion. Session close sequence (mandatory when code changed):
+- **Never use `git pull --rebase` or `git rebase` when pulling/merging `origin/master`.** Always use plain `git merge` — rebase inverts conflict markers (HEAD vs incoming) and causes confusion. Merge master before you test, never between a green check and the push: a check's pass is tied to the merge-base, so the merge makes every one run again. Session close sequence (mandatory when code changed):
   ```bash
   git fetch origin
-  git merge origin/master  # if syncing with master; plain merge, no rebase
-  git push
-  git status  # must show "up to date with origin"
+  git merge origin/master  # only when the PR conflicts or needs something from master
+  git push                 # the hook checks; whatever already passed is skipped
+  git status               # must show "up to date with origin"
   ```
 
 ## Shell Commands

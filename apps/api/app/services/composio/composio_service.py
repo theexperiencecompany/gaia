@@ -1,7 +1,7 @@
 import asyncio
-from collections.abc import Sequence
+from collections.abc import MutableMapping, Sequence
 import time
-from typing import cast
+from typing import cast, override
 
 from composio import Composio, after_execute, before_execute, schema_modifier
 from composio.types import Tool
@@ -94,6 +94,23 @@ def _callback_url(state_token: str) -> str:
     return add_query_param(settings.COMPOSIO_REDIRECT_URI, "state", state_token)
 
 
+class _KnownTools(dict[str, Tool]):
+    """The SDK's record of every tool it has fetched, without the schemas: it never drops one.
+
+    A call reads only the tool's toolkit from it. The schemas are read when the SDK moves
+    files itself, which GAIA leaves off.
+    """
+
+    @override
+    def __setitem__(self, slug: str, tool: Tool) -> None:
+        super().__setitem__(
+            slug, tool.model_copy(update={"input_parameters": {}, "output_parameters": {}})
+        )
+
+    # dict's own update writes past __setitem__.
+    update = MutableMapping.update
+
+
 class ComposioService:
     """GAIA's Composio client: connect links, connected accounts, toolkits and triggers."""
 
@@ -113,6 +130,7 @@ class ComposioService:
             timeout=120,
             toolkit_versions=toolkit_versions or None,
         )
+        self.composio.tools._tool_schemas = _KnownTools()
         custom_tools_registry.initialize(self.composio)
 
     async def connect_account(
@@ -167,16 +185,8 @@ class ComposioService:
         log.set(composio_toolkit=tool_kit)
         log.info(f"{LogTag.COMPOSIO} Loading toolkit...", tool_kit=tool_kit)
 
-        tools = await asyncio.to_thread(
-            lambda: self.composio.tools.get(
-                user_id="",
-                toolkits=[tool_kit],
-                limit=1000,
-            )
-        )
-
         exclude_tools = exclude_tools or []
-        tool_names = [t.name for t in tools]
+        tool_names = [tool.slug for tool in await self.get_raw_tools_metadata(tool_kit)]
 
         custom_tool_names = custom_tools_registry.get_tool_names(tool_kit)
         for custom_tool_name in custom_tool_names:
@@ -292,10 +302,8 @@ class ComposioService:
     ) -> list[Tool]:
         """Fetch raw Composio tool definitions without wrapping them.
 
-        get_tools/get_tools_by_name wrap via LangchainProvider (~100KB per
-        tool), the dominant source of resident memory across the ~1.6k-tool
-        catalog. Warmup only needs name+description; StructuredTools
-        materialize lazily per provider when a subagent is first created.
+        Warmup only needs name and description; get_tools and get_tools_by_name wrap
+        via LangchainProvider, per provider, when a subagent is first created.
         """
 
         def _fetch() -> list[Tool]:

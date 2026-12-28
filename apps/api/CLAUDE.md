@@ -677,20 +677,6 @@ Common rules: `B101` (assert), `B106` (hardcoded password — often env var defa
 
 SonarQube scans run in CI. Suppress false positives with `# NOSONAR` (all rules) or `# NOSONAR python:S<id>` (specific rule) on the offending line. Only suppress after confirming it is a false positive, and add a comment explaining why.
 
-### After Major Changes
-
-Always run these before considering work complete:
-
-```bash
-# Backend
-nx type-check api
-nx lint api
-
-# Frontend
-nx run-many -t type-check --projects=web,desktop
-nx run-many -t lint --projects=web,desktop
-```
-
 ## Non-Obvious Patterns
 
 - **`app/patches/`** is imported at the top of `main.py` with `# noqa: F401` — it applies monkey-patches to third-party libraries at startup. Do not remove this import.

@@ -213,8 +213,10 @@ class TestGetTools:
         tool2.name = "TOOL_B"
         tool2.description = "desc B"
 
-        # First call returns tool names, second call returns tools with modifiers
-        svc.composio.tools.get = MagicMock(side_effect=[[tool1, tool2], [tool1, tool2]])
+        svc.get_raw_tools_metadata = AsyncMock(
+            return_value=[SimpleNamespace(slug="TOOL_A"), SimpleNamespace(slug="TOOL_B")]
+        )
+        svc.composio.tools.get = MagicMock(return_value=[tool1, tool2])
 
         with (
             patch("app.services.composio.composio_service.custom_tools_registry") as mock_reg,
@@ -249,7 +251,8 @@ class TestGetTools:
         custom_tool.name = "CUSTOM_TOOL"
         custom_tool.description = "custom"
 
-        svc.composio.tools.get = MagicMock(side_effect=[[tool1], [tool1]])
+        svc.get_raw_tools_metadata = AsyncMock(return_value=[SimpleNamespace(slug="TOOL_A")])
+        svc.composio.tools.get = MagicMock(return_value=[tool1])
 
         with (
             patch("app.services.composio.composio_service.custom_tools_registry") as mock_reg,
@@ -341,7 +344,8 @@ class TestComposioEventTotals:
         svc = _make_service()
         kept = MagicMock()
         kept.name = "TOOL_A"
-        svc.composio.tools.get = MagicMock(side_effect=[[kept], [kept]])
+        svc.get_raw_tools_metadata = AsyncMock(return_value=[SimpleNamespace(slug="TOOL_A")])
+        svc.composio.tools.get = MagicMock(return_value=[kept])
         svc._store_tool_metadata = AsyncMock()
         log.reset()
         log.set(composio={"toolkits": ["slack"], "tools_loaded": 2, "provider": "kept"})
