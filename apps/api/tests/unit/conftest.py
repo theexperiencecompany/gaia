@@ -112,10 +112,16 @@ def stored_conversation_source() -> Iterator[AsyncMock]:
 
 @pytest.fixture
 def stored_conversation_app() -> Iterator[AsyncMock]:
-    """Answer which connected app opened a conversation (none) without Mongo; set return_value to name one."""
-    with patch.object(
-        conversation_repository, "connected_app_grant_id", AsyncMock(return_value=None)
-    ) as opened_by:
+    """Answer which connected app opened a conversation (none) without the database; set return_value to name one.
+
+    The conversation is an ordinary one, never temporary.
+    """
+    with (
+        patch.object(
+            conversation_repository, "connected_app_grant_id", AsyncMock(return_value=None)
+        ) as opened_by,
+        patch.object(conversation_repository, "temporary_kind", AsyncMock(return_value=None)),
+    ):
         yield opened_by
 
 

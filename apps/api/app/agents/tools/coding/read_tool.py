@@ -30,6 +30,7 @@ from app.constants.log_tags import LogTag
 from app.constants.media import MAX_IMAGE_FILE_BYTES
 from app.decorators import with_doc, with_rate_limiting
 from app.services import gaia_task_files
+from app.services.remembered_files import require_open_path
 from app.services.sandbox import CodingSandbox, SandboxAcquisitionError, acquire_sandbox
 from app.services.storage import FsOps, JuiceFSUnavailable, fs_timer, read_user_file
 from app.services.storage.juicefs import (
@@ -128,6 +129,7 @@ async def read(
         user_id = get_user_id(config)
         session_id = get_session_id(config)
         abs_path, _, _ = canonical_path(path, session_id=session_id)
+        await require_open_path(config, abs_path)
     except ValueError as e:
         return f"Error: {e}"
 

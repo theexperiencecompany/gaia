@@ -10,6 +10,7 @@ import {
   type LocalSendBody,
   useLiveConversationStore,
 } from "./liveConversationStore";
+import { temporaryChats } from "./temporaryChat";
 
 /** The composer's choices for one send: the request fields it sets, its files, and where it goes. */
 export type SendMessageOverrides = Partial<
@@ -55,6 +56,11 @@ function startConversation(): {
   saved: Promise<string>;
 } {
   const conversationId = uuidv4();
+  if (temporaryChats.begin(conversationId)) {
+    // Never in the list, the address or the browser's history.
+    useChatStore.getState().setActiveConversationId(conversationId);
+    return { conversationId, saved: Promise.resolve(conversationId) };
+  }
   const now = new Date();
   const conversation: IConversation = {
     id: conversationId,
@@ -78,6 +84,7 @@ function startConversation(): {
 /** Drop a conversation whose first message was refused, so the next attempt starts under a fresh id. */
 async function abandonConversation(conversationId: string): Promise<void> {
   useLiveConversationStore.getState().discard(conversationId);
+  temporaryChats.abandon(conversationId);
   useChatStore.getState().removeConversation(conversationId);
   await db.deleteConversationsAndLogsBulk([conversationId]);
 }

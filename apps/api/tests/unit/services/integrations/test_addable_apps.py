@@ -13,6 +13,7 @@ from app.constants.providers import CredentialProviderName
 from app.models.composio_toolkit_models import ToolkitRecord
 from app.models.integration_models import UserIntegration
 from app.schemas.integrations.composio_setup import ComposioToolkit
+from app.schemas.integrations.responses import SimilarApp
 from app.services.composio.instance_toolkits import build_toolkit_integration
 from app.services.integrations import addable_apps as service
 from app.services.providers.provider_credentials_service import ProviderConfig
@@ -337,3 +338,32 @@ async def test_a_failed_read_of_the_app_list_is_tried_again_at_once(cached: Asyn
     cached.side_effect = None
 
     assert await service.app_at_page("copper") is not None
+
+
+async def test_similar_apps_keep_their_order_and_leave_out_one_not_offered_here(
+    cached: AsyncMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    server = MCP_DIRECTORY[0]
+    ids = ("figjam", "gmail", "not-offered", server.id)
+    monkeypatch.setattr(service, "similar_app_ids", lambda: {"copper": ids})
+
+    similar = await service.apps_like("copper")
+
+    assert [app.integration_id for app in similar] == ["figjam", "gmail", server.id]
+    assert similar[0] == SimilarApp(
+        integration_id="figjam",
+        slug="figjam",
+        name="FigJam",
+        description="FigJam description",
+        category="design",
+        icon_url="https://logos.composio.dev/api/figjam",
+    )
+
+
+async def test_an_app_with_no_matches_reads_no_catalog(
+    cached: AsyncMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(service, "similar_app_ids", dict)
+
+    assert await service.apps_like("copper") == []
+    cached.assert_not_awaited()

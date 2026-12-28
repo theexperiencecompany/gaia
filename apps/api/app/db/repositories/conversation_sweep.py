@@ -49,7 +49,7 @@ class ConversationSweepRepository(LogReadRepository):
     async def list_running_of(self, user_id: str, *, besides: str) -> list[RunningHead]:
         """Return the user's conversations with live work or unanswered inputs, leaving out besides, oldest cause first."""
         # pragma: no mutate start — the causes read below is scoped to the user too, and an idle head has no cause to find
-        due = (SWEEP_DUE, _Head.user_id == user_id)
+        due = (SWEEP_DUE, _Head.user_id == user_id, _Head.temporary.is_(None))
         # pragma: no mutate end
         heads = await self._read_heads(*due, _Head.conversation_id != besides)
         running = {(head.conversation_id, head.state.going_since): head for head in heads}

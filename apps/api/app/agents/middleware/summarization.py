@@ -37,7 +37,7 @@ from langchain_core.messages import (
 )
 from langchain_core.messages.ai import OutputTokenDetails, UsageMetadata
 from langchain_core.messages.utils import count_tokens_approximately
-from langchain_core.runnables import RunnableConfig, ensure_config
+from langchain_core.runnables import RunnableBinding, RunnableConfig, ensure_config
 from langchain_core.runnables.config import merge_configs
 from langgraph.config import get_config
 from langgraph.runtime import Runtime
@@ -54,7 +54,7 @@ from app.agents.core.outcome_review import WorkRecord, record_folded_work
 from app.agents.llm.client import SILENT_LLM_CONFIG, LLMInvokeOptions, ainvoke_llm
 from app.agents.llm.lane import run_input_window
 from app.agents.llm.multimodal import extract_text_content
-from app.agents.middleware.prepared_folds import PreparedFold, PreparedFolds
+from app.agents.middleware.prepared_folds import PreparedFold, PreparedFolds, outcome_of
 from app.agents.middleware.runtime_adapter import GaiaAgentState
 from app.agents.tools.todo_tools import format_work_list
 from app.constants.llm import HISTORY_FOLD_LABEL
@@ -221,10 +221,10 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
         token_counter: TokenCounter = _count_history_tokens,
         run: RunFolds = RunFolds(),
     ) -> None:
-        # The summary call runs inside the graph, so without the silent flag
-        # LangGraph's messages stream hands its tokens to the chat as the reply.
-        # The binding forwards .profile/._llm_type/._get_ls_params to the model.
-        silent_model = cast("BaseChatModel", model.with_config(SILENT_LLM_CONFIG))
+        # Silent, or LangGraph's messages stream hands the summary's tokens to the chat as the reply.
+        # Not with_config: that also binds the run being served now to GAIA's model, and this
+        # middleware is shared, so every later summary would stream into that finished run.
+        silent_model = cast("BaseChatModel", RunnableBinding(bound=model, config=SILENT_LLM_CONFIG))
         super().__init__(
             model=silent_model,
             trigger=trigger,
@@ -308,7 +308,7 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
         summary = spawn_background_task(
             self._asummarize(fold.content, config), name=HISTORY_FOLD_LABEL, if_cut=IfCut.LOST
         )
-        self._prepared.add(thread_id, PreparedFold(fold.messages, summary))
+        self._prepared.add(thread_id, PreparedFold(fold.messages, outcome_of(summary)))
 
     async def _apply_prepared(
         self, state: AgentState[object], config: RunnableConfig

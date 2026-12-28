@@ -7,6 +7,7 @@ import {
   DEFAULT_DEV_EXECUTOR_MODEL,
 } from "@/features/chat/constants/devModels";
 import { stripLocalePrefix } from "@/i18n/config";
+import { unsavedChat } from "@/lib/unsavedChat";
 import type {
   ReplyToMessageData,
   SelectedCalendarEventData,
@@ -150,7 +151,8 @@ const forgetLegacySelections = (): void => {
  * outlives the session can auto-send something the user never meant to.
  */
 const partializeComposer = (state: ComposerStore) => ({
-  inputText: state.inputText,
+  // What is written in a temporary chat is never kept on the device.
+  inputText: unsavedChat.isOpen() ? "" : state.inputText,
   pendingPrompt: state.pendingPrompt,
   useDefaultModels: state.useDefaultModels,
   commsModel: state.commsModel,
@@ -376,7 +378,9 @@ export const useComposerStore = create<ComposerStore>()(
     ),
     { name: "composer-store" },
   ),
-); // Selectors for easy access
+);
+
+// Selectors for easy access
 export const usePendingPrompt = () =>
   useComposerStore((state) => state.pendingPrompt);
 

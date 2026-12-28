@@ -5,7 +5,7 @@ import os
 from hypothesis import HealthCheck, settings
 
 #: scripts/ci/mutation.py sets this for every mutated module's pytest run, which reruns per mutant.
-_MUTATION_RUN_ENV = "MUTMUT_SCOPED_MODULE"
+_MUTATION_RUN_ENV = "MUTMUT_SCOPES"
 MUTATION_PROFILE = "mutation"
 
 # "ci" (PRs, queue) is derandomized so the queue reproduces the PR's verdict; "ci-full"

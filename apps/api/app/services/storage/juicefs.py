@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Collection
 import os
 from pathlib import Path
+import posixpath
 import re
 import shutil
 import time
 
+from app.agents.workspace.paths import WORKSPACE_ROOT
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
+from app.constants.sandbox import SANDBOX_JFS_MOUNT
 from app.constants.vfs import SAFE_PATH_ID_PATTERN
 from app.services.storage.metrics import FsOps, add_fs_bytes, fs_timer, record_fs_op
 from shared.py.wide_events import log
@@ -269,6 +273,42 @@ def _resolve_user_file_sync(user_id: str, workspace_rel_path: str) -> Path:
     if not target.is_file():
         raise FileNotFoundError(workspace_rel_path)
     return target
+
+
+# Links followed before a path is taken to lead where it must not.
+_MAX_LINKS = 20
+
+
+def leads_into(user_id: str, workspace_rel_path: str, dirnames: Collection[str]) -> bool:
+    """Report whether a workspace path is, or links to, something in one of these root folders.
+
+    A link made in the sandbox names the sandbox's own paths, which this host does not have, so
+    each is mapped back to the user's root. Without the host mount only the path itself is judged.
+    """
+    rel = posixpath.normpath(workspace_rel_path)
+    if rel.split("/")[0] in dirnames:
+        return True
+    if not _is_mounted():
+        return False
+    root = os.path.realpath(user_workspace_path(user_id))
+    for _ in range(_MAX_LINKS):
+        real = os.path.realpath(Path(root, rel))
+        home = next(
+            (
+                base
+                for base in (root, WORKSPACE_ROOT, SANDBOX_JFS_MOUNT)
+                if real.startswith(f"{base}/")
+            ),
+            None,
+        )
+        if home is None:
+            return False
+        rel = real[len(home) + 1 :]
+        if rel.split("/")[0] in dirnames:
+            return True
+        if home == root:
+            return False
+    return True
 
 
 async def resolve_user_file(user_id: str, workspace_rel_path: str) -> Path:

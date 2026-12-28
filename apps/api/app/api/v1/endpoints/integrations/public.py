@@ -39,7 +39,7 @@ from app.schemas.integrations.responses import (
     WrittenPagesResponse,
 )
 from app.services.analytics_service import capture
-from app.services.integrations.addable_apps import AddableApp, app_at_page
+from app.services.integrations.addable_apps import AddableApp, app_at_page, apps_like
 from app.services.integrations.integration_connection_service import (
     initiate_integration_connection,
 )
@@ -99,6 +99,7 @@ async def get_public_integration(
                 if native.connector_config
                 else None,
                 content=native.content or await integration_repository.page_content(native.id),
+                similar=await apps_like(native.id),
             )
 
         # 2. Try direct slug match first (new format without hash)
@@ -165,6 +166,7 @@ async def _app_page(app: AddableApp) -> PublicIntegrationDetailResponse:
         origin=item.origin,
         auth_type=item.auth_type,
         content=content,
+        similar=await apps_like(item.id),
     )
 
 

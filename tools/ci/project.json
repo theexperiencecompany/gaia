@@ -1417,7 +1417,7 @@
       "metadata": {
         "ci": {
           "job": "test-mutation",
-          "local": "mise mutation:one <the app modules this branch changed>",
+          "local": "mise mutation:one (the pre-push hook runs it)",
           "events": ["merge_group", "workflow_dispatch"]
         }
       }
