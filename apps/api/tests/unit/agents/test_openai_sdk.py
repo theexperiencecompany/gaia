@@ -2,7 +2,6 @@
 
 from collections.abc import Iterator
 
-from openai.types.responses import ResponseCompletedEvent
 import pytest
 
 from app.agents.llm.openai_sdk import (
@@ -53,7 +52,7 @@ async def test_a_streamed_response_is_one_row_of_all_it_reported(
 ) -> None:
     seen = await _stream(wire)
 
-    assert seen[-1] == ResponseCompletedEvent.model_fields["type"].annotation.__args__[0]
+    assert seen[-1] == "response.completed"
     [(_path, body)] = wire.requests
     assert (body["model"], body["max_output_tokens"], body["prompt_cache_key"]) == (
         "gpt-6-luna",

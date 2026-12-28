@@ -19,10 +19,10 @@ from app.helpers.mcp_helpers import (
     get_frontend_url,
     get_mcp_oauth_redirect_uri,
 )
-from app.models.mcp_config import McpProbeResult
+from app.models.mcp_config import McpGrant, McpProbeResult
 from app.models.user_models import AuthenticatedUser
 from app.schemas.errors import error_responses
-from app.schemas.mcp import MCPConnectionTestResponse
+from app.schemas.mcp import MCPConnectionTestResponse, McpOAuthRedirect
 from app.services.analytics_service import capture
 from app.services.integrations.integration_resolver import (
     IntegrationResolver,
@@ -44,7 +44,6 @@ from app.services.mcp.oauth_callback import (
 )
 from app.services.oauth.connect_finish import (
     HandedBack,
-    McpGrant,
     finished_by_starter,
     hand_back,
     note_unrecognised,
@@ -183,11 +182,8 @@ class _McpCallback:
 @router.get("/oauth/callback", response_class=RedirectResponse)
 async def mcp_oauth_callback(
     request: Request,
-    state: Annotated[str, Query()],
+    answer: Annotated[McpOAuthRedirect, Query()],
     user: Annotated[AuthenticatedUser | None, Depends(get_optional_user)],
-    code: Annotated[str | None, Query()] = None,  # Optional - may be missing if error
-    error: Annotated[str | None, Query()] = None,  # OAuth error code
-    error_description: Annotated[str | None, Query()] = None,  # OAuth error description
 ) -> RedirectResponse:
     """Handle OAuth callback from MCP server, for the user its state was minted for.
 
@@ -201,7 +197,7 @@ async def mcp_oauth_callback(
     frontend_url = get_frontend_url()
 
     # Parse state: "token:integration_id:redirect_path"
-    parts = state.split(":", 2)
+    parts = answer.state.split(":", 2)
     if len(parts) < 2:
         log.error(f"{LogTag.MCP} Failed to parse OAuth state", error_type="invalid_state_format")
         return RedirectResponse(
@@ -245,29 +241,30 @@ async def mcp_oauth_callback(
     client = await get_mcp_client(user_id=user_id)
     redirect_uri = get_mcp_oauth_redirect_uri()
 
-    if error:
+    if answer.error:
         outcome = await resolve_provider_error(
             client,
             integration_id=integration_id,
             redirect_uri=redirect_uri,
             redirect_path=redirect_path,
-            error=error,
-            error_description=error_description,
+            error=answer.error,
+            error_description=answer.error_description,
         )
         return RedirectResponse(
             url=outcome.url if isinstance(outcome, ScopeRetry) else callback.failure(outcome.code)
         )
 
     # Validate code is present (required for success case)
-    if not code:
+    if not answer.code:
         log.error(f"{LogTag.MCP} OAuth callback missing code", integration_id=integration_id)
         return RedirectResponse(url=callback.failure("missing_code"))
 
+    grant = McpGrant(state=state_token, code=answer.code, iss=answer.iss)
     if not started_here:
         held = HandedBack(
             user_id=user_id,
             integration_id=integration_id,
-            grant=McpGrant(state=state_token, code=code),
+            grant=grant,
         )
         return RedirectResponse(url=await hand_back(held))
 
@@ -286,8 +283,7 @@ async def mcp_oauth_callback(
             client,
             user_id=user_id,
             integration_id=integration_id,
-            code=code,
-            state_token=state_token,
+            grant=grant,
             redirect_uri=redirect_uri,
         )
     except Exception as e:

@@ -291,7 +291,11 @@ def write_trend(measurements: list[Measurement]) -> None:
 
 def main(argv: list[str]) -> int:
     python = interpreter()
-    targets = tracked_modules() + list(ENTRY_POINTS)
+    targets = (
+        list(ENTRY_POINTS)
+        if "--entry-points-only" in argv
+        else tracked_modules() + list(ENTRY_POINTS)
+    )
     measurements = measure_all(targets, python)
     write_trend(measurements)
 

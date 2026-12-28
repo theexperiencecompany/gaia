@@ -42,6 +42,7 @@ class TestExecuteToken:
         token = mint_execute_token(
             ExecuteGrant(
                 effect=AllowedEffect.READ_WRITE,
+                apps_read_only=False,
                 user_id="u1",
                 run_id="run-9",
                 stream_id="s7",
@@ -61,6 +62,7 @@ class TestExecuteToken:
         token = mint_execute_token(
             ExecuteGrant(
                 effect=AllowedEffect.READ_WRITE,
+                apps_read_only=False,
                 user_id="u1",
                 run_id="run-9",
                 scoped_tool_names=None,
@@ -96,6 +98,7 @@ class TestExecuteToken:
         token = mint_execute_token(
             ExecuteGrant(
                 effect=AllowedEffect.READ_WRITE,
+                apps_read_only=False,
                 user_id="u1",
                 run_id="run-9",
                 scoped_tool_names=None,
@@ -106,6 +109,7 @@ class TestExecuteToken:
         other = mint_execute_token(
             ExecuteGrant(
                 effect=AllowedEffect.READ_WRITE,
+                apps_read_only=False,
                 user_id="attacker",
                 run_id="run-9",
                 scoped_tool_names=None,
@@ -121,6 +125,7 @@ class TestExecuteToken:
         token = mint_execute_token(
             ExecuteGrant(
                 effect=AllowedEffect.READ_WRITE,
+                apps_read_only=False,
                 user_id="u1",
                 run_id="run-9",
                 scoped_tool_names=None,
@@ -137,6 +142,7 @@ class TestExecuteToken:
             token = mint_execute_token(
                 ExecuteGrant(
                     effect=AllowedEffect.READ_WRITE,
+                    apps_read_only=False,
                     user_id="u1",
                     run_id="run-9",
                     scoped_tool_names=None,
@@ -165,6 +171,7 @@ class TestExecuteToken:
             mint_execute_token(
                 ExecuteGrant(
                     effect=AllowedEffect.READ_WRITE,
+                    apps_read_only=False,
                     user_id="u1",
                     run_id="run-9",
                     scoped_tool_names=None,
@@ -193,6 +200,7 @@ class TestEffectClaim:
                 run_id="run-9",
                 scoped_tool_names=None,
                 effect=AllowedEffect.READ_ONLY,
+                apps_read_only=False,
                 app=None,
             ),
             ttl_seconds=60,
@@ -206,6 +214,25 @@ class TestEffectClaim:
                 "user_id": "u1",
                 "run_id": "run-9",
                 "scoped_tool_names": None,
+                "apps_read_only": False,
+                "app": None,
+                "exp": _FAR_FUTURE,
+            }
+        )
+        with pytest.raises(AppError) as err:
+            verify_sandbox_token(token, SandboxExecuteClaims)
+        assert err.value.status_code == 401
+
+    def test_a_signed_payload_that_does_not_say_whether_apps_are_read_only_is_rejected(
+        self,
+    ) -> None:
+        """A missing claim once read as False, free to write to every connected app."""
+        token = signed_sandbox_token(
+            {
+                "user_id": "u1",
+                "run_id": "run-9",
+                "scoped_tool_names": None,
+                "effect": "read_write",
                 "app": None,
                 "exp": _FAR_FUTURE,
             }
@@ -220,6 +247,7 @@ class TestEffectClaim:
                 "user_id": "u1",
                 "run_id": "run-9",
                 "scoped_tool_names": None,
+                "apps_read_only": False,
                 "effect": "read_only",
                 "app": None,
                 "exp": _FAR_FUTURE,
@@ -254,6 +282,7 @@ class TestAppClaim:
                 run_id="run-9",
                 scoped_tool_names=None,
                 effect=None,
+                apps_read_only=False,
                 app=AppRun(grant_id="grant-claude"),
             ),
             ttl_seconds=60,
@@ -275,6 +304,7 @@ class TestAppClaim:
                 "user_id": "u1",
                 "run_id": "run-9",
                 "scoped_tool_names": None,
+                "apps_read_only": False,
                 "effect": effect,
                 "app": app,
                 "exp": _FAR_FUTURE,
@@ -294,7 +324,12 @@ class TestAppClaim:
     ) -> None:
         with pytest.raises(ValidationError) as err:
             ExecuteGrant(
-                user_id="u1", run_id="run-9", scoped_tool_names=None, effect=effect, app=app
+                user_id="u1",
+                run_id="run-9",
+                scoped_tool_names=None,
+                effect=effect,
+                app=app,
+                apps_read_only=False,
             )
         [error] = err.value.errors()
         assert error["msg"] == (
@@ -307,6 +342,7 @@ class TestAppClaim:
                 "user_id": "u1",
                 "run_id": "run-9",
                 "scoped_tool_names": None,
+                "apps_read_only": False,
                 "effect": "read_write",
                 "app": {"grant_id": "grant-claude", "name": "Claude"},
                 "exp": _FAR_FUTURE,
@@ -324,6 +360,7 @@ class TestAppClaim:
                 run_id="run-9",
                 scoped_tool_names=None,
                 effect=None,
+                apps_read_only=False,
                 app=AppRun(grant_id="grant-claude"),
             ),
             ttl_seconds=60,
@@ -339,6 +376,7 @@ class TestAppClaim:
                 "user_id": "u1",
                 "run_id": "run-9",
                 "scoped_tool_names": None,
+                "apps_read_only": False,
                 "effect": "read_write",
                 "exp": _FAR_FUTURE,
             }
@@ -358,6 +396,7 @@ def test_a_token_carries_the_chats_kind_and_leaves_out_what_an_older_server_woul
         run_id="r",
         scoped_tool_names=None,
         temporary=temporary,
+        apps_read_only=False,
         app=None,
     )
     token = mint_execute_token(grant, ttl_seconds=60)

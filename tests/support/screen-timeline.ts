@@ -273,7 +273,7 @@ export async function expectScreenOnlyGrew(
   mkdirSync(dir, { recursive: true });
   const path = resolve(
     dir,
-    `screen-timeline-${Date.now()}-${timelineFiles}.json`,
+    `screen-timeline-${Date.now()}-${process.pid}-${timelineFiles}.json`,
   );
   writeFileSync(path, JSON.stringify(frames, null, 1));
   // biome-ignore lint/suspicious/noConsole: the run must say where it saved the timeline

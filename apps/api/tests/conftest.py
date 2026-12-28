@@ -95,6 +95,8 @@ _always_patches = [
     # is inert for _ensure_infisical_loaded; patch the settings binding too.
     patch("app.config.settings.inject_infisical_secrets", return_value=None),
     patch("shared.py.secrets.inject_infisical_secrets", return_value=None),
+    # Cost-4 bcrypt in tests (production stays 12); saves ~10s CPU in auth integration tests.
+    patch("app.utils.password_hashing.BCRYPT_ROUNDS", 4),
 ]
 
 # Started by the _rate_limiting_fence fixture, NOT the import-time loop below:

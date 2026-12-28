@@ -18,6 +18,7 @@ from unittest.mock import AsyncMock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "apps" / "api"))
 import tests.offline_env  # noqa: F401 -- hermetic settings before any app import
 
+from app.models.mcp_config import McpGrant
 from app.services.mcp import mcp_oauth
 from app.utils.mcp_oauth_utils import validate_jwt_issuer
 
@@ -71,7 +72,7 @@ async def main() -> int:
         patch.object(mcp_oauth, "update_user_integration_status", AsyncMock()),
     ):
         await mcp_oauth.handle_oauth_callback(
-            store, "srv", "code", "state", "https://app/cb", connect
+            store, "srv", McpGrant(state="state", code="code"), "https://app/cb", connect
         )
     stored = store.store_oauth_tokens.await_count == 1
     print(
