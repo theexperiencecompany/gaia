@@ -180,6 +180,8 @@ jobs:
           # inputs.action is deploy|verify; the subcommand for a real deploy is
           # `stack` (`verify` is the rehearsal that touches no service).
           STACK_ACTION: ${{ inputs.action == 'verify' && 'verify' || 'stack' }}
+          # Reads what changed since the browser hosts' build, to leave them running when nothing did.
+          GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci/deploy.sh "$STACK_ACTION"
 
       - name: Wait for convergence
@@ -249,12 +251,15 @@ jobs:
         if: success() && inputs.action == 'deploy' && steps.freshness.outputs.stale != 'true'
         env:
           LOKI_PUSH_URL: ${{ secrets.LOKI_PUSH_URL }}
+          APPS_IMAGE_TAG: ${{ inputs.apps_image_tag || 'latest' }}
+          BOTS_IMAGE_TAG: ${{ inputs.bots_image_tag || 'latest' }}
         run: |
           [ -z "$LOKI_PUSH_URL" ] && exit 0
           TS_NS="$(date +%s%N)"
-          LINE=$(printf '{"event":"deploy","service":"api","sha":"%s","actor":"%s","ref":"%s","apps_tag":"%s","bots_tag":"%s"}' \
-            "${{ github.sha }}" "${{ github.actor }}" "${{ github.ref_name }}" \
-            "${{ inputs.apps_image_tag || 'latest' }}" "${{ inputs.bots_image_tag || 'latest' }}")
+          LINE=$(jq -nc \
+            --arg sha "$GITHUB_SHA" --arg actor "$GITHUB_ACTOR" --arg ref "$GITHUB_REF_NAME" \
+            --arg apps_tag "$APPS_IMAGE_TAG" --arg bots_tag "$BOTS_IMAGE_TAG" \
+            '{event: "deploy", service: "api", $sha, $actor, $ref, $apps_tag, $bots_tag}')
           PAYLOAD=$(jq -n \
             --arg ts "$TS_NS" \
             --arg line "$LINE" \
@@ -412,8 +417,10 @@ jobs:
 
       - name: Report skipped superseded backend deploy
         if: steps.freshness.outputs.stale == 'true'
+        env:
+          TIP: ${{ steps.freshness.outputs.tip }}
         run: |
-          echo "### ⏭️ Backend deploy skipped — superseded by ${{ steps.freshness.outputs.tip }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "### ⏭️ Backend deploy skipped — superseded by $TIP" >> "$GITHUB_STEP_SUMMARY"
           echo "This run is behind master tip; HEAD, or the next green run that touches this app, deploys the superset. No prod write." >> "$GITHUB_STEP_SUMMARY"
 
   rollback:

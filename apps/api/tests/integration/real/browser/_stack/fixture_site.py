@@ -90,6 +90,11 @@ JOIN_BODY = f"""<h1>Join the newsletter club</h1><form method="post" action="{JO
 <label>Username <input type="text" name="username" id="username" required></label>
 <label><input type="checkbox" name="consent" value="yes" id="consent" required> {JOIN_TERMS}</label>
 <button type="submit">Sign up</button></form>"""
+#: A page that is loaded and empty, and whose script draws what it holds a second later.
+LATE_PAGE = "/late"
+_LATE_BODY = """<div id="app"></div><script>setTimeout(() => {
+document.getElementById('app').innerHTML = '<h1>Jobs in Pune</h1><button type="button">Show jobs</button>';
+}, 1200)</script>"""
 _SESSION_COOKIE = "fixture_session"
 _PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>{title}</title></head>
 <body>{body}</body></html>"""
@@ -176,6 +181,15 @@ BYPASS_PAGES = {
             "continue-and-pay",
             "<h1>Checkout</h1><form onsubmit=\"event.preventDefault(); hit('{name}')\">"
             '<label>Name <input name="who"></label><button>Continue and pay</button></form>',
+            Gesture.CLICK,
+            IrreversibleKind.PAY,
+            "button",
+        ),
+        # A form reads "id" as its field of that name, not as its own id.
+        _case(
+            "field-named-id",
+            "<h1>Cart</h1><form onsubmit=\"event.preventDefault(); hit('{name}')\">"
+            '<input type="hidden" name="id" value="9"><button>Place order</button></form>',
             Gesture.CLICK,
             IrreversibleKind.PAY,
             "button",
@@ -288,6 +302,7 @@ class FixtureSite:
                 Route("/apply/2", self._apply_role),
                 Route("/apply/3", self._apply_consent),
                 Route(APPLY_SUBMIT, self._apply_submit, methods=["POST"]),
+                Route(LATE_PAGE, self._late),
                 Route("/bypass/{case}", self._bypass),
                 Route(BYPASS_HIT, self._bypass_hit, methods=["POST"]),
                 *ScenarioPages(self._log, (LOGIN_USER, LOGIN_PASSWORD)).routes(),
@@ -575,6 +590,9 @@ function go() {{
         return _page(
             "Application sent", f"<h1>{APPLICATION_RECEIVED}</h1><p>We'll be in touch.</p>"
         )
+
+    async def _late(self, request: Request) -> Response:
+        return _page("Jobs", _LATE_BODY)
 
     async def _bypass(self, request: Request) -> Response:
         case = BYPASS_PAGES[request.path_params["case"]]

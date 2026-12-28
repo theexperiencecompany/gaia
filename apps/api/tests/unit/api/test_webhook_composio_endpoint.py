@@ -17,6 +17,7 @@ from httpx import AsyncClient
 from prometheus_client import REGISTRY
 from pydantic import AliasChoices, AliasPath, ValidationError
 import pytest
+from starlette.requests import Request
 
 from app.models.integration_models import IntegrationAccount
 from app.models.webhook_models import ComposioWebhookEvent
@@ -86,11 +87,16 @@ def _new_delivery(*, seen: bool = False) -> MagicMock:
     return redis
 
 
+def _verified_id(request: Request) -> str:
+    """Answer for a delivery whose signature checked out: its own id."""
+    return request.headers["webhook-id"]
+
+
 @pytest.fixture
 def _accepted_delivery():
     """Signature verified and the delivery new, so the body reaches the router."""
     with (
-        patch(f"{MODULE}.verify_composio_webhook_signature", AsyncMock()),
+        patch(f"{MODULE}.verify_composio_webhook_signature", AsyncMock(side_effect=_verified_id)),
         patch(f"{MODULE}.redis_cache", _new_delivery()),
         patch(f"{MODULE}.RedisPoolManager.get_pool", AsyncMock(return_value=sentinel.pool)),
     ):
@@ -512,7 +518,9 @@ class TestDeliveryGuards:
         self, unauthed_client: AsyncClient
     ) -> None:
         with (
-            patch(f"{MODULE}.verify_composio_webhook_signature", AsyncMock()) as verify,
+            patch(
+                f"{MODULE}.verify_composio_webhook_signature", AsyncMock(side_effect=_verified_id)
+            ) as verify,
             patch(f"{MODULE}.redis_cache", _new_delivery(seen=True)),
         ):
             await _post_event(unauthed_client, _trigger_event(), "sig-check-1")
@@ -527,7 +535,9 @@ class TestDeliveryGuards:
     ) -> None:
         redis = _new_delivery(seen=True)
         with (
-            patch(f"{MODULE}.verify_composio_webhook_signature", AsyncMock()),
+            patch(
+                f"{MODULE}.verify_composio_webhook_signature", AsyncMock(side_effect=_verified_id)
+            ),
             patch(f"{MODULE}.redis_cache", redis),
             patch(f"{MODULE}.enqueue_worker_job") as queue,
         ):
@@ -702,29 +712,6 @@ class TestAMalformedTriggerDeliveryIsRefused:
         issue = response.json()["errors"][0]
         assert issue["loc"] == ["data"]
         assert "url" not in issue
-
-
-@pytest.mark.usefixtures("_accepted_delivery")
-class TestDeliveryWithoutAnId:
-    async def test_a_delivery_with_no_id_header_is_processed_without_claiming_a_key(
-        self, unauthed_client: AsyncClient
-    ) -> None:
-        """A missing webhook-id must not invent one: every later delivery that shared it would be dropped as a duplicate."""
-        redis = _new_delivery()
-        with (
-            patch(f"{MODULE}.redis_cache", redis),
-            patch(f"{MODULE}.enqueue_worker_job") as queue,
-        ):
-            response = await unauthed_client.post(
-                ENDPOINT,
-                content=json.dumps(_trigger_event()).encode(),
-                headers={"content-type": "application/json"},
-            )
-
-        assert response.json()["message"] == "Webhook accepted"
-        assert last_await(queue).kwargs["_job_id"] is None
-        redis.client.exists.assert_not_awaited()
-        redis.client.set.assert_not_awaited()
 
 
 class TestBackgroundTriggerProcessing:
