@@ -84,13 +84,13 @@
         "{workspaceRoot}/config/biome-rules/**/*",
         "{workspaceRoot}/package.json",
         "ciHarness",
-        "{workspaceRoot}/**/*.{ts,tsx,js,jsx}",
+        "{workspaceRoot}/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
         {
           "externalDependencies": []
         }
       ],
       "options": {
-        "command": "pnpm run quality:circular"
+        "command": "bash scripts/ci/changes.sh scoped --task ci:circular --ext \"ts tsx mts cts js jsx mjs cjs\" --full . -- pnpm run quality:circular"
       },
       "cache": false,
       "metadata": {
@@ -286,7 +286,7 @@
       "inputs": [
         "{workspaceRoot}/config/.jscpd.json",
         "ciHarness",
-        "{workspaceRoot}/**/*.{ts,tsx,js,jsx,py}",
+        "{workspaceRoot}/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,py}",
         {
           "externalDependencies": []
         }
@@ -966,7 +966,7 @@
     "dead-code": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "bash scripts/dead-code-check.sh --strict --verbose"
+        "command": "changed=$(bash scripts/ci/changes.sh files --task ci:dead-code --deleted ts tsx mts cts js jsx mjs cjs py) && CHANGED_FILES=\"$changed\" bash scripts/dead-code-check.sh --strict --verbose"
       },
       "inputs": [
         "{workspaceRoot}/**/package.json",
@@ -974,7 +974,7 @@
         "{workspaceRoot}/scripts/dead-code-check.sh",
         "{workspaceRoot}/config/knip.config.ts",
         "ciHarness",
-        "{workspaceRoot}/**/*.{ts,tsx,py}",
+        "{workspaceRoot}/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,py}",
         {
           "externalDependencies": []
         }

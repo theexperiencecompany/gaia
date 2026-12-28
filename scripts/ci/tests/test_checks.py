@@ -13,6 +13,7 @@ at a sandbox repo scopes the whole gate without stubbing anything.
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import textwrap
@@ -1518,3 +1519,102 @@ def test_duplication_still_reports_a_shipped_clone_beside_an_excluded_copy(
     assert result.returncode == 1, result.stdout + result.stderr
     assert "(0/" not in result.stdout, result.stdout
     assert "src/a.ts" in result.stdout and "src/b.ts" in result.stdout, result.stdout
+
+
+@pytest.mark.parametrize("beside", ["docs.md", "src/other.ts"])
+def test_duplication_reads_the_language_of_every_changed_file(tmp_path: Path, beside: str) -> None:
+    """Only the changed languages are scanned, so a Python clone beside a TypeScript edit still counts."""
+    repo = _worktree_excluding_context(tmp_path)
+    body = "\n".join(f"    value_{n} = compute_{n}(first, second, {n})" for n in range(30))
+    for name in ("a", "b"):
+        _write(repo, f"src/{name}.py", f"def run(first, second):\n{body}\n", stage=True)
+    _write(repo, beside, "export const other = 1;\n", stage=True)
+
+    result = _run(repo, "duplication")
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "src/a.py" in result.stdout and "src/b.py" in result.stdout, result.stdout
+
+
+@pytest.mark.parametrize("extension", ["mjs", "cts"])
+def test_duplication_reads_a_module_script_beside_a_python_edit(
+    tmp_path: Path, extension: str
+) -> None:
+    """The Python file alone decided the languages, so a clone in two .mjs files was never looked for."""
+    repo = _worktree_excluding_context(tmp_path)
+    for name in ("a", "b"):
+        _write(repo, f"src/{name}.{extension}", _block("feature"), stage=True)
+    _write(repo, "src/other.py", "OTHER = 1\n", stage=True)
+
+    result = _run(repo, "duplication")
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert f"src/a.{extension}" in result.stdout, result.stdout
+
+
+@pytest.mark.parametrize("check", ["dead-code", "circular", "duplicates"])
+def test_a_check_that_reads_scripts_is_handed_every_kind_of_script(check: str) -> None:
+    """Handed only the .ts and .py of a change, each judged it without the .mjs changed with them."""
+    target = json.loads((REPO_ROOT / "tools/ci/project.json").read_text())["targets"][check]
+    kinds = {"ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"}
+    named = " ".join(i for i in target["inputs"] if isinstance(i, str) and "**/*.{" in i)
+    assert kinds <= set(re.findall(r"\w+", named))
+    command = target["options"]["command"]
+    if "changes.sh" in command:
+        assert kinds <= set(re.findall(r"\w+", command))
+
+
+def test_a_constant_named_twice_keeps_the_one_read_last(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    _add_text(
+        repo,
+        HERO_FILE,
+        'import { Modal } from "@heroui/react";\n'
+        "const make = () => {\n"
+        '  const classes = "flex";\n  return classes;\n'
+        '}, classes = "bg-red-500";\n'
+        "export const View = () => <Modal className={classes} />;\n",
+    )
+    process = _run(repo, "heroui-style-overrides")
+    assert process.returncode == 1, process.stdout + process.stderr
+    assert "bg-red-500" in process.stdout + process.stderr
+
+
+def test_an_import_written_with_an_escape_is_still_checked(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    _add_text(
+        repo,
+        HERO_FILE,
+        'import { Modal } from "\\x40heroui/react";\n'
+        'export const View = () => <Modal className="bg-red-500" />;\n',
+    )
+    process = _run(repo, "heroui-style-overrides")
+    assert process.returncode == 1, process.stdout + process.stderr
+
+
+def test_types_of_a_document_another_run_replaced_are_generated_again(tmp_path: Path) -> None:
+    """Recorded as current, types of the old document stood beside the new one until the next change."""
+    repo = _repo_beside_stubs(tmp_path)
+    for name in ("package.json", "pnpm-lock.yaml"):
+        _commit(repo, f"tools/api-codegen/{name}", "{}")
+    _commit(repo, OPENAPI_JSON, '{"paths": {}}')
+    _commit(repo, GENERATED_TYPES, "export interface paths {}\n")
+    env = _stub_generators(tmp_path, '{"paths": {}}', "export interface paths {}\n")
+    del env["GAIA_OPENAPI_TS"]
+    codegen = tmp_path / "bin" / "openapi-typescript"
+    log = tmp_path / "rec" / "codegen.log"
+    plain = codegen.read_text()
+    codegen.write_text(
+        plain + f"\nprintf '%s' '{{\"paths\": {{\"/new\": {{}}}}}}' > {OPENAPI_JSON}\n"
+    )
+
+    _run_env(repo, env, "api-schema")
+    installed = repo / "tools/api-codegen/node_modules/.bin/openapi-typescript"
+    installed.write_text(plain)
+    env["FAKE_OPENAPI"] = '{"paths": {"/new": {}}}'
+    _run_env(repo, env, "api-schema")
+    assert len(log.read_text().splitlines()) == 2
+
+    # Nothing changed since: now they are current.
+    _run_env(repo, env, "api-schema")
+    assert len(log.read_text().splitlines()) == 2

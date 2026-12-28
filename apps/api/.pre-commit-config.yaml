@@ -54,9 +54,9 @@ repos:
         name: ty (pinned to uv.lock version)
         language: system
         # ty needs the app's real dependencies, so it runs in the synced environment.
-        # It checks the staged files and all that import them, so a commit that breaks
-        # a caller it did not stage fails here too. CI checks the whole API.
-        entry: mise exec -- uv run --project . --frozen --group backend --group dev python ../../scripts/dev/ty_commit.py
+        # It checks the staged files and, when what they show others changed, all that import
+        # them, so a commit that breaks a caller it did not stage fails here too.
+        entry: mise exec -- uv run --project . --frozen --group backend --group dev python ../../scripts/dev/ty_reach.py commit
         files: \.py$
         require_serial: true
         priority: 0
