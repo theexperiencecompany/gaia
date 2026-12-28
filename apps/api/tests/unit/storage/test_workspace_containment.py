@@ -596,25 +596,28 @@ async def test_a_door_stays_in_the_users_folder(world: World, name: str) -> None
     assert reached == {}
 
 
-@pytest.mark.parametrize("name", DOORS)
+@pytest.mark.parametrize(
+    ("name", "number"),
+    [
+        pytest.param(name, number, id=f"{name}-{tree}:{rel}")
+        for name, (_, paths) in DOORS.items()
+        for number, (tree, rel) in enumerate(_levels(paths))
+    ],
+)
 async def test_a_door_stays_in_the_users_folder_when_it_changes_underneath(
-    world: World, name: str
+    world: World, name: str, number: int
 ) -> None:
     door, paths = DOORS[name]
+    tree, rel = list(_levels(paths))[number]
     world.fill(paths)
     with _after_path_call(0, lambda: None) as calls:
         await _through(door, world)
-    reached = {}
-    for number, (tree, rel) in enumerate(_levels(paths)):
-        # Each level starts at another call, so together the levels cover what one of them skips.
-        step = max(1, len(calls) // MOMENTS_PER_LEVEL)
-        for moment in range(1 + number % step, len(calls) + 1, step):
-            world.fill(paths)
-            before = _snapshot(world)
-            with _after_path_call(moment, lambda tree=tree, rel=rel: world.plant(tree, rel)):
-                answer = await _through(door, world)
-            if trouble := _trouble(world, before, answer):
-                reached[rel] = f"after call {moment} of {len(calls)}: {trouble}"
-                break
-
-    assert reached == {}
+    # Each level starts at another call, so together the levels cover what one of them skips.
+    step = max(1, len(calls) // MOMENTS_PER_LEVEL)
+    for moment in range(1 + number % step, len(calls) + 1, step):
+        world.fill(paths)
+        before = _snapshot(world)
+        with _after_path_call(moment, lambda: world.plant(tree, rel)):
+            answer = await _through(door, world)
+        trouble = _trouble(world, before, answer)
+        assert trouble is None, f"after call {moment} of {len(calls)}: {trouble}"
