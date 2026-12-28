@@ -7,12 +7,14 @@ language js(typescript, jsx)
 // Note: metavariables in import source strings don't support partial matching,
 // so every known sub-path variant is listed explicitly. Add new entries if new
 // icon set variants are published.
-or {
-  `import { $_ } from $source`,
-  `import * as $_ from $source`,
-  `import $_ from $source`,
-  `import $source`
-} as $node where {
+JsImport() as $node where {
+  $node <: includes "gaia-icons",
+  $node <: or {
+    `import { $_ } from $source`,
+    `import * as $_ from $source`,
+    `import $_ from $source`,
+    `import $source`
+  },
   $source <: or {
     `"@theexperiencecompany/gaia-icons"`,
     `"@theexperiencecompany/gaia-icons/solid-rounded"`,

@@ -212,5 +212,7 @@ If the catch-all fires but your real rule doesn't, the issue is the pattern. If 
 | `contains` to find a specific import specifier | Use positional `$_` patterns for each position |
 | `export { $_ } from $source` to catch re-exports | Only `export *` is generically matchable; use `export * from $source` |
 | Plugin path relative to config file | Paths are relative to CWD; use `./rules/` from workspace root |
+| A regex on every string | Put `$value <: includes "bg-"` (text the match must hold) before it: Biome compiles the regex again for each string, which was 150 s of the web app's 200 s |
+| Import snippets on every node | Start from `JsImport() as $node where { $node <: includes "motion/react", $node <: or { …snippets } }` |
 | `\w` in a regex | Write `[A-Za-z0-9_]`: `\w` covers all of Unicode and made linting the web app take 2.6x the CPU |
 | Testing with formatter on | Add `--formatter-enabled=false --assist-enabled=false` to isolate plugin output |

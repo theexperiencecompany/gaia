@@ -16,28 +16,30 @@ language js(typescript, jsx)
 // `motion` must be enumerated explicitly. Both aliased and non-aliased
 // patterns are covered up to 4 co-imports; add more positions if a real
 // import grows larger.
-or {
-  `import { motion } from "motion/react"`,
-  `import { motion, $_ } from "motion/react"`,
-  `import { $_, motion } from "motion/react"`,
-  `import { motion, $_, $_ } from "motion/react"`,
-  `import { $_, motion, $_ } from "motion/react"`,
-  `import { $_, $_, motion } from "motion/react"`,
-  `import { motion, $_, $_, $_ } from "motion/react"`,
-  `import { $_, motion, $_, $_ } from "motion/react"`,
-  `import { $_, $_, motion, $_ } from "motion/react"`,
-  `import { $_, $_, $_, motion } from "motion/react"`,
-  `import { motion as $_ } from "motion/react"`,
-  `import { motion as $_, $_ } from "motion/react"`,
-  `import { $_, motion as $_ } from "motion/react"`,
-  `import { motion as $_, $_, $_ } from "motion/react"`,
-  `import { $_, motion as $_, $_ } from "motion/react"`,
-  `import { $_, $_, motion as $_ } from "motion/react"`,
-  `import { motion as $_, $_, $_, $_ } from "motion/react"`,
-  `import { $_, motion as $_, $_, $_ } from "motion/react"`,
-  `import { $_, $_, motion as $_, $_ } from "motion/react"`,
-  `import { $_, $_, $_, motion as $_ } from "motion/react"`
-} as $node where {
+JsImport() as $node where {
+  $node <: includes "motion/react",
+  $node <: or {
+    `import { motion } from "motion/react"`,
+    `import { motion, $_ } from "motion/react"`,
+    `import { $_, motion } from "motion/react"`,
+    `import { motion, $_, $_ } from "motion/react"`,
+    `import { $_, motion, $_ } from "motion/react"`,
+    `import { $_, $_, motion } from "motion/react"`,
+    `import { motion, $_, $_, $_ } from "motion/react"`,
+    `import { $_, motion, $_, $_ } from "motion/react"`,
+    `import { $_, $_, motion, $_ } from "motion/react"`,
+    `import { $_, $_, $_, motion } from "motion/react"`,
+    `import { motion as $_ } from "motion/react"`,
+    `import { motion as $_, $_ } from "motion/react"`,
+    `import { $_, motion as $_ } from "motion/react"`,
+    `import { motion as $_, $_, $_ } from "motion/react"`,
+    `import { $_, motion as $_, $_ } from "motion/react"`,
+    `import { $_, $_, motion as $_ } from "motion/react"`,
+    `import { motion as $_, $_, $_, $_ } from "motion/react"`,
+    `import { $_, motion as $_, $_, $_ } from "motion/react"`,
+    `import { $_, $_, motion as $_, $_ } from "motion/react"`,
+    `import { $_, $_, $_, motion as $_ } from "motion/react"`
+  },
   register_diagnostic(
     span = $node,
     message = "Do not import 'motion' from 'motion/react' — it pulls in the full ~34KB feature bundle. Use 'import * as m from motion/react-m' and render <m.div> etc. inside <LazyMotion features={loadFeatures}>.",
