@@ -95,6 +95,10 @@ class TestLocalModeAgentTokenFallback:
                 "app.api.v1.middleware.auth.user_repository.get",
                 return_value=user_doc,
             ) as fake_repo_get,
+            patch(
+                "app.utils.local_auth_utils.local_credentials_repository.get_by_user_id",
+                return_value=None,
+            ),
         ):
             client = TestClient(_build_local_app())
             client.cookies.set("gaia_session", _session_token(ADMIN_ID))

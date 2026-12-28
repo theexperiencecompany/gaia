@@ -167,12 +167,11 @@ class TestIsLocalhostUrl:
         assert is_localhost_url("not a url at all") is False
         assert is_localhost_url("http://[::1") is False
 
-    def test_0_0_0_0_is_localhost(self) -> None:
-        # 0.0.0.0 is "unspecified" / all interfaces — treated as localhost
-        assert is_localhost_url("http://0.0.0.0:8000") is True
-
-    def test_ipv6_unspecified_is_localhost(self) -> None:
-        assert is_localhost_url("http://[::]:8000") is True
+    @pytest.mark.regression
+    @pytest.mark.parametrize("url", ["http://0.0.0.0:8000", "http://[::]:8000"])
+    def test_an_unspecified_address_is_not_loopback(self, url: str) -> None:
+        # A browser may reach any interface through it, so RFC 8252's http exception does not cover it.
+        assert is_localhost_url(url) is False
 
 
 # ---------------------------------------------------------------------------
