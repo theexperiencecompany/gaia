@@ -424,6 +424,16 @@ MEMORY_CONTENT_MAX_CHARS = 10_000
 MEMORY_DOCUMENT_CONTENT_MAX_CHARS = 50_000
 CATEGORY_PATH_MAX_CHARS = 120
 
+# What another assistant remembers about the user, pasted into settings. One extraction
+# reads one part: a long list handed over whole comes back with facts missing.
+MEMORY_IMPORT_MAX_CHARS = 60_000
+MEMORY_IMPORT_PART_CHARS = 6_000
+MEMORY_IMPORT_TASK = "import_memories"
+#: The rate-limit bucket an import spends from; the route and config/rate_limits.py read it here.
+MEMORY_IMPORT_FEATURE_KEY = "memory_import"
+#: How long the settings page can still read how an import ended.
+MEMORY_IMPORT_RESULT_TTL_SECONDS = 3600
+
 # Canonical UUID-string pattern for memory-id path parameters.
 UUID_PATH_PATTERN = r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
 
@@ -506,6 +516,14 @@ CORE_CONTEXT_SECTION_MAX_CHARS: dict[MemoryDocType, int] = {
     MemoryDocType.MEMORY_MD: 4_000,
     MemoryDocType.AGENDA_MD: 3_000,
 }
+
+
+class MemoryImportStatus(StrEnum):
+    """How far an import of another assistant's memories has got."""
+
+    RUNNING = "running"
+    DONE = "done"
+    FAILED = "failed"
 
 
 class MemorySourceType(StrEnum):

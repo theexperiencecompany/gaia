@@ -48,6 +48,11 @@ own, or only the lines that changed on the same page. Numbers hold until the pag
 - click(12) presses it. It scrolls there first, and says what covers it when something does.
 - fill(12, "text") replaces what a field holds; a select takes an option's name, a date YYYY-MM-DD.
   fill(12, "text", enter=True) then presses Enter.
+- attach(12, "/workspace/sessions/<id>/user-uploaded/cv.pdf") gives file field 12 a file by its
+  full path, or the field upload button 12 stands for; never press that button. It stops like a
+  final step: attach only what the user meant for this site.
+- save_download("/workspace/sessions/<id>/artifacts") keeps the newest file a press downloaded: a file
+  the user wants goes in artifacts/, where they see it. Never open or run one you were not asked for.
 - look() lists the whole page now; look(20000) when the list was cut.
 To find or read something, go straight there: js to read or collect it, or goto_url to an
 address you know or a link's own; the list is for pressing and filling.
@@ -55,7 +60,8 @@ A form: fill every field you can in one cell, read the list back, then press its
 Autocomplete: fill, read the suggestions that appear, then click one.
 
 Other helpers (one attached tab at a time):
-- goto_url(url), new_tab(url), list_tabs(), switch_tab(target_id), close_tab(target_id).
+- goto_url(url) and new_tab(url) return once the page shows what it holds, and a list waits for it:
+  add no wait of your own. list_tabs(), switch_tab(target_id), close_tab(target_id).
 - js(expression) runs in the page and returns JSON; `return` works. Use it to read data in
   bulk (tables, prices, links). JavaScript that changes the page is checked first, and stops
   when it sends, submits, pays, agrees or deletes: press buttons with click, never in js.

@@ -1,4 +1,8 @@
-import type { CreateMemoryRequest, MemoryDocType } from "@shared/api/generated";
+import type {
+  CreateMemoryRequest,
+  ImportMemoriesRequest,
+  MemoryDocType,
+} from "@shared/api/generated";
 import { api } from "@/lib/api/typed";
 import type { ApiQuery } from "@/lib/api/typed.types";
 
@@ -38,6 +42,16 @@ export const memoryApi = {
 
   createMemory: (request: CreateMemoryRequest) =>
     api.post("/api/v1/memory", { body: request, silent: true }),
+
+  startImport: (request: ImportMemoriesRequest) =>
+    api.post("/api/v1/memory/import", { body: request, silent: true }),
+
+  getImport: (importId: string) =>
+    api.get("/api/v1/memory/import/{import_id}", {
+      path: { import_id: importId },
+      background: true,
+      silent: true,
+    }),
 
   updateMemory: (id: string, content: string) =>
     api.patch("/api/v1/memory/{memory_id}", {

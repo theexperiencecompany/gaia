@@ -2242,6 +2242,59 @@ def _affected_since(
         return dict(pool.map(_compute, keys))
 
 
+def _plan_reused_checks(opts: argparse.Namespace, current_base: str) -> dict[str, str]:
+    """Compute {check: note} for PR checks whose inputs have not changed since their last pass."""
+    tasks = _check_tasks(opts.event)
+    if opts.affected_tasks_file:
+        affected_names = set(json.loads(Path(opts.affected_tasks_file).read_text()))
+        tasks = {
+            check: check_tasks
+            for check, check_tasks in tasks.items()
+            if any(task in affected_names for task in check_tasks)
+        }
+    if not tasks:
+        return {}
+    try:
+        anchors = _reuse_anchors(
+            GitHub.from_env(),
+            _PrRuns(opts.repo, opts.workflow, opts.branch, opts.base, opts.run_id),
+            set(tasks),
+        )
+    except GitHubError as err:
+        # Unreadable means no proof of an earlier pass; running more is the safe side.
+        print(f"reuse-plan: earlier runs are unreadable ({err}) — every check runs")
+        anchors = {}
+    affected = _affected_since(anchors, opts.head_sha, current_base)
+    reused: dict[str, str] = {}
+    for check in sorted(tasks):
+        note = _reuse_note(check, tasks[check], anchors.get(check), affected)
+        if note:
+            reused[check] = note
+    return reused
+
+
+def _write_reuse_outputs(opts: argparse.Namespace, reused: dict[str, str]) -> None:
+    if opts.record_reused and reused:
+        target = Path(opts.record_reused)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(
+            json.dumps({"checks": dict.fromkeys(sorted(reused), "reused")}, indent=2) + "\n"
+        )
+    outputs = os.environ.get("GITHUB_OUTPUT")
+    if outputs:
+        with Path(outputs).open("a") as handle:
+            handle.write(f"reused={json.dumps(reused)}\n")
+            if opts.job_tasks and reused:
+                pruned = nx_affected.omit_reused_jobs({"job_tasks": opts.job_tasks}, reused)
+                handle.write(f"jobs={pruned['jobs']}\n")
+                handle.write(f"job_tasks={pruned['job_tasks']}\n")
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary and reused:
+        rows = "\n".join(f"| `{check}` | {note} |" for check, note in sorted(reused.items()))
+        with Path(summary).open("a") as handle:
+            handle.write(f"### Reused checks\n\n| check | why |\n| --- | --- |\n{rows}\n")
+
+
 def cmd_reuse_plan(args: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="verdict.py reuse-plan")
     parser.add_argument("--repo", required=True)
@@ -2260,6 +2313,14 @@ def cmd_reuse_plan(args: list[str]) -> int:
         "--record-reused",
         help="optional path to write {check: 'reused'} so detect preserves anchors for omitted jobs",
     )
+    parser.add_argument(
+        "--affected-tasks-file",
+        help="optional task-files.json from detect; narrows GitHub lookback to checks this PR affects",
+    )
+    parser.add_argument(
+        "--job-tasks",
+        help="optional JSON {job: [tasks]} from affected; emits pruned jobs and job_tasks to GITHUB_OUTPUT",
+    )
     opts = parser.parse_args(args)
 
     reused: dict[str, str] = {}
@@ -2272,38 +2333,9 @@ def cmd_reuse_plan(args: list[str]) -> int:
             f"{current_base or 'unknown'} — every check runs"
         )
     else:
-        tasks = _check_tasks(opts.event)
-        try:
-            anchors = _reuse_anchors(
-                GitHub.from_env(),
-                _PrRuns(opts.repo, opts.workflow, opts.branch, opts.base, opts.run_id),
-                set(tasks),
-            )
-        except GitHubError as err:
-            # Unreadable means no proof of an earlier pass; running more is the safe side.
-            print(f"reuse-plan: earlier runs are unreadable ({err}) — every check runs")
-            anchors = {}
-        affected = _affected_since(anchors, opts.head_sha, current_base)
-        for check in sorted(tasks):
-            note = _reuse_note(check, tasks[check], anchors.get(check), affected)
-            if note:
-                reused[check] = note
+        reused = _plan_reused_checks(opts, current_base)
 
-    if opts.record_reused and reused:
-        target = Path(opts.record_reused)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(
-            json.dumps({"checks": dict.fromkeys(sorted(reused), "reused")}, indent=2) + "\n"
-        )
-    outputs = os.environ.get("GITHUB_OUTPUT")
-    if outputs:
-        with Path(outputs).open("a") as handle:
-            handle.write(f"reused={json.dumps(reused)}\n")
-    summary = os.environ.get("GITHUB_STEP_SUMMARY")
-    if summary and reused:
-        rows = "\n".join(f"| `{check}` | {note} |" for check, note in sorted(reused.items()))
-        with Path(summary).open("a") as handle:
-            handle.write(f"### Reused checks\n\n| check | why |\n| --- | --- |\n{rows}\n")
+    _write_reuse_outputs(opts, reused)
     print(f"reuse-plan: {len(reused)} check(s) reused")
     return 0
 
