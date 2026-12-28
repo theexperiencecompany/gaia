@@ -38,7 +38,7 @@ def unreachable(load: PageLoad) -> str | None:
 
 
 def refused(load: PageLoad) -> str | None:
-    """Say the site answered a page but will not serve this browser; None when it served it."""
+    """Say how a site turned the page's request away; None when it served it."""
     if load.status not in SITE_REFUSED_STATUSES:
         return None
     return SITE_REFUSED.format(host=urlsplit(load.url).hostname, status=load.status)

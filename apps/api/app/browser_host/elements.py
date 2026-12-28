@@ -34,13 +34,13 @@ FACTS = """const facts = (e, withDefault = true) => {
   const form = e.form || e.closest('form');
   const button = form && withDefault && form.querySelector(
     'button[type=submit], button:not([type]), input[type=submit], input[type=image]');
-  // Where the form goes, as its page states it; '' when only the page's script knows.
+  // Where the form goes, as its page states it; '' when it goes nowhere or only the page's script knows.
   const sends = (owner, pressed) => {
     const said = name => (pressed && attr(pressed, 'form' + name)) || attr(owner, name);
-    if (!said('action') && !said('method')) return '';
-    const url = URL.parse(said('action') || e.ownerDocument.URL, e.ownerDocument.baseURI);
-    const at = url ? (url.host === e.ownerDocument.location.host ? '' : url.host) + url.pathname : said('action');
-    return `${(said('method') || 'get').toUpperCase()} ${at}`;
+    const action = said('action'), method = (said('method') || 'get').toUpperCase();
+    const url = URL.parse(action || e.ownerDocument.URL, e.ownerDocument.baseURI);
+    if ((!action && !said('method')) || method === 'DIALOG' || !url || !/^https?:$/.test(url.protocol)) return '';
+    return `${method} ${url.host === e.ownerDocument.location.host ? '' : url.host}${url.pathname}`;
   };
   return {
     tag,

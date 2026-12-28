@@ -48,6 +48,7 @@ _USER = "6812f0b3c9a14e2b7d5a91cc"
 _CONFIG: RunnableConfig = {"configurable": {"user_id": _USER, "conversation_id": "c1"}}
 _SAFE_URL = "https://shop.test/cart"
 _PAGE = "Page: Cart — https://shop.test/cart"
+_FORBIDDEN = PageLoad(url="https://shop.test/cart", error_code="", status=403)
 _REFUSED = PageLoad(
     url="chrome-error://chromewebdata/", error_code="ERR_CONNECTION_REFUSED", status=0
 )
@@ -370,19 +371,36 @@ class TestBrowserOpen:
         assert len(service.cells) == 2
         assert service.browser.this_run().unreachable is None
 
-    async def test_a_page_its_site_refused_is_opened_once_and_marked(
+    async def test_a_page_refused_once_is_opened_again_and_answers_as_served(
         self, service: _BrowserService
     ) -> None:
-        """GAIA spent minutes on other addresses of sites that had already refused it."""
-        service.host.loads = [PageLoad(url=_SAFE_URL, error_code="", status=403)]
+        """A site may answer 403 while its own check of the browser runs, then let it in."""
+        service.host.loads = [_FORBIDDEN]
 
         answer = await _call(
             tools.browser_open, {"task": "buy the mug", "url": _SAFE_URL, "goal": _OPEN_GOAL}
         )
 
-        mark = "[refused] shop.test answered HTTP 403"
-        assert answer == [text_content_block(_PAGE), text_content_block(mark)]
-        assert len(service.cells) == 1
+        assert answer == _PAGE
+        assert len(service.cells) == 2
+
+    async def test_a_page_refused_twice_is_answered_with_what_the_site_said(
+        self, service: _BrowserService
+    ) -> None:
+        service.browser.owner = browser_owner(
+            user_id=_USER, conversation_id="c1", said_by_user=("check shop.test for me",)
+        )
+        service.host.loads = [_FORBIDDEN, _FORBIDDEN]
+
+        answer = await _call(
+            tools.browser_open, {"task": "check it", "url": _SAFE_URL, "goal": _OPEN_GOAL}
+        )
+
+        said = "[shop.test answered HTTP 403]"
+        assert answer == [text_content_block(_PAGE), text_content_block(said)]
+        assert len(service.cells) == 2
+        # The page may still hold what was asked, or a check the user can pass: the run goes on.
+        assert service.browser.this_run().unreachable is None
 
     async def test_the_users_own_site_missed_twice_ends_the_run_saying_why(
         self, service: _BrowserService

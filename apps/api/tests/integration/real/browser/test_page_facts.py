@@ -277,6 +277,9 @@ async def test_the_fixture_s_robot_box_reads_as_a_human_check(page: Page) -> Non
             '<form action="/draft"><button formmethod="post" formaction="https://pay.test/orders">Next</button></form>',
             "POST pay.test/orders",
         ),
+        # Closes a pop-up, or runs the page's script: neither goes anywhere.
+        ('<form method="dialog"><button>OK</button></form>', ""),
+        ('<form method="post" action="javascript:go()"><button>Next</button></form>', ""),
         # Its page's script sends it: what the browser would do by default says nothing.
         ("<form><button>Next</button></form>", ""),
     ],

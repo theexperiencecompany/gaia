@@ -32,7 +32,7 @@ def test_a_server_error_status_is_unreachable_from_the_first_5xx() -> None:
 
 @pytest.mark.parametrize("status", [403, 429])
 def test_a_site_that_will_not_serve_this_browser_refused_it(status: int) -> None:
-    assert refused(_load(status=status)) == f"[refused] shop.test answered HTTP {status}"
+    assert refused(_load(status=status)) == f"[shop.test answered HTTP {status}]"
 
 
 @pytest.mark.parametrize("status", [0, 200, 401, 404, 500])
