@@ -661,7 +661,7 @@ Self-host sets `local_workspace`: files live in a Docker volume. Code runs in lo
 
 ## Pre-commit Hooks & Security Scanners
 
-The API pre-commit config (`.pre-commit-config.yaml`) runs the fast per-file checks at commit: **ruff**, **ruff-format**, **gaia-python-lints** on the staged files, and **ty** over the whole API (the custom AST rules in `tools/lints/` — route contract, no service classes, wide-events logging).
+The API pre-commit config (`.pre-commit-config.yaml`) runs the fast per-file checks at commit: **ruff**, **ruff-format**, **gaia-python-lints** on the staged files, and **ty** on the staged files and what they can break (`scripts/dev/ty_reach.py`; CI checks the whole API; the custom AST rules in `tools/lints/` — route contract, no service classes, wide-events logging).
 
 ### Bandit
 

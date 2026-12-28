@@ -756,6 +756,8 @@ cmd_exec() {
   source "$env_file"
   set +a
   export USE_REAL_SERVICES=1
+  # Says the endpoints are this script's own: USE_REAL_SERVICES alone may come from any shell.
+  export GAIA_TEST_SERVICES_LANE="$RUNNER_INDEX"
   exec "$@"
 }
 

@@ -38,15 +38,12 @@ from __future__ import annotations
 
 import ast
 from collections.abc import Callable, Iterator
-from functools import cache
-import hashlib
-import json
-import os
 from pathlib import Path
 import re
-from typing import NamedTuple, TypedDict, TypeGuard, cast
+from typing import NamedTuple, TypedDict, cast
 
-from _common import Violation, find_repo_root, parse_module, read_module, ruff_exempt_files, walk
+from _common import Violation, find_repo_root, read_module, ruff_exempt_files, walk
+from _file_facts import Extraction, file_facts
 
 Documented = ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef
 
@@ -218,18 +215,12 @@ def _scan(tree: ast.Module) -> _Module:
     return _Module(classes, imports, module_aliases)
 
 
-def _app_modules(app_root: Path) -> dict[str, _Module]:
-    """Return every app module's classes and imports, so a single-file run sees indirect bases."""
-    return {module: entry.module for module, entry in _app_index(app_root).items()}
-
-
-def _runtime_base_resolver(files: dict[str, _Module], app_root: Path) -> RuntimeBase:
+def _runtime_base_resolver(modules: dict[str, _Module]) -> RuntimeBase:
     """Resolve each base through its own module's classes and imports, then walk its chain.
 
     A bare name falls back to the one repo class of that name, and to nothing when two share it.
     Built once per run and queried against different target-base sets (see ``RuntimeBase``).
     """
-    modules = {**_app_modules(app_root), **files}
     owners: dict[str, list[str]] = {}
     for module, scanned in modules.items():
         for name in scanned.classes:
@@ -300,156 +291,103 @@ def _runtime_base_resolver(files: dict[str, _Module], app_root: Path) -> Runtime
     return is_runtime_base
 
 
-class _ModuleSignals(NamedTuple):
-    """The two runtime-consumption facts this rule needs from one pass over a tree."""
+class _Suspect(TypedDict):
+    """A docstring with findings, and what decides whether the runtime reads it."""
 
-    reads_own_doc: bool
+    #: The class it documents, None for a function or a module.
+    class_name: str | None
+    bases: list[str]
+    #: Settled by the file alone: a runtime decorator, or a module that reads its own __doc__.
+    runtime: bool
+    line: int
+    #: (detail, fix) of each finding.
+    findings: list[tuple[str, str]]
+
+
+class _FileFacts(TypedDict):
+    """All the rule reads from one file; which docstrings are runtime data needs every file's."""
+
+    classes: dict[str, list[str]]
+    imports: dict[str, tuple[str, str]]
+    module_aliases: dict[str, str]
     #: Bare class names written as an argument to with_structured_output/bind_tools.
-    structured_output_refs: frozenset[str]
+    structured_refs: list[str]
+    suspects: list[_Suspect]
 
 
-def _module_signals_and_docs(tree: ast.AST) -> tuple[_ModuleSignals, list[Documented]]:
-    """Scan a tree once for its signals and the documented nodes the node pass checks."""
-    reads_own_doc = False
+def _structured_refs(call: ast.Call) -> list[str]:
+    """Return the class names a structured-output call is handed, as literal names only.
+
+    A schema threaded through a variable or a wrapper function (this repo's own
+    ainvoke_structured included) is invisible to this, same limit as the base-class resolver.
+    """
+    if not isinstance(call.func, ast.Attribute) or call.func.attr not in _STRUCTURED_OUTPUT_CALLS:
+        return []
+    handed = (*call.args, *(kw.value for kw in call.keywords))
+    return [arg.id for arg in handed if isinstance(arg, ast.Name)]
+
+
+def _extract(path: Path) -> _FileFacts:
+    tree = read_module(path)
     refs: set[str] = set()
     documents: list[Documented] = []
+    reads_own_doc = False
     for node in walk(tree):
         if isinstance(node, Documented):
             documents.append(node)
-        if isinstance(node, ast.Name) and node.id == "__doc__" and isinstance(node.ctx, ast.Load):
+        elif isinstance(node, ast.Call):
+            refs.update(_structured_refs(node))
+        elif isinstance(node, ast.Name) and node.id == "__doc__" and isinstance(node.ctx, ast.Load):
             reads_own_doc = True
-        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-            if node.func.attr in _STRUCTURED_OUTPUT_CALLS:
-                for arg in (*node.args, *(kw.value for kw in node.keywords)):
-                    if isinstance(arg, ast.Name):
-                        refs.add(arg.id)
-    return _ModuleSignals(reads_own_doc, frozenset(refs)), documents
+    is_test_file = "tests" in path.parts or path.name.startswith("test_")
+    scanned = _scan(tree)
+    return {
+        "classes": scanned.classes,
+        "imports": scanned.imports,
+        "module_aliases": scanned.module_aliases,
+        "structured_refs": sorted(refs),
+        "suspects": [
+            suspect
+            for node in documents
+            if (suspect := _suspect(path, node, is_test_file, reads_own_doc)) is not None
+        ],
+    }
 
 
-def _module_signals(tree: ast.AST) -> _ModuleSignals:
-    """Scan a tree once for ``__doc__`` reads and structured-output/bind_tools schema references.
-
-    A literal ``ast.Name`` argument only — a schema threaded through a
-    variable or a wrapper function (this repo's own ``ainvoke_structured``
-    included) is invisible to this, same limit as the base-class resolver.
-    """
-    return _module_signals_and_docs(tree)[0]
-
-
-def _app_structured_output_names(app_root: Path) -> frozenset[str]:
-    """Return every class name passed to with_structured_output/bind_tools anywhere in the app."""
-    return frozenset[str]().union(
-        *(entry.structured_refs for entry in _app_index(app_root).values())
-    )
-
-
-#: Entries written by another version of this rule are never reused.
-_CACHE_VERSION = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:16]
-
-
-class _CachedFile(TypedDict):
-    stamp: list[int]
-    classes: dict[str, list[str]]
-    imports: dict[str, list[str]]
-    module_aliases: dict[str, str]
-    structured_refs: list[str]
-
-
-class _AppFile(NamedTuple):
-    module: _Module
-    structured_refs: frozenset[str]
-
-
-def _read_index_cache(path: Path) -> dict[str, _CachedFile]:
-    try:
-        stored = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {}
-    except json.JSONDecodeError:
-        # A half-written or hand-edited cache is rebuilt, never trusted.
-        return {}
-    if not isinstance(stored, dict) or stored.get("version") != _CACHE_VERSION:
-        return {}
-    files = stored.get("files")
-    if not isinstance(files, dict):
-        return {}
-    return {key: entry for key, entry in files.items() if _is_cached_file(entry)}
-
-
-def _is_cached_file(entry: object) -> TypeGuard[_CachedFile]:
-    if not isinstance(entry, dict) or entry.keys() != _CachedFile.__annotations__.keys():
-        return False
-    fields = cast("dict[str, object]", entry)
-    return (
-        isinstance(fields["stamp"], list)
-        and isinstance(fields["classes"], dict)
-        and isinstance(fields["imports"], dict)
-        and isinstance(fields["module_aliases"], dict)
-        and isinstance(fields["structured_refs"], list)
-    )
-
-
-def _write_index_cache(path: Path, files: dict[str, _CachedFile]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(f".{os.getpid()}.tmp")
-    temporary.write_text(json.dumps({"version": _CACHE_VERSION, "files": files}), encoding="utf-8")
-    Path(temporary).replace(path)
-
-
-@cache
-def _app_index(app_root: Path) -> dict[str, _AppFile]:
-    """Index every app module, rescanning only files whose mtime or size changed since the last run.
-
-    The whole-app index is what lets a one-file run see indirect bases; the cache in
-    apps/api/.lint_cache is what keeps that from costing a full parse on every commit.
-    """
-    cache_path = app_root.parent / ".lint_cache" / "docstring_slop.json"
-    stored = _read_index_cache(cache_path)
-    current: dict[str, _CachedFile] = {}
-    index: dict[str, _AppFile] = {}
-    for path in sorted(app_root.rglob("*.py")) if app_root.is_dir() else []:
-        key = path.relative_to(app_root).as_posix()
-        stat = path.stat()
-        stamp = [stat.st_mtime_ns, stat.st_size]
-        entry: _CachedFile | None = stored.get(key)
-        if entry is None or entry["stamp"] != stamp:
-            tree = parse_module(path)
-            scanned = _scan(tree)
-            entry = {
-                "stamp": stamp,
-                "classes": scanned.classes,
-                "imports": {name: list(source) for name, source in scanned.imports.items()},
-                "module_aliases": scanned.module_aliases,
-                "structured_refs": sorted(_module_signals(tree).structured_output_refs),
-            }
-        current[key] = entry
-        module = _Module(
-            entry["classes"],
-            {name: (source[0], source[1]) for name, source in entry["imports"].items()},
-            entry["module_aliases"],
-        )
-        index[_module_name(path)] = _AppFile(module, frozenset(entry["structured_refs"]))
-    if current != stored:
-        _write_index_cache(cache_path, current)
-    return index
+def _suspect(
+    path: Path, node: Documented, is_test_file: bool, reads_own_doc: bool
+) -> _Suspect | None:
+    doc = ast.get_docstring(node, clean=True)
+    if not doc:
+        return None
+    name = getattr(node, "name", path.stem)
+    findings = [*_shape_findings(doc, node, name, is_test_file), *_restatement_findings(doc, name)]
+    if not findings:
+        return None
+    is_class = isinstance(node, ast.ClassDef)
+    if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+        runtime = any(_is_runtime_decorator(d) for d in node.decorator_list)
+    else:
+        runtime = isinstance(node, ast.Module) and reads_own_doc
+    return {
+        "class_name": node.name if is_class else None,
+        "bases": [_base_ref(base) for base in node.bases] if is_class else [],
+        "runtime": runtime,
+        "line": 1 if isinstance(node, ast.Module) else node.body[0].lineno,
+        "findings": [(f"{code}: {detail}", fix) for code, detail, fix in findings],
+    }
 
 
 def _is_runtime_docstring(
-    node: Documented,
-    module: str,
-    runtime_base: RuntimeBase,
-    structured_names: frozenset[str],
-    reads_own_doc: bool,
+    suspect: _Suspect, module: str, runtime_base: RuntimeBase, structured_names: frozenset[str]
 ) -> bool:
-    if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-        return any(_is_runtime_decorator(d) for d in node.decorator_list)
-    if isinstance(node, ast.ClassDef):
-        if any(runtime_base(module, _base_ref(b), _RUNTIME_BASES) for b in node.bases):
-            return True
-        return node.name in structured_names and any(
-            runtime_base(module, _base_ref(b), _STRUCTURED_OUTPUT_BASES) for b in node.bases
-        )
-    return reads_own_doc
+    if suspect["runtime"]:
+        return True
+    if any(runtime_base(module, base, _RUNTIME_BASES) for base in suspect["bases"]):
+        return True
+    return suspect["class_name"] in structured_names and any(
+        runtime_base(module, base, _STRUCTURED_OUTPUT_BASES) for base in suspect["bases"]
+    )
 
 
 def _args_entries(doc: str) -> Iterator[tuple[str, str | None, str]]:
@@ -549,60 +487,36 @@ def _restatement_findings(doc: str, name: str) -> list[Finding]:
     return findings
 
 
-class _Suspect(NamedTuple):
-    """A docstring that breaks a rule, unless the runtime turns out to read it."""
-
-    path: Path
-    node: Documented
-    reads_own_doc: bool
-    findings: list[Violation]
-
-
-def _node_findings(path: Path, node: Documented, is_test_file: bool) -> list[Violation]:
-    doc = ast.get_docstring(node, clean=True)
-    if not doc:
-        return []
-    line = 1 if isinstance(node, ast.Module) else node.body[0].lineno
-    name = getattr(node, "name", path.stem)
-    findings = [*_shape_findings(doc, node, name, is_test_file), *_restatement_findings(doc, name)]
-    return [
-        Violation(path=path, line=line, detail=f"{code}: {detail}", fix=fix)
-        for code, detail, fix in findings
-    ]
-
-
 def check(files: list[Path]) -> list[Violation]:
-    """Return docstring-content violations across ``files``."""
+    """Return docstring-content violations across files, judged against the whole app's classes."""
     repo_root = _repo_root_for(files)
     app_root = _app_root_for(files)
-    pyproject_exempt = ruff_exempt_files(files, "D", repo_root)
-    # Only a docstring with findings is kept, never its file's tree. Whether the runtime
-    # reads it is settled last, once every file's classes and references are known.
-    modules: dict[str, _Module] = {}
-    structured_refs: set[str] = set()
-    suspects: list[_Suspect] = []
-    for path in files:
-        tree = read_module(path)
-        signals, documents = _module_signals_and_docs(tree)
-        modules[_module_name(path)] = _scan(tree)
-        structured_refs |= signals.structured_output_refs
-        if path in pyproject_exempt:
-            continue
-        is_test_file = "tests" in path.parts or path.name.startswith("test_")
-        for node in documents:
-            if findings := _node_findings(path, node, is_test_file):
-                suspects.append(_Suspect(path, node, signals.reads_own_doc, findings))
-    runtime_base = _runtime_base_resolver(modules, app_root)
-    structured_names = _app_structured_output_names(app_root) | structured_refs
+    app_files = sorted(app_root.rglob("*.py")) if app_root.is_dir() else []
+    root = repo_root or Path(app_root.anchor)
+    facts = file_facts(
+        # A checkout under a directory named tests reads every file as a test: not the same facts.
+        Extraction("docstring-content", _extract, context=str("tests" in root.parts)),
+        [*app_files, *files],
+        root,
+    )
+    runtime_base = _runtime_base_resolver(
+        {
+            _module_name(path): _Module(
+                fact["classes"],
+                {name: (source, taken) for name, (source, taken) in fact["imports"].items()},
+                fact["module_aliases"],
+            )
+            for path, fact in facts.items()
+        }
+    )
+    structured_names = frozenset(ref for fact in facts.values() for ref in fact["structured_refs"])
+    suspected = [path for path in files if facts[path]["suspects"]]
+    pyproject_exempt = ruff_exempt_files(suspected, "D", repo_root)
     return [
-        violation
-        for suspect in suspects
-        if not _is_runtime_docstring(
-            suspect.node,
-            _module_name(suspect.path),
-            runtime_base,
-            structured_names,
-            suspect.reads_own_doc,
-        )
-        for violation in suspect.findings
+        Violation(path=path, line=suspect["line"], detail=detail, fix=fix)
+        for path in suspected
+        if path not in pyproject_exempt
+        for suspect in facts[path]["suspects"]
+        if not _is_runtime_docstring(suspect, _module_name(path), runtime_base, structured_names)
+        for detail, fix in suspect["findings"]
     ]

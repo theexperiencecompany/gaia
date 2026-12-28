@@ -537,6 +537,7 @@ export const COMMAND_HELP = {
 • /help - This message
 • /settings - View account settings
 • /new - Fresh conversation
+• /temporary - Chat GAIA doesn't keep
 • /todo - Manage todos
 • /workflow - Run workflows
 • /conversations - Chat history

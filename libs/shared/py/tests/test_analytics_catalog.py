@@ -2,6 +2,7 @@
 
 import ast
 from datetime import timedelta
+from functools import cache
 import json
 from pathlib import Path
 import re
@@ -123,55 +124,57 @@ def _source_files(roots: tuple[str, ...], suffixes: tuple[str, ...]) -> list[str
     return [text for _, text in _source_texts(roots, suffixes)]
 
 
-def _not_emitting(tree: ast.Module) -> set[int]:
-    """Ids of nodes that name a class without building it: annotations, type aliases, type checks, X.event."""
-    types = [
-        node.annotation
-        for node in ast.walk(tree)
-        if isinstance(node, ast.arg | ast.AnnAssign) and node.annotation is not None
-    ]
-    types += [
-        node.returns
-        for node in ast.walk(tree)
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.returns is not None
-    ]
-    types += [
-        node.value
-        for node in ast.walk(tree)
-        if isinstance(node, ast.AnnAssign)
-        and node.value is not None
-        and ast.unparse(node.annotation).endswith("TypeAlias")
-    ]
-    types += [node.value for node in ast.walk(tree) if isinstance(node, ast.TypeAlias)]
-    types += [
-        node.args[1]
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Call)
+def _uncounted(node: ast.AST) -> list[ast.expr]:
+    """Return the parts of one node that name a class without building it."""
+    parts: list[ast.expr | None] = []
+    if isinstance(node, ast.arg | ast.AnnAssign):
+        parts.append(node.annotation)
+    if isinstance(node, ast.AnnAssign) and ast.unparse(node.annotation).endswith("TypeAlias"):
+        parts.append(node.value)
+    elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+        parts.append(node.returns)
+    elif isinstance(node, ast.TypeAlias) or (
+        isinstance(node, ast.Attribute) and node.attr in ("event", "__name__")
+    ):
+        parts.append(node.value)
+    elif (
+        isinstance(node, ast.Call)
         and isinstance(node.func, ast.Name)
         and node.func.id in ("isinstance", "issubclass")
         and len(node.args) == 2
-    ]
-    types += [
-        node.value
+    ):
+        parts.append(node.args[1])
+    return [part for part in parts if part is not None]
+
+
+def _not_emitting(tree: ast.Module) -> set[int]:
+    """Ids of nodes that name a class without building it: annotations, type aliases, type checks, X.event."""
+    return {
+        id(child)
         for node in ast.walk(tree)
-        if isinstance(node, ast.Attribute) and node.attr in ("event", "__name__")
-    ]
-    return {id(child) for node in types for child in ast.walk(node)}
+        for part in _uncounted(node)
+        for child in ast.walk(part)
+    }
 
 
-_EVENT_CLASS_NAMES = re.compile("|".join(sorted({model.__name__ for model in CATALOG.values()})))
+_EVENT_CLASS_NAMES = frozenset(model.__name__ for model in CATALOG.values())
+_CLASS_NAME = re.compile(r"\b[A-Z]\w+")
 
 
+@cache
 def _event_sources(roots: tuple[str, ...]) -> list[tuple[str, str]]:
     """Return the Python files that spell an event class at all; parsing the other 1,700 took 40 s."""
     return [
         (relative, text)
         for relative, text in _source_texts(roots, (".py",))
         # NFKC as the parser does it: a full-width spelling is the same identifier.
-        if _EVENT_CLASS_NAMES.search(unicodedata.normalize("NFKC", text))
+        if not _EVENT_CLASS_NAMES.isdisjoint(
+            _CLASS_NAME.findall(unicodedata.normalize("NFKC", text))
+        )
     ]
 
 
+@cache
 def _python_references(source: str) -> dict[str, set[str]]:
     """Each name the module's code loads, with the functions that load it; module level is ""."""
     tree = ast.parse(source)

@@ -21,6 +21,7 @@ import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 from app.config.settings import settings
+from app.constants.chat import TemporaryChat
 from app.db.repositories.short_links import short_link_repository
 from app.models.chat_models import (
     BatchSyncRequest,
@@ -48,6 +49,7 @@ from app.services.conversation_service import (
     delete_all_conversations,
     delete_checkpoint_threads,
     delete_conversation,
+    delete_conversation_storage,
     delete_todo_conversations,
     get_conversation,
     get_conversations,
@@ -81,6 +83,7 @@ from shared.py.analytics.catalog.chat import (
 )
 from shared.py.conversation_wire import ReplyItem
 from tests.factories import make_reply_item
+from tests.helpers import captured_wide_event
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 
@@ -166,6 +169,34 @@ class TestCreateConversationService:
                 test_user,
             )
         assert exc_info.value.status_code == 409
+
+    @pytest.mark.parametrize(
+        ("kind", "uses_memory"),
+        [(TemporaryChat.WITH_MEMORY, True), (TemporaryChat.WITHOUT_MEMORY, False)],
+    )
+    async def test_a_temporary_chat_is_stored_and_counted_as_one(
+        self, mock_repo, test_user, kind: TemporaryChat, uses_memory: bool
+    ):
+        mock_repo.create.return_value = _document()
+        conversation = ConversationModel(
+            conversation_id=NEW_CHAT, description="My secret", source=ConversationSource.WEB
+        )
+
+        with patch("app.services.conversation_service.capture") as mock_capture:
+            await create_conversation_service(conversation, test_user, temporary=kind)
+
+        stored = mock_repo.create.await_args.args[0]
+        assert (stored.temporary, stored.description) == (kind, "Temporary chat")
+        assert stored.listed is False
+        mock_capture.assert_called_once_with(
+            UserId(USER_ID),
+            ChatConversationCreated(
+                is_system_generated=False,
+                is_onboarding_demo=False,
+                is_temporary=True,
+                uses_memory=uses_memory,
+            ),
+        )
 
     @pytest.mark.parametrize(
         "conversation_id", ["e", "conv_abc", f"executor_{NEW_CHAT}", f"spawn_{NEW_CHAT}_call"]
@@ -404,6 +435,8 @@ class Leftovers:
     links: AsyncMock
     sessions: AsyncMock
     threads: AsyncMock
+    blobs: AsyncMock
+    uploads: AsyncMock
 
     def cleaned(self) -> list[tuple[object, ...]]:
         """Return the conversations each cleanup ran for, one row per cleanup."""
@@ -415,20 +448,53 @@ class Leftovers:
 
 @pytest.fixture
 def leftovers():
-    found = Leftovers(*(AsyncMock() for _ in range(3)))
+    found = Leftovers(
+        *(AsyncMock() for _ in range(4)), uploads=AsyncMock(return_value=["https://files/a.pdf"])
+    )
     with (
         patch.object(conversation_service, "revoke_conversation_links", new=found.links),
         patch.object(conversation_service, "delete_session_dir", new=found.sessions),
-        patch.object(conversation_service, "_cleanup_checkpoint_threads", new=found.threads),
+        patch.object(conversation_service, "delete_checkpoint_threads", new=found.threads),
+        patch.object(conversation_service, "file_repository") as files,
+        patch.object(conversation_service, "delete_blobs_at", new=found.blobs),
     ):
+        files.urls_in_conversations = found.uploads
         yield found
+
+
+class TestStorageOfAnEndingChat:
+    async def test_everything_outside_the_rows_goes_before_them(self, mock_repo, leftovers):
+        mock_repo.image_urls_for_user.return_value = []
+        await delete_conversation_storage(USER_ID, "conv_abc")
+        leftovers.uploads.assert_awaited_once_with(USER_ID, ["conv_abc"])
+        leftovers.blobs.assert_awaited_once_with(USER_ID, {"https://files/a.pdf"})
+        leftovers.sessions.assert_awaited_once_with(USER_ID, "conv_abc")
+        leftovers.threads.assert_awaited_once_with(["conv_abc"])
+
+    async def test_a_store_that_fails_is_raised(self, mock_repo, leftovers):
+        mock_repo.image_urls_for_user.return_value = []
+        leftovers.sessions.side_effect = RuntimeError("mount is gone")
+        with pytest.raises(RuntimeError, match="mount is gone"):
+            await delete_conversation_storage(USER_ID, "conv_abc")
 
 
 class TestDeleteConversation:
     async def test_deletes_single(self, mock_repo, test_user, leftovers):
         mock_repo.delete.return_value = True
-        with patch("app.services.conversation_service.capture") as mock_capture:
-            result = await delete_conversation("conv_abc", test_user)
+        mock_repo.image_urls_for_user.return_value = ["https://files/made.png"]
+        # A store that is down costs the files, never the deletion the user asked for.
+        leftovers.blobs.side_effect = RuntimeError("store is down")
+        async with captured_wide_event() as event:
+            with patch("app.services.conversation_service.capture") as mock_capture:
+                result = await delete_conversation("conv_abc", test_user)
+        (remains,) = event["errors"]
+        assert (remains["store"], remains["conversations"]) == ("files", 1)
+        assert (remains["error"], remains["error_type"]) == ("store is down", "RuntimeError")
+        leftovers.blobs.assert_awaited_once_with(
+            USER_ID, {"https://files/a.pdf", "https://files/made.png"}
+        )
+        leftovers.uploads.assert_awaited_once_with(USER_ID, ["conv_abc"])
+        mock_repo.image_urls_for_user.assert_awaited_once_with(USER_ID, ["conv_abc"])
         assert (result.conversation_id, result.message) == (
             "conv_abc",
             "Conversation deleted successfully",
@@ -437,14 +503,25 @@ class TestDeleteConversation:
         assert leftovers.cleaned() == [
             ((USER_ID, "conv_abc"),),
             ((USER_ID, "conv_abc"),),
-            (("conv_abc",),),
+            ((["conv_abc"],),),
         ]
         mock_capture.assert_called_once_with(
             UserId(USER_ID), ChatConversationDeleted(conversation_id="conv_abc")
         )
 
+    async def test_each_store_that_is_down_is_named_and_none_stops_the_rest(
+        self, mock_repo, test_user, leftovers
+    ):
+        mock_repo.delete.return_value = True
+        for store in (leftovers.blobs, leftovers.sessions, leftovers.threads):
+            store.side_effect = RuntimeError("down")
+        async with captured_wide_event() as event:
+            await delete_conversation("conv_abc", test_user)
+        assert [e["store"] for e in event["errors"]] == ["files", "workspaces", "checkpoints"]
+
     async def test_raises_404_when_not_found(self, mock_repo, test_user, leftovers):
         mock_repo.delete.return_value = False
+        mock_repo.image_urls_for_user.return_value = []
         with pytest.raises(HTTPException) as exc_info:
             await delete_conversation("nonexistent", test_user)
         assert exc_info.value.status_code == 404
@@ -454,14 +531,16 @@ class TestDeleteConversation:
     ):
         mock_repo.chat_ids_for_user.return_value = ["conv_1", "conv_2"]
         mock_repo.delete_all_chats_for_user.return_value = ["conv_1", "conv_2"]
+        mock_repo.image_urls_for_user.return_value = []
         with patch("app.services.conversation_service.capture") as mock_capture:
             result = await delete_all_conversations(test_user)
         assert result.message == "All conversations deleted successfully"
         mock_repo.chat_ids_for_user.assert_awaited_once_with(USER_ID)
         mock_repo.delete_all_chats_for_user.assert_awaited_once_with(USER_ID)
         owned = ((USER_ID, "conv_1"), (USER_ID, "conv_2"))
-        unowned = (("conv_1",), ("conv_2",))
-        assert leftovers.cleaned() == [owned, owned, unowned]
+        assert leftovers.cleaned() == [owned, owned, ((["conv_1", "conv_2"],),)]
+        leftovers.uploads.assert_awaited_once_with(USER_ID, ["conv_1", "conv_2"])
+        leftovers.blobs.assert_awaited_once_with(USER_ID, {"https://files/a.pdf"})
         mock_capture.assert_called_once_with(UserId(USER_ID), ChatConversationDeleted(count=2))
 
     async def test_delete_all_raises_404_when_none(self, mock_repo, test_user):
@@ -791,6 +870,7 @@ class TestTrackedTodoChat:
     async def test_deleting_todos_cleans_up_after_each_of_their_chats(self, mock_repo, leftovers):
         mock_repo.find_todo_conversation_id.side_effect = ["conv-1", "conv-2"]
         mock_repo.delete_for_todos.return_value = ["conv-1", "conv-2"]
+        mock_repo.image_urls_for_user.return_value = []
         with patch("app.services.conversation_service.capture") as mock_capture:
             await delete_todo_conversations(USER_ID, ["todo-1", "todo-2"])
 
@@ -800,8 +880,9 @@ class TestTrackedTodoChat:
         ]
         mock_repo.delete_for_todos.assert_awaited_once_with(USER_ID, ["todo-1", "todo-2"])
         owned = ((USER_ID, "conv-1"), (USER_ID, "conv-2"))
-        unowned = (("conv-1",), ("conv-2",))
-        assert leftovers.cleaned() == [owned, owned, unowned]
+        assert leftovers.cleaned() == [owned, owned, ((["conv-1", "conv-2"],),)]
+        leftovers.uploads.assert_awaited_once_with(USER_ID, ["conv-1", "conv-2"])
+        leftovers.blobs.assert_awaited_once_with(USER_ID, {"https://files/a.pdf"})
         # Not a conversation the user deleted: no chat analytics for it.
         mock_capture.assert_not_called()
 

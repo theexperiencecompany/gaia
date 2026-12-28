@@ -168,7 +168,12 @@ async def run_python(browser: LiveBrowser, code: str, goal: str) -> str | list[C
     owner = browser.owner
     await host_client.give_browser(browser.host, BrowserHolder.AGENT)
     result = await run_cell(
-        owner.user_id, owner.conversation_id, browser.host, code, partial(_answer, browser)
+        owner.user_id,
+        owner.conversation_id,
+        browser.host,
+        code,
+        partial(_answer, browser),
+        hide_memories=owner.memories_off,
     )
     stopped_before = browser.record.stopped
     said = await _said(browser, result)

@@ -1241,6 +1241,11 @@ class TestMarketplace:
             r.id for r in await repo.find_public_by_step_category("gmail", limit=1, offset=1)
         ] == [explore.id]
         assert await repo.count_public_by_step_category("g.ail") == 0
+        await repo.create(
+            _workflow(steps=[WorkflowStep(title="s", category="private_only", description="d")])
+        )
+        categories = await repo.public_step_categories()
+        assert sorted(categories) == sorted({"Gmail_Send", _STEP.category, "gmail"})
 
 
 class TestToolPayloadJsonSafety:

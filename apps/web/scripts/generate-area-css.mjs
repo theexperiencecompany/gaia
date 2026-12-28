@@ -50,13 +50,22 @@ function resolveFrom(file, specifier) {
 }
 
 function parseModule(file) {
-  const result = parseSync(file, fs.readFileSync(file, "utf8"));
+  const code = fs.readFileSync(file, "utf8");
+  const result = parseSync(file, code);
   if (result.errors.length) throw new Error(`generate-area-css: ${path.relative(WEB, file)} does not parse: ${result.errors[0].message}`);
-  return { module: result.module, code: fs.readFileSync(file, "utf8") };
+  return { module: result.module, code };
 }
 
-/** Every runtime edge of a module: specifier plus the names it takes (null = whole module). */
+const edgesOf = new Map();
+
+/** Every runtime edge of a module, read once: five bundles and the page check walk the same files. */
 function edges(file) {
+  if (!edgesOf.has(file)) edgesOf.set(file, readEdges(file));
+  return edgesOf.get(file);
+}
+
+/** A module's runtime edges: specifier plus the names it takes (null = whole module). */
+function readEdges(file) {
   const { module, code } = parseModule(file);
   const out = [];
   for (const imp of module.staticImports) {

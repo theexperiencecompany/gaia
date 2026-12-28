@@ -109,6 +109,7 @@ from app.workers.tasks.ring_tasks import ring_for_approval, ring_for_reply, send
 from app.workers.tasks.scheduler_recovery_tasks import rescan_pending_scheduled_tasks
 from app.workers.tasks.scout_tasks import forget_scout_task, learn_scout_task
 from app.workers.tasks.tell_tasks import tell_user_job
+from app.workers.tasks.temporary_chat_tasks import delete_temporary_chats
 from app.workers.tasks.tracked_todo_tasks import (
     continue_tracked_todo,
     execute_tracked_todo,
@@ -215,6 +216,7 @@ _fill_missing_vectors = arq_task(fill_missing_vectors)
 _sweep_expired_briefings = arq_task(sweep_expired_briefings)
 _replay_missed_apple_notifications = arq_task(replay_missed_apple_notifications)
 _purge_expired_rows = arq_task(purge_expired_rows)
+_delete_temporary_chats = arq_task(delete_temporary_chats)
 _drop_expired_tool_outputs = arq_task(drop_expired_tool_outputs)
 # Named from the constant platform linking enqueues it by, so the two cannot drift.
 _send_day_zero_hello = func(arq_task(send_day_zero_hello), name=DAY_ZERO_HELLO_TASK)
@@ -308,6 +310,7 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _replay_missed_apple_notifications,
     _sweep_expired_briefings,
     _purge_expired_rows,
+    _delete_temporary_chats,
     _drop_expired_tool_outputs,
     _deliver_signup_emails,
     _sweep_undelivered_signup_emails,
@@ -487,6 +490,9 @@ WorkerSettings.cron_jobs = [
     # Rows past their table's retention (app/db/retention.py). Hourly,
     # so no table holds more than an hour past its retention.
     cron(_purge_expired_rows, minute=50, second=0),
+    # Temporary chats that are over: left idle, or ended while GAIA was still working. Every
+    # minute, off the conversation sweep's seconds.
+    cron(_delete_temporary_chats, second=20),
     # Tool outputs and thinking on cards past their 30 days, the cards kept. Daily, between
     # the 03:00 session prune and the 04:00 backfill.
     cron(

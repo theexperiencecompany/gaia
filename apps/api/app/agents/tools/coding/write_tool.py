@@ -21,14 +21,14 @@ from app.agents.tools.coding._context import (
     note_writer,
     safe_emit,
 )
-from app.agents.workspace.paths import WORKSPACE_ROOT, MountRole
+from app.agents.workspace.paths import GAIA_TASKS_DIRNAME, WORKSPACE_ROOT, MountRole
 from app.constants.account import account_mutation_refusal
 from app.constants.log_tags import LogTag
 from app.decorators import with_doc, with_rate_limiting
 from app.services import gaia_task_files
+from app.services.remembered_files import require_open_path
 from app.services.sandbox import SandboxAcquisitionError, acquire_sandbox
 from app.services.storage import FsOps, add_fs_bytes, fs_timer
-from app.services.storage.gaia_tasks_vfs import GAIA_TASKS_DIRNAME
 from app.templates.docstrings.coding_tools_docs import WRITE_TOOL
 from shared.py.wide_events import log
 
@@ -105,6 +105,7 @@ async def write(
         user_id = get_user_id(config)
         session_id = get_session_id(config)
         abs_path, role, role_conv = canonical_path(path, session_id=session_id)
+        await require_open_path(config, abs_path)
     except ValueError as e:
         return f"Error: {e}"
 

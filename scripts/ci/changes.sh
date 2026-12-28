@@ -9,12 +9,13 @@
 #   base-rev                 The git revision $GAIA_PR_BASE names: origin/<branch>
 #                            for a branch, the commit itself for a sha. Every
 #                            diff against the base goes through it.
-#   files [--task <t>] <ext> [<ext> ...]
+#   files [--task <t> [--deleted]] <ext> [<ext> ...]
 #                            The changed files for a lane to scope to, filtered
 #                            to those extensions. With --task, only those nx
 #                            matched to <t>'s inputs ($TASK_FILES_PATH from detect,
 #                            else nx asked), and __FULL__ when nx reached <t>
 #                            through its config. See the contract below.
+#                            --deleted keeps the files the change removed.
 #   py-source [--task <t>]   Like `files py`, but drops the paths the Python
 #                            tools exclude in a full scan (tests, scripts,
 #                            migrations, …). Same three-state contract.
@@ -212,6 +213,11 @@ cmd_files() {
     task="${2:?changes.sh files --task needs a project:target}"
     shift 2
   fi
+  local deleted=false
+  if [[ "${1:-}" == "--deleted" ]]; then
+    deleted=true
+    shift
+  fi
 
   # Push / non-PR event inside CI: no base ref to diff against → signal full scan.
   # The GITHUB_ACTIONS guard matters: on a push to master, HEAD *is* origin/master,
@@ -315,7 +321,7 @@ cmd_files() {
     fi
     printf '%s\n' "$scoped" | { grep -E "$ext_regex" || true; } \
       | while IFS= read -r f; do
-          if [[ -f "$f" ]]; then
+          if [[ -f "$f" || "$deleted" == true ]]; then
             printf '%s\n' "$f"
           fi
         done

@@ -1,3 +1,4 @@
+import { temporaryChats } from "@/features/chat/live/temporaryChat";
 import { useChatStore } from "@/stores/chatStore";
 
 /**
@@ -5,6 +6,7 @@ import { useChatStore } from "@/stores/chatStore";
  * Call this BEFORE navigating to /c to ensure messages clear immediately.
  */
 export const prepareNewChat = () => {
+  temporaryChats.end();
   useChatStore.getState().setActiveConversationId(null);
   useChatStore.getState().clearOptimisticMessage();
 };

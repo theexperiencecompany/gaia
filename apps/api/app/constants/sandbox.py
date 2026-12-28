@@ -75,6 +75,8 @@ LOCAL_SANDBOX_IMAGE_REPOSITORY = "gaia-local-sandbox"
 
 # Per-user containers are named ``<prefix><sanitized user_id>``.
 LOCAL_SANDBOX_CONTAINER_PREFIX = "gaia-sandbox-"
+# The user's second container, whose memory folders are empty: for a chat with memories off.
+LOCAL_MEMORYLESS_SANDBOX_CONTAINER_SUFFIX = "-no-memories"
 # Throwaway containers (acquire_ephemeral_sandbox) are ``<prefix><uuid hex>``, apart from any user's.
 LOCAL_EPHEMERAL_SANDBOX_CONTAINER_PREFIX = "gaia-run-sandbox-"
 
@@ -87,6 +89,9 @@ EPHEMERAL_SANDBOX_GRACE_SECONDS = 120
 # only its own user's subpaths of it. The compose file pins this exact name.
 SELFHOST_WORKSPACE_VOLUME = "gaia-selfhost_workspace"
 
+
+# Where mount_juicefs.sh mounts the user's files in an E2B sandbox; /workspace is a bind of it.
+SANDBOX_JFS_MOUNT = "/mnt/jfs"
 
 # Label recording the layout and image a sandbox was created with; an older one is replaced.
 # v2: resource limits, dropped capabilities, isolated network.

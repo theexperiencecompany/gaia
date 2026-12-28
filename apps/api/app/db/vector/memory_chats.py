@@ -171,6 +171,7 @@ async def _unindexed(
             ConversationRow.log_head > forgotten,
             ConversationRow.system_purpose.is_(None),
             ConversationRow.is_onboarding_demo.is_(False),
+            ConversationRow.temporary.is_(None),
             ConversationRow.source.not_in(_AUTOMATED),
         )
     )

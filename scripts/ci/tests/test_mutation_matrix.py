@@ -98,6 +98,17 @@ def test_test_files_for_finds_importer(tmp_path: Path) -> None:
     assert hits == [str(tmp_path / "tests/unit/tools/test_google_meet.py")]
 
 
+def test_test_files_for_finds_a_module_named_across_adjacent_literals(tmp_path: Path) -> None:
+    """A file is parsed only when it spells the module's name, which Python joins from pieces."""
+    _write(
+        tmp_path,
+        "tests/unit/test_flags.py",
+        'from importlib import import_module\nimport_module(\n    "app.services.feature_"\n    "flags"\n)\n',
+    )
+    hits = mm._test_files_for("services/feature_flags", tmp_path)
+    assert [Path(hit).name for hit in hits] == ["test_flags.py"]
+
+
 def test_code_without_docs_returns_none_on_syntax_error() -> None:
     assert mm._code_without_docs("def f(:\n") is None
 

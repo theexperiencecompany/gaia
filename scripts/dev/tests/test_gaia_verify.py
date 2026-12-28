@@ -276,6 +276,7 @@ def _checkout_without_node_modules(tmp_path: Path) -> Path:
     for rel in (
         "scripts/dev/gaia_verify.py",
         "scripts/ci/lib/local_passes.py",
+        "scripts/ci/lib/local_store.py",
         "scripts/ci/lib/nx_affected.py",
         "scripts/ci/lib/only_checks.py",
     ):

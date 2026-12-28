@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# The CI lanes this push touches (mise ci:local), as git's own pre-push hook.
+# The CI lanes this push touches (mise ci:local), then mutation on the app modules it changes
+# (mise mutation:one): a survivor found here costs a minute, in the merge queue it ejects the PR.
+# Git's own pre-push hook.
 # Not a prek hook: prek stashes every uncommitted change around the hooks it runs,
 # and an edit made during this multi-minute check was lost when the stash came back.
 #   scripts/dev/pre-push.sh install   write the hook (mise run pre-commit:install does)
@@ -25,14 +27,21 @@ HOOK
   exit 0
 fi
 
-cat > /dev/null
 cd "$(git rev-parse --show-toplevel)"
+# The checks read this checkout, never the pushed commit, so say when the two differ.
+head="$(git rev-parse HEAD)"
+while read -r local_ref local_sha _; do
+  if [[ -n "$local_sha" && ! "$local_sha" =~ ^0+$ && "$local_sha" != "$head" ]]; then
+    echo "pre-push: $local_ref is not what is checked out here; the checks below say nothing about it" >&2
+  fi
+done
 if ! git diff --quiet HEAD --; then
-  echo "pre-push: these uncommitted changes are checked too, so a pass covers more than the pushed commit:" >&2
+  echo "pre-push: the checks read these uncommitted changes, not the commit you push. One that undoes a committed change hides it from them:" >&2
   git diff --name-only HEAD -- | sed 's/^/  /' >&2
 fi
 # Git points a hook at this repository through GIT_DIR. A test that runs `git init` in a
 # temporary folder would then set core.bare on it, which breaks every worktree.
 # shellcheck disable=SC2046  # one name per word, as unset wants them
 unset $(git rev-parse --local-env-vars)
-exec mise ci:local
+mise ci:local
+exec mise mutation:one
