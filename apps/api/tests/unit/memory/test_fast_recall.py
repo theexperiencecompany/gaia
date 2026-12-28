@@ -94,8 +94,10 @@ async def _lane(semantic: AsyncMock, *, budget: float) -> AsyncGenerator[_Lane]:
     """Patch the lane's sources; on exit, cancel and await any step still running."""
     steps: list[asyncio.Task[_Rows]] = []
 
-    def spawn(coro: Coroutine[object, object, _Rows], *, name: str) -> asyncio.Task[_Rows]:
-        task = spawn_background_task(coro, name=name, if_cut=IfCut.LOST)
+    def spawn(
+        coro: Coroutine[object, object, _Rows], *, name: str, if_cut: IfCut
+    ) -> asyncio.Task[_Rows]:
+        task = spawn_background_task(coro, name=name, if_cut=if_cut)
         steps.append(task)
         return task
 
