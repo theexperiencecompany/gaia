@@ -43,9 +43,13 @@ def site_of(address: str | None) -> str | None:
     return host.removeprefix(_WWW) if host is not None else None
 
 
-def registrable_domain(host: str) -> str | None:
-    """Return the domain a host sits under one level below its public suffix (accounts.shopify.com -> shopify.com), or None for a bare suffix or an IP."""
-    return _PUBLIC_SUFFIXES(host).top_domain_under_public_suffix or None
+def registrable_domain(host: str, *, private_suffixes: bool = True) -> str | None:
+    """Return the domain a host sits under one level below its public suffix (accounts.shopify.com -> shopify.com), or None for a bare suffix or an IP.
+
+    Without private_suffixes a hosting platform's tenant reads as the platform (ada.github.io -> github.io).
+    """
+    parts = _PUBLIC_SUFFIXES(host, include_psl_private_domains=private_suffixes)
+    return parts.top_domain_under_public_suffix or None
 
 
 def on_site(host: str, site: str) -> bool:
