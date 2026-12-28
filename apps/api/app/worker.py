@@ -5,6 +5,7 @@ from arq.typing import WorkerSettingsBase
 import arq.worker
 from arq.worker import Worker, func
 
+from app.constants.connectors import CONNECTOR_CHAT_CONNECT_TASK
 from app.constants.delivery_alerts import (
     RECORD_DELIVERY_FAILURE_TASK,
     REFRESH_DELIVERY_INCIDENT_TASK,
@@ -13,6 +14,7 @@ from app.constants.email import (
     SIGNUP_EMAIL_TASK,
 )
 from app.constants.mcp import RENEW_MCP_GRANT_TASK
+from app.constants.memory import MEMORY_IMPORT_RESULT_TTL_SECONDS, MEMORY_IMPORT_TASK
 from app.constants.notifications import (
     ASK_BATCH_MAX_TRIES,
     ASK_BATCH_TASK,
@@ -53,6 +55,7 @@ from app.workers.tasks import (
     execute_workflow_by_id,
     fill_missing_vectors,
     generate_workflow_steps,
+    import_memories,
     learn_memory_patterns,
     process_gmail_emails_to_memory,
     process_onboarding_intelligence_task,
@@ -76,6 +79,7 @@ from app.workers.tasks.apple_notification_tasks import replay_missed_apple_notif
 from app.workers.tasks.ask_batch_tasks import deliver_ask_batch
 from app.workers.tasks.briefing_retention_tasks import sweep_expired_briefings
 from app.workers.tasks.broadcast_tasks import broadcasts_cron
+from app.workers.tasks.connector_tasks import connector_chat_connect
 from app.workers.tasks.conversation_retention_tasks import drop_expired_tool_outputs
 from app.workers.tasks.conversation_sweep_tasks import (
     conversation_sweep_cron,
@@ -105,6 +109,7 @@ from app.workers.tasks.ring_tasks import ring_for_approval, ring_for_reply, send
 from app.workers.tasks.scheduler_recovery_tasks import rescan_pending_scheduled_tasks
 from app.workers.tasks.scout_tasks import forget_scout_task, learn_scout_task
 from app.workers.tasks.tell_tasks import tell_user_job
+from app.workers.tasks.temporary_chat_tasks import delete_temporary_chats
 from app.workers.tasks.tracked_todo_tasks import (
     continue_tracked_todo,
     execute_tracked_todo,
@@ -151,6 +156,12 @@ _cleanup_stuck_personalization = arq_task(cleanup_stuck_personalization)
 _reconcile_integrations = arq_task(reconcile_integrations)
 _backfill_active_users = arq_task(backfill_active_users)
 _backfill_user_memories = arq_task(backfill_user_memories)
+# keep_result: the settings page reads how the import ended from ARQ's own result.
+_import_memories = func(
+    arq_task(import_memories),
+    name=MEMORY_IMPORT_TASK,
+    keep_result=MEMORY_IMPORT_RESULT_TTL_SECONDS,
+)
 _sweep_idle_sandboxes = arq_task(sweep_idle_sandboxes)
 _refresh_lab_sandboxes = arq_task(refresh_lab_sandboxes)
 _prune_inactive_sessions = arq_task(prune_inactive_sessions)
@@ -178,6 +189,7 @@ _resume_paused_work = func(arq_task(resume_paused_work_task), name=RESUME_PAUSED
 _resume_waiter = func(
     arq_task(resume_waiter), name=RESUME_WAITER_TASK, max_tries=RESUME_WAITER_MAX_TRIES
 )
+_connector_chat_connect = func(arq_task(connector_chat_connect), name=CONNECTOR_CHAT_CONNECT_TASK)
 # Named from the constant the ask queue enqueues by.
 _deliver_ask_batch = func(
     arq_task(deliver_ask_batch), name=ASK_BATCH_TASK, max_tries=ASK_BATCH_MAX_TRIES
@@ -204,6 +216,7 @@ _fill_missing_vectors = arq_task(fill_missing_vectors)
 _sweep_expired_briefings = arq_task(sweep_expired_briefings)
 _replay_missed_apple_notifications = arq_task(replay_missed_apple_notifications)
 _purge_expired_rows = arq_task(purge_expired_rows)
+_delete_temporary_chats = arq_task(delete_temporary_chats)
 _drop_expired_tool_outputs = arq_task(drop_expired_tool_outputs)
 # Named from the constant platform linking enqueues it by, so the two cannot drift.
 _send_day_zero_hello = func(arq_task(send_day_zero_hello), name=DAY_ZERO_HELLO_TASK)
@@ -287,6 +300,7 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _expire_trigger_subscription,
     _backfill_active_users,
     _backfill_user_memories,
+    _import_memories,
     _send_day_zero_hello,
     _promote_usage_badges,
     _sweep_abandoned_imessage_registrations,
@@ -296,6 +310,7 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _replay_missed_apple_notifications,
     _sweep_expired_briefings,
     _purge_expired_rows,
+    _delete_temporary_chats,
     _drop_expired_tool_outputs,
     _deliver_signup_emails,
     _sweep_undelivered_signup_emails,
@@ -306,6 +321,7 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _forget_scout,
     _resume_paused_work,
     _resume_waiter,
+    _connector_chat_connect,
     _deliver_ask_batch,
     _record_delivery_failure,
     _refresh_delivery_incident,
@@ -474,6 +490,9 @@ WorkerSettings.cron_jobs = [
     # Rows past their table's retention (app/db/retention.py). Hourly,
     # so no table holds more than an hour past its retention.
     cron(_purge_expired_rows, minute=50, second=0),
+    # Temporary chats that are over: left idle, or ended while GAIA was still working. Every
+    # minute, off the conversation sweep's seconds.
+    cron(_delete_temporary_chats, second=20),
     # Tool outputs and thinking on cards past their 30 days, the cards kept. Daily, between
     # the 03:00 session prune and the 04:00 backfill.
     cron(

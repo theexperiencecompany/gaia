@@ -30,11 +30,14 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from functools import cache
+import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+from typing import cast
 
 from _common import Violation, report_rule
 
@@ -189,18 +192,32 @@ def hot_chain(root: Node) -> str:
     return " -> ".join(names)
 
 
+@cache
+def offline_env(python: Path) -> dict[str, str]:
+    """Return the environment the test suite boots the app in; without it settings refuse to load."""
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(REPO_ROOT / "libs"), str(API_ROOT)]))
+    env.pop("VIRTUAL_ENV", None)
+    printed = subprocess.run(  # nosec B603 - interpreter and module are ours
+        [
+            str(python),
+            "-c",
+            "import json, os, tests.offline_env; print(json.dumps(dict(os.environ)))",
+        ],
+        cwd=API_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return cast("dict[str, str]", json.loads(printed.splitlines()[-1]))
+
+
 def measure(module: str, python: Path) -> Measurement:
     """Import one module alone in a fresh subprocess and report what it cost."""
-    env = dict(
-        os.environ,
-        ENV="development",
-        PYTHONPATH=os.pathsep.join([str(REPO_ROOT / "libs"), str(API_ROOT)]),
-    )
-    env.pop("VIRTUAL_ENV", None)
     proc = subprocess.run(  # nosec B603 - interpreter and module are ours
         [str(python), "-X", "importtime", "-c", f"import {module}"],
         cwd=API_ROOT,
-        env=env,
+        env=offline_env(python),
         capture_output=True,
         text=True,
         check=False,
@@ -291,7 +308,11 @@ def write_trend(measurements: list[Measurement]) -> None:
 
 def main(argv: list[str]) -> int:
     python = interpreter()
-    targets = tracked_modules() + list(ENTRY_POINTS)
+    targets = (
+        list(ENTRY_POINTS)
+        if "--entry-points-only" in argv
+        else tracked_modules() + list(ENTRY_POINTS)
+    )
     measurements = measure_all(targets, python)
     write_trend(measurements)
 

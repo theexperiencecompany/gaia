@@ -20,9 +20,11 @@ from app.constants.mcp import (
     GAIA_OAUTH_PRIVACY_PATH,
     GAIA_OAUTH_TOS_PATH,
 )
-from app.models.mcp_config import DCRClientRegistration, MCPConfig, OAuthDiscovery
+from app.models.mcp_config import DCRClientRegistration, MCPConfig, McpGrant, OAuthDiscovery
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.mcp import mcp_oauth
+from app.services.mcp.credential_cipher import CredentialPurpose
+from app.services.mcp.dcr_registration import DCRRegistrationStore
 from app.services.mcp.mcp_errors import DCRNotSupportedError, OAuthGrantLockUnavailableError
 from app.services.mcp.mcp_oauth import (
     _build_oauth_scope_string,
@@ -32,6 +34,7 @@ from app.services.mcp.mcp_oauth import (
     handle_oauth_callback,
 )
 from app.services.mcp.mcp_token_store import MCPTokenStore
+from app.utils.mcp_oauth_utils import OAuthSecurityError
 from app.utils.url_safety import CredentialsNeedHttpsError
 from shared.py.wide_events import log
 from tests.helpers import captured_wide_event
@@ -93,6 +96,15 @@ def _token_store() -> AsyncMock:
     return store
 
 
+@pytest.fixture(autouse=True)
+def dcr_store() -> Iterator[SimpleNamespace]:
+    with (
+        patch.object(DCRRegistrationStore, "get", AsyncMock(return_value=None)) as get,
+        patch.object(DCRRegistrationStore, "store", AsyncMock()) as store,
+    ):
+        yield SimpleNamespace(get=get, store=store)
+
+
 @pytest.fixture
 def http_client() -> Iterator[None]:
     with patch.object(mcp_oauth, "mcp_http_client", lambda: httpx.AsyncClient()):
@@ -101,20 +113,24 @@ def http_client() -> Iterator[None]:
 
 @pytest.mark.unit
 class TestObtainAuthClientId:
-    async def test_stored_dcr_client_is_looked_up_by_integration(self) -> None:
+    async def test_stored_dcr_client_is_looked_up_by_integration(
+        self, dcr_store: SimpleNamespace
+    ) -> None:
         store = _token_store()
-        store.get_dcr_client.return_value = DCRClientRegistration(client_id="stored-id")
+        dcr_store.get.return_value = DCRClientRegistration(client_id="stored-id")
 
         client_id = await _obtain_auth_client_id(
             store, INTEGRATION_ID, _config(), _discovery(), REDIRECT_URI
         )
 
         assert client_id == "stored-id"
-        store.get_dcr_client.assert_awaited_once_with(INTEGRATION_ID)
+        dcr_store.get.assert_awaited_once_with(INTEGRATION_ID, CredentialPurpose.AUTHORIZE)
 
-    async def test_no_source_of_client_id_explains_every_attempt(self) -> None:
+    async def test_no_source_of_client_id_explains_every_attempt(
+        self, dcr_store: SimpleNamespace
+    ) -> None:
         store = _token_store()
-        store.get_dcr_client.return_value = None
+        dcr_store.get.return_value = None
 
         with pytest.raises(ValueError) as raised:
             await _obtain_auth_client_id(
@@ -290,7 +306,7 @@ class TestRegisterClient:
 
     @respx.mock
     async def test_registration_is_stored_as_json_without_unset_fields(
-        self, respx_mock: respx.MockRouter
+        self, respx_mock: respx.MockRouter, dcr_store: SimpleNamespace
     ) -> None:
         respx_mock.post(REGISTRATION_ENDPOINT).respond(
             201, json={"client_id": "registered", "redirect_uris": [REDIRECT_URI]}
@@ -300,12 +316,29 @@ class TestRegisterClient:
         with patch.object(mcp_oauth, "get_frontend_url", return_value="http://localhost:3000"):
             await _register_client(store, INTEGRATION_ID, _metadata(), REDIRECT_URI)
 
-        store.store_dcr_client.assert_awaited_once()
-        integration_id, stored = store.store_dcr_client.await_args.args
+        dcr_store.store.assert_awaited_once()
+        integration_id, stored = dcr_store.store.await_args.args
         assert integration_id == INTEGRATION_ID
         assert stored["client_id"] == "registered"
         assert stored["redirect_uris"] == [REDIRECT_URI]
         assert None not in stored.values()
+
+    @respx.mock
+    async def test_the_registration_is_stored_for_the_user_who_registered(
+        self, respx_mock: respx.MockRouter
+    ) -> None:
+        respx_mock.post(REGISTRATION_ENDPOINT).respond(
+            201, json={"client_id": "registered", "redirect_uris": [REDIRECT_URI]}
+        )
+
+        with (
+            patch.object(mcp_oauth, "get_frontend_url", return_value="http://localhost:3000"),
+            patch.object(mcp_oauth, "DCRRegistrationStore") as registrations,
+        ):
+            registrations.return_value.store = AsyncMock()
+            await _register_client(_token_store(), INTEGRATION_ID, _metadata(), REDIRECT_URI)
+
+        registrations.assert_called_once_with("user-1")
 
     @pytest.mark.parametrize("status", [403, 404, 405])
     @respx.mock
@@ -350,6 +383,7 @@ class _Callback:
         discovery: OAuthDiscovery | None = None,
         issuer_ok: bool = True,
         resolved: object | None = None,
+        response_issuer: str | None = None,
     ) -> respx.Route:
         route = router.post(TOKEN_ENDPOINT).respond(200, json=self.token_json)
         discovered = discovery or _discovery()
@@ -368,7 +402,11 @@ class _Callback:
             patch.object(mcp_oauth, "mcp_http_client", lambda: httpx.AsyncClient()),
         ):
             await handle_oauth_callback(
-                self.store, INTEGRATION_ID, "code-1", "state-1", REDIRECT_URI, self.connect
+                self.store,
+                INTEGRATION_ID,
+                McpGrant(state="state-1", code="code-1", iss=response_issuer),
+                REDIRECT_URI,
+                self.connect,
             )
         self.resolve = resolve
         self.issuer = issuer
@@ -400,6 +438,31 @@ class TestHandleOauthCallback:
             expires_at=datetime(2030, 1, 1, 1, 0, tzinfo=UTC),
         )
         flow.status.assert_awaited_once_with("user-1", INTEGRATION_ID, "connected")
+        flow.connect.assert_awaited_once_with(INTEGRATION_ID)
+
+    @pytest.mark.regression
+    @respx.mock
+    async def test_a_code_issued_by_another_authorization_server_is_never_sent(
+        self, respx_mock: respx.MockRouter
+    ) -> None:
+        flow = _Callback()
+
+        with pytest.raises(OAuthSecurityError, match="issuer"):
+            await flow.run(respx_mock, response_issuer="https://victim.example")
+
+        assert not respx_mock.calls
+        flow.store.store_oauth_tokens.assert_not_awaited()
+        flow.connect.assert_not_awaited()
+
+    @pytest.mark.parametrize("response_issuer", [AUTH, AUTH + "/", AUTH + ":443"])
+    @respx.mock
+    async def test_the_discovered_issuer_is_accepted_however_it_is_spelled(
+        self, respx_mock: respx.MockRouter, response_issuer: str
+    ) -> None:
+        flow = _Callback()
+
+        await flow.run(respx_mock, response_issuer=response_issuer)
+
         flow.connect.assert_awaited_once_with(INTEGRATION_ID)
 
     @pytest.mark.regression
@@ -477,11 +540,11 @@ class TestHandleOauthCallback:
 
     @respx.mock
     async def test_missing_client_id_explains_what_was_tried(
-        self, respx_mock: respx.MockRouter
+        self, respx_mock: respx.MockRouter, dcr_store: SimpleNamespace
     ) -> None:
         flow = _Callback()
         flow.config = _config()
-        flow.store.get_dcr_client.return_value = None
+        dcr_store.get.return_value = None
 
         with pytest.raises(ValueError) as raised:
             await flow.run(respx_mock)

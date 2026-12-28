@@ -15,8 +15,8 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from _column_usage import Usage
-from _common import Violation
+from _column_usage import usage_of
+from _common import Violation, walk
 from _schema_index import Column, app_root_of, load, response_properties, table_columns
 
 RULE = "dead-columns"
@@ -31,7 +31,7 @@ def is_recorded_fact(column: Column) -> bool:
     """Return whether the column declares itself a fact the app writes and only SQL reads."""
     return any(
         isinstance(node, ast.Call) and getattr(node.func, "id", None) == "recorded_fact"
-        for node in ast.walk(column.call)
+        for node in walk(column.call)
     )
 
 
@@ -39,7 +39,7 @@ def is_cli_owned(column: Column) -> bool:
     """Return whether the column declares the self-host CLI reads and writes it."""
     return any(
         isinstance(node, ast.Call) and getattr(node.func, "id", None) == "cli_owned"
-        for node in ast.walk(column.call)
+        for node in walk(column.call)
     )
 
 
@@ -47,7 +47,7 @@ def is_leaving(column: Column) -> bool:
     """Return whether the column declares the next release drops it."""
     return any(
         isinstance(node, ast.Call) and getattr(node.func, "id", None) == "leaving"
-        for node in ast.walk(column.call)
+        for node in walk(column.call)
     )
 
 
@@ -57,7 +57,7 @@ def _written_by_database(column: Column) -> bool:
     return any(
         isinstance(node, ast.Call)
         and getattr(node.func, "id", getattr(node.func, "attr", None)) in _DATABASE_WRITTEN_CALLS
-        for node in ast.walk(column.call)
+        for node in walk(column.call)
     )
 
 
@@ -71,7 +71,7 @@ def check(files: list[Path]) -> list[Violation]:
         columns = [c for c in table_columns(index) if c.path.resolve() in scanned]
         if not columns:
             continue
-        usage = Usage(index)
+        usage = usage_of(index)
         served = set().union(*response_properties(root.parent / "openapi.json").values())
         for column in columns:
             if is_cli_owned(column):

@@ -1,0 +1,33 @@
+# The files the production browser hosts run on, for `deploy.sh stack`: a deploy that changes
+# none of them leaves the hosts, and the browsers open on them, running. A line is a file or,
+# ending in /, a folder. tests/meta/test_browser_host_inputs.py fails when the hosts import a
+# file that is not here.
+apps/api/app/browser_host/
+apps/api/app/__init__.py
+apps/api/app/config/__init__.py
+apps/api/app/config/browser_host_settings.py
+apps/api/app/config/deployment.py
+apps/api/app/constants/__init__.py
+apps/api/app/constants/browser.py
+apps/api/app/constants/chromium_args.py
+apps/api/app/constants/error_codes.py
+apps/api/app/constants/fortress.py
+apps/api/app/constants/log_tags.py
+apps/api/app/constants/search.py
+apps/api/app/constants/startup.py
+apps/api/app/schemas/__init__.py
+apps/api/app/schemas/errors.py
+apps/api/app/utils/__init__.py
+apps/api/app/utils/background_tasks.py
+apps/api/app/utils/errors.py
+apps/api/app/utils/secret_masking.py
+apps/api/app/utils/sites.py
+apps/api/app/utils/url_safety.py
+libs/shared/__init__.py
+libs/shared/py/
+# What the image installs and starts with.
+apps/api/Dockerfile
+apps/api/obscura-patches/
+apps/api/pyproject.toml
+scripts/docker-entrypoint.sh
+uv.lock

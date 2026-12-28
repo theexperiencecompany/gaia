@@ -8,12 +8,13 @@ check_integration_status.  We patch that function to return True so
 the dependency passes without a real Composio/Redis connection.
 """
 
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, call, patch
 
 from httpx import AsyncClient
 import pytest
 
 from app.api.v1.endpoints.mail import _build_gmail_query
+from app.constants.email import GMAIL_MULTIPLE_ATTACHMENTS_ERROR
 from app.models.mail_models import (
     GmailMessagesResponse,
     GmailMessageSummary,
@@ -82,6 +83,19 @@ class TestSearchEmails:
         call_kwargs = mock_search.call_args.kwargs
         assert call_kwargs["max_results"] == 20
 
+    @pytest.mark.regression
+    @patch(
+        "app.api.v1.endpoints.mail.search_messages",
+        new_callable=AsyncMock,
+        side_effect=RuntimeError("composio 502"),
+    )
+    async def test_a_failed_search_keeps_its_cause_to_the_logs(
+        self, _mock_search: AsyncMock, client: AsyncClient
+    ) -> None:
+        response = await client.get(f"{MAIL_BASE}/gmail/search", params={"query": "test"})
+        assert response.status_code == 500
+        assert response.json()["message"] == "Failed to search emails"
+
 
 # ---------------------------------------------------------------------------
 # POST /api/v1/gmail/drafts/{draft_id}/send
@@ -89,20 +103,39 @@ class TestSearchEmails:
 
 
 class TestSendDraft:
-    @patch(
-        "app.api.v1.endpoints.mail.send_draft",
-        new_callable=AsyncMock,
+    @pytest.mark.parametrize(
+        ("result", "message_id", "thread_id"),
+        [
+            ({"id": "sent-001", "threadId": "thread-001"}, "sent-001", "thread-001"),
+            ({}, "", ""),
+        ],
     )
-    async def test_send_draft_returns_200(self, mock_send: AsyncMock, client: AsyncClient):
-        mock_send.return_value = GmailToolResult.model_validate(
-            {"successful": True, "id": "sent-001", "threadId": "thread-001"}
-        )
-        response = await client.post(f"{MAIL_BASE}/gmail/drafts/draft-001/send")
+    async def test_a_sent_draft_answers_with_its_ids_and_logs_success(
+        self, client: AsyncClient, result: dict[str, str], message_id: str, thread_id: str
+    ) -> None:
+        with (
+            patch(
+                "app.api.v1.endpoints.mail.send_draft",
+                AsyncMock(
+                    return_value=GmailToolResult.model_validate({"successful": True, **result})
+                ),
+            ),
+            patch("app.api.v1.endpoints.mail.log") as log,
+        ):
+            response = await client.post(f"{MAIL_BASE}/gmail/drafts/draft-001/send")
         assert response.status_code == 200
-        data = response.json()
-        assert data["successful"] is True
-        assert data["status"] == "Draft sent successfully"
+        assert response.json() == {
+            "message_id": message_id,
+            "thread_id": thread_id,
+            "status": "Draft sent successfully",
+            "successful": True,
+        }
+        assert log.set.call_args_list == [
+            call(operation="send_draft", email_id="draft-001"),
+            call(thread_id=thread_id, outcome="success"),
+        ]
 
+    @pytest.mark.regression
     @patch(
         "app.api.v1.endpoints.mail.send_draft",
         new_callable=AsyncMock,
@@ -111,8 +144,24 @@ class TestSendDraft:
         mock_send.return_value = GmailToolResult.model_validate(
             {"successful": False, "error": "Draft expired"}
         )
+        with patch("app.api.v1.endpoints.mail.log") as log:
+            response = await client.post(f"{MAIL_BASE}/gmail/drafts/draft-001/send")
+        assert response.status_code == 500
+        assert response.json()["message"] == "Failed to send draft"
+        log.set.assert_called_with(outcome="failed")
+
+    @pytest.mark.regression
+    @patch(
+        "app.api.v1.endpoints.mail.send_draft",
+        new_callable=AsyncMock,
+        side_effect=RuntimeError("composio 502"),
+    )
+    async def test_a_raising_draft_send_keeps_its_cause_to_the_logs(
+        self, _mock_send: AsyncMock, client: AsyncClient
+    ) -> None:
         response = await client.post(f"{MAIL_BASE}/gmail/drafts/draft-001/send")
         assert response.status_code == 500
+        assert response.json()["message"] == "Failed to send draft"
 
 
 # ---------------------------------------------------------------------------
@@ -318,19 +367,47 @@ class TestSendEmailRouteContract:
             "outcome": "success",
         }
 
+    @pytest.mark.parametrize(
+        ("error", "message"),
+        [
+            pytest.param(
+                "quota exceeded for project 1234",
+                "Failed to send email",
+                marks=pytest.mark.regression,
+            ),
+            (None, "Failed to send email"),
+            (GMAIL_MULTIPLE_ATTACHMENTS_ERROR, GMAIL_MULTIPLE_ATTACHMENTS_ERROR),
+        ],
+    )
     @patch(
         "app.api.v1.endpoints.mail.send_email",
         new_callable=AsyncMock,
     )
-    async def test_send_unsuccessful_result_returns_error_detail(
-        self, mock_send: AsyncMock, client: AsyncClient
-    ):
+    async def test_a_refused_send_names_only_a_cause_the_user_can_fix(
+        self, mock_send: AsyncMock, client: AsyncClient, error: str | None, message: str
+    ) -> None:
         mock_send.return_value = GmailToolResult.model_validate(
-            {"data": None, "error": "quota exceeded", "successful": False}
+            {"data": None, "error": error, "successful": False}
         )
         response = await client.post(
             f"{MAIL_BASE}/gmail/send",
             data={"to": "a@x.com", "subject": "Hi", "body": "Body"},
         )
         assert response.status_code == 500
-        assert response.json()["message"] == "quota exceeded"
+        assert response.json()["message"] == message
+
+    @pytest.mark.regression
+    @patch(
+        "app.api.v1.endpoints.mail.send_email",
+        new_callable=AsyncMock,
+        side_effect=RuntimeError("composio 502"),
+    )
+    async def test_a_raising_send_keeps_its_cause_to_the_logs(
+        self, _mock_send: AsyncMock, client: AsyncClient
+    ) -> None:
+        response = await client.post(
+            f"{MAIL_BASE}/gmail/send",
+            data={"to": "a@x.com", "subject": "Hi", "body": "Body"},
+        )
+        assert response.status_code == 500
+        assert response.json()["message"] == "Failed to send email"

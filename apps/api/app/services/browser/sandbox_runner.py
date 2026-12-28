@@ -48,7 +48,7 @@ from app.constants.browser_sandbox import (
 )
 from app.services.browser.exceptions import BrowserUnavailableError
 from app.services.browser.session import BrowserHostSession
-from app.services.sandbox import CodingSandbox, acquire_sandbox
+from app.services.sandbox import CodingSandbox, acquire_sandbox, hidden_memories
 from app.services.sandbox.local_sandbox import LocalDockerSandbox
 from shared.py.wide_events import log
 
@@ -115,12 +115,18 @@ async def _install(sbx: AsyncSandbox) -> None:
     )
 
 
-async def _start_runner(sbx: AsyncSandbox, conversation_id: str, host: BrowserHostSession) -> None:
-    """End the conversation's older runners and start one for host's session."""
+async def _start_runner(
+    sbx: AsyncSandbox, conversation_id: str, host: BrowserHostSession, *, hide_memories: bool
+) -> None:
+    """End the conversation's older runners and start one for host's session.
+
+    Every cell runs inside the runner, so hiding the memory folders from it hides them from all.
+    """
     log_file = SANDBOX_BROWSER_LOG_DIR / f"{host.session_id}.log"
+    await sbx.commands.run(f"mkdir -p {SANDBOX_BROWSER_LOG_DIR}")
+    # As root: a runner started with the folders hidden is invisible to the sandbox user.
     await sbx.commands.run(
-        f"mkdir -p {SANDBOX_BROWSER_LOG_DIR}; "
-        f"pkill -f {shlex.quote(_runners_of(conversation_id))} || true"
+        f"pkill -f {shlex.quote(_runners_of(conversation_id))} || true", user="root"
     )
     lines = _Lines()
     serve = " ".join(
@@ -134,8 +140,12 @@ async def _start_runner(sbx: AsyncSandbox, conversation_id: str, host: BrowserHo
             f"2>>{log_file}",
         ]
     )
+    script, user = (
+        (hidden_memories.hide_memories(serve), "root") if hide_memories else (serve, None)
+    )
     handle = await sbx.commands.run(
-        serve,
+        script,
+        user=user,
         background=True,
         envs={"BU_CDP_WS": host.cdp_url, **SANDBOX_BROWSER_QUIET_ENV},
         on_stdout=lines.feed,
@@ -217,8 +227,8 @@ async def _cell(sbx: AsyncSandbox, session_id: str, code: str, answer: Answerer)
 
 
 def navigation_cell(url: str) -> str:
-    """Return the cell that opens url and waits for it to load."""
-    return f"goto_url({json.dumps(url)})\n_ = wait_for_load()"
+    """Return the cell that opens url; goto_url itself waits until the page shows what it holds."""
+    return f"_ = goto_url({json.dumps(url)})"
 
 
 async def prepare_sandbox(user_id: str) -> None:
@@ -227,14 +237,22 @@ async def prepare_sandbox(user_id: str) -> None:
         await _install(_e2b(sbx))
 
 
-async def start_cell_runner(user_id: str, conversation_id: str, host: BrowserHostSession) -> None:
+async def start_cell_runner(
+    user_id: str, conversation_id: str, host: BrowserHostSession, *, hide_memories: bool
+) -> None:
     """Start the conversation's runner on host's session, so its first cell finds it serving."""
     async with acquire_sandbox(user_id) as sbx:
-        await _start_runner(_e2b(sbx), conversation_id, host)
+        await _start_runner(_e2b(sbx), conversation_id, host, hide_memories=hide_memories)
 
 
 async def run_cell(
-    user_id: str, conversation_id: str, host: BrowserHostSession, code: str, answer: Answerer
+    user_id: str,
+    conversation_id: str,
+    host: BrowserHostSession,
+    code: str,
+    answer: Answerer,
+    *,
+    hide_memories: bool = False,
 ) -> CellResult:
     """Run code as one browser-use cell on host's session, answering its questions through answer."""
     started = time.monotonic()
@@ -244,7 +262,7 @@ async def run_cell(
         restarted = "down" in line
         if restarted:
             await _install(sandbox)
-            await _start_runner(sandbox, conversation_id, host)
+            await _start_runner(sandbox, conversation_id, host, hide_memories=hide_memories)
             line = await _cell(sandbox, host.session_id, code, answer)
         if "result" not in line:
             raise BrowserUnavailableError("The browser runner in the sandbox did not answer.")

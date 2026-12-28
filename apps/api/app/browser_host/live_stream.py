@@ -62,7 +62,8 @@ class Stream:
     # Set on each frame, so the page's fields are reread only when it may have changed.
     painted: asyncio.Event = field(default_factory=asyncio.Event)
     #: When its last frame came, on the monotonic clock; its opening until then, so the first is streamed at once.
-    painted_at: float = field(default_factory=time.monotonic)
+    # Read off the module each time, so a test's clock is this one's too.
+    painted_at: float = field(default_factory=lambda: time.monotonic())
     #: How long without a frame makes it at rest, and when that goes back to the settle time.
     rests_after: float = field(default_factory=lambda: SETTLE_SECONDS)
     hurries_from: float = 0.0

@@ -15,6 +15,7 @@ SCRIPT = REPO_ROOT / "scripts" / "dev" / "test-one.sh"
 API_DIR = REPO_ROOT / "apps" / "api"
 PYTEST_PREFIX = [
     "run",
+    "--frozen",
     "--group",
     "backend",
     "--group",
@@ -133,13 +134,19 @@ def test_a_mise_shim_is_bypassed_for_the_real_uv(tmp_path_factory: pytest.TempPa
 
 def test_a_db_migration_test_runs_with_its_conftest_and_extras() -> None:
     """Regression: tools/db-migration's conftest imports tests.offline_env and faker, which test:one could not see."""
-    env = {name: value for name, value in os.environ.items() if name != "PYTHONPATH"}
+    env = {
+        name: value
+        for name, value in os.environ.items()
+        if name not in {"PYTHONPATH", "VIRTUAL_ENV"}
+    }
     env["MISE_ORIGINAL_CWD"] = str(REPO_ROOT)
     done = subprocess.run(
         [
             "bash",
             str(SCRIPT),
             "tools/db-migration/tests/test_deploy_steps.py",
+            "-k",
+            "test_an_applied_step",
             "-p",
             "no:cacheprovider",
         ],
@@ -177,13 +184,65 @@ def test_a_render_test_gets_the_chromium_shell_ci_installs_first(
     browser = REPO_ROOT / "scripts/ci/browser.sh"
     assert (
         calls[0]
-        == f"run --group backend --group dev bash {browser} install-playwright-chromium python"
+        == f"run --frozen --group backend --group dev bash {browser} install-playwright-chromium python"
     )
-    assert calls[1].startswith("run --group backend --group dev pytest")
+    assert calls[1].startswith("run --frozen --group backend --group dev pytest")
     assert len(calls) == 2
 
 
 def test_other_tests_install_no_browser(tmp_path_factory: pytest.TempPathFactory) -> None:
     calls = _uv_calls(["apps/api/tests/conftest.py"], tmp_path_factory)
     assert len(calls) == 1
-    assert calls[0].startswith("run --group backend --group dev pytest")
+    assert calls[0].startswith("run --frozen --group backend --group dev pytest")
+
+
+CONTRACT = "tests/contracts/postgres/test_x.py"
+BROKER = "tests/integration/real/test_y.py"
+EVERY_SERVICE = "all"
+
+
+@pytest.mark.parametrize(
+    ("caller", "args", "started"),
+    [
+        (".", [f"apps/api/{CONTRACT}", "-k", "a b"], "postgres,redis"),
+        ("apps/api", [f"{CONTRACT}::test_a"], "postgres,redis"),
+        ("apps/api", ["tests/contracts"], "postgres,redis"),
+        # Not under the caller: pytest resolves it from apps/api.
+        (".", [CONTRACT], "postgres,redis"),
+        ("apps/api", [CONTRACT, BROKER], EVERY_SERVICE),
+        ("apps/api/tests/integration", ["real"], EVERY_SERVICE),
+        (".", [f"apps/api/tests/contracts/../integration/real/{Path(BROKER).name}"], EVERY_SERVICE),
+        (".", ["-k", "outbound_queue"], EVERY_SERVICE),
+        ("apps/api", ["--ignore", "tests/contracts"], EVERY_SERVICE),
+        ("apps/api", ["--tb=short", CONTRACT], "postgres,redis"),
+        ("apps/api", ["tests/contracts/test_link.py"], EVERY_SERVICE),
+        (".", ["apps/api/tests/contracts/test_gone.py"], EVERY_SERVICE),
+        (".", [], EVERY_SERVICE),
+    ],
+)
+def test_rabbitmq_is_left_out_only_when_every_path_is_a_contract_test(
+    tmp_path: Path, caller: str, args: list[str], started: str
+) -> None:
+    for name in ("scripts/ci", "scripts/dev"):
+        (tmp_path / name).mkdir(parents=True)
+    for test in (CONTRACT, BROKER):
+        path = tmp_path / "apps/api" / test
+        path.parent.mkdir(parents=True)
+        path.write_text("")
+    (tmp_path / "apps/api/tests/contracts/test_link.py").symlink_to(tmp_path / "apps/api" / BROKER)
+    shutil.copy(SCRIPT.with_name("test-one-services.sh"), tmp_path / "scripts/dev")
+    (tmp_path / "scripts/ci/test-services.sh").write_text(
+        'echo "${GAIA_TEST_SERVICES_ONLY:-all}"; printf "%s\\n" "$@"\n'
+    )
+    kept = {k: v for k, v in os.environ.items() if k != "GAIA_TEST_SERVICES_ONLY"}
+    done = subprocess.run(
+        ["bash", str(tmp_path / "scripts/dev/test-one-services.sh"), *args],
+        cwd=tmp_path,
+        env={**kept, "MISE_ORIGINAL_CWD": str(tmp_path / caller)},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    services, *command = done.stdout.splitlines()
+    assert services == started
+    assert command[2:] == ["bash", str(tmp_path / "scripts/dev/test-one.sh"), *args]

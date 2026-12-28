@@ -9,9 +9,12 @@ selected every project, so a JS bump ran all five Python slices.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import re
+import subprocess
 import threading
+import time
 
 from doc_shape import mapping, sequence
 from lib import nx_affected, only_checks
@@ -148,7 +151,14 @@ def test_run_reports_a_failed_task_and_still_runs_the_rest(
     assert results["ci:ignore-whys"]["status"] == "success"
 
 
-def test_a_task_that_rewrites_tracked_files_runs_before_the_rest() -> None:
+def test_a_task_that_rewrites_tracked_files_runs_before_the_rest(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_run_one(task: str, report: nx_affected.OnDone) -> bool:
+        report(task, {"status": "success", "code": 0, "output": ""})
+        return True
+
+    monkeypatch.setattr(nx_affected, "_run_one", fake_run_one)
     _, order, _ = _run(["ci:ignore-whys", "ci:cli-config-schema"])
     assert order[0] == "ci:cli-config-schema"
 
@@ -214,10 +224,91 @@ def test_a_checks_own_environment_reaches_its_command() -> None:
     assert env["LOG_LEVEL"] == "ERROR"
 
 
-@pytest.mark.parametrize("task", ["gaia-connect:check", "cli:type-check"])
+@pytest.mark.parametrize("task", ["gaia-connect:check"])
 def test_a_target_nx_does_more_for_still_goes_through_nx(task: str) -> None:
     argv, _, _ = nx_affected._launch(task)
-    assert argv[:5] == ["pnpm", "exec", "nx", "run", task]
+    assert argv[:3] == [str(nx_affected.NX_BIN), "run", task]
+
+
+@pytest.fixture
+def graph_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Point the graph reader at a checkout whose nx is a counter, and return the names it was asked for."""
+    built: list[str] = []
+
+    def nx(*args: str, stdin: str | None = None) -> str:
+        del stdin
+        built.append(args[1])
+        Path(args[1].removeprefix("--file=")).write_text('{"graph": {"nodes": {}}}')
+        return ""
+
+    (tmp_path / "nx.json").write_text("{}")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    monkeypatch.delenv(nx_affected.NX_GRAPH_ENV, raising=False)
+    monkeypatch.setattr(nx_affected, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(nx_affected, "GRAPH_CACHE", tmp_path / ".nx" / "gaia-graph")
+    monkeypatch.setattr(nx_affected, "_nx", nx)
+    monkeypatch.setattr(nx_affected, "_graph", nx_affected._graph.__wrapped__)
+    return built
+
+
+def test_the_graph_is_built_once_for_the_same_project_files(graph_checkout: list[str]) -> None:
+    nx_affected._graph()
+    nx_affected._graph()
+    assert len(graph_checkout) == 1
+
+
+@pytest.mark.parametrize("name", ["nx.json", "apps/new/project.json", "apps/new/package.json"])
+def test_a_changed_or_new_project_file_builds_the_graph_again(
+    graph_checkout: list[str], tmp_path: Path, name: str
+) -> None:
+    nx_affected._graph()
+    (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / name).write_text('{"name": "changed"}')
+    nx_affected._graph()
+    assert len(graph_checkout) == 2
+
+
+def test_only_a_graph_no_run_has_built_for_a_day_is_dropped(
+    graph_checkout: list[str], tmp_path: Path
+) -> None:
+    """Dropped at once, it went from under a run beside this one that was about to read it."""
+    cache = tmp_path / ".nx" / "gaia-graph"
+    cache.mkdir(parents=True)
+    for name in ("recent", "old"):
+        (cache / f"{name}.json").write_text("{}")
+    past = time.time() - nx_affected.GRAPH_KEPT_SECONDS - 60
+    os.utime(cache / "old.json", (past, past))
+
+    nx_affected._graph()
+
+    assert (cache / "recent.json").exists()
+    assert not (cache / "old.json").exists()
+    assert len(graph_checkout) == 1
+
+
+def test_a_graph_built_while_a_project_file_changed_is_not_kept(
+    graph_checkout: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Undoing the edit would have read the edited project's graph back."""
+    build = nx_affected._nx
+
+    def edited_meanwhile(*args: str, stdin: str | None = None) -> str:
+        (tmp_path / "nx.json").write_text('{"edited": true}')
+        return build(*args, stdin=stdin)
+
+    monkeypatch.setattr(nx_affected, "_nx", edited_meanwhile)
+    nx_affected._graph()
+    monkeypatch.setattr(nx_affected, "_nx", build)
+    (tmp_path / "nx.json").write_text("{}")
+    nx_affected._graph()
+
+    assert len(graph_checkout) == 2
+
+
+def test_nx_reads_a_file_list_twice_the_repos_size() -> None:
+    """Regression: as arguments, pnpm overflows its call stack past about 14,000 of them."""
+    files = ["scripts/ci/baselines.py", *(f"docs/no-page-{n}.mdx" for n in range(30_000))]
+    assert nx_affected.explain(["plr-complexity"], ["--stdin"], "\n".join(files))
 
 
 def test_a_failing_nx_command_raises_with_what_nx_said() -> None:

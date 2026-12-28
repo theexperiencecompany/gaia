@@ -58,6 +58,7 @@ from app.models.agent_models import (
 from app.services.workflow.knowledge import build_connected_integrations_hint
 from app.services.workflow.subagent_output import parse_subagent_response
 from app.services.workflow.workflow_utils import unknown_integration_ids
+from app.utils.checkpoint_threads import workflow_thread_id
 from shared.py.wide_events import log
 
 # How many times to hand a validation error back to the agent and let it re-emit a
@@ -193,7 +194,7 @@ class WorkflowSubagentRunner:
         subagent_graph = await get_workflow_subagent()
 
         # Build config
-        subagent_thread_id = f"workflow_{thread_id}"
+        subagent_thread_id = workflow_thread_id(thread_id)
 
         user: AgentUserContext = {
             "user_id": user_id,

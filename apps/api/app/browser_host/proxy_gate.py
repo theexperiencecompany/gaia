@@ -16,6 +16,7 @@ from typing import Any, cast
 
 from pydantic import ValidationError
 
+from app.browser_host.attaching import FileParts, FileRefused, HeldFile, SessionFiles
 from app.browser_host.cdp_mux import (
     CdpCommandError,
     CdpFrame,
@@ -58,6 +59,7 @@ from app.browser_host.irreversible import (
 from app.browser_host.page_inspector import GateUnreadable, Located, PageInspector
 from app.browser_host.sandbox_wire import (
     CALL_FUNCTION_METHOD,
+    FILE_PART_METHOD,
     MOUSE_PRESSED,
     PICK_VALUE_FUNCTION,
     REFUSAL_KEY,
@@ -66,7 +68,7 @@ from app.browser_host.sandbox_wire import (
 )
 from app.browser_host.shared_clipboard import MIDDLE_BUTTON, pastes
 from app.browser_host.user_only import typed_by_gaia_only, user_only_step
-from app.constants.browser import CHANGING_PAGE_JS, SECRET_PAGE_READ
+from app.constants.browser import CHANGING_PAGE_JS, SECRET_PAGE_READ, IrreversibleKind
 
 #: Held page JavaScript on a page with a password or one-time-code field: the user approves it.
 JS_ON_TYPED_ONLY_PAGE = "Run page JavaScript on a page with a password or one-time-code field"
@@ -92,6 +94,8 @@ TYPED_ONLY_SUMMARY = (
 Send = Callable[[CdpFrame], Awaitable[CdpFrame]]
 #: What the gate cannot read the page through: it refuses the command (fails closed).
 _UNREADABLE = (CdpCommandError, GateUnreadable, ValidationError, CDPTimeoutError)
+#: Hands a file field the files at these paths, as picking them in a file dialog does.
+SET_FILES_METHOD = "DOM.setFileInputFiles"
 #: The clipboard is the engine's, so it can hold what another user copied.
 PASTE_REFUSED = "Pasting is not available in this browser; type the text instead"
 MIDDLE_CLICK_REFUSED = (
@@ -163,6 +167,7 @@ class CdpGate:
         mux: CdpMux,
         record: GateRecord,
         secret_documents: set[SecretDocument],
+        files: SessionFiles,
         send: Send,
     ) -> None:
         self._inspect = PageInspector(mux)
@@ -174,6 +179,8 @@ class CdpGate:
         # CDP session -> the page target it drives, from the engine's attach events.
         self._pages: dict[str, str] = {}
         self._dialog_waiters: list[asyncio.Future[OpenDialog]] = []
+        self._parts = FileParts()
+        self._files = files
 
     async def close(self) -> None:
         """Release what the gate attached to read the page."""
@@ -223,17 +230,10 @@ class CdpGate:
                     return await self._reload(command, message)
                 case CdpRule.EVALUATE:
                     return await self._evaluate(command, message)
-                case CdpRule.POINTER:
-                    refusal = await self._check_pointer(command)
-                case CdpRule.KEY:
-                    refusal = await self._check_key(command)
-                case CdpRule.TYPE:
-                    refusal = await self._check_typing(command)
-                case CdpRule.DIALOG:
-                    refusal = self._check_dialog(command)
+                case CdpRule.FILE:
+                    return await self._file(command)
                 case _:
-                    # A batch's focus, scroll and box reads come here too: nothing the gate decides.
-                    refusal = None
+                    refusal = await self._check_input(command)
         except _UNREADABLE as exc:
             return self._refuse_unreadable(exc)
         if refusal is not None:
@@ -242,6 +242,22 @@ class CdpGate:
             return await self._send(message)
         finally:
             self._dispatched(command)
+
+    async def _check_input(self, command: GatedCommand) -> Refusal | None:
+        """Return why a press, a key, typing or a dialog's answer is stopped; None when it may go through."""
+        match rule_for(command.method):
+            case CdpRule.POINTER:
+                refusal = await self._check_pointer(command)
+            case CdpRule.KEY:
+                refusal = await self._check_key(command)
+            case CdpRule.TYPE:
+                refusal = await self._check_typing(command)
+            case CdpRule.DIALOG:
+                refusal = self._check_dialog(command)
+            case _:
+                # A batch's focus, scroll and box reads come here too: nothing the gate decides.
+                refusal = None
+        return refusal
 
     async def _reload(self, command: GatedCommand, message: CdpFrame) -> CdpFrame:
         """Reload as a load of the page's address, which never re-posts a form."""
@@ -270,6 +286,42 @@ class CdpGate:
                 session, JS_ON_TYPED_ONLY_PAGE, code, key, RefusalKind.NEEDS_APPROVAL
             )
         return await self._hold_code(session, CHANGING_PAGE_JS, code, key)
+
+    async def _file(self, command: GatedCommand) -> CdpFrame | Refusal:
+        """Keep one more part of a file, or attach the file the parts make up."""
+        try:
+            if command.method == FILE_PART_METHOD:
+                return {"result": {"held": self._parts.add(command.params.data)}}
+            file = self._parts.take(command.params.name)
+        except FileRefused as exc:
+            return self._record.refuse(RefusalKind.FORBIDDEN, str(exc))
+        return await self._attach(command, file)
+
+    async def _attach(self, command: GatedCommand, file: HeldFile) -> CdpFrame | Refusal:
+        """Put a file in a field once the user approved exactly that file there: a site may take it at once."""
+        session, field = command.session_id, command.params.object_id or ""
+        node = await self._inspect.node_of(field, session)
+        key = PermitKey(self._page(session), PermitAction.ATTACH, f"{node}:{file.digest}")
+        if not self._record.take(key):
+            return self._record.refuse(
+                RefusalKind.NEEDS_APPROVAL,
+                file.summary,
+                url=await self._inspect.url(session),
+                step=IrreversibleKind.SEND,
+                permit=key,
+            )
+        kept = await self._inspect.kept_files(field, session)
+        await asyncio.to_thread(self._files.put, file)
+        return await self._send(
+            {
+                "method": SET_FILES_METHOD,
+                "sessionId": session,
+                "params": {
+                    "objectId": field,
+                    "files": self._files.paths([*kept, file.name]),
+                },
+            }
+        )
 
     async def _hold_secret_read(self, session: str, code: str) -> Refusal | None:
         """Hold page JavaScript, reads included, on a document GAIA typed a secret into until GAIA checks it."""
@@ -400,6 +452,7 @@ class CdpGate:
             ]
             if form
             else [],
+            "form_sends": form.sends if form else "",
             "form_button": form.default_button.label if form and form.default_button else "",
             "page_title": near.title,
             "text_around": near.around,

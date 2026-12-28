@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from dataclasses import replace
+import json
 import os
 from pathlib import Path
 import shutil
@@ -22,6 +24,16 @@ nx_affected = gaia_verify.nx_affected
 NX_AFFECTED_PY = Path(nx_affected.__file__)
 TASK = "ci:file-size"
 CHANGED = "apps/bots/src/report,format.mjs"
+CHECK = nx_affected.Check(
+    task=TASK,
+    job="lint-node",
+    check="file-size",
+    area="node",
+    events=None,
+    branch=None,
+    reuse=True,
+    runner="nx",
+)
 
 
 @pytest.fixture(autouse=True)
@@ -43,25 +55,37 @@ def handed_files(task: str) -> str:
     ).stdout
 
 
+def _repo_with_the_change(root: Path) -> None:
+    """Make root a repository whose origin/master is its only commit, with CHANGED uncommitted."""
+    if (root / ".git").exists():
+        return
+    git = ("git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.com")
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "base"], check=True)
+    subprocess.run([*git, "update-ref", "refs/remotes/origin/master", "HEAD"], check=True)
+    (root / ".git/info/exclude").write_text(f"{gaia_verify.LOG_ROOT}/\n")
+    (root / CHANGED).parent.mkdir(parents=True)
+    (root / CHANGED).write_text("one")
+
+
+def _commit_the_change(root: Path) -> None:
+    git = ("git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.com")
+    subprocess.run([*git, "add", CHANGED], check=True)
+    subprocess.run([*git, "commit", "-qm", "the change"], check=True)
+
+
 def run_ci_local(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     *argv: str,
     selects: list[str | None] | None = None,
+    while_it_runs: Callable[[], None] = lambda: None,
+    status: str = "success",
+    check: nx_affected.Check = CHECK,
 ) -> dict[str, str]:
     """Run main() over a branch that changed one .mjs file; return what each check that ran was handed."""
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    _repo_with_the_change(tmp_path)
     monkeypatch.chdir(tmp_path)
-    check = nx_affected.Check(
-        task=TASK,
-        job="lint-node",
-        check="file-size",
-        area="node",
-        events=None,
-        branch=None,
-        reuse=True,
-        runner="nx",
-    )
     reasons = [{"kind": "input-file", "file": CHANGED, "pattern": "{workspaceRoot}/**/*.mjs"}]
     monkeypatch.setattr(nx_affected, "checks", lambda: {TASK: check})
 
@@ -71,7 +95,7 @@ def run_ci_local(
         return nx_affected.Selection({TASK: reasons})
 
     monkeypatch.setattr(nx_affected, "select", fake_select)
-    monkeypatch.setattr(gaia_verify, "changed_files", lambda _root, _base: [CHANGED])
+    monkeypatch.setattr(nx_affected, "env_inputs", lambda: ["GAIA_TS_CHECKER"])
     monkeypatch.setattr(gaia_verify, "_nx_parallel", lambda _root: 1)
     monkeypatch.setenv("GH_BASE", "origin/master")
     handed: dict[str, str] = {}
@@ -79,12 +103,13 @@ def run_ci_local(
     def fake_run(tasks: list[str], _parallel: int, on_done: nx_affected.OnDone) -> bool:
         for task in tasks:
             handed[task] = handed_files(task)
-            on_done(task, {"status": "success", "code": 0, "output": ""})
+            while_it_runs()
+            on_done(task, {"status": status, "code": 0, "output": ""})
         return True
 
     monkeypatch.setattr(nx_affected, "run", fake_run)
     monkeypatch.setattr(sys, "argv", ["gaia_verify.py", *argv])
-    assert gaia_verify.main() == 0
+    assert gaia_verify.main() == (0 if status == "success" else 1)
     return handed
 
 
@@ -140,11 +165,118 @@ def test_each_run_writes_its_verdicts_under_its_own_log_dir(
     assert verdicts.parent.name != "verdicts"
 
 
+def test_a_check_that_passed_on_these_changes_is_not_run_again(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Regression: the pre-push hook ran for 9 minutes what `mise ci:local` had just passed."""
+    assert TASK in run_ci_local(monkeypatch, tmp_path)
+    assert run_ci_local(monkeypatch, tmp_path) == {}
+    assert TASK in run_ci_local(monkeypatch, tmp_path, "--fresh")
+    assert TASK in run_ci_local(monkeypatch, tmp_path, "--only", "file-size")
+
+
+def test_an_edit_to_a_file_the_check_reads_runs_it_again(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    run_ci_local(monkeypatch, tmp_path)
+    (tmp_path / CHANGED).write_text("two")
+    assert TASK in run_ci_local(monkeypatch, tmp_path)
+
+
+def test_a_deleted_file_runs_the_check_again(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _repo_with_the_change(tmp_path)
+    _commit_the_change(tmp_path)
+    run_ci_local(monkeypatch, tmp_path)
+    (tmp_path / CHANGED).unlink()
+    assert TASK in run_ci_local(monkeypatch, tmp_path)
+
+
+def test_a_failed_check_runs_again(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    run_ci_local(monkeypatch, tmp_path, status="failure")
+    assert TASK in run_ci_local(monkeypatch, tmp_path)
+
+
+def test_a_file_edited_while_the_check_ran_is_not_called_passed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    edited = tmp_path / CHANGED
+    run_ci_local(monkeypatch, tmp_path, while_it_runs=lambda: edited.write_text("mid-run") and None)
+    assert TASK in run_ci_local(monkeypatch, tmp_path)
+    edited.write_text("one")
+    assert TASK in run_ci_local(monkeypatch, tmp_path)
+
+
+def test_a_check_that_reads_the_environment_runs_again_when_it_changed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    run_ci_local(monkeypatch, tmp_path)
+    monkeypatch.setenv("GAIA_TS_CHECKER", "tsc")
+    assert TASK in run_ci_local(monkeypatch, tmp_path)
+
+
+def test_the_secret_scan_runs_again_once_the_scanned_file_is_committed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Gitleaks reads base..HEAD: it passes on a secret nothing has committed yet."""
+    scan = replace(CHECK, reads_commits=True)
+    assert TASK in run_ci_local(monkeypatch, tmp_path, check=scan)
+    assert run_ci_local(monkeypatch, tmp_path, check=scan) == {}
+    _commit_the_change(tmp_path)
+    assert TASK in run_ci_local(monkeypatch, tmp_path, check=scan)
+
+
+def test_gitleaks_is_marked_as_reading_commits() -> None:
+    targets = json.loads((REPO_ROOT / "tools/ci/project.json").read_text())["targets"]
+    assert targets["gitleaks"]["metadata"]["ci"]["reads_commits"] is True
+
+
+def test_a_file_that_became_changed_during_the_run_keeps_the_pass_from_being_kept(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The check may have read it, and its key names only the files changed at the start."""
+    other = tmp_path / "other.txt"
+    run_ci_local(monkeypatch, tmp_path, while_it_runs=lambda: other.write_text("x") and None)
+    other.unlink()
+    assert TASK in run_ci_local(monkeypatch, tmp_path)
+
+
+@pytest.mark.parametrize("forced", [("--fresh",), ("--only", "file-size")])
+def test_a_forced_run_that_fails_takes_the_earlier_pass_away(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, forced: tuple[str, ...]
+) -> None:
+    run_ci_local(monkeypatch, tmp_path)
+    run_ci_local(monkeypatch, tmp_path, *forced, status="failure")
+    assert TASK in run_ci_local(monkeypatch, tmp_path)
+
+
+def test_a_suite_runs_locally_only_when_its_own_code_changed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Regression: every push ran the 5-minute harness suite and the 8-minute protocol models."""
+    assert (
+        run_ci_local(monkeypatch, tmp_path, check=replace(CHECK, local_paths=("scripts/",))) == {}
+    )
+    assert TASK in run_ci_local(
+        monkeypatch,
+        tmp_path,
+        "--only",
+        "file-size",
+        check=replace(CHECK, local_paths=("scripts/",)),
+    )
+    assert TASK in run_ci_local(
+        monkeypatch, tmp_path, "--fresh", check=replace(CHECK, local_paths=("apps/bots/",))
+    )
+
+
 def _checkout_without_node_modules(tmp_path: Path) -> Path:
     """Build a git checkout carrying ci:local and the nx lib it reads, and no node_modules."""
     root = tmp_path / "checkout"
     for rel in (
         "scripts/dev/gaia_verify.py",
+        "scripts/ci/lib/local_passes.py",
+        "scripts/ci/lib/local_store.py",
         "scripts/ci/lib/nx_affected.py",
         "scripts/ci/lib/only_checks.py",
     ):
@@ -157,10 +289,13 @@ def _checkout_without_node_modules(tmp_path: Path) -> Path:
 def test_ci_local_without_node_modules_names_the_install_command(tmp_path: Path) -> None:
     """Regression: a fresh worktree got a CalledProcessError traceback from `nx graph`."""
     root = _checkout_without_node_modules(tmp_path)
+    # Strip any CI-inherited NX_GRAPH_FILE so the fresh checkout actually attempts `nx graph`.
+    env = {k: v for k, v in os.environ.items() if k != nx_affected.NX_GRAPH_ENV}
 
     process = subprocess.run(
         [sys.executable, str(root / "scripts" / "dev" / "gaia_verify.py"), "--list"],
         cwd=root,
+        env=env,
         capture_output=True,
         text=True,
         check=False,

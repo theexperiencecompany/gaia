@@ -63,6 +63,8 @@ class ScriptCommand:
     script: str
     cwd: str
     timeout_seconds: int
+    #: The sandbox user it runs as; None is the sandbox's own.
+    user: str | None = None
 
 
 @dataclass(frozen=True)
@@ -225,6 +227,7 @@ async def run_foreground(
             command.script,
             cwd=command.cwd,
             envs=envs or {},
+            user=command.user,
             on_stdout=on_stdout,
             on_stderr=on_stderr,
             timeout=command.timeout_seconds,
@@ -290,6 +293,7 @@ async def run_script(
         run_id=run_id,
         scoped_tool_names=None,
         effect=None,
+        apps_read_only=False,
         app=AppRun(grant_id=grant_id),
     )
     try:

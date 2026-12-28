@@ -57,32 +57,47 @@ export function classesIn(selector: string): string[] {
   );
 }
 
+// base.css is static within a worker process, so memoize per-candidate lookup
+// to avoid recompiling Tailwind across every route in styled-routes.e2e.ts.
+const resolvedUtilities = new Map<string, boolean>();
+
 /** The candidates Tailwind emits a rule for under base.css's theme, variants and plugins. */
 export async function tailwindUtilities(
   candidates: string[],
 ): Promise<Set<string>> {
-  const dir = mkdtempSync(path.join(tmpdir(), "tw-candidates-"));
-  try {
-    const scanned = path.join(dir, "candidates.html");
-    writeFileSync(scanned, candidates.join("\n"));
-    const probe = [
-      `@reference "${BASE_CSS}";`,
-      `@source "${scanned}";`,
-      "@tailwind utilities;",
-    ].join("\n");
-    const { root } = await postcss([
-      tailwind({ base: dir, optimize: false }),
-    ]).process(probe, { from: path.join(dir, "probe.css") });
-    // Unoptimized, a utility is one top-level rule on its own class, its variants nested inside.
-    const emitted = new Set<string>();
-    for (const node of root.nodes) {
-      const lone = node.type === "rule" && LONE_CLASS.exec(node.selector ?? "");
-      if (lone) emitted.add(unescapeIdent(lone[1]));
+  const unseen = [...new Set(candidates)].filter(
+    (candidate) => !resolvedUtilities.has(candidate),
+  );
+  if (unseen.length > 0) {
+    const dir = mkdtempSync(path.join(tmpdir(), "tw-candidates-"));
+    try {
+      const scanned = path.join(dir, "candidates.html");
+      writeFileSync(scanned, unseen.join("\n"));
+      const probe = [
+        `@reference "${BASE_CSS}";`,
+        `@source "${scanned}";`,
+        "@tailwind utilities;",
+      ].join("\n");
+      const { root } = await postcss([
+        tailwind({ base: dir, optimize: false }),
+      ]).process(probe, { from: path.join(dir, "probe.css") });
+      // Unoptimized, a utility is one top-level rule on its own class, its variants nested inside.
+      const emitted = new Set<string>();
+      for (const node of root.nodes) {
+        const lone =
+          node.type === "rule" && LONE_CLASS.exec(node.selector ?? "");
+        if (lone) emitted.add(unescapeIdent(lone[1]));
+      }
+      for (const candidate of unseen) {
+        resolvedUtilities.set(candidate, emitted.has(candidate));
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
-    return new Set(candidates.filter((candidate) => emitted.has(candidate)));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
   }
+  return new Set(
+    candidates.filter((candidate) => resolvedUtilities.get(candidate)),
+  );
 }
 
 /** What a loaded page rendered: every class on an element, and every style rule's selector. */

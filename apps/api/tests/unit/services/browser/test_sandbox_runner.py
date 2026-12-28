@@ -37,6 +37,7 @@ from app.services.browser.sandbox_runner import (
     prepare_sandbox,
     run_cell,
 )
+from app.services.sandbox.hidden_memories import hide_memories
 from app.services.sandbox.local_sandbox import LocalDockerSandbox
 from tests.helpers import captured_wide_event
 from tests.unit.services.browser.conftest import host_session
@@ -117,6 +118,7 @@ class _Sandbox:
         self.written: dict[str, str] = {}
         self.foreground: list[str] = []
         self.foreground_timeouts: dict[str, float | None] = {}
+        self.foreground_users: dict[str, str | None] = {}
         self.handles: list[tuple[str, dict[str, Any], _Handle]] = []
         self.files = SimpleNamespace(write=self._write)
         self.commands = SimpleNamespace(run=self._run)
@@ -127,6 +129,7 @@ class _Sandbox:
     async def _run(self, cmd: str, **kw: Any) -> SimpleNamespace | _Handle:
         if not kw.get("background"):
             self.foreground.append(cmd)
+            self.foreground_users[cmd] = kw.get("user")
             self.foreground_timeouts[cmd] = kw.get("timeout")
             log = SANDBOX_BROWSER_LOG_DIR / "s1.log"
             tail = cmd == f"tail -n {sandbox_runner._LOG_TAIL_LINES} {log} || true"
@@ -269,7 +272,7 @@ async def test_a_runner_started_ahead_serves_the_first_cell_without_a_restart(
 ) -> None:
     fake = sandbox([[_line(_RESULT)]])
 
-    await sandbox_runner.start_cell_runner("u1", "c1", host_session())
+    await sandbox_runner.start_cell_runner("u1", "c1", host_session(), hide_memories=False)
     result = await run_cell("u1", "c1", host_session(), "1", _no_questions)
 
     assert result.output == "42"
@@ -284,6 +287,8 @@ async def test_the_runner_cleanup_matches_runners_but_not_its_own_shell(sandbox:
     await run_cell("u1", "c1", host_session(), "1", _no_questions)
 
     cleanup = next(cmd for cmd in fake.foreground if "pkill" in cmd)
+    # The sandbox user cannot see a runner that was started with the memory folders hidden.
+    assert fake.foreground_users[cleanup] == "root"
     words = shlex.split(cleanup)
     pattern = words[words.index("-f") + 1]
     runner = f"{SANDBOX_BROWSER_PYTHON} {SANDBOX_BROWSER_RUNNER} serve c1 s0 --idle-seconds 9"
@@ -360,7 +365,7 @@ async def test_a_line_that_lands_in_the_same_turn_as_the_exit_is_read_not_lost()
 
 def test_a_navigation_cell_opens_the_url_as_a_python_string_whatever_it_holds() -> None:
     assert sandbox_runner.navigation_cell('https://a.test/?q="x"') == (
-        'goto_url("https://a.test/?q=\\"x\\"")\n_ = wait_for_load()'
+        '_ = goto_url("https://a.test/?q=\\"x\\"")'
     )
 
 
@@ -452,3 +457,19 @@ async def test_a_cell_that_never_answers_is_ended_at_its_budget(
         await run_cell("u1", "c1", host_session(), "1", _no_questions)
 
     assert fake.handles[0][2].killed
+
+
+@pytest.mark.parametrize("ahead", [True, False], ids=["started ahead", "started by a cell"])
+async def test_with_memories_off_the_runner_its_cells_run_in_cannot_see_the_memory_folders(
+    sandbox: Any, ahead: bool
+) -> None:
+    fake = sandbox([[_line(_RESULT)]] if ahead else [[_line({"down": True})], [_line(_RESULT)]])
+
+    if ahead:
+        await sandbox_runner.start_cell_runner("u1", "c1", host_session(), hide_memories=True)
+    await run_cell("u1", "c1", host_session(), "1", _no_questions, hide_memories=True)
+
+    [(command, options)] = [(cmd, kw) for cmd, kw, _ in fake.handles if " serve " in cmd]
+    serve = shlex.split(shlex.split(command)[-1])[-1]
+    assert serve.startswith(f"{SANDBOX_BROWSER_PYTHON} {SANDBOX_BROWSER_RUNNER} serve c1 s1 ")
+    assert (command, options["user"]) == (hide_memories(serve), "root")

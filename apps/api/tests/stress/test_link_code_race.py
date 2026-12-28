@@ -78,10 +78,10 @@ def _body(code: str) -> RedeemLinkCodeRequest:
 
 
 def _request() -> Any:
-    """Build a bot request whose headers carry nothing to cross-check the body against."""
+    """Build a bot request whose headers name the account the body is for."""
     request = AsyncMock()
-    request.state.bot_platform = None
-    request.state.bot_platform_user_id = None
+    request.state.bot_platform = "telegram"
+    request.state.bot_platform_user_id = "TG42"
     return request
 
 

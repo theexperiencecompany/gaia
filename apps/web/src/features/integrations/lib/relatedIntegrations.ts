@@ -1,4 +1,8 @@
-import type { CommunityIntegration } from "@/features/integrations/types";
+import type { SimilarApp } from "@shared/api/generated";
+import type {
+  CommunityIntegration,
+  PublicIntegrationResponse,
+} from "@/features/integrations/types";
 import { itemsAfter } from "@/lib/circularNeighbours";
 
 /** How many related integrations a marketplace page links. */
@@ -46,4 +50,15 @@ export function relatedIntegrations<T extends Placed>(
   return [...new Map(pool.map((item) => [item.slug, item])).values()]
     .filter((item) => item.slug !== current.slug)
     .slice(0, limit);
+}
+
+/** The apps a marketplace page links as similar: the API's matches by what the apps do, else its neighbours. */
+export function similarApps(
+  current: PublicIntegrationResponse,
+  native: readonly CommunityIntegration[],
+  community: readonly CommunityIntegration[],
+): readonly SimilarApp[] {
+  return current.similar?.length
+    ? current.similar
+    : relatedIntegrations(current, native, community);
 }

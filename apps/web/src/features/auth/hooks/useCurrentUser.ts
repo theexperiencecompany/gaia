@@ -92,7 +92,7 @@ export const useCurrentUser = (): UserInfo | undefined => {
   return hydrated ? data : undefined;
 };
 
-export const isUnauthorized = (error: Error | null): boolean =>
+export const isUnauthorized = (error: unknown): boolean =>
   error instanceof ApiError && error.status === HTTP_UNAUTHORIZED;
 
 /** True once /me answered 401: signed out, as opposed to a user not loaded yet. */
@@ -124,16 +124,32 @@ export const useCurrentUserIsFresh = (): boolean => {
 };
 
 /**
+ * The account's email once `/me` has answered in this page session. A page that
+ * asks someone to confirm which account they act on must not name a persisted one.
+ */
+export const useConfirmedEmail = (): string | undefined => {
+  const user = useCurrentUser();
+  const isFresh = useCurrentUserIsFresh();
+  return isFresh ? (user?.email ?? undefined) : undefined;
+};
+
+/**
  * Merge a server-confirmed partial payload into the cached user. A no-op when
  * nothing is cached yet — there is no user to patch, and inventing one would
- * fabricate a half-empty record the server never sent.
+ * fabricate a half-empty record the server never sent. The entry keeps its age:
+ * a patch does not say which account `/me` would answer with.
  */
 export const patchCurrentUser = (
   queryClient: QueryClient,
   patch: Partial<UserInfo>,
 ): void => {
-  queryClient.setQueryData<UserInfo>(CURRENT_USER_QUERY_KEY, (previous) =>
-    previous ? { ...previous, ...patch } : previous,
+  queryClient.setQueryData<UserInfo>(
+    CURRENT_USER_QUERY_KEY,
+    (previous) => (previous ? { ...previous, ...patch } : previous),
+    {
+      updatedAt: queryClient.getQueryState(CURRENT_USER_QUERY_KEY)
+        ?.dataUpdatedAt,
+    },
   );
 };
 

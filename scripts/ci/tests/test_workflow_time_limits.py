@@ -2,12 +2,20 @@
 
 from pathlib import Path
 
+from lib import ci_speed
 import pytest
 import yaml
 
 WORKFLOWS = Path(__file__).resolve().parents[3] / ".github" / "workflows"
-# The workflows a merge batch runs: held to the tightest ceiling (MAX_MINUTES).
-CHECKED = ("ci.yml", "web-build.yml", "e2e-agentic.yml", "selfhost-e2e.yml", "desktop-pr-build.yml")
+# The workflows a merge batch or visual audit runs: held to the tightest ceiling (MAX_MINUTES).
+CHECKED = (
+    "ci.yml",
+    "web-build.yml",
+    "e2e-agentic.yml",
+    "selfhost-e2e.yml",
+    "desktop-pr-build.yml",
+    "web-screens.yml",
+)
 MAX_MINUTES = 20
 # Deploy, release, and scheduled workflows must still declare explicit caps (no 6-hour defaults).
 OTHER_WORKFLOW_MAX_MINUTES = 90
@@ -15,7 +23,7 @@ OTHER_WORKFLOW_MAX_MINUTES = 90
 LONGER = {
     "obscura-bin": 60,  # a cold browser build takes tens of minutes; advisory
     "test-mutation": 35,  # its plan already budgets every shard
-    "selfhost-e2e": 28,  # builds every image; 14 min at worst, 18 with cold caches
+    "selfhost-e2e": 18,  # builds every image; 4-5 min warm, headroom for cold layers
 }
 HOW_TO_FIX = (
     "make the job faster instead of raising its cap. Usual causes: a test that sleeps or starts "
@@ -75,7 +83,36 @@ def test_no_test_slice_may_take_longer_than_its_limit() -> None:
         (WORKFLOWS.parents[1] / "scripts" / "ci" / "lib" / "test-slices.json").read_text()
     )["slices"]
 
-    # The browser slice is advisory and drives real pages.
-    over = {s["name"] for s in slices if int(s["timeout_minutes"]) > MAX_MINUTES} - {"browser"}
+    over = {s["name"] for s in slices if int(s["timeout_minutes"]) > MAX_MINUTES}
 
     assert not over, f"{sorted(over)}: {HOW_TO_FIX}"
+
+
+# Bookkeeping jobs under quality-gate that only aggregate artifacts (~30s).
+EXEMPT_FROM_SPEED_BUDGET = frozenset({"coverage"})
+# Workflow job id -> prefix in ci_speed.BUDGET_SECONDS when matrix names differ from the job id.
+BUDGET_PREFIX_OVERRIDES = {
+    "test-mutation": "mutation",
+}
+
+
+def test_every_gated_ci_job_has_a_speed_budget() -> None:
+    """Every job gated by quality-gate must declare a ratcheted ceiling in ci_speed.BUDGET_SECONDS."""
+    ci_doc = yaml.safe_load((WORKFLOWS / "ci.yml").read_text())
+    gated = ci_doc["jobs"]["quality-gate"]["needs"]
+    queue_keys = [
+        key.removeprefix(f"{ci_speed.QUEUE}: ")
+        for key in ci_speed.BUDGET_SECONDS
+        if key.startswith(f"{ci_speed.QUEUE}: ")
+    ]
+    missing = []
+    for job in gated:
+        if job in EXEMPT_FROM_SPEED_BUDGET:
+            continue
+        prefix = BUDGET_PREFIX_OVERRIDES.get(job, job)
+        if not any(k == prefix or k.startswith((f"{prefix} ", f"{prefix} /")) for k in queue_keys):
+            missing.append(job)
+    assert not missing, (
+        f"new or uncovered quality-gate job(s) missing from scripts/ci/lib/ci_speed.py BUDGET_SECONDS: "
+        f"{missing}"
+    )

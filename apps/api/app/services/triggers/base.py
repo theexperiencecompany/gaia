@@ -414,7 +414,8 @@ class TriggerHandler(ABC):
 
         Each handler's find_workflows() determines how to match: most match by
         trigger_id (stored in composio_trigger_ids), Gmail matches by user_id
-        (account-level triggers).
+        (account-level triggers). A match owned by someone other than the event's
+        user is dropped, whatever ids its row stores.
         """
         now_utc = datetime.now(UTC)
         trigger_ctx = TriggerContext(operation="dispatch", trigger_type=event_type)
@@ -436,10 +437,18 @@ class TriggerHandler(ABC):
 
         # Find matching workflows using handler's find_workflows method
         # Each handler decides what identifiers it needs (trigger_id, user_id, etc.)
+        matched = await self.find_workflows(event_type, trigger_id or "", data)
+        # Some Gmail poll deliveries name no user, so only a named one can rule a workflow out.
+        owned = [w for w in matched if not user_id or w.owner_id == user_id]
+        if len(owned) != len(matched):
+            log.warning(
+                "trigger_foreign_workflows_dropped",
+                event_type=event_type,
+                trigger_id=trigger_id,
+                dropped_count=len(matched) - len(owned),
+            )
         workflows = [
-            workflow
-            for workflow in await self.find_workflows(event_type, trigger_id or "", data)
-            if not await is_being_deleted(workflow.owner_id)
+            workflow for workflow in owned if not await is_being_deleted(workflow.owner_id)
         ]
         log.set_ns("trigger", matched_count=len(workflows))
 

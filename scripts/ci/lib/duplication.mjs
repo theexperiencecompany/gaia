@@ -21,6 +21,15 @@ const JSCPD_BIN = join(
   "../../../node_modules/.bin/jscpd",
 );
 
+/** The formats a clone of a changed line can be in: jscpd never matches Python to TypeScript. */
+function formatsReached(changed, formats) {
+  const python = changed.some((file) => file.endsWith(".py"));
+  const typescript = changed.some((file) => /\.[cm]?[jt]sx?$/.test(file));
+  // jscpd reads an empty list as every format it knows.
+  if (!python && !typescript) return formats;
+  return formats.filter((format) => (format === "python" ? python : typescript));
+}
+
 export async function cmdDuplication() {
   // GAIA_PR_BASE first: a stacked PR's payload names the trunk, not its parent,
   // and a merge_group's base is a commit, not a branch — `changes.sh base-rev`
@@ -94,7 +103,11 @@ export async function cmdDuplication() {
   const configPath = join(outDir, "jscpd.json");
   writeFileSync(
     configPath,
-    JSON.stringify({ ...config, ignore: [...config.ignore, ...gitIgnored] }),
+    JSON.stringify({
+      ...config,
+      format: formatsReached([...added.keys()], config.format),
+      ignore: [...config.ignore, ...gitIgnored],
+    }),
   );
   const { stderr } = await promisify(execFile)(
     JSCPD_BIN,

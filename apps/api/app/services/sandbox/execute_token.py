@@ -18,6 +18,7 @@ from typing import Self, TypeVar
 from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
 
 from app.config.settings import settings
+from app.constants.chat import TemporaryChat
 from app.constants.execute import SANDBOX_EXECUTE_TOKEN_SECRET_MIN_CHARS
 from app.models.execute_models import AllowedEffect
 from app.utils.errors import AppError
@@ -56,12 +57,17 @@ class ExecuteGrant(SandboxRunGrant):
     # Which sandbox instance the token was minted for — audit correlation; the
     # route cannot verify network origin, so this is a record, not a check.
     sandbox_id: str | None = None
+    # The kind of temporary chat the command ran in, so its calls are held to it; None is ordinary.
+    temporary: TemporaryChat | None = None
     # Minting agent tool space, confined as the in-graph proxy confines direct
     # calls; None is the executor space (whole registry).
     scoped_tool_names: list[str] | None
     # An agent run's reach, fixed at mint. None on an app's run, whose live grant decides, so
     # a release that required it refuses an app's token instead of reading it as GAIA's own.
     effect: AllowedEffect | None
+    # Whether an agent run may only read from the user's connected apps. No default: a token
+    # that says nothing must never read as one free to write.
+    apps_read_only: bool
     # The outside app whose run_code minted the token; None is an agent run of GAIA's own.
     # No default: an app's token must never read as GAIA's own.
     app: AppRun | None
@@ -107,7 +113,10 @@ def _sign(payload: bytes) -> str:
 def mint_execute_token(grant: ExecuteGrant, *, ttl_seconds: int) -> str:
     """Sign grant into a token that expires ttl_seconds from now."""
     claims = SandboxExecuteClaims(**grant.model_dump(), exp=_epoch_now() + ttl_seconds)
-    payload = base64.urlsafe_b64encode(claims.model_dump_json().encode()).decode()
+    payload = base64.urlsafe_b64encode(
+        # Unset fields stay out: a server still on the last release refuses a claim it does not know.
+        claims.model_dump_json(exclude_defaults=True).encode()
+    ).decode()
     return f"{payload}.{_sign(payload.encode())}"
 
 

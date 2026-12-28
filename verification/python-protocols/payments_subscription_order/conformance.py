@@ -58,6 +58,8 @@ OPERATION = {
     "owe": "pg.select",
     "finish": "pg.commit",
 }
+#: A read of the plan catalogue on the way to the insert; nothing here writes it, so no model step.
+PLAN_LOOKUP = "pg.select subscription_plans"
 #: Where the real code is for each model phase between steps.
 PHASE_AT = {
     **OPERATION,
@@ -80,6 +82,7 @@ async def replay(behaviour: Behaviour) -> None:
         await db.execute(
             "INSERT INTO users (id, email) VALUES ($1, $2)", USER_ID, "payer@example.com"
         )
+        await db.sell_pro_plan(DATA.product_id, START)
 
         async def take(step: Step) -> None:
             if step.action == "seed":
@@ -94,6 +97,8 @@ async def replay(behaviour: Behaviour) -> None:
                 await scheduler.crash(report)
             else:
                 await scheduler.step(report, OPERATION[step.action])
+                if scheduler.at(report) == PLAN_LOOKUP:
+                    await scheduler.step(report, PLAN_LOOKUP)
                 if step.action == "owe":
                     await scheduler.step(report, "pg.insert outbox")
 

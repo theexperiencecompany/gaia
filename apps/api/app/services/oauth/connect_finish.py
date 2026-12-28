@@ -26,6 +26,7 @@ from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
 from app.db.repositories.outbox import outbox_repository
 from app.helpers.mcp_helpers import get_mcp_oauth_redirect_uri
+from app.models.mcp_config import McpGrant
 from app.models.oauth_models import OAuthStateData
 from app.models.outbox_models import Owed, ProviderAccountRevoke
 from app.models.user_models import AuthenticatedUser
@@ -39,6 +40,7 @@ from app.services.oauth.composio_callback import (
     complete_composio_connection,
 )
 from app.services.oauth.oauth_state_service import browser_proof
+from app.utils.mcp_oauth_utils import OAuthDiscoveryError, OAuthSecurityError
 from shared.py.wide_events import log
 
 
@@ -115,15 +117,6 @@ async def finish_composio(
     return outcome
 
 
-class McpGrant(BaseModel):
-    """What an MCP server's callback carried: the state it answers and the code to exchange."""
-
-    model_config = ConfigDict(frozen=True)
-
-    state: str
-    code: str
-
-
 class HandedBack(BaseModel):
     """A sign-in the phone started, held until the app that started it finishes it."""
 
@@ -168,12 +161,19 @@ async def finish_handed_back(
     if not isinstance(held.grant, McpGrant):
         outcome = await finish_composio(held.grant, background_tasks)
         return held.integration_id if isinstance(outcome, ConnectionCompleted) else None
-    await complete_oauth(
-        await get_mcp_client(user_id=held.user_id),
-        user_id=held.user_id,
-        integration_id=held.integration_id,
-        code=held.grant.code,
-        state_token=held.grant.state,
-        redirect_uri=get_mcp_oauth_redirect_uri(),
-    )
+    try:
+        await complete_oauth(
+            await get_mcp_client(user_id=held.user_id),
+            user_id=held.user_id,
+            integration_id=held.integration_id,
+            grant=held.grant,
+            redirect_uri=get_mcp_oauth_redirect_uri(),
+        )
+    except (OAuthDiscoveryError, OAuthSecurityError) as refused:
+        log.warning(
+            f"{LogTag.OAUTH} MCP sign-in refused",
+            integration_id=held.integration_id,
+            error=str(refused),
+        )
+        return None
     return held.integration_id

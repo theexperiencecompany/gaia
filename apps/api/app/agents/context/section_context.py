@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from app.agents.context.tiers import AgentTier
+from app.constants.chat import TemporaryChat
 from app.models.agent_models import AgentConfigurable
 from app.models.user_models import OnboardingSubdocument
 
@@ -67,6 +68,8 @@ class SectionContext:
     #: Conversation channel. Read by the comms platform banner, which names the
     #: messaging app so replies read native to it.
     source: str | None = None
+    #: The kind of temporary chat the run is in; None in an ordinary one.
+    temporary: TemporaryChat | None = None
 
     @classmethod
     def from_configurable(
@@ -84,6 +87,7 @@ class SectionContext:
         """
         scope = scope if scope is not None else SectionScope()
         mode = configurable.get("execution_mode") or "interactive"
+        temporary = configurable.get("temporary")
         return cls(
             tier=tier,
             user_id=scope.user_id or configurable.get("user_id"),
@@ -100,4 +104,6 @@ class SectionContext:
             active_todo_id=configurable.get("active_todo_id"),
             execution_mode="background" if mode == "background" else "interactive",
             source=configurable.get("conversation_source"),
+            # A run stored in Redis reads back as a plain string.
+            temporary=TemporaryChat(temporary) if temporary else None,
         )

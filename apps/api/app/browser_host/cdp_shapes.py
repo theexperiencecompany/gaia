@@ -11,6 +11,8 @@ from __future__ import annotations
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from pydantic.alias_generators import to_camel
 
+from app.browser_host.sandbox_wire import DownloadState
+
 
 class CdpModel(BaseModel):
     """A CDP shape: camelCase on the wire, fields GAIA does not read ignored."""
@@ -186,6 +188,41 @@ class DialogOpeningEvent(CdpModel):
     params: OpenDialog
 
 
+class DownloadBegins(CdpModel):
+    """A download starting, under Chrome's id for it and the name the site gives it."""
+
+    guid: str
+    suggested_filename: str = ""
+
+
+class DownloadBeginsEvent(CdpModel):
+    """Browser.downloadWillBegin, as the engine sends it."""
+
+    params: DownloadBegins
+
+
+class DownloadProgress(CdpModel):
+    """How far a download is; total_bytes is 0 while the site has not said."""
+
+    guid: str
+    total_bytes: float = 0
+    received_bytes: float = 0
+    state: DownloadState
+
+
+class DownloadProgressEvent(CdpModel):
+    """Browser.downloadProgress, as the engine sends it."""
+
+    params: DownloadProgress
+
+
+class DownloadPartParams(CdpModel):
+    """The params of a Gaia.downloadPart."""
+
+    id: str = ""
+    offset: int = 0
+
+
 class CommandParams(CdpModel):
     """The params of every command the gate decides on; the ones it does not read are kept to send on."""
 
@@ -205,6 +242,9 @@ class CommandParams(CdpModel):
     function_declaration: str = ""
     object_id: str | None = None
     arguments: list[JsonValue] | None = None
+    #: A Gaia.filePart's base64, and the file a Gaia.attachFile names.
+    data: str = ""
+    name: str = ""
 
 
 class GatedCommand(CdpModel):

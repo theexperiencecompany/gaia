@@ -211,12 +211,15 @@ _pg_dir_hash() {
 _pg_image_spec() { echo "${POSTGRES_IMAGE}@$(_pg_dir_hash)"; }
 
 _pg_spec() {
-  echo "$(_pg_image_spec)|perjob|${POSTGRES_PORT}|max_connections=${PERJOB_PG_MAX_CONNECTIONS}|autovacuum=off|tmpfs=2g"
+  echo "$(_pg_image_spec)|perjob|${POSTGRES_PORT}|max_connections=${PERJOB_PG_MAX_CONNECTIONS}|autovacuum=off|tmpfs=2g|auth=trust"
 }
 
 start_postgres() {
+  # Trust auth on loopback-only ephemeral test Postgres skips ~35-70 ms of PBKDF2
+  # SCRAM-SHA-256 CPU on every test connection and fault-injected protocol reconnect.
   _run_labelled "$PG_NAME" "$(_pg_spec)" \
     -e POSTGRES_USER=gaia -e POSTGRES_PASSWORD=gaia -e POSTGRES_DB=gaia_test \
+    -e POSTGRES_HOST_AUTH_METHOD=trust \
     -e PGDATA=/var/lib/postgresql/data/pgdata \
     --tmpfs /var/lib/postgresql/data:rw,noexec,nosuid,size=2g \
     -p "127.0.0.1:${POSTGRES_PORT}:5432" "$POSTGRES_IMAGE" \
@@ -315,7 +318,9 @@ _bring_up() {
 
 # ── readiness probes ──────────────────────────────────────────────────────
 
-pg_probe() { docker exec "$PG_NAME" pg_isready -U gaia -d gaia_test; }
+# Over TCP: a new container first runs a setup server that answers on the socket alone,
+# then restarts, and a query sent between the two fails.
+pg_probe() { docker exec "$PG_NAME" pg_isready -h 127.0.0.1 -U gaia -d gaia_test; }
 redis_probe() { docker exec "$REDIS_NAME" redis-cli ping; }
 # -u rabbitmq is load-bearing: the image has no USER directive, so a plain exec
 # runs as root with HOME=/var/lib/rabbitmq — during boot, a root
@@ -325,12 +330,13 @@ redis_probe() { docker exec "$REDIS_NAME" redis-cli ping; }
 #
 # `ping` and `check_running` alone pass while the metadata store is broken, and every
 # suite then dies after 30 vhost attempts; declaring and deleting a vhost is what the
-# suite's setup needs, so that is what ready means.
+# suite's setup needs, so that is what ready means. One call: each starts an Erlang VM, and
+# three took 9.4 s of PROBE_TIMEOUT_SECS on an ordinary laptop, so under load a healthy
+# broker never passed and was deleted for it.
 rabbitmq_probe() {
   local vhost="gaia_readiness_$$"
-  docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmq-diagnostics -q check_running \
-    && docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q add_vhost "$vhost" \
-    && docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q delete_vhost "$vhost"
+  docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q eval \
+    "V = <<\"${vhost}\">>, ok = rabbit_vhost:add(V, <<\"probe\">>), ok = rabbit_vhost:delete(V, <<\"probe\">>)."
 }
 
 # rabbit_exec <step> <command...>: run command in the broker as rabbitmq, bounded by
@@ -455,6 +461,8 @@ cmd_up() {
     ci_ok "test services: already healthy — nothing to do"
     return 0
   fi
+  # Before the retries: with no daemon each pull and build fails five times over, 11 minutes on a laptop.
+  docker info >/dev/null 2>&1 || ci_die "the Docker daemon does not answer: start Docker, then run this again"
   if command -v flock >/dev/null 2>&1; then
     # Opened for reading, which another user's lock file allows and writing does not.
     [ -e "$LOCK_FILE" ] || (umask 022 && : >>"$LOCK_FILE") || ci_die "could not create ${LOCK_FILE}"
@@ -590,12 +598,17 @@ flush_redis_stripe() {
     "for db in \$(seq $base $((base + REDIS_DATABASES - 1))); do redis-cli -n \$db flushdb >/dev/null; done"
 }
 
+# About 16 MB each of the server's 2 GB, one per checkout that ran tests since it started.
+KEPT_TEMPLATES=8
+
 # The per-worker databases the suite creates beside the lane's (<db>_pgrepo_*,
 # <db>_browser_*: tests/helpers.py worker_database_url), so no lane inherits
-# another run's. Returns 1 when one could not be listed or dropped.
+# another run's. The newest migrated templates stay: each says which schema built it, and
+# ensure_migrated_database rebuilds one another schema built. Returns 1 when a database
+# could not be listed or dropped.
 drop_worker_databases() {
   local pg_db="$1" names name keep_schema="${GAIA_KEEP_SCHEMA_DB:-0}"
-  names="$(psql_exec "SELECT datname FROM pg_database WHERE datname LIKE '${pg_db}\_%'")" || return 1
+  names="$(psql_exec "SELECT datname FROM pg_database WHERE datname LIKE '${pg_db}\_%' AND datname NOT IN (SELECT datname FROM pg_database WHERE datname LIKE '${pg_db}\_tpl\_%' ORDER BY oid DESC LIMIT ${KEPT_TEMPLATES})")" || return 1
   for name in $names; do
     if [ "$keep_schema" = "1" ] && [ "$name" = "${pg_db}_schema" ]; then
       continue
@@ -617,20 +630,25 @@ delete_rabbitmq_vhosts() {
 # The definitions that make the lane vhost (none for the default /) and its workers', guest
 # allowed everything on each: one import, not two rabbitmqctl calls per vhost.
 rabbitmq_vhost_definitions() {
-  local lane_vhost="$1" base="$2"
+  local lane_vhost="$1" base="$2" workers="$RABBITMQ_WORKER_VHOSTS"
+  [ "${GAIA_RABBITMQ_SKIP_WORKER_VHOSTS:-0}" = "1" ] && workers=0
   python3 -c 'import json, sys
 lane, base, workers = sys.argv[1], sys.argv[2], int(sys.argv[3])
 names = ([lane] if lane else []) + [f"{base}_gw{n}" for n in range(workers)]
 grant = {"user": "guest", "configure": ".*", "write": ".*", "read": ".*"}
 print(json.dumps({"vhosts": [{"name": n} for n in names],
                   "permissions": [{**grant, "vhost": n} for n in names]}))' \
-    "$lane_vhost" "$base" "$RABBITMQ_WORKER_VHOSTS"
+    "$lane_vhost" "$base" "$workers"
 }
 
 # Recreate the lane vhost and its workers' empty: a vhost a cancelled job left keeps
 # its queues and their contents, so each is deleted before it is made again.
 provision_rabbitmq_vhosts() {
   local lane_vhost="$1" base="$2" definitions tries=0 status
+  if [ "${GAIA_RABBITMQ_SKIP_WORKER_VHOSTS:-0}" = "1" ] && [ -z "$lane_vhost" ]; then
+    echo "RabbitMQ: default vhost ready (worker vhosts skipped)"
+    return 0
+  fi
   definitions="$(rabbitmq_vhost_definitions "$lane_vhost" "$base")"
   # A rabbitmqctl call can still fail right after `up` (the readiness probe already
   # declared a vhost, but a lane's import is bigger). Retry briefly.
@@ -728,12 +746,14 @@ cmd_exec() {
     usage
     exit 2
   fi
-  cmd_up
-  # Free `up`'s lock: this process becomes the command, and no other lane could start until it ends.
-  exec 9>&-
+  # The lane first: `up` replaces a container whose flags this checkout changed, and
+  # another checkout's run may be using it.
   local lane_lock
   lane_lock="$(lane_lock_for "$RUNNER_INDEX")"
   acquire_lane "$lane_lock"
+  cmd_up
+  # Free `up`'s lock: this process becomes the command, and no other lane could start until it ends.
+  exec 9>&-
   cmd_prepare
   local env_file
   env_file="${GAIA_TEST_SERVICES_ENV:-$(env_file_for "$RUNNER_INDEX")}"
@@ -742,6 +762,8 @@ cmd_exec() {
   source "$env_file"
   set +a
   export USE_REAL_SERVICES=1
+  # Says the endpoints are this script's own: USE_REAL_SERVICES alone may come from any shell.
+  export GAIA_TEST_SERVICES_LANE="$RUNNER_INDEX"
   exec "$@"
 }
 

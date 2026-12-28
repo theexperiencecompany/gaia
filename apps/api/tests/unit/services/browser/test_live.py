@@ -85,6 +85,7 @@ from app.services.browser.store import (
     user_records,
 )
 from app.services.browser.tasks import site_waiting_on_user
+from app.utils.background_tasks import IfCut
 from shared.py.analytics.catalog.base import ServerEvent
 from shared.py.analytics.catalog.browser import BrowserTaskFinished
 from shared.py.conversation_wire import ToolDataEntry
@@ -121,6 +122,8 @@ class _Host:
     released: list[tuple[str, str, set[str]]] = field(default_factory=list)
     #: Each cell run, as (conversation, session, code).
     cells: list[tuple[str, str, str]] = field(default_factory=list)
+    #: Whether each cell was kept from the user's memory folders.
+    blind: list[bool] = field(default_factory=list)
     #: The error the next cell reports, as a cell whose code raised does.
     cell_error: str | None = None
     failure: EngineFailure | None = None
@@ -155,7 +158,10 @@ class _Host:
         host: BrowserHostSession,
         code: str,
         answer: Answerer,
+        *,
+        hide_memories: bool,
     ) -> CellResult:
+        self.blind.append(hide_memories)
         if not (user_id and isinstance(user_id, str) and callable(answer)):
             raise TypeError(f"a cell needs its user and an answerer, got {user_id!r}, {answer!r}")
         self.cells.append((conversation_id, host.session_id, code))
@@ -167,8 +173,10 @@ class _Host:
         self.probed.append(session.session_id)
         return self.failure
 
-    def spawn(self, coro: Coroutine[object, object, None], *, name: str, endless: bool) -> None:
-        assert endless, "the lease lasts as long as the browser, so no shutdown may wait for it"
+    def spawn(self, coro: Coroutine[object, object, None], *, name: str, if_cut: IfCut) -> None:
+        assert if_cut is IfCut.ENDLESS, (
+            "the lease lasts as long as the browser, so no shutdown may wait for it"
+        )
         self.leases.append((name, coro))
 
     def sink(self, name: str) -> CardSink:
@@ -1510,3 +1518,14 @@ async def test_every_write_holds_the_host_context_as_long_as_the_record_lives(
         ("s1", "http://host", BROWSER_IDLE_SECONDS + BROWSER_RELEASE_GRACE_SECONDS),
         ("s1", "http://host", BROWSER_AWAIT_USER_SECONDS + BROWSER_RELEASE_GRACE_SECONDS),
     ]
+
+
+@pytest.mark.parametrize("off", [True, False])
+async def test_a_reopened_browser_is_kept_from_the_memory_folders_as_its_owner_is(
+    host: _Host, off: bool
+) -> None:
+    url = "https://shop.test/apply"
+    await save_paused("c1", PausedBrowser(user_id=_USER, task=_TASK, source=None, url=url))
+    host.client.loads = [PageLoad(url=url, error_code="", status=200)]
+    await attached_browser(replace(_OWNER, memories_off=off))
+    assert host.blind == [off]

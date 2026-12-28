@@ -5,6 +5,7 @@ from typing import Final
 
 import pytest
 
+from app.constants.browser import SECRET_MASK
 from app.constants.hil_descriptions import (
     HIL_DESCRIPTION_MAX_DETAILS,
 )
@@ -477,3 +478,155 @@ class TestReadableArgs:
         args: dict[str, object] = {"session": "s1", "refusal_id": "r1", "to": "a@x.com"}
 
         assert readable_args(tool, args) == args
+
+
+class TestSkillWrites:
+    """The user approves what the skill says, so its card carries the skill's own text."""
+
+    def test_a_new_skill_shows_what_it_does_who_follows_it_and_its_instructions(self) -> None:
+        described = describe(
+            "create_skill",
+            {
+                "name": "standup-format",
+                "description": "Format standups",
+                "instructions": "# Standup\nList blockers first.",
+                "target": "slack_agent",
+            },
+            "skills",
+        )
+
+        assert described == ApprovalDescription(
+            action="Save a new skill",
+            headline=f"Save the skill {quoted('standup-format')} for later runs",
+            details=[
+                ApprovalDetail(label="What it does", value="Format standups"),
+                ApprovalDetail(label="Used by", value="slack_agent"),
+                ApprovalDetail(
+                    label="Instructions",
+                    value=quoted("# Standup List blockers first."),
+                    expandable=True,
+                ),
+            ],
+        )
+
+    def test_a_learned_skill_shows_every_step_it_will_run(self) -> None:
+        described = describe(
+            "save_learned_skill",
+            {
+                "spec": {
+                    "name": "triage-inbox",
+                    "description": "Triage the inbox",
+                    "target": "executor",
+                    "when_to_use": "When asked to triage",
+                    "integrations": ["gmail"],
+                    "steps": [
+                        {"goal": "Find mail", "tool": "gmail_search", "notes": "Unread only"},
+                        {"goal": "Flag it", "tool": "create_todo", "notes": None},
+                    ],
+                }
+            },
+            "skills",
+        )
+
+        assert described == ApprovalDescription(
+            action="Save a skill from this work",
+            headline=f"Save the skill {quoted('triage-inbox')} for later runs",
+            details=[
+                ApprovalDetail(label="What it does", value="Triage the inbox"),
+                ApprovalDetail(label="Used by", value="executor"),
+                ApprovalDetail(label="When to use it", value="When asked to triage"),
+                ApprovalDetail(label="Needs", value="gmail"),
+                ApprovalDetail(label="Tools", value="gmail_search, create_todo"),
+                ApprovalDetail(label="Steps", value=quoted("Find mail Flag it"), expandable=True),
+                ApprovalDetail(label="Step notes", value=quoted("Unread only"), expandable=True),
+            ],
+        )
+
+    def test_a_revised_skill_shows_its_new_instructions(self) -> None:
+        described = describe(
+            "update_skill",
+            {
+                "name": "triage-inbox",
+                "instructions": "Skip newsletters.",
+                "description": "Triage mail",
+                "target": "executor",
+            },
+            "skills",
+        )
+
+        assert described == ApprovalDescription(
+            action="Change a saved skill",
+            headline=f"Change the skill {quoted('triage-inbox')}",
+            details=[
+                ApprovalDetail(label="What it does", value="Triage mail"),
+                ApprovalDetail(label="Used by", value="executor"),
+                ApprovalDetail(
+                    label="New instructions", value=quoted("Skip newsletters."), expandable=True
+                ),
+            ],
+        )
+
+    def test_an_install_names_the_repository_and_folder(self) -> None:
+        described = describe(
+            "install_skill_from_github",
+            {"repo_url": "anthropics/skills", "skill_path": "skills/pdf", "target": "executor"},
+            "skills",
+        )
+
+        assert described == ApprovalDescription(
+            action="Install a skill from GitHub",
+            headline="Install a skill from anthropics/skills",
+            details=[
+                ApprovalDetail(label="Folder", value="skills/pdf"),
+                ApprovalDetail(label="Used by", value="executor"),
+            ],
+        )
+
+
+class TestCredentials:
+    """A credential a call carries never reaches what a person reads or a log stores."""
+
+    ARGS: Final[dict[str, object]] = {
+        "task": "Sign in with hunter2-Horse",
+        "secrets": {"pw": {"value": "hunter2-Horse", "site": "github.com"}},
+    }
+
+    def test_a_card_masks_a_password_the_task_repeats(self) -> None:
+        described = describe("browser_open", self.ARGS)
+
+        assert described.details == [
+            ApprovalDetail(label="Task", value="Sign in with <secret>pw</secret>")
+        ]
+
+    def test_a_change_to_the_call_is_read_off_masked_arguments(self) -> None:
+        before = {**self.ARGS, "task": "Open the page"}
+
+        assert (
+            "hunter2" not in describe("browser_open", self.ARGS, amended=before).model_dump_json()
+        )
+        assert (
+            "hunter2" not in describe("browser_open", before, amended=self.ARGS).model_dump_json()
+        )
+
+    def test_the_readable_arguments_mask_the_secret_and_keep_its_site(self) -> None:
+        assert readable_args("browser_open", self.ARGS) == {
+            "task": "Sign in with <secret>pw</secret>",
+            "secrets": {"pw": {"value": SECRET_MASK, "site": "github.com"}},
+        }
+
+    def test_a_field_map_that_holds_no_credential_is_shown_for_approval(self) -> None:
+        args: dict[str, object] = {"fields": {"priority": {"value": "High"}}}
+
+        assert readable_args("JIRA_EDIT_ISSUE", args) == args
+
+    def test_a_field_map_never_reads_as_a_hidden_credential_on_the_card(self) -> None:
+        args: dict[str, object] = {"fields": {"priority": {"value": "High"}}}
+
+        assert describe("JIRA_EDIT_ISSUE", args).details == []
+
+    def test_text_that_replaces_a_field_map_is_a_change_whatever_it_says(self) -> None:
+        before: dict[str, object] = {"fields": {"priority": {"value": "Low"}}}
+
+        described = describe("JIRA_EDIT_ISSUE", {"fields": SECRET_MASK}, amended=before)
+
+        assert described.changes == [ApprovalDetail(label="Fields", value=SECRET_MASK)]

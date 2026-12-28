@@ -50,7 +50,9 @@ async def clock(monkeypatch: pytest.MonkeyPatch) -> LoopClock:
     # These viewers never say what they drew.
     monkeypatch.setattr(live_stream, "_FIRST_WORD_SECONDS", 0)
     clock = LoopClock(monkeypatch)
-    clock.read_by(screencast)
+    # One left on the real clock is ahead of this one, and its page never comes to rest.
+    for module in (live_stream, screencast):
+        clock.read_by(module)
     return clock
 
 

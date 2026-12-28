@@ -59,7 +59,8 @@ class TestStoreMcpTools:
             await mcp_tools_service.store_mcp_tools("int1", [{"name": "t1", "description": "d"}])
 
         mock_repo.store_tools.assert_awaited_once()
-        stored = mock_repo.store_tools.call_args[0][1]
+        integration_id, stored = last_await(mock_repo.store_tools).args
+        assert integration_id == "int1"
         assert [t.name for t in stored] == ["t1"]
         mock_del.assert_awaited_once_with(MCP_TOOLS_CACHE_KEY)
 
@@ -204,32 +205,53 @@ class TestStoreMcpToolsClearsThePublicPages:
     """A published integration's marketplace page lists its tools."""
 
     @pytest.mark.parametrize(
-        ("published_tools", "expected"),
+        ("published", "changed", "expected"),
         [
-            pytest.param(["old"], [PublicPageDomain.INTEGRATIONS], id="published, tools changed"),
-            pytest.param(["new"], [], id="published, tools unchanged"),
-            pytest.param(None, [], id="not published"),
+            pytest.param(True, True, [PublicPageDomain.INTEGRATIONS], id="published, changed"),
+            pytest.param(True, False, [], id="published, unchanged"),
+            pytest.param(False, True, [], id="not published"),
         ],
     )
     async def test_only_a_published_integration_whose_tools_changed_clears_them(
-        self, published_tools: list[str] | None, expected: list[PublicPageDomain]
+        self, published: bool, changed: bool, expected: list[PublicPageDomain]
     ) -> None:
-        published = (
-            None
-            if published_tools is None
-            else MagicMock(
-                tools=[StoredIntegrationTool(name=name, description="") for name in published_tools]
-            )
-        )
         with (
             patch(f"{_MOD}.integration_repository") as mock_repo,
             patch(f"{_MOD}.delete_cache", new_callable=AsyncMock),
             patch(f"{_MOD}._schedule_refresh"),
             patch(f"{_MOD}.invalidate_public_pages", new_callable=AsyncMock) as invalidate_pages,
         ):
-            mock_repo.get_public = AsyncMock(return_value=published)
-            mock_repo.store_tools = AsyncMock()
+            mock_repo.get_public = AsyncMock(return_value=MagicMock() if published else None)
+            mock_repo.store_tools = AsyncMock(return_value=changed)
             await mcp_tools_service.store_mcp_tools("int-1", [{"name": "new"}])
 
-        mock_repo.get_public.assert_awaited_once_with("int-1")
+        assert all(call.args == ("int-1",) for call in mock_repo.get_public.await_args_list)
         assert [c.args[0] for c in invalidate_pages.await_args_list] == expected
+
+
+class TestAnUnchangedListKeepsTheRollUp:
+    """Every connect reports its tools; dropping the shared roll-up each time rebuilt it 100 times a day."""
+
+    async def test_one_integration(self) -> None:
+        with (
+            patch(f"{_MOD}.integration_repository") as mock_repo,
+            patch(f"{_MOD}.delete_cache", new_callable=AsyncMock) as mock_del,
+            patch(f"{_MOD}._schedule_refresh") as refresh,
+        ):
+            mock_repo.store_tools = AsyncMock(return_value=False)
+            await mcp_tools_service.store_mcp_tools("int-1", [{"name": "same"}])
+
+        mock_del.assert_not_awaited()
+        refresh.assert_not_called()
+
+    async def test_a_batch(self) -> None:
+        with (
+            patch(f"{_MOD}.integration_repository") as mock_repo,
+            patch(f"{_MOD}.delete_cache", new_callable=AsyncMock) as mock_del,
+            patch(f"{_MOD}._schedule_refresh") as refresh,
+        ):
+            mock_repo.store_tools_batch = AsyncMock(return_value=False)
+            await mcp_tools_service.store_mcp_tools_batch([("int-1", [{"name": "same"}])])
+
+        mock_del.assert_not_awaited()
+        refresh.assert_not_called()

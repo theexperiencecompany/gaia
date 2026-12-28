@@ -76,6 +76,12 @@ class TestLegacyFaviconUrl:
         url = legacy_favicon_url("https://sub.deep.example.com/path")
         assert url == "https://www.google.com/s2/favicons?domain=example.com&sz=256"
 
+    def test_a_hosted_server_shows_its_platforms_icon_without_a_second_suffix_list(self) -> None:
+        """tldextract.extract builds its own ~7 MB list and fetches it over the network."""
+        with patch("tldextract.extract", side_effect=AssertionError("second suffix list")):
+            url = legacy_favicon_url("https://ada.github.io/mcp")
+        assert url == "https://www.google.com/s2/favicons?domain=github.io&sz=256"
+
     @pytest.mark.parametrize(
         "server_url", ["http://127.0.0.1:8977/mcp", "http://localhost:3000/mcp", "https:///mcp"]
     )

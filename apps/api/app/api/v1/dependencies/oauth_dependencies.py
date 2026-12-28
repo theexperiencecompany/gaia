@@ -6,7 +6,11 @@ from fastapi.exceptions import WebSocketException
 
 from app.config.settings import settings
 from app.constants.auth import DEV_USER_MISSING_HINT, WOS_SESSION_COOKIE
-from app.constants.error_codes import ACCOUNT_BEING_DELETED, NOT_AUTHENTICATED
+from app.constants.error_codes import (
+    ACCOUNT_BEING_DELETED,
+    NOT_AUTHENTICATED,
+    SESSION_CHECK_UNAVAILABLE,
+)
 from app.constants.log_tags import LogTag
 from app.models.user_models import AuthenticatedUser
 from app.services.user_timezone import set_user_timezone
@@ -45,8 +49,18 @@ async def _backfill_user_timezone(user_id: str, tz: str) -> None:
         )
 
 
-def _not_authenticated() -> HTTPException:
-    """Build the 401 an anonymous request gets from any route that needs a caller."""
+def _not_authenticated(request: Request) -> HTTPException | AppError:
+    """Build the refusal an anonymous request gets from any route that needs a caller.
+
+    A 401, or a 503 when its session could not be checked: a client drops the session on a 401.
+    """
+    if getattr(request.state, "session_check_unavailable", False):
+        return AppError(
+            message="Your session could not be checked right now",
+            fix="Try again in a moment",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            code=SESSION_CHECK_UNAVAILABLE,
+        )
     log.info(f"{LogTag.OAUTH} No authenticated user found in request state")
     return HTTPException(
         status_code=401,
@@ -62,13 +76,13 @@ def _not_authenticated() -> HTTPException:
 # so `async def` is deliberately the cheaper of the two — and it runs on every
 # authenticated request. Dropping `async` would add a threadpool hop per request.
 async def get_account_holder(request: Request) -> AuthenticatedUser:  # NOSONAR python:S7503
-    """Return whoever is signed in, even to an account being deleted; else 401.
+    """Return whoever is signed in, even to an account being deleted; else refuse the request.
 
     Only for what a locked account keeps: seeing that it is locked, restoring it and signing out.
     """
     user = _session_user(request)
     if user is None:
-        raise _not_authenticated()
+        raise _not_authenticated(request)
     return user
 
 
@@ -165,7 +179,7 @@ async def get_user_or_internal_caller(  # NOSONAR python:S7503
         return UserCaller(user.user_id)
     if carries_internal_token(request):
         return InternalWebServerCaller()
-    raise _not_authenticated()
+    raise _not_authenticated(request)
 
 
 def _ws_unauthenticated(reason: str) -> WebSocketException:

@@ -13,7 +13,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from _common import Violation, parse_module
+from _common import Violation, nodes_of, parse_module, walk
 from _schema_index import (
     SchemaIndex,
     app_root_of,
@@ -40,7 +40,7 @@ def _self_reads(tree: ast.AST) -> set[str]:
     """Return the attributes a model's own methods read through self."""
     return {
         n.attr
-        for n in ast.walk(tree)
+        for n in walk(tree)
         if isinstance(n, ast.Attribute)
         and isinstance(n.ctx, ast.Load)
         and isinstance(n.value, ast.Name)
@@ -58,7 +58,7 @@ def _is_dump_splat(keyword: ast.keyword) -> bool:
     )
 
 
-def _splatted_into(tree: ast.AST, index: SchemaIndex) -> set[str]:
+def _splatted_into(tree: ast.Module, index: SchemaIndex) -> set[str]:
     """Return the field names of every model class a dumped model is splatted into.
 
     Whatever is dumped is read field by field to build that class, so its fields of the same
@@ -66,23 +66,18 @@ def _splatted_into(tree: ast.AST, index: SchemaIndex) -> set[str]:
     """
     return {
         field.name
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Name)
-        and index.is_pydantic(node.func.id)
+        for node in nodes_of(tree, ast.Call)
+        if isinstance(node.func, ast.Name)
         and any(_is_dump_splat(keyword) for keyword in node.keywords)
+        and index.is_pydantic(node.func.id)
         for field in index.model_fields(node.func.id)
     }
 
 
-def _names_read_by(tree: ast.AST) -> set[str]:
+def _names_read_by(tree: ast.Module) -> set[str]:
     names = string_constants(tree)
-    names |= {a for n in ast.walk(tree) if isinstance(n, ast.MatchClass) for a in n.kwd_attrs}
-    names |= {
-        n.attr
-        for n in ast.walk(tree)
-        if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Load)
-    }
+    names |= {a for n in nodes_of(tree, ast.MatchClass) for a in n.kwd_attrs}
+    names |= {n.attr for n in nodes_of(tree, ast.Attribute) if isinstance(n.ctx, ast.Load)}
     return names
 
 

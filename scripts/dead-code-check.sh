@@ -8,6 +8,9 @@ set -euo pipefail
 #   bash scripts/dead-code-check.sh --verbose     # full details with file names
 #   bash scripts/dead-code-check.sh --strict      # exit 1 on findings (CI)
 #
+# CHANGED_FILES, when set, names the changed files (changes.sh files --deleted): a scanner whose
+# language none of them is in is left out, since only that language's code can turn dead.
+#
 # DEAD_CODE_LANE names the lane the verdict reports under (default dead-code).
 # ci.yml runs this as one check of its lint-mixed job, which owns the verdicts
 # under lint-mixed/, so it passes lint-mixed/dead-code.
@@ -49,6 +52,13 @@ add_finding() {
   ((${#VERDICT_ARGS[@]} / 2 < MAX_VERDICT_FINDINGS)) || return 0
   VERDICT_ARGS+=(--finding "$1:$2:$3")
 }
+
+PYTHON_CHANGED=true
+TYPESCRIPT_CHANGED=true
+if [[ -n "${CHANGED_FILES:-}" && "$CHANGED_FILES" != *__FULL__* ]]; then
+  grep -qE '\.py$' <<< "$CHANGED_FILES" || PYTHON_CHANGED=false
+  grep -qvE '\.py$|^$' <<< "$CHANGED_FILES" || TYPESCRIPT_CHANGED=false
+fi
 
 # Colors (disabled if not a terminal)
 if [[ -t 1 ]]; then
@@ -124,24 +134,14 @@ print_health_bar() {
 # Python — vulture
 # ═══════════════════════════════════════════════════════════════
 
+# tools/lints/cached_vulture.py: vulture, parsing only the files that changed since it last ran.
+VULTURE=(uv run --frozen --no-build --isolated --only-group lint python tools/lints/cached_vulture.py)
+
 run_vulture() {
   print_section "Python (vulture)"
 
-  # A skipped scan is not a clean one: silently skipping let a local run pass
-  # over findings the CI lane (which installs vulture) then failed on.
-  if ! command -v vulture &>/dev/null; then
-    local missing="vulture is not installed, so the Python dead-code scan cannot run"
-    echo -e "  ${RED}${missing}.${RESET}" >&2
-    echo -e "  Install it the way CI does: ${CYAN}uv tool install vulture${RESET}" >&2
-    if $STRICT; then
-      ci_verdict --lane "$DEAD_CODE_LANE" --status fail --summary "$missing" \
-        --advice "uv tool install vulture"
-    fi
-    exit 1
-  fi
-
   # vulture config lives in [tool.vulture] in the repo-root pyproject.toml, which
-  # vulture reads from the CWD — so a bare `vulture` reproduces the CI gate. Tests
+  # vulture reads from the CWD — so this reproduces the CI gate. Tests
   # are excluded there, so a symbol used only by tests is reported as dead.
   #
   # Enforce only functions/methods/classes/properties/unreachable — vulture's
@@ -149,8 +149,14 @@ run_vulture() {
   # 60 they're mostly Pydantic fields and external attribute-sets vulture can't
   # see are used, and ruff (F841/F401) already covers unused locals/imports.
   local enforced_re="unused (function|method|class|property)|unreachable code"
-  local raw_output
-  raw_output=$(vulture 2>&1 | grep -E "$enforced_re" || true)
+  local raw_output vulture_status=0
+  raw_output=$("${VULTURE[@]}" 2>&1) || vulture_status=$?
+  # 0 is clean and 3 is dead code. Anything else never finished, and must not read as clean.
+  if ((vulture_status != 0 && vulture_status != 3)); then
+    echo "$raw_output" >&2
+    ci_die "vulture exited ${vulture_status} without finishing its scan"
+  fi
+  raw_output=$(grep -E "$enforced_re" <<< "$raw_output" || true)
 
   if [[ -z "$raw_output" ]]; then
     echo -e "  ${GREEN}No unused code found.${RESET}"
@@ -222,6 +228,10 @@ run_vulture() {
 # TypeScript — knip
 # ═══════════════════════════════════════════════════════════════
 
+# Never --cache: it keeps where each file's imports resolved, keyed by that file alone, so
+# deleting or moving the target left an unchanged importer reading as fine.
+KNIP=(pnpm exec knip --config config/knip.config.ts --no-progress --no-config-hints)
+
 run_knip() {
   print_section "TypeScript (knip)"
 
@@ -234,14 +244,23 @@ run_knip() {
   # Findings go to stdout; warnings (node's DEP0205, for one) go to stderr.
   # Folding stderr into the findings buffer made a clean run look dirty, so
   # stderr is reported separately and never counted as a finding.
-  local raw_output stderr_file knip_status=0
-  stderr_file=$(mktemp)
-  raw_output=$(pnpm exec knip --config config/knip.config.ts --no-progress --no-config-hints 2>"$stderr_file") \
-    || knip_status=$?
-  if [[ -s "$stderr_file" ]]; then
-    echo -e "  ${DIM}$(cat "$stderr_file")${RESET}"
+  local raw_output="" stderr_file knip_status=0
+  if [[ -n "${PRECOMPUTED_KNIP_OUT:-}" ]]; then
+    raw_output=$(cat "$PRECOMPUTED_KNIP_OUT")
+    stderr_file="$PRECOMPUTED_KNIP_ERR"
+    knip_status=$(cat "$PRECOMPUTED_KNIP_RC")
+    if [[ -s "$stderr_file" ]]; then
+      echo -e "  ${DIM}$(cat "$stderr_file")${RESET}"
+    fi
+  else
+    stderr_file=$(mktemp)
+    raw_output=$("${KNIP[@]}" 2>"$stderr_file") \
+      || knip_status=$?
+    if [[ -s "$stderr_file" ]]; then
+      echo -e "  ${DIM}$(cat "$stderr_file")${RESET}"
+    fi
+    rm -f "$stderr_file"
   fi
-  rm -f "$stderr_file"
 
   # Count total knip findings from its section headers ("Unused files (12)").
   local knip_total=0
@@ -321,8 +340,41 @@ run_knip() {
 
 print_header
 
-run_vulture
-run_knip
+# Overlap knip (Node) with vulture (Python) so the two independent scanners run in parallel
+# while keeping deterministic report ordering and exit-status accounting.
+KNIP_BG_DIR=""
+if $TYPESCRIPT_CHANGED && command -v pnpm &>/dev/null; then
+  KNIP_BG_DIR=$(mktemp -d)
+  KNIP_PID=""
+  # On every way out: a vulture that dies must not leave knip running or its directory behind.
+  trap 'if [[ -n "$KNIP_PID" ]]; then pkill -P "$KNIP_PID" 2>/dev/null || true; kill "$KNIP_PID" 2>/dev/null || true; fi; rm -rf "$KNIP_BG_DIR"' EXIT
+  PRECOMPUTED_KNIP_OUT="$KNIP_BG_DIR/out"
+  PRECOMPUTED_KNIP_ERR="$KNIP_BG_DIR/err"
+  PRECOMPUTED_KNIP_RC="$KNIP_BG_DIR/rc"
+  (
+    rc=0
+    "${KNIP[@]}" \
+      >"$PRECOMPUTED_KNIP_OUT" 2>"$PRECOMPUTED_KNIP_ERR" || rc=$?
+    printf '%s\n' "$rc" >"$PRECOMPUTED_KNIP_RC"
+  ) &
+  KNIP_PID=$!
+fi
+
+if $PYTHON_CHANGED; then
+  run_vulture
+else
+  echo "Python (vulture): left out, no Python file changed"
+fi
+
+if [[ -n "$KNIP_BG_DIR" ]]; then
+  wait "$KNIP_PID" || true
+  KNIP_PID=""
+  run_knip
+elif $TYPESCRIPT_CHANGED; then
+  run_knip
+else
+  echo "TypeScript (knip): left out, no TypeScript file changed"
+fi
 
 # Show health score if issues were found
 if $FOUND_ISSUES; then

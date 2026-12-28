@@ -21,22 +21,9 @@ permissions:
   actions: write
 
 jobs:
-  enforce-master-ref:
-    # Prevent manual runs from releasing off non-master refs.
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Ensure workflow is running on master
-        run: |
-          if [ "${GITHUB_REF}" != "refs/heads/master" ]; then
-            echo "::error::Release automation is restricted to master. Current ref: ${GITHUB_REF}"
-            exit 1
-          fi
-
   release-please:
     timeout-minutes: 10
     # Runs release-please and exposes per-component outputs for downstream workflows.
-    needs: enforce-master-ref
     runs-on: ubuntu-24.04
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
@@ -52,6 +39,12 @@ jobs:
       desktop_release_created: ${{ steps.release.outputs['apps/desktop--release_created'] }}
       desktop_tag_name: ${{ steps.release.outputs['apps/desktop--tag_name'] }}
     steps:
+      - name: Ensure workflow is running on master
+        run: |
+          if [ "${GITHUB_REF}" != "refs/heads/master" ]; then
+            echo "::error::Release automation is restricted to master. Current ref: ${GITHUB_REF}"
+            exit 1
+          fi
       # Checkout so release-please can inspect manifest + package versions.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
+from pathlib import Path
 from typing import Any, cast
 
 import pytest
 
 from app.browser_host import page_inspector, proxy_gate
-from app.browser_host.cdp_mux import CdpCommandError, CdpMux
+from app.browser_host.attaching import ATTACH_TOO_LARGE, NAME_UNUSABLE, HeldFile, SessionFiles
+from app.browser_host.cdp_mux import CdpCommandError, CdpFrame, CdpMux
 from app.browser_host.cdp_shapes import GatedCommand, OpenDialog
 from app.browser_host.elements import PAGE_ELEMENT, FormField, PageForm
 from app.browser_host.gate_records import (
@@ -29,9 +32,12 @@ from app.browser_host.proxy_gate import (
     refusal_reply,
 )
 from app.browser_host.sandbox_wire import (
+    ATTACH_FILE_METHOD,
+    ATTACH_MAX_BYTES,
     CALL_FUNCTION_METHOD,
     DIALOG_METHOD,
     EVALUATE_METHOD,
+    FILE_PART_METHOD,
     FOCUS_METHOD,
     INSERT_TEXT_METHOD,
     KEY_METHOD,
@@ -93,7 +99,7 @@ def _submit(label: str = "Place order") -> dict[str, Any]:
     return _facts(label, tag="button", input_type="submit", substantial=True)
 
 
-def _value(facts: dict[str, Any] | None) -> dict[str, Any]:
+def _value(facts: dict[str, Any] | list[str] | None) -> dict[str, Any]:
     return {"result": {"value": facts}}
 
 
@@ -123,7 +129,7 @@ def _gate(
     record = record or GateRecord()
     engine.exchange_reply = _SIDE_EFFECT
     documents = secrets if secrets is not None else set()
-    return CdpGate(cast(CdpMux, engine), record, documents, engine.exchange), record
+    return CdpGate(cast(CdpMux, engine), record, documents, SessionFiles(), engine.exchange), record
 
 
 async def _decided(gate: CdpGate, message: dict[str, Any]) -> Refusal | None:
@@ -266,6 +272,7 @@ async def test_a_button_no_rule_settles_is_held_with_what_the_page_shows_around_
         "role": "",
         "markup": "<button>Acheter</button>",
         "form_fields": ["text"],
+        "form_sends": "",
         "form_button": "",
         "page_title": "Panier",
         "text_around": "Total 49,99 €",
@@ -280,16 +287,28 @@ async def test_a_held_button_s_form_is_described_by_its_fields_and_its_own_butto
         frames=0,
         default_button=button,
         toggle_texts=(),
+        sends="POST /orders",
     )
     _unsettled(engine, form=owner)
     gate, _ = _gate(engine)
 
     control = json.loads((await _refused(gate, _press())).control)
 
-    assert (control["form_fields"], control["form_button"]) == (
+    assert (control["form_fields"], control["form_button"], control["form_sends"]) == (
         ["password current-password"],
         "Suivant",
+        "POST /orders",
     )
+
+
+async def test_a_held_button_in_no_form_is_said_to_send_none() -> None:
+    engine = _Engine()
+    _unsettled(engine, form=None)
+    gate, _ = _gate(engine)
+
+    control = json.loads((await _refused(gate, _press())).control)
+
+    assert (control["form_fields"], control["form_button"], control["form_sends"]) == ([], "", "")
 
 
 async def test_a_press_judged_harmless_goes_through_once_and_answers_no_confirm() -> None:
@@ -379,6 +398,135 @@ async def test_anything_but_the_exact_picker_is_checked(command: dict[str, Any])
     assert (await _refused(gate, command)).kind is RefusalKind.NEEDS_CHECK
     assert _guarded(engine)
     assert picks_a_value(GatedCommand.model_validate(command)) is False
+
+
+_CV = b"cv"
+
+
+def _part(data: bytes) -> dict[str, Any]:
+    params = {"data": base64.b64encode(data).decode()}
+    return {"id": 5, "method": FILE_PART_METHOD, "sessionId": _PAGE, "params": params}
+
+
+async def _attach(gate: CdpGate, *parts: bytes, name: str = "cv.pdf") -> CdpFrame | Refusal:
+    """Send a file in parts, then name the field it goes in, as the helper does."""
+    for part in parts:
+        await gate.run(_part(part))
+    params = {"objectId": "o1", "name": name}
+    return await gate.run(
+        {"id": 6, "method": ATTACH_FILE_METHOD, "sessionId": _PAGE, "params": params}
+    )
+
+
+def _file_field(engine: _Engine, *nodes: int, kept: tuple[str, ...] = ()) -> None:
+    """Have each attach reach the next file field, by its backendNodeId, which keeps the files named."""
+    engine.responses[CALL_FUNCTION_METHOD] = _value(list(kept))
+    engine.queues["DOM.describeNode"] = [{"node": {"backendNodeId": node}} for node in nodes]
+    engine.responses[EVALUATE_METHOD] = {"result": {"value": _URL}}
+
+
+async def test_a_file_waits_for_the_user_and_then_goes_in_once() -> None:
+    engine = _Engine()
+    _file_field(engine, 7, 7, 7)
+    gate, record = _gate(engine)
+
+    held = await _attach(gate, b"c", b"v")
+
+    assert isinstance(held, Refusal)
+    assert (held.kind, held.final) == (RefusalKind.NEEDS_APPROVAL, IrreversibleKind.SEND)
+    assert (held.summary, held.url) == ('Attach "cv.pdf" (1 KB)', _URL)
+    assert held.permit == PermitKey(
+        _PAGE, PermitAction.ATTACH, f"7:{HeldFile('cv.pdf', _CV).digest}"
+    )
+    assert engine.exchanged == []
+    record.permit(held.refusal_id)
+    assert not isinstance(await _attach(gate, _CV), Refusal)
+    (sent,) = engine.exchanged
+    assert (sent["method"], sent["sessionId"]) == ("DOM.setFileInputFiles", _PAGE)
+    assert sent["params"]["objectId"] == "o1"
+    (path,) = map(Path, sent["params"]["files"])
+    assert (path.name, path.read_bytes()) == ("cv.pdf", _CV)
+    assert engine.params_for("DOM.describeNode") == [{"objectId": "o1"}] * 2
+    assert isinstance(await _attach(gate, _CV), Refusal)
+
+
+@pytest.mark.parametrize(
+    ("node", "name", "data"),
+    [
+        pytest.param(7, "taxes.pdf", _CV, id="another name"),
+        pytest.param(7, "cv.pdf", b"tax", id="other bytes under the same name"),
+        pytest.param(8, "cv.pdf", _CV, id="another field"),
+    ],
+)
+async def test_an_approval_lets_in_only_the_file_the_user_saw_in_the_field_they_saw(
+    node: int, name: str, data: bytes
+) -> None:
+    engine = _Engine()
+    _file_field(engine, 7, node)
+    gate, record = _gate(engine)
+    held = await _attach(gate, _CV)
+    assert isinstance(held, Refusal)
+    record.permit(held.refusal_id)
+
+    again = await _attach(gate, data, name=name)
+
+    assert isinstance(again, Refusal)
+    assert again.kind is RefusalKind.NEEDS_APPROVAL
+    assert engine.exchanged == []
+
+
+async def test_a_field_that_takes_several_files_keeps_the_ones_it_has() -> None:
+    engine = _Engine()
+    _file_field(engine, 7, 7, 7, 7)
+    gate, record = _gate(engine)
+    for name in ("a.pdf", "b.pdf"):
+        held = await _attach(gate, _CV, name=name)
+        assert isinstance(held, Refusal)
+        record.permit(held.refusal_id)
+        await _attach(gate, _CV, name=name)
+        engine.responses[CALL_FUNCTION_METHOD] = _value(["a.pdf", "never-attached.pdf"])
+
+    names = [[Path(p).name for p in sent["params"]["files"]] for sent in engine.exchanged]
+    assert names == [["a.pdf"], ["a.pdf", "b.pdf"]]
+
+
+async def test_an_attach_that_names_no_field_asks_the_engine_for_none() -> None:
+    engine = _Engine()
+    engine.errors["DOM.describeNode"] = CdpCommandError({"message": "no such object"})
+    gate, _ = _gate(engine)
+
+    refusal = await gate.run({"id": 6, "method": ATTACH_FILE_METHOD, "params": {"name": "cv.pdf"}})
+
+    assert isinstance(refusal, Refusal)
+    assert refusal.kind is RefusalKind.FORBIDDEN
+    assert engine.params_for("DOM.describeNode") == [{"objectId": ""}]
+
+
+async def test_a_file_whose_name_the_disk_cannot_take_is_refused() -> None:
+    gate, _ = _gate(_Engine())
+
+    refusal = await _attach(gate, _CV, name="..")
+
+    assert isinstance(refusal, Refusal)
+    assert (refusal.kind, refusal.summary) == (RefusalKind.FORBIDDEN, NAME_UNUSABLE)
+
+
+async def test_a_part_is_kept_on_the_host_and_answered_with_what_it_holds() -> None:
+    engine = _Engine()
+    gate, _ = _gate(engine)
+
+    assert await gate.run(_part(b"abc")) == {"result": {"held": 3}}
+    assert await gate.run(_part(b"de")) == {"result": {"held": 5}}
+    assert engine.exchanged == []
+
+
+async def test_a_file_too_large_is_refused_before_anyone_is_asked() -> None:
+    gate, _ = _gate(_Engine())
+    await gate.run(_part(b"x" * ATTACH_MAX_BYTES))
+
+    refusal = await _refused(gate, _part(b"x"))
+
+    assert (refusal.kind, refusal.summary) == (RefusalKind.FORBIDDEN, ATTACH_TOO_LARGE)
 
 
 async def test_a_click_on_a_final_button_waits_for_its_permit_and_then_goes_through_once() -> None:
@@ -601,6 +749,26 @@ async def test_a_click_on_the_browser_s_own_warning_page_is_the_users_alone() ->
     assert refusal.summary == 'Click "Proceed"'
     assert refusal.permit is None
     assert refusal.url == "chrome-error://chromewebdata/"
+
+
+@pytest.mark.regression
+async def test_a_press_whose_control_cannot_be_read_is_refused_not_let_through() -> None:
+    """A form with a field named "id" made the gate's read throw, and the press went through unasked."""
+    engine = _Engine()
+    _at_point(engine, (3, _submit("Place order")))
+    engine.queues[CALL_FUNCTION_METHOD] = [
+        {"result": {"value": None}, "exceptionDetails": {"text": "m.toLowerCase is not a function"}}
+    ]
+    gate, _ = _gate(engine)
+
+    refusal = await _decided(gate, _press())
+
+    assert refusal is not None
+    assert refusal.kind is RefusalKind.FORBIDDEN
+    assert refusal.summary == (
+        "The page could not be checked before this step "
+        "(the page broke the read: m.toLowerCase is not a function); try again"
+    )
 
 
 @pytest.mark.parametrize(

@@ -7,6 +7,7 @@ parameterized /{memory_id} routes so they never shadow each other.
 
 from datetime import date, timedelta
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 
@@ -15,6 +16,7 @@ from app.constants.general import MAX_PAGE_NUMBER
 from app.constants.memory import (
     MEMORY_EPISODES_DEFAULT_DAYS,
     MEMORY_EPISODES_MAX_RANGE_DAYS,
+    MEMORY_IMPORT_FEATURE_KEY,
     UUID_PATH_PATTERN,
     MemoryDocType,
     MemorySourceType,
@@ -26,11 +28,13 @@ from app.models.memory_models import (
     CreateMemoryRequest,
     CreateMemoryResponse,
     DeleteMemoryResponse,
+    ImportMemoriesRequest,
     MemoryDocument,
     MemoryDocumentsResponse,
     MemoryEntry,
     MemoryEpisodesResponse,
     MemoryGraphResponse,
+    MemoryImportResponse,
     MemoryListResponse,
     MemoryOverviewResponse,
     MemorySearchResult,
@@ -41,6 +45,7 @@ from app.models.memory_models import (
 from app.models.user_models import AuthenticatedUser
 from app.schemas.errors import error_responses
 from app.services.analytics_service import capture
+from app.services.memory_import_service import get_memory_import, start_memory_import
 from app.utils.log_identifiers import user_text_shape
 from app.utils.timezone import Timezone
 from shared.py.analytics import UserId
@@ -295,6 +300,47 @@ async def create_memory(
         memory_id=entry.id,
         message=f"Memory created under '{entry.category_path}'",
     )
+
+
+@router.post("/import", status_code=202)
+@tiered_rate_limit(MEMORY_IMPORT_FEATURE_KEY)
+async def import_memories(
+    request: ImportMemoriesRequest,
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+) -> MemoryImportResponse:
+    """Start saving what another assistant remembers about the user, pasted as text."""
+    user_id = user.user_id
+    log.set(
+        user=UserContext(id=user_id),
+        memory=MemoryContext(operation="import", content_length=len(request.content)),
+    )
+
+    started = await start_memory_import(user_id, request)
+
+    log.set(memory_import={"id": str(started.import_id), "source": request.source.value})
+    return started
+
+
+@router.get(
+    "/import/{import_id}",
+    responses=error_responses({404: "No such import, or its result has expired"}),
+)
+async def get_memory_import_status(
+    import_id: UUID,
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+) -> MemoryImportResponse:
+    """How far an import has got, and what it changed once done."""
+    user_id = user.user_id
+    log.set(
+        user=UserContext(id=user_id),
+        memory=MemoryContext(operation="import_status"),
+        memory_import={"id": str(import_id)},
+    )
+
+    result = await get_memory_import(user_id, import_id)
+
+    log.set(memory_import={"id": str(import_id), "status": result.status.value})
+    return result
 
 
 @router.get("/{memory_id}/history")

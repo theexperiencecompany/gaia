@@ -1,3 +1,4 @@
+import { safeUrl } from "@shared/cards/safeUrl";
 import type { CheckoutEvent } from "dodopayments-checkout";
 import { create } from "zustand";
 import { devtools } from "zustand/middleware";
@@ -92,8 +93,7 @@ function chargeStatusOf(event: CheckoutEvent): ChargeStatus | null {
 }
 
 function redirectTargetOf(event: CheckoutEvent): URL | null {
-  const target = messageOf(event)?.redirect_to;
-  return typeof target === "string" ? URL.parse(target) : null;
+  return safeUrl(messageOf(event)?.redirect_to);
 }
 
 interface CheckoutOverlayStore {

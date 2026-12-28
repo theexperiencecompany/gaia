@@ -50,6 +50,7 @@ from app.db.vector import memory_chats, memory_vectors
 from app.embeddings.engine import active_model
 from app.memory import cap_counter, ingestion, pg_store, vector_index
 from app.memory.categories import clamp_category_path
+from app.memory.extraction import ExtractionContext
 from app.memory.ingestion import (
     RetainOptions,
     RetainResult,
@@ -904,9 +905,9 @@ class TestApplyGraph:
         )
         assert applied.entities_linked == 2
         record = applied.inserted[0][0]
-        linked_record_id, entity_ids = last_await(boundaries.link_entities).args
-        assert linked_record_id == record.id
-        assert set(entity_ids) == {sam, berlin}
+        assert last_await(boundaries.link_entities).args == (
+            [(record.id, sam), (record.id, berlin)],
+        )
 
     async def test_entity_names_are_matched_case_and_whitespace_insensitively(
         self, boundaries: Boundaries
@@ -924,7 +925,7 @@ class TestApplyGraph:
             conversation_id=None,
         )
         assert applied.entities_linked == 1
-        assert last_await(boundaries.link_entities).args[1] == [sam]
+        assert last_await(boundaries.link_entities).args == ([(applied.inserted[0][0].id, sam)],)
 
     async def test_entity_the_store_did_not_resolve_is_skipped(
         self, boundaries: Boundaries
@@ -965,10 +966,11 @@ class TestApplyGraph:
             conversation_id=None,
         )
         assert applied.edges_added == 1
-        user_id, edges, record_id = last_await(boundaries.insert_edges).args
-        assert user_id == USER
-        assert edges == [(sam, "lives_in", berlin)]
-        assert record_id == applied.inserted[0][0].id
+        record_id = applied.inserted[0][0].id
+        assert last_await(boundaries.insert_edges).args == (
+            USER,
+            [(sam, "lives_in", berlin, record_id)],
+        )
 
     async def test_edge_referencing_an_unknown_entity_is_dropped(
         self, boundaries: Boundaries
@@ -1459,10 +1461,10 @@ class TestRetain:
         assert day == date_type(2019, 7, 4)
         assert entries[0]["time"] == "08:15"
 
-    async def test_email_ingestion_drops_journal_lines_and_agenda_updates(
-        self, boundaries: Boundaries
+    @pytest.mark.parametrize("source_type", [MemorySourceType.EMAIL, MemorySourceType.MANUAL])
+    async def test_an_inbox_or_a_pasted_list_adds_no_journal_lines_or_agenda_items(
+        self, boundaries: Boundaries, source_type: MemorySourceType
     ) -> None:
-        # An inbox is not the user's diary or to-do list.
         fact = make_fact("the user runs a startup")
         boundaries.extract_memories.return_value = ExtractedMemoryBatch(
             facts=[fact],
@@ -1470,14 +1472,33 @@ class TestRetain:
             agenda_updates=[AgendaUpdate(item="resolve ticket Y", resolved=False)],
         )
         boundaries.reconcile.return_value = [make_reconciled(fact, embedding=[1.0])]
-        result = await retain(
-            USER, [{"role": "user", "content": "hi"}], source_type=MemorySourceType.EMAIL
-        )
+        result = await retain(USER, [{"role": "user", "content": "hi"}], source_type=source_type)
         assert result.episode_entries == 0
         boundaries.append_episode_entries.assert_not_awaited()
         assert [record.content for record in boundaries.inserted_records] == [
             "the user runs a startup"
         ]
+        boundaries.render_agenda_document.assert_not_awaited()
+
+    async def test_a_pasted_plan_is_a_fact_that_expires_and_an_old_request_is_dropped(
+        self, boundaries: Boundaries
+    ) -> None:
+        durable = make_fact("sam lives in lisbon")
+        plan = make_fact("sam wants to learn pottery", shelf_life=MemoryShelfLife.TASK)
+        request = make_fact("sam asked for a letter", shelf_life=MemoryShelfLife.JOURNAL)
+        boundaries.extract_memories.return_value = ExtractedMemoryBatch(
+            facts=[durable, plan, request]
+        )
+        boundaries.reconcile.return_value = []
+
+        await retain(USER, [{"role": "user", "content": "hi"}], source_type=MemorySourceType.MANUAL)
+
+        kept = last_await(boundaries.reconcile).args[1]
+        assert [(fact.content, fact.shelf_life) for fact in kept] == [
+            ("sam lives in lisbon", MemoryShelfLife.DURABLE),
+            ("sam wants to learn pottery", MemoryShelfLife.STATE),
+        ]
+        boundaries.append_episode_entries.assert_not_awaited()
         boundaries.render_agenda_document.assert_not_awaited()
 
     async def test_email_with_no_facts_writes_nothing(self, boundaries: Boundaries) -> None:
@@ -2419,7 +2440,7 @@ async def test_retain_reports_every_count_the_apply_step_produced(boundaries: Bo
     sam, berlin = uuid.uuid4(), uuid.uuid4()
     boundaries.supersede_memory.return_value = make_row()
     boundaries.upsert_entities.return_value = {"sam carter": sam, "berlin": berlin}
-    boundaries.insert_edges.side_effect = lambda _user, edges, _record_id: len(edges)
+    boundaries.insert_edges.side_effect = lambda _user, edges: len(edges)
     linked = make_fact(
         "sam lives in berlin",
         entities=[
@@ -2501,3 +2522,69 @@ class TestJournalEntries:
 
     def test_a_day_with_no_journal_has_no_lines(self) -> None:
         assert pg_store.journal_entries(None) == []
+
+
+async def test_parts_read_apart_are_saved_together_without_their_repeats(
+    boundaries: Boundaries,
+) -> None:
+    """Each part is read alone, and what two parts both say is stored once and counted."""
+    facts = {
+        "part one": make_fact("lives in Alfama"),
+        "part two": make_fact("has a home in Alfama"),
+    }
+    read_alone: list[tuple[list[str], str, str]] = []
+
+    async def read(
+        transcript: list[dict[str, str]], *, user_id: str, context: ExtractionContext
+    ) -> ExtractedMemoryBatch:
+        said = [message["content"] for message in transcript]
+        read_alone.append((said, user_id, context.user_name))
+        return ExtractedMemoryBatch(facts=[facts[said[0]]])
+
+    boundaries.extract_memories.side_effect = read
+    boundaries.embed_batch.side_effect = [[[1.0], [2.0]]]
+    boundaries.reconcile.side_effect = lambda _user, kept, vectors, **_: [
+        make_reconciled(fact, embedding=vector) for fact, vector in zip(kept, vectors, strict=True)
+    ]
+    drop_repeats = AsyncMock(return_value=([facts["part one"]], [[1.0]]))
+    with patch.object(ingestion, "drop_repeats", drop_repeats):
+        async with captured_wide_event() as event:
+            result = await retain(
+                USER,
+                [{"role": "user", "content": part} for part in facts],
+                source_type=MemorySourceType.MANUAL,
+                user_name="Maya",
+                read_apart=True,
+            )
+
+    assert read_alone == [(["part one"], USER, "Maya"), (["part two"], USER, "Maya")]
+    assert last_await(drop_repeats).args == (USER, list(facts.values()), [[1.0], [2.0]])
+    assert (result.facts_extracted, result.new, result.duplicates) == (2, 1, 1)
+    assert "repeats_ms" in event["memory"]["timings"]
+
+
+async def test_what_each_part_yields_is_joined_in_order(boundaries: Boundaries) -> None:
+    boundaries.extract_memories.side_effect = [
+        ExtractedMemoryBatch(
+            facts=[make_fact(f"fact {part}")],
+            episode_entries=[f"entry {part}"],
+            agenda_updates=[AgendaUpdate(item=f"item {part}", resolved=False)],
+        )
+        for part in ("one", "two")
+    ]
+
+    joined = await ingestion._read(
+        USER, [{"content": "a"}, {"content": "b"}], MagicMock(), apart=True
+    )
+
+    assert [fact.content for fact in joined.facts] == ["fact one", "fact two"]
+    assert joined.episode_entries == ["entry one", "entry two"]
+    assert [update.item for update in joined.agenda_updates] == ["item one", "item two"]
+
+
+async def test_a_conversation_is_read_whole(boundaries: Boundaries) -> None:
+    messages = [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello"}]
+    await retain(USER, messages, source_type=MemorySourceType.CONVERSATION)
+
+    call = last_await(boundaries.extract_memories)
+    assert (call.args, call.kwargs["user_id"]) == ((messages,), USER)

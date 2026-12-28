@@ -24,6 +24,7 @@ from app.constants.cache import (
 from app.models.user_models import OnboardingNeed, OnboardingPreferences
 import app.services.platform_link_code_service as svc
 from app.services.platform_link_code_service import (
+    PlatformLinkCodePayload,
     build_handoff_links,
     build_handoff_text,
     claim_platform_link_code,
@@ -112,6 +113,12 @@ class TestClaimReleaseDiscard:
         assert claim.payload is not None
         assert claim.payload.user_id == "user1"
         assert claim.payload.preferences == PREFS
+
+    async def test_a_code_without_answers_is_still_a_binding(
+        self, fake_store: dict[str, tuple[object, int | None]]
+    ) -> None:
+        claim = await claim_platform_link_code(await mint_platform_link_code("user1", None))
+        assert claim.payload == PlatformLinkCodePayload(user_id="user1", preferences=None)
 
     async def test_a_second_claim_while_the_first_runs_gets_nothing(
         self, fake_store: dict[str, tuple[object, int | None]]

@@ -8,6 +8,7 @@ import UnreadEmailsView from "@/features/mail/components/UnreadEmailsView";
 import InboxTodosView from "@/features/todo/components/InboxTodosView";
 import WorkflowListView from "@/features/workflows/components/WorkflowListView";
 import { track } from "@/lib/analytics";
+import { openUrl } from "@/lib/open-url";
 import type { CalendarItem } from "@/types/api/calendarApiTypes";
 import type { GoogleCalendarEvent } from "@/types/features/calendarTypes";
 import type { EmailData } from "@/types/features/mailTypes";
@@ -86,9 +87,7 @@ export const GridSection = ({
           isConnected={isCalendarConnected}
           connectLabel={calendarConnectLabel}
           onConnect={handleConnect}
-          onEventClick={(event) => {
-            window.open(event.htmlLink, "_blank", "noopener,noreferrer");
-          }}
+          onEventClick={(event) => openUrl(event.htmlLink, { newTab: true })}
         />
         <InboxTodosView />
         <WorkflowListView workflows={workflows} />

@@ -90,6 +90,25 @@ class TestFiles:
 
         assert sorted(found) == ["https://cdn.example/a.pdf", "https://cdn.example/b.pdf"]
 
+    async def test_urls_in_conversations_are_those_chats_own_uploads(self, repo, pg_engine):
+        for name, chat, owner in (
+            ("a", "c-1", USER),
+            ("b", "c-2", USER),
+            ("c", "c-3", USER),
+            ("d", None, USER),
+            ("e", "c-4", OTHER),
+        ):
+            if chat:
+                await ensure_postgres_conversation(pg_engine, chat, owner)
+            await repo.create(
+                _file(url=f"https://cdn.example/{name}", user_id=owner, conversation_id=chat)
+            )
+
+        found = await repo.urls_in_conversations(USER, ["c-1", "c-2", "c-4"])
+
+        assert sorted(found) == ["https://cdn.example/a", "https://cdn.example/b"]
+        assert await repo.urls_in_conversations(USER, []) == []
+
     async def test_find_by_ids_for_user_filters_and_scopes(self, repo):
         mine = [(await repo.create(_file())).file_id for _ in range(2)]
         theirs = (await repo.create(_file(user_id=OTHER))).file_id

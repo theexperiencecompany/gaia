@@ -21,7 +21,7 @@ from app.models.conversation_frame_models import (
 from app.services.conversation.graph_payloads import payloads_of_custom
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.tool_cards import FoldedCards, fold_cards
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 
 #: What a client shows of running work; its words reach the user through the reply.
 _WORK_PAYLOADS = frozenset(
@@ -98,7 +98,7 @@ class WorkDeltas:
     def _queue(self, payloads: list[StreamPayload]) -> None:
         if payloads:
             self._last = spawn_background_task(
-                self._publish(self._last, payloads), name=_PUBLISH_TASK_NAME
+                self._publish(self._last, payloads), name=_PUBLISH_TASK_NAME, if_cut=IfCut.LOST
             )
 
     def wrap(

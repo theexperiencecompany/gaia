@@ -4,10 +4,40 @@
  * API holds. Every call rides the dev auth bypass as the test's own account.
  */
 
+import { expect } from "e2e";
 import type { ScreenItem } from "../../libs/shared/ts/src/conversation/types";
 import type { Account } from "./fixtures";
-import { API_BASE_URL } from "./harness";
+import { API_BASE_URL, sendMessage, type View } from "./harness";
 import { psql } from "./postgres";
+import {
+  expectScreenOnlyGrew,
+  type RenderedItem,
+  recordScreen,
+  settledScreen,
+} from "./screen-timeline";
+
+export const SCREEN_TURN_MS = 90_000;
+export const CONVERSATION_URL = /\/c\/[0-9a-f-]{36}/;
+
+/** A word no other conversation contains, so search and pins match exactly one item. */
+export const screenMarker = (name: string) =>
+  `${name}${Date.now().toString(36)}`;
+
+export async function screenChatTurn(
+  view: View,
+  text: string,
+  lastLine: string,
+): Promise<RenderedItem[]> {
+  await recordScreen(view);
+  await view.app.open("/c");
+  await sendMessage(view, text);
+  await expect(view.browser).toHaveURL(CONVERSATION_URL, {
+    timeout: SCREEN_TURN_MS,
+  });
+  const live = await settledScreen(view, lastLine, SCREEN_TURN_MS);
+  await expectScreenOnlyGrew(view);
+  return live;
+}
 
 async function api(
   account: Account,
@@ -90,27 +120,31 @@ export async function answerInEach(
     (await serverScreen(account, id)).filter((item) => item.kind === "reply")
       .length;
   const before = new Map<string, number>();
-  for (const [n, id] of ids.entries()) {
-    before.set(
-      id,
-      (await conversationExists(account, id)) ? await replies(id) : 0,
-    );
-    await api(account, `/conversations/${id}/messages`, {
-      method: "POST",
-      body: JSON.stringify({
-        message_id: crypto.randomUUID(),
-        text: `${label} ${n} [[say:${label} answer ${n}.]]`,
-      }),
-    });
-  }
+  await Promise.all(
+    ids.map(async (id, n) => {
+      before.set(
+        id,
+        (await conversationExists(account, id)) ? await replies(id) : 0,
+      );
+      await api(account, `/conversations/${id}/messages`, {
+        method: "POST",
+        body: JSON.stringify({
+          message_id: crypto.randomUUID(),
+          text: `${label} ${n} [[say:${label} answer ${n}.]]`,
+        }),
+      });
+    }),
+  );
   const deadline = Date.now() + 120_000;
-  for (const id of ids) {
-    while ((await replies(id)) <= (before.get(id) ?? 0)) {
-      if (Date.now() > deadline)
-        throw new Error(`conversation ${id} never answered "${label}"`);
-      await new Promise((resolve) => setTimeout(resolve, 500));
-    }
-  }
+  await Promise.all(
+    ids.map(async (id) => {
+      while ((await replies(id)) <= (before.get(id) ?? 0)) {
+        if (Date.now() > deadline)
+          throw new Error(`conversation ${id} never answered "${label}"`);
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+    }),
+  );
 }
 
 async function conversationExists(

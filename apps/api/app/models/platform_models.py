@@ -108,8 +108,13 @@ class MintPlatformLinkCodeResponse(BaseModel):
     """A freshly minted one-tap linking code and everything built from it."""
 
     code: str = Field(..., description="Single-use code the bot redeems on first contact")
+    expires_in: int = Field(..., description="Seconds until the code stops working")
     first_message: str = Field(
-        ..., description="Opening message composed from the user's onboarding answers"
+        ...,
+        description=(
+            "What the user sends to link: an opener composed from their onboarding "
+            "answers, or a plain request when the code was minted in settings"
+        ),
     )
     handoff_text: str = Field(
         ...,

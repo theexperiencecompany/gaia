@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import cast
 
 from _app_tree import parse_app
-from _common import app_relative
+from _common import app_relative, nodes_of
 
 _TABLES_DIR = "db/tables/"
 _MODELS_DIR = "models/"
@@ -54,7 +54,8 @@ class Column:
     call: ast.Call
 
 
-@dataclass
+# eq=False: an index is itself, so what a rule derives from one can be kept by it.
+@dataclass(eq=False)
 class SchemaIndex:
     """Every app module parsed once, plus the class table and the response schemas."""
 
@@ -147,9 +148,8 @@ def load(root: Path) -> SchemaIndex:
     index = SchemaIndex(root=root)
     for path, tree in parse_app(root).items():
         index.trees[path] = tree
-        for node in ast.walk(tree):
-            if isinstance(node, ast.ClassDef):
-                index.classes.setdefault(node.name, []).append(ClassInfo(path, node))
+        for node in nodes_of(tree, ast.ClassDef):
+            index.classes.setdefault(node.name, []).append(ClassInfo(path, node))
     return index
 
 
@@ -193,11 +193,9 @@ def _has_tablename(node: ast.ClassDef) -> bool:
     )
 
 
-def string_constants(tree: ast.AST) -> set[str]:
+def string_constants(tree: ast.Module) -> set[str]:
     """Return every string literal in the tree."""
-    return {
-        n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)
-    }
+    return {n.value for n in nodes_of(tree, ast.Constant) if isinstance(n.value, str)}
 
 
 def _refs(node: object, out: set[str]) -> None:

@@ -52,11 +52,12 @@ def slug(module):
     return module.removesuffix(".py").replace("/", "_")
 
 
-def scenario(start):
+def scenarios(start):
+    # The plan of each module the mutmut run above this directory mutated.
     for directory in (start, *start.parents):
-        marker = directory / ".scenario-module"
+        marker = directory / ".scenario-modules"
         if marker.exists():
-            return SCENARIOS / marker.read_text().strip()
+            return [SCENARIOS / line for line in marker.read_text().splitlines()]
     raise SystemExit(f"fake venv python: no scenario marker above {{start}}")
 
 
@@ -66,14 +67,15 @@ def answer(directory, name, default=""):
 
 
 if args[:1] == ["-c"]:
-    module = os.environ["MUTMUT_SCOPED_MODULE"]
-    Path(".scenario-module").write_text(slug(module))
-    plan = SCENARIOS / slug(module)
+    slugs = [slug(module) for module in json.loads(os.environ["MUTMUT_SCOPES"])]
+    Path(".scenario-modules").write_text("\\n".join(slugs))
+    # A plan that stops the run answers first: mutmut's passes come before any mutant.
+    plans = sorted((SCENARIOS / name for name in slugs), key=lambda p: not (p / "stops").exists())
     # What mutmut was asked to do, for the test to read back.
     seen = {{
         name: os.environ.get(name)
         for name in (
-            "MUTMUT_CHANGED_RANGES",
+            "MUTMUT_SCOPES",
             "MUTMUT_MAX_CHILDREN",
             "MUTMUT_WORKER_SLOT_DIR",
             "OPENBLAS_NUM_THREADS",
@@ -81,19 +83,22 @@ if args[:1] == ["-c"]:
         )
     }}
     seen["slot_dir_exists"] = Path(seen["MUTMUT_WORKER_SLOT_DIR"] or "/nonexistent").is_dir()
-    (plan / "seen.json").write_text(json.dumps(seen))
-    sys.stdout.write(answer(plan, "mutmut.out"))
-    if (plan / "mutants").is_dir():
-        shutil.copytree(plan / "mutants", "mutants", dirs_exist_ok=True)
-    # The markers come from the plugin mutation.py loads; no directory, no plugin.
-    if (plan / "in-test").is_dir() and "MUTMUT_IN_TEST_DIR" in os.environ:
-        shutil.copytree(plan / "in-test", os.environ["MUTMUT_IN_TEST_DIR"], dirs_exist_ok=True)
-    time.sleep(float(answer(plan, "sleep", "0")))
-    sys.exit(int(answer(plan, "mutmut.rc", "0")))
+    for plan in plans:
+        (plan / "seen.json").write_text(json.dumps(seen))
+        sys.stdout.write(answer(plan, "mutmut.out"))
+        if (plan / "stops").exists():
+            sys.exit(1)
+        if (plan / "mutants").is_dir():
+            shutil.copytree(plan / "mutants", "mutants", dirs_exist_ok=True)
+        # The markers come from the plugin mutation.py loads; no directory, no plugin.
+        if (plan / "in-test").is_dir() and "MUTMUT_IN_TEST_DIR" in os.environ:
+            shutil.copytree(plan / "in-test", os.environ["MUTMUT_IN_TEST_DIR"], dirs_exist_ok=True)
+        time.sleep(float(answer(plan, "sleep", "0")))
+    sys.exit(max(int(answer(plan, "mutmut.rc", "0")) for plan in plans))
 if args[:3] == ["-m", "mutmut", "results"]:
-    plan = scenario(Path.cwd())
-    sys.stdout.write(answer(plan, "results"))
-    sys.exit(int(answer(plan, "results.rc", "0")))
+    plans = scenarios(Path.cwd())
+    sys.stdout.write("".join(answer(plan, "results") for plan in plans))
+    sys.exit(max(int(answer(plan, "results.rc", "0")) for plan in plans))
 if args[:3] == ["-m", "mutmut", "show"]:
     print(f"# {{args[3]}}: survived")
     print("--- app/services/x.py")
@@ -104,9 +109,9 @@ if args[:3] == ["-m", "mutmut", "show"]:
     print("+    return a - b")
     sys.exit(0)
 if args[:2] == ["-m", "pytest"]:
-    sys.exit(int(answer(scenario(Path.cwd()), "plain.rc", "0")))
+    sys.exit(int(answer(scenarios(Path.cwd())[0], "plain.rc", "0")))
 if args and args[0].endswith("mutation_classify.py"):
-    plan = scenario(Path(args[2]))
+    plan = SCENARIOS / slug(args[4])
     (plan / "classified-against").write_text(args[3])
     name = args[1].strip().rsplit(": ", 1)[0]
     verdicts = dict(row.split("\\t") for row in answer(plan, "classify").splitlines())
@@ -208,6 +213,7 @@ def _sandbox(tmp_path: Path) -> Path:
         "lib/log.sh",
         "lib/mutation_gap.py",
         "lib/mutation_report.py",
+        "lib/local_store.py",
     ):
         shutil.copy(CI / name, scripts / name)
     # The shard sizes its mutant workers from the test suite's Redis DB block.
@@ -227,7 +233,8 @@ def _command(root: Path, verb: str) -> list[str]:
 def _env(tmp_path: Path, **extra: str) -> dict[str, str]:
     work = tmp_path / "work"
     work.mkdir(exist_ok=True)
-    env = {k: v for k, v in os.environ.items() if k != "USE_REAL_SERVICES"}
+    env = dict(os.environ)
+    env.pop("GAIA_TEST_SERVICES_LANE", None)
     env.update(
         MUTATION_SCENARIOS=str(tmp_path / "scenarios"),
         MUTMUT_WORKDIR_BASE=str(work),
@@ -350,6 +357,12 @@ OUTCOMES = [
     (
         "status-outside-every-bucket",
         Run(results={KILLED: "killed", OTHER: "check was interrupted by user"}),
+        "error",
+        1,
+    ),
+    (
+        "tests-of-one-mutant-could-not-run",
+        Run(results={KILLED: "killed", OTHER: "suspicious"}),
         "error",
         1,
     ),
@@ -552,32 +565,36 @@ def test_a_shard_reports_every_module_and_fails_on_any(tmp_path: Path) -> None:
     assert proof["lines"] == proof["judged"] == json.loads(json.loads(_group(MODULE))[0]["ranges"])
 
 
-def test_local_runs_each_module_as_its_own_shard_and_summarises(tmp_path: Path) -> None:
+SECOND = "app/services/y.py"
+Y_KILLED = "app.services.y.x_total__mutmut_1"
+STARTED = "Running mutation testing\n"
+
+
+def _local_sandbox(tmp_path: Path, tests: str = "tests/unit") -> Path:
+    """Return a checkout whose diff changed both modules, each mapped to its own test under `tests`."""
     root = _sandbox(tmp_path)
-    second = "app/services/y.py"
-    _write_scenario(tmp_path / "scenarios", MODULE, Run(results={KILLED: "killed"}))
-    _write_scenario(
-        tmp_path / "scenarios",
-        second,
-        Run(
-            results={"app.services.y.x_total__mutmut_1": "survived"},
-            classify={"app.services.y.x_total__mutmut_1": "CHANGED:2"},
-        ),
-    )
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
     matrix = [
         {
-            "module": m,
-            "testfiles": [f"tests/unit/test_{Path(m).stem}.py"],
+            "module": module,
+            "testfiles": [f"{tests}/test_{Path(module).stem}.py"],
             "changed_lines": [[2, 2]],
             "mutants": 1,
             "mutant_lines": [[2, 1]],
         }
-        for m in (MODULE, second)
+        for module in (MODULE, SECOND)
     ]
     detector = root / "scripts" / "ci" / "lib" / "mutation_matrix.py"
     detector.write_text(f"import sys\nsys.stdin.read()\nprint({json.dumps(json.dumps(matrix))})\n")
+    changes = root / "scripts" / "ci" / "changes.sh"
+    changes.write_text(f"#!/bin/sh\necho apps/api/{MODULE}\necho apps/api/{SECOND}\n")
+    changes.chmod(0o755)
+    return root
+
+
+def _local(tmp_path: Path, root: Path, *modules: str) -> tuple[int, str]:
     result = subprocess.run(
-        [*_command(root, "local"), MODULE, second],
+        [*_command(root, "local"), *modules],
         cwd=root,
         env=_env(tmp_path, MUTATION_JOBS="2", MUTMUT_MAX_CHILDREN="1"),
         capture_output=True,
@@ -585,43 +602,142 @@ def test_local_runs_each_module_as_its_own_shard_and_summarises(tmp_path: Path) 
         timeout=300,
         check=False,
     )
-    assert result.returncode == 1, result.stdout + result.stderr
-    assert f"  pass      {MODULE}" in result.stdout
-    assert f"  SURVIVORS {second}" in result.stdout
-    assert "module(s) with survivors on changed lines" in result.stdout
+    return result.returncode, result.stdout + result.stderr
+
+
+def _y_run(status: str, output: str = STARTED) -> Run:
+    return Run(output=output, results={Y_KILLED: status}, classify={Y_KILLED: "CHANGED:2"})
+
+
+def test_local_judges_the_modules_of_one_mutmut_run_each_on_its_own(tmp_path: Path) -> None:
+    root = _local_sandbox(tmp_path)
+    _write_scenario(tmp_path / "scenarios", MODULE, Run(output=STARTED, results={KILLED: "killed"}))
+    _write_scenario(tmp_path / "scenarios", SECOND, _y_run("survived"))
+
+    returncode, output = _local(tmp_path, root, MODULE, SECOND)
+
+    assert returncode == 1, output
+    assert "2 of 2 module(s) judged" in output
+    assert json.loads(str(_seen(tmp_path)["MUTMUT_SCOPES"])).keys() == {MODULE, SECOND}
+    assert f"  pass      {MODULE}" in output
+    assert f"  SURVIVORS {SECOND}" in output
+    assert "module(s) with survivors on changed lines" in output
     # The survivors view, not just a name: what `mise mutation:one` promises.
-    assert "SURVIVORS — 1 surviving mutant(s)" in result.stdout
-    assert "replay: mise mutation:replay" in result.stdout
+    assert "SURVIVORS — 1 surviving mutant(s)" in output
+    assert "replay: mise mutation:replay" in output
 
 
-def test_local_names_the_refusal_when_a_shard_never_ran(tmp_path: Path) -> None:
-    """A services-tier module run without services is refused before shard.log exists."""
-    root = _sandbox(tmp_path)
-    matrix = [
-        {
-            "module": MODULE,
-            "testfiles": [f"tests/contracts/test_{Path(MODULE).stem}.py"],
-            "changed_lines": [[2, 2]],
-            "mutants": 1,
-            "mutant_lines": [[2, 1]],
-        }
-    ]
-    detector = root / "scripts" / "ci" / "lib" / "mutation_matrix.py"
-    detector.write_text(f"import sys\nsys.stdin.read()\nprint({json.dumps(json.dumps(matrix))})\n")
-    result = subprocess.run(
-        [*_command(root, "local"), MODULE],
-        cwd=root,
-        env=_env(tmp_path, MUTMUT_MAX_CHILDREN="1"),
-        capture_output=True,
-        text=True,
-        timeout=300,
-        check=False,
+def test_a_module_the_batch_cannot_judge_gets_a_run_of_its_own(tmp_path: Path) -> None:
+    """A timeout in the shared run says nothing about the module: its own run decides."""
+    root = _local_sandbox(tmp_path)
+    _write_scenario(tmp_path / "scenarios", MODULE, Run(output=STARTED, results={KILLED: "killed"}))
+    _write_scenario(tmp_path / "scenarios", SECOND, _y_run("timeout"))
+
+    returncode, output = _local(tmp_path, root, MODULE, SECOND)
+
+    assert returncode == 1, output
+    assert "1 of 2 module(s) judged" in output
+    assert f"  pass      {MODULE}" in output
+    assert f"  ERROR     {SECOND}" in output
+
+
+def test_a_test_broken_on_unmutated_code_holds_back_only_its_own_module(tmp_path: Path) -> None:
+    root = _local_sandbox(tmp_path)
+    _write_scenario(tmp_path / "scenarios", MODULE, Run(output=STARTED, results={KILLED: "killed"}))
+    # Its output comes first, and mutmut stops there: the shared run never reaches a mutant.
+    broken = "tests/unit/test_y.py::test_t FAILED [100%]\n"
+    _write_scenario(tmp_path / "scenarios", SECOND, Run(output=broken, rc=1))
+    (tmp_path / "scenarios" / SECOND.removesuffix(".py").replace("/", "_") / "stops").write_text("")
+
+    returncode, output = _local(tmp_path, root, MODULE, SECOND)
+
+    assert returncode == 1, output
+    assert "1 of 2 module(s) judged" in output
+    assert f"  pass      {MODULE}" in output
+    assert "1 test(s) fail on the unmutated code" in output
+
+
+def test_local_mutates_a_clean_module_again_only_once_it_or_its_test_changed(
+    tmp_path: Path,
+) -> None:
+    root = _local_sandbox(tmp_path)
+    _clean_scenarios(tmp_path)
+    assert _local(tmp_path, root)[0] == 0
+
+    returncode, output = _local(tmp_path, root)
+    assert returncode == 0, output
+    assert "nothing left to mutate" in output
+
+    with (root / "apps/api/tests/unit/test_y.py").open("a") as test:
+        test.write("# weaker now\n")
+    returncode, output = _local(tmp_path, root)
+    assert returncode == 0, output
+    assert f"  pass      {SECOND}" in output
+    assert f"  pass      {MODULE}" not in output
+
+    # A module named by hand always runs.
+    assert f"  pass      {MODULE}" in _local(tmp_path, root, MODULE)[1]
+
+
+def _clean_scenarios(tmp_path: Path) -> None:
+    for module, name in ((MODULE, KILLED), (SECOND, Y_KILLED)):
+        _write_scenario(
+            tmp_path / "scenarios", module, Run(output=STARTED, results={name: "killed"})
+        )
+
+
+def test_a_skip_is_not_remembered_as_a_pass(tmp_path: Path) -> None:
+    """The tests pass outside mutmut and fail in its clean run: nothing was proved of the lines."""
+    root = _local_sandbox(tmp_path)
+    for module in (MODULE, SECOND):
+        _write_scenario(
+            tmp_path / "scenarios", module, Run(output="Failed to run clean test\n", rc=1)
+        )
+
+    assert _local(tmp_path, root)[0] == 0
+    returncode, output = _local(tmp_path, root)
+
+    assert returncode == 0, output
+    assert f"  pass      {MODULE}" in output
+
+
+def test_a_module_that_fails_when_named_loses_what_was_remembered_of_it(tmp_path: Path) -> None:
+    root = _local_sandbox(tmp_path)
+    _clean_scenarios(tmp_path)
+    assert _local(tmp_path, root)[0] == 0
+    plan = tmp_path / "scenarios" / SECOND.removesuffix(".py").replace("/", "_")
+    (plan / "results").write_text(f"    {Y_KILLED}: survived\n")
+    (plan / "classify").write_text(f"{Y_KILLED}\tCHANGED:2\n")
+
+    assert _local(tmp_path, root, SECOND)[0] == 1
+    returncode, output = _local(tmp_path, root)
+
+    assert returncode == 1, output
+    assert f"  SURVIVORS {SECOND}" in output
+    assert f"  pass      {MODULE}" not in output
+
+
+def test_local_starts_the_services_only_when_a_module_needs_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The unit tests above have no test-services.sh to start; a contract-mapped module asks for it."""
+    root = _local_sandbox(tmp_path, tests="tests/contracts")
+    services = root / "scripts" / "ci" / "test-services.sh"
+    services.write_text(
+        "#!/bin/sh\nshift 2\nexport USE_REAL_SERVICES=1 GAIA_TEST_SERVICES_LANE=12\n"
+        "export POSTGRES_URL=postgresql://localhost:1/x REDIS_URL=redis://localhost:1/0\n"
+        'exec "$@"\n'
     )
-    assert result.returncode == 1, result.stdout + result.stderr
-    (line,) = [r for r in result.stdout.splitlines() if r.startswith(f"  ERROR     {MODULE}")]
-    named = root / line.rsplit("; ", 1)[1].rstrip(")")
-    assert named.is_file(), line
-    assert "USE_REAL_SERVICES is not 1" in result.stdout
+
+    # Endpoints from anywhere else are not a disposable lane, whatever the shell says.
+    monkeypatch.setenv("USE_REAL_SERVICES", "1")
+    returncode, output = _local(tmp_path, root)
+
+    assert returncode == 1, output
+    # Started over with the endpoints, and a refused shard's reason is named beside its module.
+    (line,) = [r for r in output.splitlines() if r.startswith(f"  ERROR     {MODULE}")]
+    assert (root / line.rsplit("; ", 1)[1].rstrip(")")).is_file(), line
+    assert "services are not reachable" in output
 
 
 # --- behaviour the rewrite changed, each a bug -------------------------------
@@ -744,7 +860,7 @@ def test_a_part_mutates_only_its_lines_and_is_judged_against_the_whole_modules(
     }
     output = _run_shard(tmp_path, root, [part])
     assert output.startswith("rc=1"), output
-    assert _seen(tmp_path)["MUTMUT_CHANGED_RANGES"] == "[[2,2]]"
+    assert _seen(tmp_path)["MUTMUT_SCOPES"] == f'{{"{MODULE}":[[2,2]]}}'
     assert (tmp_path / "scenarios" / SLUG / "classified-against").read_text() == "[[1,2]]"
     lanes = Path(os.environ["GAIA_VERDICT_DIR"]) / "mutation" / MODULE
     verdict = mapping(json.loads((lanes / "part-2-of-2.json").read_text()))

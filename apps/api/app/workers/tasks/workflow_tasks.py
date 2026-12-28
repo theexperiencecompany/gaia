@@ -116,7 +116,7 @@ from app.models.workflow_trigger_models import WorkflowTriggerContext
 from app.services.account_deletion.lock import is_being_deleted
 from app.services.analytics_service import capture
 from app.services.briefing.held import HeldSource, brief_will_carry, hold_for_brief
-from app.services.conversation.outcome import EntryOutcome, await_outcome
+from app.services.conversation.outcome import EntryOutcome, await_outcome_here
 from app.services.conversation.ports import EntryRejected
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.tell_queue import tell_user
@@ -2346,16 +2346,14 @@ async def execute_workflow_as_chat(
     run = _workflow_run(workflow, _in_run_timezone(workflow, user), context, execution_id)
     conversation_id, fired = await _log_fire(workflow, user_id, run, replayed=False)
     try:
-        outcome = await await_outcome(
+        outcome = await await_outcome_here(
             ports.log,
             conversation_id,
             user_id,
             fired.appended.logged,
             BACKGROUND_EXECUTOR_WAIT_TIMEOUT,
         )
-    except (TimeoutError, asyncio.CancelledError) as ended:
-        if isinstance(ended, asyncio.CancelledError) and not shutdown_requested().is_set():
-            raise
+    except TimeoutError:
         stamp = _FireStamp.model_validate(context)
         # Never a Stop: at its time slot's end or a deploy the run pauses and resumes in a fresh job,
         # so the wait does too.
@@ -2440,7 +2438,7 @@ async def continue_workflow_fire(
     if workflow is None:
         return f"Workflow {wait.workflow_id} gone; its continued fire is dropped"
     try:
-        outcome = await await_outcome(
+        outcome = await await_outcome_here(
             runtime_ports().log,
             wait.conversation_id,
             wait.user_id,

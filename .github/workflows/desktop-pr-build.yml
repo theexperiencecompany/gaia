@@ -32,7 +32,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-node-pnpm
+      - parallel:
+          - uses: ./.github/actions/setup-node-pnpm
+            with:
+              filter: "{./apps/desktop}..."
+          - name: Install Linux packaging dependencies
+            if: matrix.target == 'linux'
+            run: |
+              sudo apt-get update
+              sudo apt-get install -y rpm
       - name: Build Electron main/preload
         run: pnpm nx build desktop
 
@@ -42,12 +50,6 @@ jobs:
       # Linux instead builds the REAL installers (AppImage/deb/rpm): --dir skips
       # target-specific validation, which is exactly how the electron-builder 26
       # executableName rejection shipped in desktop-v0.7.0 with green PR checks.
-      - name: Install Linux packaging dependencies
-        if: matrix.target == 'linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y rpm
-
       - name: Package (electron-builder --dir)
         if: matrix.target != 'linux'
         working-directory: apps/desktop
@@ -58,8 +60,8 @@ jobs:
       - name: Build Linux installers (electron-builder --linux)
         if: matrix.target == 'linux'
         working-directory: apps/desktop
-        # Nobody downloads these: xz took 3-5 min of the job. desktop-release.yml keeps xz.
-        run: pnpm exec electron-builder --linux --publish never -c.deb.compression=gz -c.rpm.compression=gzip
+        # Nobody downloads these: store skips slow xz/gzip compression. desktop-release.yml keeps xz.
+        run: pnpm exec electron-builder --linux --publish never -c.compression=store -c.deb.compression=gz -c.rpm.compression=gzip
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
 

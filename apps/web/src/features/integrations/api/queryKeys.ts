@@ -15,12 +15,23 @@ export const integrationKeys = {
   all: ["integrations"] as const,
   /** The personalized catalog, each integration with its status. */
   me: ["integrations", "me"] as const,
+  /** Prefix of the apps still to add: outside `all`, as only adding or removing one changes them. */
+  addable: ["addable-apps"] as const,
+  /** Each category's apps still to add (GET /integrations/apps/categories). */
+  addableAppCategories: (everything: boolean) =>
+    ["addable-apps", "categories", everything] as const,
+  /** The apps still to add, one search of them (GET /integrations/apps). */
+  addableApps: (query: string, category: string | null, everything: boolean) =>
+    ["addable-apps", "list", query, category, everything] as const,
   /** One integration's tools (GET /integrations/{id}/tools). */
   tools: (integrationId: string) =>
     ["integrations", integrationId, "tools"] as const,
   /** The accounts connected to one integration (GET /integrations/{id}/accounts). */
   accounts: (integrationId: string) =>
     ["integrations", integrationId, "accounts"] as const,
+  /** The user's CLI sign-in for one connector (GET /integrations/{id}/cli-login). */
+  cliLogin: (integrationId: string) =>
+    ["integrations", integrationId, "cli-login"] as const,
 };
 
 export const toolKeys = {

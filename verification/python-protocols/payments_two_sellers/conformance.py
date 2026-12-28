@@ -30,6 +30,7 @@ from app.services.payments.subscription_events import (
 )
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
+PRODUCT_ID = "pro"
 START = datetime(2026, 12, 18, 10, 0, tzinfo=UTC)
 PERIOD_END = datetime(2027, 1, 18, 10, 0, tzinfo=UTC)
 
@@ -58,7 +59,7 @@ def _event(seller: Seller, kind: SubscriptionEventKind, minute: int) -> Subscrip
         data=SubscriptionSnapshot(
             seller=seller,
             subscription_id=f"sub_{seller.value}",
-            product_id="pro",
+            product_id=PRODUCT_ID,
             user_id=USER_ID,
             payer_email=None,
             customer_id=None,
@@ -98,6 +99,7 @@ class _World:
         await self.db.execute(
             "INSERT INTO users (id, email) VALUES ($1, $2)", USER_ID, "payer@example.com"
         )
+        await self.db.sell_pro_plan(PRODUCT_ID, START)
         for seller in Seller:
             await apply_subscription_event(_event(seller, SubscriptionEventKind.ACTIVATED, 0))
         if not both:

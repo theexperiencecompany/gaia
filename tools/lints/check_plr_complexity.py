@@ -34,6 +34,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+from _common import walk
 from _ratchet import REPO_ROOT, RatchetRule, run_ratchet
 
 RULE = "plr-complexity-ratchet"
@@ -55,10 +56,18 @@ PLR_RULES = ("PLR0911", "PLR0912", "PLR0913", "PLR0915")
 _ARG_COUNT_RULE = "PLR0913"
 _TOOL_DECORATOR = "langchain_core.tools.tool"
 
+
 # Pinned to the same ruff version as the python-ruff CI check
-# (.github/workflows/ci.yml) -- bump both together. `uvx` resolves
-# it without requiring a separate "install ruff onto PATH" CI step.
-_RUFF_CMD = ["uvx", "--no-build", "ruff@0.14.13"]
+# (.github/workflows/ci.yml) -- bump both together. Reuse the sibling ruff
+# binary when invoked inside the locked lint group venv, else fall back to uvx.
+def _resolve_ruff_cmd() -> list[str]:
+    for candidate in (Path(sys.executable).parent / "ruff", REPO_ROOT / ".venv" / "bin" / "ruff"):
+        if candidate.is_file():
+            return [str(candidate)]
+    return ["uvx", "--no-build", "ruff@0.14.13"]
+
+
+_RUFF_CMD = _resolve_ruff_cmd()
 
 _BASELINE_HEADER = """\
 # PLR0911/0912/0913/0915 complexity grandfather baseline.
@@ -85,7 +94,7 @@ def _import_bindings(tree: ast.Module) -> dict[str, str]:
     binds ``e`` to ``a.b``; a bare ``import a.b`` binds only ``a``.
     """
     bindings: dict[str, str] = {}
-    for node in ast.walk(tree):
+    for node in walk(tree):
         if isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
             for alias in node.names:
                 bindings[alias.asname or alias.name] = f"{node.module}.{alias.name}"
@@ -127,7 +136,7 @@ def _tool_decorated_def_lines(path: Path) -> frozenset[int]:
     bindings = _import_bindings(tree)
     return frozenset(
         node.lineno
-        for node in ast.walk(tree)
+        for node in walk(tree)
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
         and any(_decorator_target(d, bindings) == _TOOL_DECORATOR for d in node.decorator_list)
     )

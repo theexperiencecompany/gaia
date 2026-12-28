@@ -1,12 +1,18 @@
 "use client";
 
 import { Skeleton } from "@heroui/react";
+import { briefPath } from "@shared/cards/brief";
+import { isAccountBeingDeleted } from "@shared/settings/accountDeletion";
 import { useQuery } from "@tanstack/react-query";
+import { RedirectType, redirect } from "next/navigation";
 
 import { StandalonePage } from "@/components/layout/StandalonePage";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { LoadError } from "@/components/shared/LoadError";
+import { isUnauthorized } from "@/features/auth/hooks/useCurrentUser";
+import { loginHref } from "@/features/auth/utils/loginHref";
 import { isNotFound } from "@/lib/api/errorMessage";
+import { isPlanRequired } from "@/lib/api/outcome";
 import { cn } from "@/lib/utils";
 import { briefingQuery } from "../api/briefingApi";
 import { BACK_TO_BRIEFINGS } from "../constants";
@@ -34,6 +40,11 @@ export function BriefingPage({ briefingId }: Readonly<{ briefingId: string }>) {
       </StandalonePage>
     );
   }
+  // Emails and chats link here, often long after the session or the plan ended.
+  if (isUnauthorized(error))
+    redirect(loginHref(briefPath(briefingId)), RedirectType.replace);
+  if (isPlanRequired(error)) redirect("/pricing", RedirectType.replace);
+  if (isAccountBeingDeleted(error)) redirect("/c", RedirectType.replace);
   if (error && !isNotFound(error)) {
     return (
       <StandalonePage width="letter" back={BACK_TO_BRIEFINGS}>

@@ -8,6 +8,7 @@ holding and doing, never which frames it sent in which order.
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock
 
@@ -15,6 +16,7 @@ from playwright.sync_api import StorageState
 import pytest
 
 from app.browser_host import host as host_mod
+from app.browser_host.attaching import HeldFile
 from app.browser_host.cdp_mux import CdpCommandError, CDPTimeoutError
 from app.browser_host.engine import ChromiumBinary
 from app.browser_host.host import (
@@ -716,6 +718,44 @@ async def test_stop_releases_every_session_timer_and_engine(engine: FakeEngine) 
     assert lease.cancelled()
     assert stub.shutdowns == [True]
     assert host._engine is None
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("stopped", [False, True], ids=["session-ends", "host-stops"])
+async def test_a_file_a_user_attached_is_deleted_with_its_session(
+    engine: FakeEngine, stopped: bool
+) -> None:
+    host = make_host(mux=engine)
+    session = await host.create_context(None)
+    session.files.put(HeldFile("cv.pdf", b"cv"))
+    (path,) = map(Path, session.files.paths(["cv.pdf"]))
+    assert path.exists()
+
+    await (host.stop() if stopped else host.dispose_context(session.session_id))
+
+    assert not path.exists()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("stopped", [False, True], ids=["session-ends", "host-stops"])
+async def test_on_chrome_a_session_downloads_into_a_folder_that_ends_with_it(
+    engine: FakeEngine, stopped: bool
+) -> None:
+    host = make_host(StubEngine(kind=BrowserEngine.CHROMIUM), mux=engine)
+
+    session = await host.create_context(None)
+
+    allowed = [p for m, p, _ in engine.calls if m == "Browser.setDownloadBehavior" and p]
+    assert [(p["behavior"], p["browserContextId"]) for p in allowed] == [
+        ("allowAndName", session.context_id)
+    ]
+    folder = Path(allowed[0]["downloadPath"])
+    assert folder.is_dir()
+    assert session.downloads is not None
+
+    await (host.stop() if stopped else host.dispose_context(session.session_id))
+
+    assert not folder.exists()
 
 
 @pytest.mark.unit

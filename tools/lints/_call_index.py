@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import ast
 from dataclasses import dataclass, field
+import functools
 from pathlib import Path
 
 from _app_tree import parse_app
+from _common import walk
 
 FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
 
@@ -57,7 +59,7 @@ def _absolute(module: Module, node: ast.ImportFrom) -> str:
 
 
 def _record_imports(module: Module) -> None:
-    for node in ast.walk(module.tree):
+    for node in walk(module.tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.asname:
@@ -75,7 +77,7 @@ def _record_function(
     module: Module, node: FunctionNode, prefix: str, cls: str | None, parent: Function | None
 ) -> Function:
     function = Function(module.name, f"{prefix}{node.name}", node, cls, parent)
-    for child in ast.walk(node):
+    for child in walk(node):
         if (
             child is not node
             and isinstance(child, FunctionNode)
@@ -93,7 +95,7 @@ def _instance_attributes(cls: ast.ClassDef) -> dict[str, ast.expr]:
         if not isinstance(method, FunctionNode):
             continue
         params = {a.arg: a.annotation for a in method.args.args if a.annotation is not None}
-        for node in ast.walk(method):
+        for node in walk(method):
             if not isinstance(node, ast.Assign | ast.AnnAssign):
                 continue
             if isinstance(node.value, ast.Call):
@@ -151,16 +153,21 @@ def _is_abstract(node: FunctionNode) -> bool:
     )
 
 
-@dataclass
+# eq=False: an index is itself, so what a rule derives from one can be kept by it.
+@dataclass(eq=False)
 class CallIndex:
     """The whole app tree, and name resolution across its modules."""
 
     modules: dict[str, Module]
     _subclasses: dict[str, list[str]] | None = None
     _by_key: dict[str, Function] | None = None
+    _dispatched: dict[tuple[str, str], list[Function]] = field(default_factory=dict)
+    _implemented_by: dict[str, list[str]] = field(default_factory=dict)
 
     @classmethod
+    @functools.cache
     def read(cls, app_root: Path) -> CallIndex:
+        """Index the app once per process; every rule that follows calls shares it."""
         modules: dict[str, Module] = {}
         for path, tree in parse_app(app_root).items():
             module = _read_module(app_root, path, tree)
@@ -247,6 +254,12 @@ class CallIndex:
 
     def dispatch(self, class_dotted: str, name: str) -> list[Function]:
         """Return every method a call of name on an instance of class_dotted may run: its own and its subclasses' overrides."""
+        kept = self._dispatched.get((class_dotted, name))
+        if kept is None:
+            kept = self._dispatched[class_dotted, name] = self._dispatch(class_dotted, name)
+        return kept
+
+    def _dispatch(self, class_dotted: str, name: str) -> list[Function]:
         if self._subclasses is None:
             self._subclasses = {}
             for module in self.modules.values():
@@ -264,7 +277,9 @@ class CallIndex:
             if method is not None and not _is_abstract(method.node):
                 found.setdefault(method.key, method)
             pending.extend(self._subclasses.get(cls, []))
-            pending.extend(self._implementers(cls))
+            if cls not in self._implemented_by:
+                self._implemented_by[cls] = self._implementers(cls)
+            pending.extend(self._implemented_by[cls])
         return list(found.values())
 
     def _implementers(self, class_dotted: str) -> list[str]:

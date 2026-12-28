@@ -43,6 +43,7 @@ export default function QueryProvider({
           shouldDehydrateQuery: (query) => {
             // Persist successful queries that we want to cache across page reloads
             if (query.state.status !== "success") return false;
+            if (query.meta?.isUnsaved) return false;
 
             const queryKey = `${query.queryKey[0]}`;
 

@@ -113,6 +113,9 @@ services:
       # Where the API tells gaia-web to rebuild a cached public page (a published
       # integration or workflow): the private network, as FRONTEND_URL may not resolve here.
       WEB_INTERNAL_URL: http://gaia-web:3000
+    # An upgrade stops the old container first: time for its running work to finish or save its
+    # place (SHUTDOWN_DRAIN_SECONDS, 30 s), which the new one picks up. Docker's default is 10s.
+    stop_grace_period: 75s
     # The image CMD runs uvicorn with --proxy-headers --forwarded-allow-ips *.
     # That trust is safe here because port 8000 is never published: the only
     # peers are containers on gaia_network, and the bundled proxy (Caddy)

@@ -370,7 +370,7 @@ MID_HOST_THREADS = 7
 LOW_MEM_BIG_HOST_GB = 12
 BIG_HOST_NX = 6  # benchmark run 33108678517: --parallel 4 42s, 8 59s; 6 leaves room for a lane
 LOW_MEM_BIG_HOST_NX = 8
-SMALL_HOST_NX = 3
+SMALL_HOST_NX = 4
 SMALL_HOST_DOCKER = 2
 
 

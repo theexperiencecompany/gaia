@@ -12,6 +12,7 @@ in the layout mutmut emits, and the verdict read off stdout.
 
 import ast
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -78,6 +79,10 @@ def _logger_names(tree: ast.Module) -> set[str]:
         elif isinstance(node, ast.Assign) and ast.unparse(node.value) == "WideEventLogger()":
             names.update(t.id for t in node.targets if isinstance(t, ast.Name))
     return names
+
+
+# log.get() has no positional argument, and few files spell such a call: parsing all of them took 11 s.
+_MAY_READ_EVENT = re.compile(r"\.\s*get\s*\(\s*(?:\)|#|\*\*|\w+\s*=)")
 
 
 def _wide_event_reads(tree: ast.Module) -> set[str]:
@@ -1189,7 +1194,8 @@ class TestWideEventLogArguments:
             for path in (REPO_ROOT / root).rglob("*.py")
             if "tests" not in path.relative_to(REPO_ROOT).parts
         ]
-        reads = set().union(*(_wide_event_reads(ast.parse(p.read_text())) for p in sources))
+        spelled = [text for p in sources if _MAY_READ_EVENT.search(text := p.read_text())]
+        reads = set().union(*(_wide_event_reads(ast.parse(text)) for text in spelled))
 
         assert reads <= _read_back_fields()
         assert reads >= {"job_id", "task", "conversation_source", "model", "user", "composio"}

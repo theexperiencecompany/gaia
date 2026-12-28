@@ -96,7 +96,7 @@ from app.services.browser.store import (
     user_records,
 )
 from app.services.browser.tasks import site_waiting_on_user
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from app.utils.redis_lock import DistributedLock
 from app.utils.url_safety import http_origin
 from shared.py.analytics import UserId
@@ -123,6 +123,8 @@ class BrowserOwner:
     said_by_user: tuple[str, ...] = ()
     #: A workflow's, trigger's or scheduled todo's run: nobody is there to take a user-only step.
     unattended: bool = False
+    #: A temporary chat with memories off: its Python may not open the user's memory folders.
+    memories_off: bool = False
 
 
 @dataclass
@@ -207,7 +209,7 @@ def _connect(owner: BrowserOwner, record: BrowserRecord, secrets: RunSecrets) ->
     """Take the host context as this process's live browser and start holding its lease."""
     browser = LiveBrowser(owner=owner, record=record, secrets=secrets)
     _LIVE[owner.conversation_id] = browser
-    spawn_background_task(_hold(browser), name="browser_lease", endless=True)
+    spawn_background_task(_hold(browser), name="browser_lease", if_cut=IfCut.ENDLESS)
     return browser
 
 
@@ -397,6 +399,7 @@ async def _reopen(browser: LiveBrowser, paused: PausedBrowser) -> None:
         host,
         navigation_cell(paused.url),
         _asks_nothing,
+        hide_memories=owner.memories_off,
     )
     # The page, not the cell, says how it went: the gate may refuse the cell's load wait.
     load = await host_client.read_load(host)

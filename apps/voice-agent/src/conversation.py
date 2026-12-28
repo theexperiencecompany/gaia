@@ -38,6 +38,7 @@ from shared.py.conversation_wire import (
 from shared.py.retry import STREAM_RECONNECT, is_retryable_status, retrying
 from shared.py.wide_events import VoiceContext, log, log_context, wide_task
 from src.constants import (
+    CONTINUE_TEMPORARY,
     CONVERSATION_DESCRIPTION_TOPIC,
     CONVERSATION_ID_TOPIC,
     FOLLOW_RECONNECT_DELAY_S,
@@ -126,6 +127,7 @@ class VoiceConversation:
         self.user_id = user_id
         self.agent_token: str | None = None
         self.conversation_id: str | None = None
+        self.temporary: str | None = None
         self.speaker: Speaker | None = None
         self._http: aiohttp.ClientSession | None = None
         self._follower: asyncio.Task[None] | None = None
@@ -160,11 +162,19 @@ class VoiceConversation:
         try:
             accepted = await self._post(
                 f"/api/v1/conversations/{encoded_id}/messages",
-                {"message_id": uuid4().hex, "text": text, "voice": True},
+                {
+                    "message_id": uuid4().hex,
+                    "text": text,
+                    "voice": True,
+                    "temporary": self.temporary,
+                },
             )
         except MaintenanceError:
             await self._end_for_maintenance()
             return
+        if self.temporary is not None:
+            # Open now: a turn after it ends must be refused, never open it again.
+            self.temporary = CONTINUE_TEMPORARY
         seq = accepted["seq"]
         if not isinstance(seq, int):
             raise TypeError(f"the API accepted the turn without a seq: {accepted!r}")

@@ -12,6 +12,13 @@ import {
   marketplaceSlugsToPrerender,
 } from "./serverMarketplaceApi";
 
+// The built-in app list is remembered for minutes: each test starts after the last one's has expired.
+let now = Date.now();
+beforeEach(() => {
+  now += 60 * 60 * 1000;
+  vi.spyOn(Date, "now").mockReturnValue(now);
+});
+
 const SLUGS = ["gmail", "slack", "notion", "github", "linear"];
 
 const NATIVE_CONFIG = {
@@ -71,6 +78,33 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+});
+
+describe("getNativeIntegrations", () => {
+  it("keeps the logo address the API sends, and is null for an app without one", async () => {
+    const [withLogo, withoutLogo] = NATIVE_CONFIG.integrations;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          integrations: [
+            { ...withLogo, iconUrl: "https://logos.test/gmail.png" },
+            withoutLogo,
+          ],
+        }),
+      ),
+    );
+
+    const icons = (await getNativeIntegrations()).map((app) => [
+      app.slug,
+      app.iconUrl,
+    ]);
+
+    expect(Object.fromEntries(icons)).toEqual({
+      gmail: "https://logos.test/gmail.png",
+      slack: null,
+    });
+  });
 });
 
 describe("marketplaceSlugsToPrerender", () => {

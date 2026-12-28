@@ -5,6 +5,7 @@
 @import "@heroui/styles/components/chip.css" layer(components);
 @import "@heroui/styles/components/close-button.css" layer(components);
 @import "@heroui/styles/components/modal.css" layer(components);
+@import "@heroui/styles/components/spinner.css" layer(components);
 @import "@heroui/styles/components/surface.css" layer(components);
 @import "@heroui/styles/components/table.css" layer(components);
 
@@ -34,6 +35,7 @@
 @source "../../../layouts/SiteProviders.tsx";
 @source "../../../lib/analytics-headers.ts";
 @source "../../../lib/analytics.ts";
+@source "../../../lib/areaOfPath.ts";
 @source "../../../lib/canonicalLinks.ts";
 @source "../../../lib/chunkErrorRecovery.ts";
 @source "../../../lib/circularNeighbours.ts";
@@ -51,6 +53,7 @@
 @source "../../../lib/seo.ts";
 @source "../../../lib/serverApiBaseUrl.ts";
 @source "../../../lib/toast.tsx";
+@source "../../../lib/url-safety.ts";
 @source "../../../lib/utils.ts";
 @source "../../../stores/loginModalStore.ts";
 @source "../../[locale]/layout.tsx";
@@ -61,6 +64,7 @@
 @source "../../../components/card-kit/press.tsx";
 @source "../../../components/card-kit/svg.tsx";
 @source "../../../components/dev/AgentationProvider.tsx";
+@source "../../../components/layout/AreaStyles.tsx";
 @source "../../../components/layouts/LandingLayoutShell.tsx";
 @source "../../../components/layouts/marketingChrome.ts";
 @source "../../../components/navigation/Footer.tsx";
@@ -128,6 +132,7 @@
 @source "../../../features/auth/constants.ts";
 @source "../../../features/pricing/advertisedPrice.ts";
 @source "../../../features/pricing/constants.ts";
+@source "../../../hooks/api/usePublicSiteRefusals.ts";
 @source "../../../hooks/providers/GlobalAuth.tsx";
 @source "../../../hooks/providers/GlobalInterceptor.tsx";
 @source "../../../hooks/ui/useMediaQuery.ts";
@@ -157,6 +162,7 @@
 @source "../../../../../../libs/shared/ts/src/cards/accordionVariants.ts";
 @source "../../../../../../libs/shared/ts/src/cards/brand-icons.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/favicon.ts";
+@source "../../../../../../libs/shared/ts/src/cards/safeUrl.ts";
 @source "../../../../../../libs/shared/ts/src/cards/surface.ts";
 @source "../../../../../../libs/shared/ts/src/cards/tone.ts";
 @source "../../../../../../libs/shared/ts/src/constants/bots.ts";
@@ -215,6 +221,7 @@
 @source "../../../../../../libs/shared/ts/src/utils/trailingSlashes.ts";
 @source "../../[locale]/(landing)/error.tsx";
 @source "../../[locale]/(landing)/layout.tsx";
+@source "areaRoutes.ts";
 @source "../../../components/navigation/footer/FooterBar.tsx";
 @source "../../../components/navigation/footer/FooterLinks.tsx";
 @source "../../../components/navigation/footer/Valley.tsx";
@@ -229,6 +236,7 @@
 @source "../../../features/auth/utils/loginHref.ts";
 @source "../../../features/auth/utils/sessionHint.ts";
 @source "../../../features/chat/utils/AutoInvertIcon.tsx";
+@source "../../../features/chat/utils/logoSrc.ts";
 @source "../../../features/chat/utils/toolIcons.tsx";
 @source "../../../features/comparisons/data/categories.ts";
 @source "../../../features/comparisons/data/comparisonCategories.ts";

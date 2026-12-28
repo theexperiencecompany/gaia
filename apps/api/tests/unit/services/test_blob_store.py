@@ -22,6 +22,7 @@ from app.services.blob_store import (
     LocalVolumeBlobStore,
     blob_key,
     blob_store,
+    delete_blobs_at,
     delete_owner_blobs,
     ensure_blob_store_ready,
     open_readable_blob,
@@ -534,3 +535,32 @@ async def test_selfhost_deletes_the_owners_directory_and_no_other(
     await delete_owner_blobs("owner-1", [])
 
     assert [path.name for path in tmp_path.iterdir()] == ["owner-2"]
+
+
+async def test_selfhost_deletes_the_named_files_of_the_owner_and_nothing_else(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "ENV", "selfhost")
+    monkeypatch.setattr(settings, "LOCAL_FILE_STORAGE_PATH", str(tmp_path))
+    store = LocalVolumeBlobStore(tmp_path)
+    urls = {
+        (owner, key): await store.put(
+            owner, key, b"x", resource_type="raw", kind=BlobKind.AVATAR, content_type="image/png"
+        )
+        for owner, key in (("owner-1", "gone"), ("owner-1", "kept"), ("owner-2", "kept"))
+    }
+
+    await delete_blobs_at(
+        "owner-1",
+        ["https://elsewhere.test/a.png", urls["owner-2", "kept"], urls["owner-1", "gone"]],
+    )
+
+    left = {(blob.parent.name, blob.name) for blob in tmp_path.glob("*/*")}
+    assert left == {("owner-1", "kept"), ("owner-2", "kept")}
+
+
+async def test_hosted_deletes_the_named_files_from_cloudinary(cloudinary_sdk: MagicMock) -> None:
+    cloudinary_sdk.destroy.return_value = {"result": "ok"}
+    with patch("app.services.blob_store.CloudinaryBlobStore.delete_urls", AsyncMock()) as deleted:
+        await delete_blobs_at("owner-1", ["https://files/a"])
+    deleted.assert_awaited_once_with(["https://files/a"])

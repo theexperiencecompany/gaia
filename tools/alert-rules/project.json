@@ -7,12 +7,33 @@
     "check": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "bash tools/alert-rules/verify.sh"
+        "command": "bash tools/alert-rules/verify.sh --rules-only"
       },
       "inputs": [
         "default",
         "{workspaceRoot}/infra/docker/observability/grafana/provisioning/alerting/**/*",
         "{workspaceRoot}/config/pint.hcl",
+        "{workspaceRoot}/uv.lock",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "job": "lint-python",
+          "check": "alert-rules",
+          "area": "contracts"
+        }
+      }
+    },
+    "metric-contract": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "uv run --frozen --no-build --isolated --only-group harness python3 tools/lints/check_alert_metric_contract.py"
+      },
+      "inputs": [
+        "{workspaceRoot}/infra/docker/observability/grafana/provisioning/alerting/**/*",
+        "{workspaceRoot}/tools/alert-rules/extract_promql.py",
         "{workspaceRoot}/tools/lints/check_alert_metric_contract.py",
         "{workspaceRoot}/tools/lints/_common.py",
         "{workspaceRoot}/apps/api/app/**/*.py",
@@ -27,7 +48,7 @@
       "metadata": {
         "ci": {
           "job": "lint-python",
-          "check": "alert-rules",
+          "check": "alert-metric-contract",
           "area": "contracts"
         }
       }

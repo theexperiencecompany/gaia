@@ -120,6 +120,7 @@ async def _tool_space(claims: SandboxExecuteClaims) -> ToolSpace | DispatchError
         exposure=Exposure.INTERNAL,
         integration_only=True,
         tool_names=tool_names,
+        apps_read_only=claims.apps_read_only,
     )
 
 
@@ -156,6 +157,7 @@ async def sandbox_execute(
             # from this identity (Composio connected account, MCP token store).
             config=await dispatch_config_for(
                 claims.user_id,
+                {"configurable": {"temporary": claims.temporary}},
                 stream_id=claims.stream_id,
                 workflow_id=claims.workflow_id,
                 subagent_id=claims.subagent_id,

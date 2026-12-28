@@ -1477,6 +1477,7 @@ Use manage_skill to enable, disable, or uninstall skills.
 - Always confirm the target scope with the user if ambiguous
 - Validate skill names are kebab-case before creating
 - When installing from GitHub, provide the specific skill folder path, not just the repo root
+- Installing, creating or updating a skill waits for the user's approval; never say it is saved before that
 - After installing or creating, summarize what was done and how the skill will be activated
 """,
 )
@@ -1818,6 +1819,27 @@ _COMPOSIO_TOOLKIT_CONTENT = """
 - Resolve names to ids with a list or search tool before any create, update or delete call.
 - If a call fails, report the tool's own error message; do not invent a cause.
 """
+
+
+_MCP_SERVER_CONTENT = """
+## DOMAIN OVERVIEW
+{description}
+
+## CORE BEHAVIORS
+- These tools come from {name}'s own MCP server and have no hand-written guidance: read each
+  tool's schema before the first call and pass exactly the fields it declares.
+- Resolve names to ids with a list or search tool before any create, update or delete call.
+- If a call fails, report the tool's own error message; do not invent a cause.
+"""
+
+
+def mcp_server_system_prompt(name: str, description: str) -> str:
+    """Return the static prompt for a company's own MCP server listed without hand-written notes."""
+    return INTEGRATION_NOTES_PROMPT.format(
+        provider_name=name,
+        domain_expertise=f"using {name} through its own MCP server",
+        provider_specific_content=_MCP_SERVER_CONTENT.format(name=name, description=description),
+    )
 
 
 def composio_toolkit_system_prompt(name: str, description: str) -> str:

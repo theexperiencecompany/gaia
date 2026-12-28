@@ -20,9 +20,11 @@ import asyncio
 import json
 from typing import TYPE_CHECKING, Any
 
+from pydantic import ValidationError
+
 from app.browser_host.cdp_mux import CdpFrame
 from app.browser_host.cdp_policy import BATCHABLE, NAVIGATE_METHOD, CdpRule, rule_for
-from app.browser_host.cdp_shapes import CommandParams, OpenDialog
+from app.browser_host.cdp_shapes import CommandParams, DownloadPartParams, OpenDialog
 from app.browser_host.context_filter import (
     CREATE_TARGET_METHOD,
     filter_downstream,
@@ -34,9 +36,14 @@ from app.browser_host.context_filter import (
 from app.browser_host.gate_records import Refusal
 from app.browser_host.proxy_gate import CdpGate, refusal_reply
 from app.browser_host.pumps import pump_until_first_close
-from app.browser_host.sandbox_wire import BATCH_METHOD, MOUSE_METHOD, MOUSE_PRESSED
+from app.browser_host.sandbox_wire import (
+    BATCH_METHOD,
+    DOWNLOADS_METHOD,
+    MOUSE_METHOD,
+    MOUSE_PRESSED,
+)
 from app.constants.log_tags import LogTag
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from shared.py.wide_events import log
 
 if TYPE_CHECKING:
@@ -76,7 +83,9 @@ class _Bridge:
         self.host = host
         self.session = session
         self.client_ws = client_ws
-        self.gate = CdpGate(session.mux, session.gate, session.secret_documents, self._send)
+        self.gate = CdpGate(
+            session.mux, session.gate, session.secret_documents, session.files, self._send
+        )
         self.gettargets_ids: set[int] = set()
         self.downstream: asyncio.Queue[dict[str, Any]] = asyncio.Queue(
             maxsize=_DOWNSTREAM_BACKLOG_LIMIT
@@ -109,17 +118,32 @@ class _Bridge:
                 )
                 continue
             # A gated command reads the page first; its own task keeps the reads off this loop.
-            task = spawn_background_task(self._answer_gated(message))
+            task = spawn_background_task(self._answer_gated(message), if_cut=IfCut.LOST)
             self.gated.add(task)
             task.add_done_callback(self.gated.discard)
 
     async def _answer_gated(self, message: CdpFrame) -> None:
         if message.get("method") == BATCH_METHOD:
             reply = await self._run_batch(message)
+        elif rule_for(message.get("method")) is CdpRule.DOWNLOADS:
+            reply = await asyncio.to_thread(self._read_downloads, message)
         else:
             reply = await self._run_gated(message)
         reply["id"] = message.get("id")
         self.enqueue(reply)
+
+    def _read_downloads(self, message: CdpFrame) -> CdpFrame:
+        """List the session's downloads, or return one part of a finished one."""
+        downloads = self.session.downloads
+        if downloads is None:
+            return refusal_reply(None, "downloads are not available in this browser")
+        if message.get("method") == DOWNLOADS_METHOD:
+            return {"result": {"downloads": downloads.listed()}}
+        try:
+            asked = DownloadPartParams.model_validate(message.get("params") or {})
+            return {"result": {"data": downloads.part(asked.id, asked.offset)}}
+        except (KeyError, ValidationError):
+            return refusal_reply(None, "no finished download of this session has that id")
 
     async def _run_gated(self, message: CdpFrame) -> CdpFrame:
         """Run one gated command (or a batch's command) under the gate and return the reply it earns."""

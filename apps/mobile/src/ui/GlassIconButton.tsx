@@ -11,6 +11,8 @@ interface GlassIconButtonProps {
   testID?: string;
   size?: number;
   iconSize?: number;
+  /** What the button turns on is on. */
+  isOn?: boolean;
 }
 
 /** A round glass button holding one icon. */
@@ -21,6 +23,7 @@ export function GlassIconButton({
   testID,
   size = 44,
   iconSize = 20,
+  isOn,
 }: GlassIconButtonProps) {
   const colors = useColors();
   return (
@@ -28,6 +31,7 @@ export function GlassIconButton({
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      accessibilityState={isOn === undefined ? undefined : { selected: isOn }}
       hitSlop={8}
       onPress={() => {
         haptics.tap();
@@ -45,7 +49,11 @@ export function GlassIconButton({
           justifyContent: "center",
         }}
       >
-        <Icon width={iconSize} height={iconSize} color={colors.text} />
+        <Icon
+          width={iconSize}
+          height={iconSize}
+          color={isOn ? colors.accent : colors.text}
+        />
       </GlassSurface>
     </Pressable>
   );

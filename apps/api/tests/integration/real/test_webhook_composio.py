@@ -7,9 +7,6 @@ and the handler to focus on the webhook routing logic.
 
 from __future__ import annotations
 
-import base64
-import hashlib
-import hmac
 import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -18,7 +15,7 @@ import pytest
 
 from app.models.integration_models import IntegrationAccount
 from app.services.integrations.integration_expiry import AccountExpired
-from tests.helpers import last_await
+from tests.helpers import composio_webhook_headers, last_await
 from tests.integration_account_factories import EXPIRED_AT
 
 
@@ -99,22 +96,6 @@ def _make_connection_payload(
     }
 
 
-def _sign_composio(
-    webhook_id: str,
-    timestamp: str,
-    body: bytes,
-    secret: str,
-) -> str:
-    """Return a valid Composio v1 signature header value."""
-    signed_content = f"{webhook_id}.{timestamp}.{body.decode()}"
-    digest = hmac.new(
-        secret.encode(),
-        signed_content.encode(),
-        hashlib.sha256,
-    ).digest()
-    return f"v1,{base64.b64encode(digest).decode()}"
-
-
 def _make_composio_client() -> AsyncClient:
     """Create a test AsyncClient pointed at the FastAPI app with a no-op lifespan."""
     from contextlib import asynccontextmanager
@@ -167,20 +148,13 @@ class TestComposioWebhookIdempotency:
 
         payload = _make_composio_payload()
         body = json.dumps(payload).encode()
-        timestamp = "2025-01-01T00:00:00Z"
-        signature = _sign_composio(webhook_id, timestamp, body, "test-secret")
 
         async with _make_composio_client() as client:
             with patch("app.config.settings.settings.COMPOSIO_WEBHOOK_SECRET", "test-secret"):
                 response = await client.post(
                     "/api/v1/webhook/composio",
                     content=body,
-                    headers={
-                        "content-type": "application/json",
-                        "webhook-id": webhook_id,
-                        "webhook-timestamp": timestamp,
-                        "webhook-signature": signature,
-                    },
+                    headers=composio_webhook_headers(body, webhook_id, "test-secret"),
                 )
 
         assert response.status_code == 200
@@ -217,12 +191,7 @@ class TestComposioWebhookRouting:
                 response = await client.post(
                     "/api/v1/webhook/composio",
                     content=body,
-                    headers={
-                        "content-type": "application/json",
-                        "webhook-id": "wh-bad-sig",
-                        "webhook-timestamp": "2025-01-01T00:00:00Z",
-                        "webhook-signature": "v1,badsignature==",
-                    },
+                    headers=composio_webhook_headers(body, "wh-bad-sig", "other-secret"),
                 )
 
         assert response.status_code == 401
@@ -232,8 +201,6 @@ class TestComposioWebhookRouting:
         webhook_id = "unhandled-event-001"
         payload = _make_composio_payload(event_type="TOTALLY_UNKNOWN_EVENT_XYZ")
         body = json.dumps(payload).encode()
-        timestamp = "2025-01-01T00:00:00Z"
-        signature = _sign_composio(webhook_id, timestamp, body, "test-secret")
 
         await real_redis.delete(f"webhook:composio:{webhook_id}")
 
@@ -251,12 +218,7 @@ class TestComposioWebhookRouting:
                 response = await client.post(
                     "/api/v1/webhook/composio",
                     content=body,
-                    headers={
-                        "content-type": "application/json",
-                        "webhook-id": webhook_id,
-                        "webhook-timestamp": timestamp,
-                        "webhook-signature": signature,
-                    },
+                    headers=composio_webhook_headers(body, webhook_id, "test-secret"),
                 )
 
         assert response.status_code == 200
@@ -268,8 +230,6 @@ class TestComposioWebhookRouting:
         webhook_id = "handled-event-001"
         payload = _make_composio_payload(event_type="GMAIL_NEW_GMAIL_MESSAGE")
         body = json.dumps(payload).encode()
-        timestamp = "2025-01-01T00:00:00Z"
-        signature = _sign_composio(webhook_id, timestamp, body, "test-secret")
 
         await real_redis.delete(f"webhook:composio:{webhook_id}")
 
@@ -290,12 +250,7 @@ class TestComposioWebhookRouting:
                 response = await client.post(
                     "/api/v1/webhook/composio",
                     content=body,
-                    headers={
-                        "content-type": "application/json",
-                        "webhook-id": webhook_id,
-                        "webhook-timestamp": timestamp,
-                        "webhook-signature": signature,
-                    },
+                    headers=composio_webhook_headers(body, webhook_id, "test-secret"),
                 )
                 await queue.run()
 
@@ -341,8 +296,6 @@ class TestComposioConnectionEvents:
 
     async def _post(self, real_redis, payload: dict, *, webhook_id: str):
         body = json.dumps(payload).encode()
-        timestamp = "2025-01-01T00:00:00Z"
-        signature = _sign_composio(webhook_id, timestamp, body, "test-secret")
         await real_redis.delete(f"webhook:composio:{webhook_id}")
 
         async with _make_composio_client() as client:
@@ -350,12 +303,7 @@ class TestComposioConnectionEvents:
                 return await client.post(
                     "/api/v1/webhook/composio",
                     content=body,
-                    headers={
-                        "content-type": "application/json",
-                        "webhook-id": webhook_id,
-                        "webhook-timestamp": timestamp,
-                        "webhook-signature": signature,
-                    },
+                    headers=composio_webhook_headers(body, webhook_id, "test-secret"),
                 )
 
     async def test_an_expired_connection_is_accepted_and_runs_the_expiry_transition(
@@ -561,19 +509,12 @@ class TestComposioConnectionEvents:
             await queue.run()
 
             body = json.dumps(_make_connection_payload()).encode()
-            timestamp = "2025-01-01T00:00:00Z"
-            signature = _sign_composio(webhook_id, timestamp, body, "test-secret")
             async with _make_composio_client() as client:
                 with patch("app.config.settings.settings.COMPOSIO_WEBHOOK_SECRET", "test-secret"):
                     second = await client.post(
                         "/api/v1/webhook/composio",
                         content=body,
-                        headers={
-                            "content-type": "application/json",
-                            "webhook-id": webhook_id,
-                            "webhook-timestamp": timestamp,
-                            "webhook-signature": signature,
-                        },
+                        headers=composio_webhook_headers(body, webhook_id, "test-secret"),
                     )
 
         assert first.json()["message"] == "Connection event accepted"

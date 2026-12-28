@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from uuid import uuid4
 
 from app.config.rate_limits import PRIMARY_METERED_FEATURE
-from app.constants.chat import ConversationSource
+from app.constants.chat import ConversationSource, TemporaryChat
 from app.db.repositories.conversations import conversation_repository
 from app.decorators import enforce_turn_limits
 from app.models.bot_models import BotChatRequest
@@ -28,9 +28,11 @@ from app.models.user_models import AuthenticatedUser
 from app.services.analytics_service import capture
 from app.services.bot_service import BotService
 from app.services.bot_token_service import create_bot_session_token
+from app.services.connectors.chat_connect import take_login_reply
 from app.services.conversation.bot_followers import follow_start
 from app.services.conversation.log import accept
 from app.services.conversation.runtime import runtime_ports
+from app.services.conversation.temporary import refuse_unless_open
 from app.services.conversation.title import title_conversation
 from app.services.conversation.turn_prep import start_turn_prep
 from app.services.conversation.work_artifacts import adopt_existing_artifacts
@@ -44,7 +46,7 @@ from app.services.turn_timings import (
     render_reports,
     turn_step,
 )
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from app.utils.errors import (
     ConversationAlreadyExistsError,
     ConversationEntryNotFoundError,
@@ -72,6 +74,7 @@ async def open_conversation(
     user: AuthenticatedUser,
     source: ConversationSource,
     connected_app_grant_id: str | None = None,
+    temporary: TemporaryChat | None = None,
 ) -> bool:
     """Create the conversation the accept found missing; True when this call created it, False when a concurrent first send did."""
     try:
@@ -82,6 +85,7 @@ async def open_conversation(
             user,
             artifacts_unseeded=True,
             connected_app_grant_id=connected_app_grant_id,
+            temporary=temporary,
         )
     except ConversationAlreadyExistsError:
         return False
@@ -192,6 +196,9 @@ async def submit_message(
 
     connected_app_grant_id names the outside app whose message this is; a conversation it opens is that app's.
     """
+    opens = body.temporary.opens if body.temporary else None
+    if body.temporary:
+        await refuse_unless_open(conversation_id, user.user_id, opens)
     await charge_turn(user.user_id)
     # Only once admitted: prep spends provider calls, and overlaps the accept below.
     start_turn_prep(body.text)
@@ -199,15 +206,20 @@ async def submit_message(
     try:
         sent = await send_message(conversation_id, user, body, surface)
     except ConversationNotFoundError:
-        created = await open_conversation(conversation_id, user, surface, connected_app_grant_id)
+        created = await open_conversation(
+            conversation_id, user, surface, connected_app_grant_id, opens
+        )
         sent = await send_message(conversation_id, user, body, surface)
     else:
         created = False
     if sent.duplicate:
         return sent.accepted
-    if created:
+    # A title would repeat what was said.
+    if created and opens is None:
         spawn_background_task(
-            title_conversation(conversation_id, user, sent.message), name=_TITLE_TASK_NAME
+            title_conversation(conversation_id, user, sent.message),
+            name=_TITLE_TASK_NAME,
+            if_cut=IfCut.LOST,
         )
     capture(
         UserId(user.user_id),
@@ -278,6 +290,11 @@ async def submit_bot_message(body: BotChatRequest, user: AuthenticatedUser) -> B
     message_id = (
         f"{platform}:{body.platform_message_id}" if body.platform_message_id else uuid4().hex
     )
+    # A code pasted for a waiting sign-in goes to that sign-in: never logged as a message, never the model.
+    told = None if body.file_ids else await take_login_reply(conversation_id, user_id, body.message)
+    if told is not None:
+        reply = MessageAccepted(conversation_id=conversation_id, message_id=message_id, seq=told)
+        return await _bot_accepted(body, user_id, reply)
     await charge_turn(user_id)
     # Only once admitted: prep spends provider calls, and overlaps the accept below.
     start_turn_prep(body.message)
@@ -299,12 +316,19 @@ async def submit_bot_message(body: BotChatRequest, user: AuthenticatedUser) -> B
                 is_retry=False,
             ),
         )
+    return await _bot_accepted(body, user_id, sent.accepted)
+
+
+async def _bot_accepted(
+    body: BotChatRequest, user_id: str, accepted: MessageAccepted
+) -> BotMessageAccepted:
+    """Return what a bot follows an accepted message with: its session token and where the follow starts."""
     token = create_bot_session_token(
-        user_id=user_id, platform=platform, platform_user_id=body.platform_user_id
+        user_id=user_id, platform=body.platform, platform_user_id=body.platform_user_id
     )
-    start = await follow_start(conversation_id, sent.accepted.seq)
+    start = await follow_start(accepted.conversation_id, accepted.seq)
     return BotMessageAccepted(
-        **sent.accepted.model_dump(),
+        **accepted.model_dump(),
         session_token=token,
         after_seq=start.delivered_seq,
         partial_reply=start.partial_reply,

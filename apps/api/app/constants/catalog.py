@@ -37,6 +37,10 @@ KNOWLEDGE_MIN_SIMILARITY = {
 # commits, so a failure part-way keeps what was written and the next boot resumes the diff.
 CATALOG_WRITE_CHUNK_DOCS = 256
 
+# Toolkits the startup warmup fetches at once. Each fetch holds a toolkit's full schemas
+# and grows the default executor by a thread, and neither goes back to the OS afterwards.
+CATALOG_WARMUP_CONCURRENCY = 4
+
 # Cross-replica seed lock: on a cold catalog every replica would otherwise embed all of it at
 # once (N x embedding cost). A follower that cannot acquire within the window runs the
 # idempotent seed unsynchronized.

@@ -21,11 +21,16 @@ from app.agents.core.nodes.manage_system_prompts import manage_system_prompts_no
 from app.agents.middleware.factory import SubagentStackOptions
 from app.agents.middleware.subagent import SubagentMiddleware
 from app.agents.tools.ask_user_tool import asks_user
+from app.agents.tools.core.registry import ToolRegistry
+from app.agents.tools.execute.dispatch import ToolExecutionResult
 from app.config.deployment import DeploymentKind, baseline_profile
 from app.config.settings import Settings
+from app.constants.agents import EXECUTOR_SPAWN_EXCLUDED_TOOLS
 from app.constants.browser import BROWSER_SESSION_TOOLS, BrowserTool
 from app.constants.db import LANGGRAPH_REDUNDANT_INDEXES, LANGGRAPH_SETUP_LOCK_ID
+from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
+from tests.factories import make_tool_call
 from tests.helpers import last_await
 
 _MOD = "app.agents.core.graph_builder.build_graph"
@@ -569,6 +574,44 @@ class TestBuildExecutorGraph:
         assert kwargs["hooks_config"].require_finish_to_end is True
         # Asking the user is the run's other ending: the turn ends once ask_user ran.
         assert kwargs["hooks_config"].turn_ending is asks_user
+
+    @pytest.mark.regression
+    async def test_a_spawn_cannot_reach_the_executors_own_tools_through_the_proxy(self):
+        """Taking ask_user off a spawn's list did nothing while its execute could still run ask_user by name."""
+        spawner = SubagentMiddleware()
+        with ExitStack() as stack:
+            deps = _apply_patches(
+                stack,
+                {
+                    f"{_MOD}.create_executor_middleware": MagicMock(return_value=[spawner]),
+                    f"{_MOD}.get_tool_registry": AsyncMock(return_value=ToolRegistry()),
+                    f"{_MOD}.create_todo_tools": MagicMock(return_value=[]),
+                },
+            )
+            from app.agents.core.graph_builder.build_graph import build_executor_graph
+
+            with patch.object(spawner, "set_tools") as set_tools:
+                async with build_executor_graph(chat_llm=deps["llm"], in_memory_checkpointer=True):
+                    pass
+            own_registry = deps["mocks"][f"{_MOD}.create_agent"].call_args.args[1]
+
+        spawn_proxy = set_tools.call_args.kwargs["registry"][EXECUTE_TOOL_NAME]
+        dispatch = AsyncMock(
+            return_value=ToolExecutionResult(ok=True, resolved_name="x", output="done")
+        )
+        with patch("app.agents.tools.execute.execute_tool.dispatch_tool", dispatch):
+            await spawn_proxy.ainvoke(
+                make_tool_call(
+                    EXECUTE_TOOL_NAME,
+                    {"task_description": "d", "tool_name": ASK_USER_TOOL_NAME, "data": {}},
+                ),
+                config={"configurable": {"user_id": "u1"}},
+            )
+
+        space = last_await(dispatch).kwargs["space"]
+        assert space.excluded_tool_names == EXECUTOR_SPAWN_EXCLUDED_TOOLS
+        assert space.tool_names is None
+        assert own_registry.get(EXECUTE_TOOL_NAME) is not spawn_proxy
 
     async def test_activate_integration_is_the_only_integration_entry_and_handoff_is_gone(self):
         """Every integration, per-user MCP included, activates in-context: handoff is neither bound nor registered."""

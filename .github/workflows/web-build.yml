@@ -39,19 +39,24 @@ jobs:
         id: t0
         run: echo "epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
 
-      - uses: ./.github/actions/setup-node-pnpm
-        with:
-          filter: "{./apps/web}..."
+      - parallel:
+          - name: Install web Node packages
+            uses: ./.github/actions/setup-node-pnpm
+            with:
+              filter: "{./apps/web}..."
+          - name: Restore Next.js build cache
+            uses: ./.github/actions/restore-nextjs-cache
 
-      - uses: ./.github/actions/restore-nextjs-cache
-
-      # Download Chromium & WebKit in the background while cf:build compiles (~150s),
-      # removing ~44s of sequential post-build browser install from the merge-queue critical path.
+      # Download Chromium (no apt — ubuntu-24.04 already ships its libs) and WebKit in the
+      # background while cf:build compiles (~125s). Keeping --with-deps on WebKit alone
+      # avoids Chromium's apt font/toolchain upgrades that periodically stalled for 4-7 min.
       - name: Install the e2e browsers
         id: e2e-browsers
         if: ${{ !inputs.queue_verified }}
         background: true
-        run: pnpm exec e2e-web install chromium webkit --with-deps
+        run: |
+          pnpm exec e2e-web install chromium
+          pnpm exec e2e-web install webkit --with-deps
 
       # No Nx cache here: `cf:build` is a plain `pnpm --filter ./apps/web
       # cf:build` script — no nx command runs, so the restore (~42s), the
@@ -92,6 +97,11 @@ jobs:
               echo "::error::Empty in the production environment's variables: ${missing//$'\n'/ }. Set them (INTERNAL_API_TOKEN is a secret) under Settings → Environments → production."
               exit 1
             fi
+          else
+            # Non-deploy check builds (PRs, merge-queue batches) prerender en + de and
+            # the canonical smoke slugs instead of all ~6,335 SEO permutations, while
+            # keeping source maps on for the page bundle checks. Master deploys build 100%.
+            export PRERENDER_SMOKE="true"
           fi
           echo "::group::opennext build — pnpm --filter ./apps/web cf:build"
           time pnpm --filter ./apps/web cf:build
@@ -161,10 +171,11 @@ jobs:
 
       - name: Report build duration
         if: always()
+        env:
+          START: ${{ steps.t0.outputs.epoch }}
         run: |
           end=$(date +%s)
-          start=${{ steps.t0.outputs.epoch }}
-          dur=$((end - start))
+          dur=$((end - START))
           mins=$((dur/60)); secs=$((dur%60))
           echo "### ⏱️ Build duration: ${mins}m ${secs}s (${dur}s)" >> "$GITHUB_STEP_SUMMARY"
           echo "Build finished at $(date -u +%Y-%m-%dT%H:%M:%SZ) — duration ${dur}s" >> "$GITHUB_STEP_SUMMARY"

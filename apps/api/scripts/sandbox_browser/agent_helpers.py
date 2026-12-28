@@ -12,10 +12,14 @@ acted, the runner prints what changed (gaia_after_cell).
 from __future__ import annotations
 
 import ast
+import base64
 from collections.abc import Callable
 import json
+import mimetypes
 import os
+from pathlib import Path
 import socket
+import time
 from typing import TypedDict, TypeVar, cast
 
 from browser_harness import helpers as _harness
@@ -26,6 +30,7 @@ import sandbox_wire as _wire
 
 #: The helpers browser-harness loads over its own: it takes every public name of this module.
 __all__ = [
+    "attach",
     "cdp",
     "click",
     "click_at_xy",
@@ -37,6 +42,7 @@ __all__ = [
     "look",
     "new_tab",
     "press_key",
+    "save_download",
     "type_text",
 ]
 #: The runner's socket: questions a cell asks GAIA (a check, a secret to type) go through it.
@@ -55,6 +61,30 @@ _REACHES = """function(hit) {
 }"""
 #: The roles whose value is picked, not typed: a select, and Chrome's date, time, color and slider controls.
 _PICKED_ROLES = frozenset({"select", "Date", "DateTime", "InputTime", "ColorWell", "slider"})
+
+#: How long a file may take to come down before a cell gives up on it.
+_DOWNLOAD_WAIT_SECONDS = 60.0
+_DOWNLOAD_POLL_SECONDS = 0.3
+#: The downloads already told to the executor.
+_said_downloads: set[str] = set()
+#: The file field a control stands for: itself, its label's, or the one an upload button sits beside. Null when none or several do.
+_FILE_FIELD = """function() {
+  const files = 'input[type=file]';
+  if (this.matches(files)) return this;
+  if (this.control && this.control.matches(files)) return this.control;
+  for (let e = this; e; e = e.parentElement) {
+    const found = e.querySelectorAll(files);
+    if (found.length) return found.length === 1 ? found[0] : null;
+  }
+  return null;
+}"""
+#: The kinds of file a field takes when this one is none of them; null when it takes it.
+_REFUSES_FILE = """function(name, type) {
+  const kinds = this.accept.toLowerCase().split(',').map(kind => kind.trim()).filter(Boolean);
+  const takes = kind => kind.startsWith('.') ? name.toLowerCase().endsWith(kind)
+    : kind.endsWith('/*') ? type.startsWith(kind.slice(0, -1)) : kind === type;
+  return !kinds.length || kinds.some(takes) ? null : kinds.join(', ');
+}"""
 
 _T = TypeVar("_T")
 
@@ -284,19 +314,24 @@ def _object_of(number: int) -> str:
     return found["object"]["objectId"]
 
 
-def _ask_node(function: str, number: int, argument: dict[str, object]) -> object:
-    """Run a function on the listed element number and return what it says."""
+def _ask_object(function: str, target: str, *arguments: dict[str, object]) -> object:
+    """Run a function on a remote object and return what it says."""
     reply = cast(
         "dict[str, dict[str, object]]",
         cdp(
             _wire.CALL_FUNCTION_METHOD,
             functionDeclaration=function,
-            objectId=_object_of(number),
-            arguments=[argument],
+            objectId=target,
+            arguments=list(arguments),
             returnByValue=True,
         ),
     )
     return reply["result"].get("value")
+
+
+def _ask_node(function: str, number: int, argument: dict[str, object]) -> object:
+    """Run a function on the listed element number and return what it says."""
+    return _ask_object(function, _object_of(number), argument)
 
 
 def _point_of(number: int) -> tuple[float, float]:
@@ -351,23 +386,97 @@ def fill(number: int, text: str, enter: bool = False) -> None:
         press_key("Enter")
 
 
-def goto_url(url: str) -> object:
-    """Open url in the attached tab."""
+def attach(number: int, path: str) -> str:
+    """Put the file at path in the file field listed as number, or in the one its upload button stands for.
+
+    The user is asked first: a site may upload the file as soon as it is there.
+    """
+    file = Path(path).expanduser()
+    if file.stat().st_size > _wire.ATTACH_MAX_BYTES:
+        raise RuntimeError(f"{file.name} is over {_wire.ATTACH_MAX_BYTES // 1_000_000} MB")
+    field = cast(
+        "dict[str, dict[str, str]]",
+        cdp(
+            _wire.CALL_FUNCTION_METHOD,
+            functionDeclaration=_FILE_FIELD,
+            objectId=_object_of(number),
+        ),
+    )["result"].get("objectId")
+    if field is None:
+        raise RuntimeError(f"[{number}] stands for no one file field: give the field's own number")
+    kind = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
+    wanted = _ask_object(_REFUSES_FILE, field, {"value": file.name}, {"value": kind})
+    if wanted is not None:
+        raise RuntimeError(f"[{number}] does not take {file.name}. It takes: {wanted}")
     _acted.add(True)
-    return _stock_goto_url(url)
+    with file.open("rb") as parts:
+        while part := parts.read(_wire.FILE_PART_BYTES):
+            cdp(_wire.FILE_PART_METHOD, data=base64.b64encode(part).decode())
+    cdp(_wire.ATTACH_FILE_METHOD, objectId=field, name=file.name)
+    return f"attached {file.name}"
+
+
+def goto_url(url: str) -> object:
+    """Open url in the attached tab and return once it shows what it holds."""
+    _acted.add(True)
+    reply = _stock_goto_url(url)
+    _pages.await_opened()
+    return reply
 
 
 def new_tab(url: str = "about:blank") -> object:
-    """Open url in a new tab and attach to it."""
+    """Open url in a new tab, attach to it and return once it shows what it holds."""
     _acted.add(True)
-    return _stock_new_tab(url)
+    tab = _stock_new_tab(url)
+    _pages.await_opened()
+    return tab
+
+
+def _downloads() -> list[_wire.SavedDownload]:
+    reply = cast("dict[str, list[_wire.SavedDownload]]", cdp(_wire.DOWNLOADS_METHOD))
+    return reply["downloads"]
+
+
+def save_download(folder: str) -> str:
+    """Write the newest file the page downloaded into folder, made when it is not there; wait for one still coming."""
+    into = Path(folder).expanduser()
+    if not into.is_absolute():
+        raise RuntimeError("give the full path: a relative one lands where nobody looks")
+    deadline = time.monotonic() + _DOWNLOAD_WAIT_SECONDS
+    found = _downloads()
+    while time.monotonic() < deadline and (
+        not found or found[-1]["state"] == _wire.DownloadState.RUNNING
+    ):
+        time.sleep(_DOWNLOAD_POLL_SECONDS)
+        found = _downloads()
+    if not found:
+        raise RuntimeError("the page has downloaded nothing: press what downloads the file first")
+    newest = found[-1]
+    if newest["state"] != _wire.DownloadState.COMPLETED:
+        raise RuntimeError(f"{newest['name']} did not finish downloading: {newest['state']}")
+    into.mkdir(parents=True, exist_ok=True)
+    target = into / Path(newest["name"]).name
+    with target.open("wb") as file:
+        while part := _download_part(newest["id"], file.tell()):
+            file.write(part)
+    return f"saved {newest['name']} ({newest['size']} bytes) to {target}"
+
+
+def _download_part(download: str, offset: int) -> bytes:
+    reply = cast("dict[str, str]", cdp(_wire.DOWNLOAD_PART_METHOD, id=download, offset=offset))
+    return base64.b64decode(reply["data"])
 
 
 def gaia_after_cell() -> None:
     """Print what the cell's actions did to the page; nothing when it only read, or looked after them."""
-    if _acted:
-        _acted.clear()
-        print(_pages.changes())
+    if not _acted:
+        return
+    _acted.clear()
+    print(_pages.changes())
+    for download in _downloads():
+        if download["id"] not in _said_downloads:
+            _said_downloads.add(download["id"])
+            print(f"[download] {download['name']}: save_download(folder) takes it")
 
 
 def gaia_type_secret(name: str, field: str | int | None = None) -> str:

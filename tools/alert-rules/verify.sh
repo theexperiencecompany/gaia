@@ -16,7 +16,18 @@ set -euo pipefail
 # runs the same versions' images, so it works on a machine without them.
 #
 # Usage:
-#   tools/alert-rules/verify.sh
+#   tools/alert-rules/verify.sh [--rules-only]
+#
+# --rules-only skips step 5 (covered separately by alert-rules:metric-contract in CI
+# so backend/bot PRs that do not touch alert YAML run only the 9 s metric contract).
+
+RULES_ONLY=0
+for arg in "$@"; do
+  case "$arg" in
+    --rules-only) RULES_ONLY=1 ;;
+    *) echo "usage: tools/alert-rules/verify.sh [--rules-only]" >&2; exit 2 ;;
+  esac
+done
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
@@ -62,18 +73,19 @@ run_tool promtool check rules "$RULES"
 echo "==> promtool test rules"
 # rule_files inside each test is relative to the test file, so paths stay repo-relative.
 test_files=("$TESTS"/*.yaml)
-# promtool runs its files one after another; they are independent, so one process
-# per core. Each file's output is printed whole, and any failure fails xargs.
+# Batch files per worker so promtool starts ~8 times instead of once per test file.
 export -f run_tool
 export PINT_VERSION PROMETHEUS_VERSION
-printf '%s\0' "${test_files[@]}" | xargs -0 -n 1 -P "$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN)" bash -c '
+printf '%s\0' "${test_files[@]}" | xargs -0 -n 10 -P "$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN)" bash -c '
   status=0
-  out=$(run_tool promtool test rules "$1" 2>&1) || status=1
+  out=$(run_tool promtool test rules "$@" 2>&1) || status=1
   printf "%s\n" "$out"
   exit "$status"
 ' _
 
-echo "==> metric contract"
-uv run --frozen --no-build --isolated --only-group harness python3 tools/lints/check_alert_metric_contract.py
+if ((RULES_ONLY == 0)); then
+  echo "==> metric contract"
+  uv run --frozen --no-build --isolated --only-group harness python3 tools/lints/check_alert_metric_contract.py
+fi
 
 echo "OK: all ${#test_files[@]} alert-rule test files pass"

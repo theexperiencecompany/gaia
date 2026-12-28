@@ -21,10 +21,13 @@ import { shapeVariants } from "@/components/shared/shape";
 import { tabsVariants } from "@/components/shared/tabsVariants";
 import { memoryApi } from "@/features/memory/api/memoryApi";
 import { CoreDocuments } from "@/features/memory/components/CoreDocuments";
+import { ImportMemoriesModal } from "@/features/memory/components/ImportMemoriesModal";
 import { MemoryDocsBanner } from "@/features/memory/components/MemoryDocsBanner";
 import { MemoryList } from "@/features/memory/components/MemoryList";
 import { MemoryTimeline } from "@/features/memory/components/MemoryTimeline";
 import { MemoryTree } from "@/features/memory/components/MemoryTree";
+import { useOnMemoriesImported } from "@/features/memory/hooks/useOnMemoriesImported";
+import { useMemoryImport } from "@/features/memory/stores/memoryImportStore";
 
 // The graph view pulls @supermemory/memory-graph + d3 + dagre (~1 MB), but is
 // only shown when the "graph" tab is selected. Lazy-load it so the memory page
@@ -74,6 +77,10 @@ export default function MemoryManagement({
     if (autoFetch) fetchOverview();
   }, [autoFetch, fetchOverview]);
 
+  useOnMemoriesImported(fetchOverview);
+  const importsDone = useMemoryImport((state) => state.importsDone);
+  const [isImportOpen, setIsImportOpen] = useState(false);
+
   const stats: OverviewStat[] = [
     {
       label: "Memories",
@@ -99,7 +106,7 @@ export default function MemoryManagement({
 
   return (
     <div className={`flex h-full flex-col gap-4 ${className}`}>
-      <MemoryDocsBanner />
+      <MemoryDocsBanner onImport={() => setIsImportOpen(true)} />
 
       <div
         className={surfaceVariants({
@@ -176,6 +183,13 @@ export default function MemoryManagement({
         {selectedTab === "documents" && <CoreDocuments />}
         {selectedTab === "all" && <MemoryList onChanged={fetchOverview} />}
       </div>
+
+      {/* A new key clears the pasted list once it is in. */}
+      <ImportMemoriesModal
+        key={importsDone}
+        isOpen={isImportOpen}
+        onClose={() => setIsImportOpen(false)}
+      />
     </div>
   );
 }

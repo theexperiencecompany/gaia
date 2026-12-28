@@ -27,6 +27,7 @@ from typing import Any
 backend_dir = Path(__file__).parent.parent
 sys.path.insert(0, str(backend_dir))
 
+from app.constants.public_pages import PublicPageDomain
 from app.constants.workflows import WorkflowDelivery
 from app.db.postgresql import run_with_postgres
 from app.db.repositories.workflows import workflow_repository
@@ -38,6 +39,7 @@ from app.models.workflow_models import (
     WorkflowOrigin,
     WorkflowStep,
 )
+from app.services.public_pages import invalidate_public_pages
 from app.services.system_workflows.definitions.calendar import CALENDAR_SYSTEM_WORKFLOWS
 from shared.py.utils.slugify import slugify
 
@@ -1194,6 +1196,7 @@ async def seed_explore_workflows(
     print("\n🔄 Replacing the explore templates by slug...")
     templates = [create_explore_template(config) for config in workflow_configs]
     pruned = await workflow_repository.replace_explore_templates(templates, prune=prune)
+    await invalidate_public_pages(PublicPageDomain.WORKFLOWS)
     print(f"🎉 Seeded {len(templates)} workflows")
     if prune:
         print(f"🗑️  Pruned {pruned} non-curated explore workflows")
