@@ -166,10 +166,7 @@ async def disconnect_pool(client: fakeredis.aioredis.FakeRedis) -> None:
 
 
 def clock_at(moment: datetime) -> type[datetime]:
-    """Build a datetime class whose now() is always moment, for a module that must ask for it in UTC.
-
-    freezegun walks every loaded module to do this, which takes minutes with the app imported.
-    """
+    """Build a datetime class whose now() is always moment, for a module that must ask for it in UTC."""
 
     class _Clock(datetime):
         @classmethod
@@ -264,15 +261,23 @@ def rate_limit_detail(exc: HTTPException) -> dict[str, str]:
     return exc.detail
 
 
+#: The system may offer a released port again before its first taker binds it.
+_PICKED_PORTS: set[int] = set()
+
+
 def pick_free_port() -> int:
-    """Bind to port 0, read the OS-assigned port, then release it.
+    """Return an OS-assigned port, released for the caller to bind and never picked twice in this process.
 
     For tests that need a real bound TCP port (a live uvicorn server an
     external process can actually dial into), not an in-process ASGI transport.
     """
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    while True:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.bind(("127.0.0.1", 0))
+            port: int = s.getsockname()[1]
+        if port not in _PICKED_PORTS:
+            _PICKED_PORTS.add(port)
+            return port
 
 
 # The mutation lane runs a copy of apps/api outside the repo and says where the repo is.
@@ -424,16 +429,51 @@ def create_test_engine(url: str, *, pooled: bool = True) -> AsyncEngine:
     return postgresql_module.create_postgres_engine(url, poolclass=NullPool)
 
 
+_TEMPLATE_LOCK_ID = 748_291_043
+
+
 async def ensure_migrated_database(url: str) -> None:
     """Create url's database when it is missing and migrate it as a release does, once per process.
 
-    LangGraph's tables too, so a test's checkpointer finds them and never runs their DDL beside
-    another test.
+    Clones from a single per-checkout migrated template database (CREATE DATABASE ... TEMPLATE)
+    so 4 parallel xdist/protocol workers run all Alembic + LangGraph migrations once instead of 4x.
     """
     if url in _migrated_databases:
         return
-    await _create_database_if_missing(url)
-    await migrate_schema(url)
+    parts = urlsplit(url)
+    name = parts.path.lstrip("/")
+    lane_db = urlsplit(_LANE_POSTGRES_URL).path.lstrip("/")
+    template_name = f"{lane_db}_tpl_{_CHECKOUT}"
+    admin_url = urlunsplit(parts._replace(path="/postgres", query=""))
+    admin = await asyncpg.connect(admin_url)
+    cloned = False
+    try:
+        exists = await admin.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", name)
+        if not exists and name != template_name:
+            await admin.execute("SELECT pg_advisory_lock($1)", _TEMPLATE_LOCK_ID)
+            try:
+                if not await admin.fetchval(
+                    "SELECT 1 FROM pg_database WHERE datname = $1", template_name
+                ):
+                    await admin.execute(f'CREATE DATABASE "{template_name}"')
+                    template_url = urlunsplit(parts._replace(path=f"/{template_name}"))
+                    try:
+                        await migrate_schema(template_url)
+                    except BaseException:
+                        await admin.execute(
+                            f'DROP DATABASE IF EXISTS "{template_name}" WITH (FORCE)'
+                        )
+                        raise
+                if not await admin.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", name):
+                    await admin.execute(f'CREATE DATABASE "{name}" TEMPLATE "{template_name}"')
+                cloned = True
+            finally:
+                await admin.execute("SELECT pg_advisory_unlock($1)", _TEMPLATE_LOCK_ID)
+    finally:
+        await admin.close()
+    if not cloned:
+        await _create_database_if_missing(url)
+        await migrate_schema(url)
     _migrated_databases.add(url)
 
 
@@ -1515,3 +1555,18 @@ def subscriptions(*pubsubs: DroppingPubSub) -> Generator[None]:
 
     with patch.object(redis_cache, "redis", Client()):
         yield
+
+
+def composio_webhook_headers(
+    body: bytes, webhook_id: str, secret: str, *, sent_at: datetime | None = None
+) -> dict[str, str]:
+    """Return the headers Composio signs a delivery with, sent now unless sent_at says when."""
+    timestamp = str(int((sent_at or datetime.now(UTC)).timestamp()))
+    signed = f"{webhook_id}.{timestamp}.".encode() + body
+    digest = hmac.new(secret.encode(), signed, hashlib.sha256).digest()
+    return {
+        "content-type": "application/json",
+        "webhook-id": webhook_id,
+        "webhook-timestamp": timestamp,
+        "webhook-signature": f"v1,{base64.b64encode(digest).decode()}",
+    }

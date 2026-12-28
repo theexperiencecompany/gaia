@@ -25,7 +25,10 @@ export default {
   targets: [
     {
       name: "web",
-      engine: web(),
+      // Matches web-screens (browser.mjs): keeps the WebGL2 Rive mascot in its
+      // calm still frame so GPU-less CI runners don't spend ~100s/shard in CPU SwiftShader.
+      // The live animated mascot is still exercised by e2e.worker.config.ts.
+      engine: web({ reducedMotion: "reduce" }),
       app: {
         url: process.env.APP_URL ?? `http://localhost:${WEB_PORT}`,
         // Keeps replay-cache keys stable when a preview URL changes.
@@ -54,8 +57,9 @@ export default {
   // Next dev compiles routes on first visit; a cold page can spend several
   // seconds before the shell renders, so give locators more than the 5s default.
   assertionTimeout: 30_000,
-  // One worker: the suite shares one seeded dev user and one database.
-  workers: 1,
+  // Two workers: each test mints its own fresh dev account (fixtures.ts) and
+  // scripted LLM turns are stateless per request, so tests overlap explicit waits.
+  workers: 2,
   // Match the Playwright config: a deterministic gate does not retry.
   retries: 0,
   // github() posts one PR comment per run from Actions and is silent elsewhere.

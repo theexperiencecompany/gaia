@@ -30,6 +30,9 @@
 #   GAIA_CI_RUNDIR          where the env files and the locks live (/tmp). Users of one
 #                           machine must share it: a lane lock elsewhere is not seen.
 #   GAIA_TEST_SERVICES_ENV  override the env file path.
+#   GAIA_TEST_SERVICES_ONLY comma-separated subset of postgres,redis,rabbitmq (default: all three).
+#   GAIA_KEEP_SCHEMA_DB     when 1, prepare preserves <pg_db>_schema for schema_db.py ensure reuse.
+#   GAIA_POSTGRES_NO_PULL   when 1, skip pulling prebuilt ghcr.io/.../gaia-postgres:ci.
 #   GAIA_TEST_SERVICES_READY_TIMEOUT_SECS  how long a service gets to answer (90).
 #   GAIA_TEST_SERVICES_PROBE_TIMEOUT_SECS  how long one probe attempt may take (10).
 #   GAIA_RABBITMQ_CALL_TIMEOUT_SECS  rabbitmqctl's own --timeout on a vhost call (60).
@@ -42,11 +45,34 @@ source "$(dirname "$0")/lib/log.sh"
 # shellcheck source=scripts/ci/lib/service-images.sh
 source "$(dirname "$0")/lib/service-images.sh"
 
-# GAIA's Postgres (postgres:18-bookworm + pgvector) is built here, not pulled: the
-# published image does not exist for a PR that changes its Dockerfile. Its ci stage
-# adds plpgsql_check, which the schema gates load.
+# GAIA's Postgres (postgres:18-bookworm + pgvector + plpgsql_check for schema gates).
+# Pulled from GHCR when the prebuilt :ci image matches infra/docker/postgres/'s hash;
+# falls back to a local docker build when the Dockerfile or entrypoint changed.
 POSTGRES_IMAGE="gaia-postgres:ci"
+POSTGRES_CI_REMOTE="${GAIA_POSTGRES_CI_IMAGE:-ghcr.io/theexperiencecompany/gaia-postgres:ci}"
 POSTGRES_BUILD_DIR="$(dirname "$0")/../../infra/docker/postgres"
+POSTGRES_HASH_LABEL="gaia.postgres.hash"
+
+SERVICES_ONLY="${GAIA_TEST_SERVICES_ONLY:-postgres,redis,rabbitmq}"
+
+_validate_services_only() {
+  local svc
+  IFS=',' read -ra _svcs <<<"$SERVICES_ONLY"
+  [ "${#_svcs[@]}" -gt 0 ] || ci_die "GAIA_TEST_SERVICES_ONLY must name at least one service"
+  for svc in "${_svcs[@]}"; do
+    case "$svc" in
+      postgres | redis | rabbitmq) ;;
+      *) ci_die "GAIA_TEST_SERVICES_ONLY: unknown service '${svc}' (expected postgres, redis, rabbitmq)" ;;
+    esac
+  done
+}
+
+_want_service() {
+  case ",${SERVICES_ONLY}," in
+    *",$1,"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
 
 READY_TIMEOUT_SECS="${GAIA_TEST_SERVICES_READY_TIMEOUT_SECS:-90}"
 # One probe attempt that never returns (a wedged `docker exec`) once held a lane for 20 minutes.
@@ -175,16 +201,25 @@ _run_labelled() {
   docker run -d --name "$name" --label "${CONFIG_LABEL}=$(_fingerprint "$spec")" "$@"
 }
 
-# A rebuilt image keeps its tag, so the fingerprint carries the Dockerfile's hash.
-_pg_image_spec() { echo "${POSTGRES_IMAGE}@$(sha256sum "${POSTGRES_BUILD_DIR}/Dockerfile" | cut -c1-16)"; }
+# Hash both Dockerfile and gaia-entrypoint.sh so local builds and GHCR :ci pulls share one key.
+_pg_dir_hash() {
+  cat "${POSTGRES_BUILD_DIR}/Dockerfile" "${POSTGRES_BUILD_DIR}/gaia-entrypoint.sh" \
+    | sha256sum | cut -c1-16
+}
+
+# A rebuilt image keeps its tag, so the fingerprint carries the build directory's hash.
+_pg_image_spec() { echo "${POSTGRES_IMAGE}@$(_pg_dir_hash)"; }
 
 _pg_spec() {
-  echo "$(_pg_image_spec)|perjob|${POSTGRES_PORT}|max_connections=${PERJOB_PG_MAX_CONNECTIONS}|autovacuum=off|tmpfs=2g"
+  echo "$(_pg_image_spec)|perjob|${POSTGRES_PORT}|max_connections=${PERJOB_PG_MAX_CONNECTIONS}|autovacuum=off|tmpfs=2g|auth=trust"
 }
 
 start_postgres() {
+  # Trust auth on loopback-only ephemeral test Postgres skips ~35-70 ms of PBKDF2
+  # SCRAM-SHA-256 CPU on every test connection and fault-injected protocol reconnect.
   _run_labelled "$PG_NAME" "$(_pg_spec)" \
     -e POSTGRES_USER=gaia -e POSTGRES_PASSWORD=gaia -e POSTGRES_DB=gaia_test \
+    -e POSTGRES_HOST_AUTH_METHOD=trust \
     -e PGDATA=/var/lib/postgresql/data/pgdata \
     --tmpfs /var/lib/postgresql/data:rw,noexec,nosuid,size=2g \
     -p "127.0.0.1:${POSTGRES_PORT}:5432" "$POSTGRES_IMAGE" \
@@ -227,10 +262,32 @@ pull_with_retry() {
   done
 }
 
-# The base image's pull inside the build flakes like any other, so it retries too.
+_pg_image_hash() {
+  docker inspect -f "{{index .Config.Labels \"${POSTGRES_HASH_LABEL}\"}}" "$1" 2>/dev/null || true
+}
+
+# Prefer pulling the prebuilt GHCR :ci image when its hash matches infra/docker/postgres/;
+# fall back to building --target ci locally when the Dockerfile or entrypoint changed.
 build_postgres_image() {
+  local expected
+  expected="$(_pg_dir_hash)"
+  if [ "$(_pg_image_hash "$POSTGRES_IMAGE")" = "$expected" ]; then
+    echo "PostgreSQL image ${POSTGRES_IMAGE} already matches ${expected}"
+    return 0
+  fi
+  if [ "${GAIA_POSTGRES_NO_PULL:-0}" != "1" ]; then
+    if docker pull --quiet "$POSTGRES_CI_REMOTE" >/dev/null 2>&1 \
+      && [ "$(_pg_image_hash "$POSTGRES_CI_REMOTE")" = "$expected" ]; then
+      if docker tag "$POSTGRES_CI_REMOTE" "$POSTGRES_IMAGE"; then
+        echo "PostgreSQL image pulled from ${POSTGRES_CI_REMOTE} (${expected})"
+        return 0
+      fi
+      ci_warn "Failed to tag ${POSTGRES_CI_REMOTE} as ${POSTGRES_IMAGE}; falling back to local build"
+    fi
+  fi
   local attempt=1
-  until docker build --quiet --target ci -t "$POSTGRES_IMAGE" "$POSTGRES_BUILD_DIR" >/dev/null; do
+  until docker build --quiet --target ci --label "${POSTGRES_HASH_LABEL}=${expected}" \
+    -t "$POSTGRES_IMAGE" "$POSTGRES_BUILD_DIR" >/dev/null; do
     if ((attempt >= PULL_ATTEMPTS)); then
       echo "::error::Failed to build ${POSTGRES_IMAGE} after ${PULL_ATTEMPTS} attempts"
       return 1
@@ -333,29 +390,33 @@ container_config() {
 }
 
 all_running() {
-  local name
-  for name in "$PG_NAME" "$REDIS_NAME" "$RABBITMQ_NAME"; do
-    container_running "$name" || return 1
-  done
+  if _want_service postgres; then container_running "$PG_NAME" || return 1; fi
+  if _want_service redis; then container_running "$REDIS_NAME" || return 1; fi
+  if _want_service rabbitmq; then container_running "$RABBITMQ_NAME" || return 1; fi
+  return 0
 }
 
 all_healthy() {
   all_running || return 1
   config_current || return 1
-  local probe
-  for probe in pg_probe redis_probe rabbitmq_probe; do
-    bounded "$probe" >/dev/null 2>&1 || return 1
-  done
+  if _want_service postgres; then bounded pg_probe >/dev/null 2>&1 || return 1; fi
+  if _want_service redis; then bounded redis_probe >/dev/null 2>&1 || return 1; fi
+  if _want_service rabbitmq; then bounded rabbitmq_probe >/dev/null 2>&1 || return 1; fi
+  return 0
 }
 
 # Every running container was started with the flags this script would use now.
 config_current() {
-  local i
-  local names=("$PG_NAME" "$REDIS_NAME" "$RABBITMQ_NAME")
-  local specs=("$(_pg_spec)" "$(_redis_spec)" "$(_rabbitmq_spec)")
-  for i in "${!names[@]}"; do
-    [ "$(container_config "${names[$i]}")" = "$(_fingerprint "${specs[$i]}")" ] || return 1
-  done
+  if _want_service postgres; then
+    [ "$(container_config "$PG_NAME")" = "$(_fingerprint "$(_pg_spec)")" ] || return 1
+  fi
+  if _want_service redis; then
+    [ "$(container_config "$REDIS_NAME")" = "$(_fingerprint "$(_redis_spec)")" ] || return 1
+  fi
+  if _want_service rabbitmq; then
+    [ "$(container_config "$RABBITMQ_NAME")" = "$(_fingerprint "$(_rabbitmq_spec)")" ] || return 1
+  fi
+  return 0
 }
 
 # wait_ready <label> <container> <start_fn> <probe...> — one timeout on a
@@ -385,8 +446,9 @@ wait_ready() {
 # ── up ────────────────────────────────────────────────────────────────────
 
 cmd_up() {
+  _validate_services_only
   set_topology
-  echo "test services: lane ${RUNNER_INDEX:-0} — pg=${POSTGRES_PORT} redis=${REDIS_PORT} rabbit=${RABBITMQ_PORT}"
+  echo "test services: lane ${RUNNER_INDEX:-0} (${SERVICES_ONLY}) — pg=${POSTGRES_PORT} redis=${REDIS_PORT} rabbit=${RABBITMQ_PORT}"
 
   # The whole point is to pay nothing on the common path: every lane calls `up`
   # and only the first one on a cold box does any work. The pre-lock check keeps
@@ -409,16 +471,21 @@ cmd_up() {
     ci_warn "flock not available — concurrent 'up' calls on a cold box may race"
   fi
 
-  # Each service fetches its image and starts on its own: RabbitMQ boots while the
-  # Postgres image still builds, instead of after it.
+  # Each requested service fetches its image and starts on its own.
   ci_group "Start missing or stale containers (parallel)"
   local pids=() failed=0 pid
-  _bring_up "$PG_NAME" "$(_pg_spec)" start_postgres build_postgres_image &
-  pids+=("$!")
-  _bring_up "$REDIS_NAME" "$(_redis_spec)" start_redis pull_with_retry "$REDIS_IMAGE" &
-  pids+=("$!")
-  _bring_up "$RABBITMQ_NAME" "$(_rabbitmq_spec)" start_rabbitmq pull_with_retry "$RABBITMQ_IMAGE" &
-  pids+=("$!")
+  if _want_service postgres; then
+    _bring_up "$PG_NAME" "$(_pg_spec)" start_postgres build_postgres_image &
+    pids+=("$!")
+  fi
+  if _want_service redis; then
+    _bring_up "$REDIS_NAME" "$(_redis_spec)" start_redis pull_with_retry "$REDIS_IMAGE" &
+    pids+=("$!")
+  fi
+  if _want_service rabbitmq; then
+    _bring_up "$RABBITMQ_NAME" "$(_rabbitmq_spec)" start_rabbitmq pull_with_retry "$RABBITMQ_IMAGE" &
+    pids+=("$!")
+  fi
   # A bare `wait` swallows background exit codes; wait on each PID so a pull
   # that exhausted its retries fails here.
   for pid in "${pids[@]}"; do
@@ -428,11 +495,11 @@ cmd_up() {
   ci_endgroup
 
   ci_group "Wait for readiness"
-  wait_ready "PostgreSQL" "$PG_NAME" start_postgres pg_probe
-  wait_ready "Redis" "$REDIS_NAME" start_redis redis_probe
-  wait_ready "RabbitMQ" "$RABBITMQ_NAME" start_rabbitmq rabbitmq_probe
+  if _want_service postgres; then wait_ready "PostgreSQL" "$PG_NAME" start_postgres pg_probe; fi
+  if _want_service redis; then wait_ready "Redis" "$REDIS_NAME" start_redis redis_probe; fi
+  if _want_service rabbitmq; then wait_ready "RabbitMQ" "$RABBITMQ_NAME" start_rabbitmq rabbitmq_probe; fi
   ci_endgroup
-  ci_ok "test services: up (pg=${POSTGRES_PORT} redis=${REDIS_PORT} rabbit=${RABBITMQ_PORT})"
+  ci_ok "test services: up (${SERVICES_ONLY}; pg=${POSTGRES_PORT} redis=${REDIS_PORT} rabbit=${RABBITMQ_PORT})"
 }
 
 # ── prepare ───────────────────────────────────────────────────────────────
@@ -442,25 +509,34 @@ psql_exec() {
 }
 
 cmd_prepare() {
+  _validate_services_only
   set_topology
   lane_of "${1:-}" >/dev/null
   all_running || ci_die "test services are not running — run '$0 up' first"
 
-  # Redis DBs 0..REDIS_DATABASES-1, every gaia_test_* worker database, and the
-  # default vhost the URL below names.
+  # Clean every requested service's namespace.
   clean_namespace gaia_test 0 / "$PERJOB_RABBITMQ_VHOST_BASE"
 
-  local env_file
+  local env_file containers=()
   env_file="${GAIA_TEST_SERVICES_ENV:-$(env_file_for "${RUNNER_INDEX:-0}")}"
-  cat > "$env_file" <<ENVEOF
-DATABASE_URL=postgresql://gaia:gaia@localhost:${POSTGRES_PORT}/gaia_test
-POSTGRES_URL=postgresql://gaia:gaia@localhost:${POSTGRES_PORT}/gaia_test
-REDIS_URL=redis://localhost:${REDIS_PORT}/0
-RABBITMQ_URL=amqp://guest:guest@localhost:${RABBITMQ_PORT}/
-GAIA_RABBITMQ_VHOST_BASE=${PERJOB_RABBITMQ_VHOST_BASE}
-GAIA_RABBITMQ_WORKER_VHOSTS=${RABBITMQ_WORKER_VHOSTS}
-GAIA_TEST_CONTAINERS="${PG_NAME} ${REDIS_NAME} ${RABBITMQ_NAME}"
-ENVEOF
+  {
+    if _want_service postgres; then
+      echo "DATABASE_URL=postgresql://gaia:gaia@localhost:${POSTGRES_PORT}/gaia_test"
+      echo "POSTGRES_URL=postgresql://gaia:gaia@localhost:${POSTGRES_PORT}/gaia_test"
+      containers+=("$PG_NAME")
+    fi
+    if _want_service redis; then
+      echo "REDIS_URL=redis://localhost:${REDIS_PORT}/0"
+      containers+=("$REDIS_NAME")
+    fi
+    if _want_service rabbitmq; then
+      echo "RABBITMQ_URL=amqp://guest:guest@localhost:${RABBITMQ_PORT}/"
+      echo "GAIA_RABBITMQ_VHOST_BASE=${PERJOB_RABBITMQ_VHOST_BASE}"
+      echo "GAIA_RABBITMQ_WORKER_VHOSTS=${RABBITMQ_WORKER_VHOSTS}"
+      containers+=("$RABBITMQ_NAME")
+    fi
+    echo "GAIA_TEST_CONTAINERS=\"${containers[*]}\""
+  } > "$env_file"
   echo "Service endpoints written to $env_file"
 
   if [ -n "${GITHUB_ENV:-}" ]; then
@@ -481,23 +557,29 @@ ENVEOF
 clean_namespace() {
   local pg_db="$1" redis_base="$2" vhost="$3" worker_base="$4"
 
-  # Drop and recreate rather than CREATE-IF-ABSENT: WITH (FORCE) also
-  # terminates backends a cancelled job left connected, which would otherwise
-  # make the drop hang.
-  psql_exec "DROP DATABASE IF EXISTS ${pg_db} WITH (FORCE)" >/dev/null \
-    || ci_warn "Postgres: dropping a stale ${pg_db} failed — continuing"
-  psql_exec "CREATE DATABASE ${pg_db} OWNER gaia" >/dev/null \
-    || ci_die "Postgres: could not create ${pg_db}"
-  echo "Postgres: ${pg_db} created empty"
-  drop_worker_databases "$pg_db" \
-    || ci_die "Postgres: could not drop the stale ${pg_db}_* worker databases in ${PG_NAME} — restart it with 'docker restart ${PG_NAME}' and re-run"
+  if _want_service postgres; then
+    # Drop and recreate rather than CREATE-IF-ABSENT: WITH (FORCE) also
+    # terminates backends a cancelled job left connected, which would otherwise
+    # make the drop hang.
+    psql_exec "DROP DATABASE IF EXISTS ${pg_db} WITH (FORCE)" >/dev/null \
+      || ci_warn "Postgres: dropping a stale ${pg_db} failed — continuing"
+    psql_exec "CREATE DATABASE ${pg_db} OWNER gaia" >/dev/null \
+      || ci_die "Postgres: could not create ${pg_db}"
+    echo "Postgres: ${pg_db} created empty"
+    drop_worker_databases "$pg_db" \
+      || ci_die "Postgres: could not drop the stale ${pg_db}_* worker databases in ${PG_NAME} — restart it with 'docker restart ${PG_NAME}' and re-run"
+  fi
 
-  # Fatal: a store that was not cleared would start the suite on the last run's
-  # leftovers, which fails as apparent test pollution.
-  flush_redis_stripe "$redis_base" \
-    || ci_die "Redis: could not flush DBs from ${redis_base} in ${REDIS_NAME} — restart it with 'docker restart ${REDIS_NAME}' and re-run"
+  if _want_service redis; then
+    # Fatal: a store that was not cleared would start the suite on the last run's
+    # leftovers, which fails as apparent test pollution.
+    flush_redis_stripe "$redis_base" \
+      || ci_die "Redis: could not flush DBs from ${redis_base} in ${REDIS_NAME} — restart it with 'docker restart ${REDIS_NAME}' and re-run"
+  fi
 
-  provision_rabbitmq_vhosts "$vhost" "$worker_base"
+  if _want_service rabbitmq; then
+    provision_rabbitmq_vhosts "$vhost" "$worker_base"
+  fi
 }
 
 # ── cleaning a namespace ──────────────────────────────────────────────────
@@ -515,9 +597,12 @@ flush_redis_stripe() {
 # <db>_browser_*: tests/helpers.py worker_database_url), so no lane inherits
 # another run's. Returns 1 when one could not be listed or dropped.
 drop_worker_databases() {
-  local pg_db="$1" names name
+  local pg_db="$1" names name keep_schema="${GAIA_KEEP_SCHEMA_DB:-0}"
   names="$(psql_exec "SELECT datname FROM pg_database WHERE datname LIKE '${pg_db}\_%'")" || return 1
   for name in $names; do
+    if [ "$keep_schema" = "1" ] && [ "$name" = "${pg_db}_schema" ]; then
+      continue
+    fi
     psql_exec "DROP DATABASE IF EXISTS \"${name}\" WITH (FORCE)" >/dev/null || return 1
     echo "Postgres: dropped ${name}"
   done
@@ -535,20 +620,25 @@ delete_rabbitmq_vhosts() {
 # The definitions that make the lane vhost (none for the default /) and its workers', guest
 # allowed everything on each: one import, not two rabbitmqctl calls per vhost.
 rabbitmq_vhost_definitions() {
-  local lane_vhost="$1" base="$2"
+  local lane_vhost="$1" base="$2" workers="$RABBITMQ_WORKER_VHOSTS"
+  [ "${GAIA_RABBITMQ_SKIP_WORKER_VHOSTS:-0}" = "1" ] && workers=0
   python3 -c 'import json, sys
 lane, base, workers = sys.argv[1], sys.argv[2], int(sys.argv[3])
 names = ([lane] if lane else []) + [f"{base}_gw{n}" for n in range(workers)]
 grant = {"user": "guest", "configure": ".*", "write": ".*", "read": ".*"}
 print(json.dumps({"vhosts": [{"name": n} for n in names],
                   "permissions": [{**grant, "vhost": n} for n in names]}))' \
-    "$lane_vhost" "$base" "$RABBITMQ_WORKER_VHOSTS"
+    "$lane_vhost" "$base" "$workers"
 }
 
 # Recreate the lane vhost and its workers' empty: a vhost a cancelled job left keeps
 # its queues and their contents, so each is deleted before it is made again.
 provision_rabbitmq_vhosts() {
   local lane_vhost="$1" base="$2" definitions tries=0 status
+  if [ "${GAIA_RABBITMQ_SKIP_WORKER_VHOSTS:-0}" = "1" ] && [ -z "$lane_vhost" ]; then
+    echo "RabbitMQ: default vhost ready (worker vhosts skipped)"
+    return 0
+  fi
   definitions="$(rabbitmq_vhost_definitions "$lane_vhost" "$base")"
   # A rabbitmqctl call can still fail right after `up` (the readiness probe already
   # declared a vhost, but a lane's import is bigger). Retry briefly.
@@ -587,7 +677,10 @@ cmd_down() {
   else
     containers=""
   fi
-  [ -n "${containers// /}" ] || containers="$PG_NAME $REDIS_NAME $RABBITMQ_NAME"
+  # Always include every standard container for this lane so a later selective
+  # GAIA_TEST_SERVICES_ONLY run cannot orphan services started earlier on the same lane.
+  local all_containers="$containers $PG_NAME $REDIS_NAME $RABBITMQ_NAME"
+  containers="$(printf '%s\n' $all_containers | awk 'NF && !seen[$0]++' | tr '\n' ' ')"
   # The container list is intentionally word-split into separate arguments.
   # shellcheck disable=SC2086
   docker rm -f $containers >/dev/null 2>&1 || true
@@ -643,12 +736,14 @@ cmd_exec() {
     usage
     exit 2
   fi
-  cmd_up
-  # Free `up`'s lock: this process becomes the command, and no other lane could start until it ends.
-  exec 9>&-
+  # The lane first: `up` replaces a container whose flags this checkout changed, and
+  # another checkout's run may be using it.
   local lane_lock
   lane_lock="$(lane_lock_for "$RUNNER_INDEX")"
   acquire_lane "$lane_lock"
+  cmd_up
+  # Free `up`'s lock: this process becomes the command, and no other lane could start until it ends.
+  exec 9>&-
   cmd_prepare
   local env_file
   env_file="${GAIA_TEST_SERVICES_ENV:-$(env_file_for "$RUNNER_INDEX")}"
@@ -692,8 +787,9 @@ main() {
     up)      cmd_up "$@" ;;
     prepare) cmd_prepare "$@" ;;
     down)    cmd_down "$@" ;;
-    exec)    cmd_exec "$@" ;;
-    ports)   cmd_ports ;;
+    exec)          cmd_exec "$@" ;;
+    ports)         cmd_ports ;;
+    postgres-hash) _pg_dir_hash ;;
     *)
       echo "test-services.sh: unknown subcommand '${sub}'" >&2
       usage

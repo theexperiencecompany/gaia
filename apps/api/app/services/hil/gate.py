@@ -67,7 +67,7 @@ from app.services.hil.bridge import (
     announce_approval,
 )
 from app.services.hil.containment import can_be_contained, only_tells_them
-from app.services.hil.describe import describe_call
+from app.services.hil.describe import describe_call, readable_args
 from app.services.hil.draft_send import (
     SentDraft,
     draft_digest,
@@ -860,7 +860,9 @@ async def ask_on_ledger(ask: Ask) -> str | ApprovalLedgerDocument:
             tool_call_id=ask.call.id,
             gated_tool_name=ask.call.name,
             integration_name=ask.integration_name,
-            args_preview=to_jsonable_python(ask.call.args),  # NOSONAR python:S8966
+            args_preview=to_jsonable_python(  # NOSONAR python:S8966
+                readable_args(ask.call.name, ask.call.args)
+            ),
             auto_reason=ask.auto_reason,
             always_asks=asks_every_time(ask.call.name, ask.call.args),
         ),
@@ -1025,7 +1027,7 @@ async def ask_once(
                 args=call.args,
                 account=call.account,
                 summary=description.headline,
-                preview=call_preview(call.args),
+                preview=call_preview(readable_args(call.name, call.args)),
                 about=integration_name,
                 owner_agent=ledger_call.owner_agent,
                 proposing_run_id=ledger_call.stream_id,

@@ -90,6 +90,15 @@ on:
         required: false
         type: string
         default: ""
+      # Precomputed by ci.yml's detect job so build-images skips a duplicate 70s nx affected run.
+      precomputed_release_groups:
+        required: false
+        type: string
+        default: ""
+      precomputed_image_tasks:
+        required: false
+        type: string
+        default: ""
     outputs:
       api_affected:
         value: ${{ jobs.docker-release.outputs.api_affected }}
@@ -147,33 +156,27 @@ jobs:
       # The immutable tag every backend image of this commit carries.
       image_tag: ${{ steps.image-tag.outputs.tag }}
     steps:
-      # Full history: nx-set-shas resolves NX_BASE to the pre-push master SHA,
-      # which a shallow clone does not contain ("fatal: bad object").
+      # When ci.yml hands precomputed results, only HEAD and HEAD^ are needed (HEAD^ for CLI release diff).
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ inputs.precomputed_image_tasks != '' && 2 || 0 }}
+          filter: ${{ inputs.precomputed_image_tasks != '' && '' || 'blob:none' }}
           persist-credentials: false
 
-      - name: Restore Nx cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .nx/cache
-          key: nx-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml','nx.json','**/project.json') }}-${{ hashFiles('apps/**','libs/**') }}
-          restore-keys: |
-            nx-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml','nx.json','**/project.json') }}-
-
       - name: Set Nx SHAs
+        if: inputs.precomputed_image_tasks == ''
         uses: nrwl/nx-set-shas@e602fada7ad5987b0f7b1905e7a99ea1c661514c # v5.1.0
         with:
           main-branch-name: master
 
       # A superseded deploy skips green; base no later than what last shipped.
       - name: Widen the base to the last shipped commit
-        if: github.ref == 'refs/heads/master'
+        if: inputs.precomputed_image_tasks == '' && github.ref == 'refs/heads/master'
         run: bash scripts/ci/changes.sh shipped-base
 
       - name: Setup Node.js + pnpm
+        if: inputs.precomputed_image_tasks == ''
         uses: ./.github/actions/setup-node-pnpm
         with:
           only-nx: "true"
@@ -197,20 +200,20 @@ jobs:
           RELEASE_IMAGES: ${{ inputs.release_images }}
         run: bash scripts/ci/release.sh cli-release-images
 
-      # Which images this push changes: the release groups (apps = api +
-      # voice-agent, bots) with an affected docker:build task, and web's.
+      # Which images this push changes: skipped when ci.yml detect already computed them.
       - name: Ask nx which images this push changes
         id: nx
+        if: inputs.precomputed_image_tasks == ''
         run: bash scripts/ci/changes.sh affected --since-last-success
 
       - name: Check affected projects
         id: affected
         env:
           CLI_RELEASE: ${{ steps.cli-release.outputs.required }}
-          API: ${{ contains(fromJSON(steps.nx.outputs.release_groups), 'apps') }}
-          BOTS: ${{ contains(fromJSON(steps.nx.outputs.release_groups), 'bots') }}
-          WEB: ${{ contains(fromJSON(steps.nx.outputs.tasks), 'web:docker:build') }}
-          POSTGRES: ${{ contains(fromJSON(steps.nx.outputs.tasks), 'postgres-image:docker:build') }}
+          API: ${{ contains(fromJSON(inputs.precomputed_release_groups != '' && inputs.precomputed_release_groups || steps.nx.outputs.release_groups), 'apps') }}
+          BOTS: ${{ contains(fromJSON(inputs.precomputed_release_groups != '' && inputs.precomputed_release_groups || steps.nx.outputs.release_groups), 'bots') }}
+          WEB: ${{ contains(fromJSON(inputs.precomputed_image_tasks != '' && inputs.precomputed_image_tasks || steps.nx.outputs.tasks), 'web:docker:build') }}
+          POSTGRES: ${{ contains(fromJSON(inputs.precomputed_image_tasks != '' && inputs.precomputed_image_tasks || steps.nx.outputs.tasks), 'postgres-image:docker:build') }}
         run: |
           set -euo pipefail
           api=$API
@@ -220,7 +223,7 @@ jobs:
 
           # Force a group's build when one of its images has no :latest in GHCR
           # yet (first-time bootstrap); the repos come from lib/image-repos.sh.
-          if [ "${{ github.ref }}" = "refs/heads/master" ]; then
+          if [ "$GITHUB_REF" = "refs/heads/master" ]; then
             missing="$(bash scripts/ci/release.sh missing-latest)"
             if [[ "$missing" == *apps* && "$api" = "false" ]]; then
               echo "⚠️ An apps image is missing from GHCR — forcing build"
@@ -399,6 +402,8 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          cleanup: false
 
       # Same build as apps/api/project.json docker:build, for linux/arm64. Its
       # own cache ref: a per-platform cache written to the shared :buildcache
@@ -441,6 +446,8 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          cleanup: false
 
       - name: Add arm64 to the API release tag
         env:
@@ -498,6 +505,8 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          cleanup: false
 
       - name: Build and push the self-host bot arm64 images by digest
         id: build
@@ -532,6 +541,8 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          cleanup: false
 
       - name: Tag the self-host bots :<sha> for amd64 + arm64
         env:
@@ -576,6 +587,8 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          cleanup: false
 
       # Layer cache lives in GHCR, not the GHA cache service: the type=gha
       # export of this image measured 449s of the 951s job (the GHA cache API
@@ -639,6 +652,8 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          cleanup: false
 
       # phase=build runs BEFORE the quality gate, so it publishes only the
       # immutable :<sha> tag (the duplicate -t below collapses to one);
@@ -709,6 +724,8 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          cleanup: false
 
       - name: Determine image tag
         id: tag
@@ -725,6 +742,10 @@ jobs:
             echo "tag=dev-$(printf '%s' "$GIT_SHA" | cut -c1-7)" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Compute Postgres Dockerfile hash
+        id: pg-hash
+        run: echo "hash=$(bash scripts/ci/test-services.sh postgres-hash)" >> "$GITHUB_OUTPUT"
+
       - name: Build and push Postgres image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -734,6 +755,22 @@ jobs:
           tags: |
             ghcr.io/${{ github.repository_owner }}/gaia-postgres:${{ steps.tag.outputs.tag }}
             ghcr.io/${{ github.repository_owner }}/gaia-postgres:${{ github.sha }}
+          cache-from: type=registry,ref=ghcr.io/${{ github.repository_owner }}/gaia-postgres:buildcache
+          cache-to: type=registry,ref=ghcr.io/${{ github.repository_owner }}/gaia-postgres:buildcache,mode=max,image-manifest=true,oci-mediatypes=true,compression=zstd
+
+      # Prebuilt CI stage (adds plpgsql_check) for linux/amd64 runners so test-services.sh
+      # pulls instead of running apt-get build on every CI runner.
+      - name: Build and push Postgres CI image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: infra/docker/postgres
+          target: ci
+          platforms: linux/amd64
+          push: true
+          labels: |
+            gaia.postgres.hash=${{ steps.pg-hash.outputs.hash }}
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/gaia-postgres:ci
           cache-from: type=registry,ref=ghcr.io/${{ github.repository_owner }}/gaia-postgres:buildcache
           cache-to: type=registry,ref=ghcr.io/${{ github.repository_owner }}/gaia-postgres:buildcache,mode=max,image-manifest=true,oci-mediatypes=true,compression=zstd
 
@@ -784,6 +821,8 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          cleanup: false
 
       # Same phase rule as docker-web: no :latest before the gate — the
       # deploy's `deploy.sh retag` (post-convergence) and promote-latest
@@ -878,6 +917,7 @@ jobs:
     needs: [deployment-plan]
     if: always() && inputs.phase != 'build' && needs.deployment-plan.outputs.backend_orphaned == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     permissions:
       contents: read
       # failing-checks reads this commit's check-runs to name the cause.

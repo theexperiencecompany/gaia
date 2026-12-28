@@ -45,6 +45,14 @@ jobs:
 
       - uses: ./.github/actions/restore-nextjs-cache
 
+      # Download Chromium & WebKit in the background while cf:build compiles (~150s),
+      # removing ~44s of sequential post-build browser install from the merge-queue critical path.
+      - name: Install the e2e browsers
+        id: e2e-browsers
+        if: ${{ !inputs.queue_verified }}
+        background: true
+        run: pnpm exec e2e-web install chromium webkit --with-deps
+
       # No Nx cache here: `cf:build` is a plain `pnpm --filter ./apps/web
       # cf:build` script — no nx command runs, so the restore (~42s), the
       # explicit save (~86s) and the combined action's post-save re-upload
@@ -129,13 +137,15 @@ jobs:
       # The browser half runs e2e's pinned Chromium and WebKit, so it downloads those builds.
       # Not again on the push that ships it (85 s): the queue ran this on the same tree, and
       # deploy-web.yml reads the live site once it is out.
-      - name: Install the e2e browsers
-        if: ${{ !inputs.queue_verified }}
-        run: pnpm exec e2e-web install chromium webkit --with-deps
+      - name: Wait for the e2e browsers
+        wait: e2e-browsers
 
       - name: Smoke the built worker (real routes must render and hydrate)
         if: ${{ !inputs.queue_verified }}
-        run: bash scripts/ci/smoke-worker.sh
+        run: |
+          # Reclaim ~2 GB of tmpfs RAM from .next build artifacts (keeping .next/cache) before booting workerd + browsers.
+          find apps/web/.next -mindepth 1 -maxdepth 1 ! -name cache -exec rm -rf {} + 2>/dev/null || true
+          bash scripts/ci/smoke-worker.sh
 
       - name: Upload bundle artifact
         if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
@@ -145,14 +155,17 @@ jobs:
           path: apps/web/.open-next/**/*
           if-no-files-found: error
           include-hidden-files: true
+          # Fast compression over ~1.7 GB / 12k files cuts single-threaded zip CPU time sharply.
+          compression-level: 1
           retention-days: 3
 
       - name: Report build duration
         if: always()
+        env:
+          START: ${{ steps.t0.outputs.epoch }}
         run: |
           end=$(date +%s)
-          start=${{ steps.t0.outputs.epoch }}
-          dur=$((end - start))
+          dur=$((end - START))
           mins=$((dur/60)); secs=$((dur%60))
           echo "### ⏱️ Build duration: ${mins}m ${secs}s (${dur}s)" >> "$GITHUB_STEP_SUMMARY"
           echo "Build finished at $(date -u +%Y-%m-%dT%H:%M:%SZ) — duration ${dur}s" >> "$GITHUB_STEP_SUMMARY"

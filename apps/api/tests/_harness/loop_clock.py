@@ -5,6 +5,7 @@ expects to come first.
 """
 
 import asyncio
+import math
 from types import ModuleType, SimpleNamespace
 
 import pytest
@@ -16,7 +17,9 @@ class LoopClock:
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         loop = asyncio.get_running_loop()
         self._monkeypatch = monkeypatch
-        self._now = loop.time()
+        # Floor to an exact integer so `(started + N) - started == N` has no
+        # float64 rounding drift when runner uptime crosses a power-of-2 boundary.
+        self._now = float(math.floor(loop.time()))
         monkeypatch.setattr(loop, "time", self.now)
 
     def now(self) -> float:

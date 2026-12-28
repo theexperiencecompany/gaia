@@ -10,7 +10,7 @@ its inputs name changed. Reached through `changes.sh affected`.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import functools
@@ -22,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from typing import TypedDict, cast
 
 # Started as a file (changes.sh), which leaves scripts/ci off sys.path.
@@ -48,6 +49,9 @@ SCOPED_FILES_MAX = 300
 # an env var or job output: Linux refuses one env string over 128 KiB
 # (MAX_ARG_STRLEN), and a 233-file PR's map was 139,600 bytes.
 TASK_FILES_ENV = "TASK_FILES_PATH"
+# Precomputed `nx graph --file=...` JSON from detect (downloaded via task-files);
+# downstream jobs read check metadata straight from disk with zero nx/Node startup.
+NX_GRAPH_ENV = "NX_GRAPH_FILE"
 # detect's tier for a master push whose SHA a green merge_group run already checked
 # (verdict.py queue-verified): it builds what a deploy ships and publishes what only
 # a master push may, and checks nothing the queue checked.
@@ -132,7 +136,12 @@ def _nx(*args: str, stdin: str | None = None) -> str:
         ["pnpm", "exec", "nx", *args],
         input=stdin,
         cwd=REPO_ROOT,
-        env={**os.environ, "NX_NO_CLOUD": "true", "NX_DAEMON": "false"},
+        env={
+            **os.environ,
+            "NX_NO_CLOUD": "true",
+            "NX_DAEMON": os.environ.get("NX_DAEMON", "false"),
+            "NX_ISOLATE_PLUGINS": "false",
+        },
         capture_output=True,
         text=True,
         check=False,
@@ -193,6 +202,13 @@ class Node(TypedDict):
 @functools.cache
 def _graph() -> dict[str, Node]:
     """Read the project graph's nodes from a file nx writes, never a pipe its exit can cut."""
+    cached = os.environ.get(NX_GRAPH_ENV)
+    if cached:
+        path = Path(cached)
+        if not path.is_file():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            _nx("graph", f"--file={path}")
+        return cast("dict[str, Node]", json.loads(path.read_text())["graph"]["nodes"])
     with tempfile.TemporaryDirectory() as scratch:
         graph = Path(scratch) / "graph.json"
         _nx("graph", f"--file={graph}")
@@ -280,7 +296,11 @@ def exact_runs(tasks: list[str]) -> list[tuple[list[str], list[str]]]:
     return sorted((sorted(projects), sorted(targets)) for projects, targets in by_projects.items())
 
 
-class TaskResult(TypedDict):
+class _TaskResultOptional(TypedDict, total=False):
+    seconds: float
+
+
+class TaskResult(_TaskResultOptional):
     """One task's result as the nx-ci-status plugin writes it."""
 
     status: str
@@ -292,6 +312,29 @@ class TaskResult(TypedDict):
 PASSED = frozenset({"success", "local-cache", "local-cache-kept-existing", "remote-cache"})
 # Called with each task's result the moment it has one.
 OnDone = Callable[[str, TaskResult], None]
+
+
+# Longest known checks per job: launched first instead of alphabetical tail (e.g. web:type-check).
+HEAVY_FIRST_ORDER = {
+    task: rank
+    for rank, task in enumerate(
+        (
+            "web:type-check",
+            "ci:duplicates",
+            "ci:dead-code",
+            "api:type-check",
+            "ci:custom-lints",
+            "ci:typed-boundaries",
+            "ci:lint-imports",
+            "voice-agent:type-check",
+            "ci:types",
+            "ci:circular",
+            "ci:design",
+            "ci:biome",
+            "ci:deps",
+        )
+    )
+}
 
 
 def run(tasks: list[str], parallel: int, on_done: OnDone) -> bool:
@@ -316,6 +359,9 @@ def run(tasks: list[str], parallel: int, on_done: OnDone) -> bool:
             alone.append([task])
         else:
             sharing.setdefault(shared, []).append(task)
+    alone.sort(
+        key=lambda group: (HEAVY_FIRST_ORDER.get(group[0], len(HEAVY_FIRST_ORDER)), group[0])
+    )
     # First, because a group is the longest turn: started last, it would run on past the rest.
     turns = [*sharing.values(), *alone]
     lock = threading.Lock()
@@ -361,6 +407,7 @@ def _launch(task: str) -> tuple[list[str], Path, dict[str, str]]:
 
 def _run_one(task: str, report: OnDone) -> bool:
     argv, cwd, env = _launch(task)
+    started = time.monotonic()
     proc = subprocess.run(
         argv,
         cwd=cwd,
@@ -371,8 +418,12 @@ def _run_one(task: str, report: OnDone) -> bool:
         errors="replace",
         check=False,
     )
+    elapsed = round(time.monotonic() - started, 2)
     status = "success" if proc.returncode == 0 else "failure"
-    report(task, {"status": status, "code": proc.returncode, "output": proc.stdout})
+    report(
+        task,
+        {"status": status, "code": proc.returncode, "output": proc.stdout, "seconds": elapsed},
+    )
     return proc.returncode == 0
 
 
@@ -482,9 +533,10 @@ def outputs(
     passed_jobs are the ones a manual run does not start again (verdict.py passed-jobs);
     only names the checks to run when the run is limited to some (lib/only_checks.py).
     """
+    known = checks()
     jobs = job_tasks(selection, event, branch)
     tasks = sorted(selection.tasks)
-    owner = {task: check.job for task, check in checks().items()}
+    owner = {task: check.job for task, check in known.items()}
     if passed_jobs:
         jobs = {job: listed for job, listed in jobs.items() if job not in passed_jobs}
         tasks = [task for task in tasks if owner.get(task) not in passed_jobs]
@@ -495,19 +547,39 @@ def outputs(
     if tier == RELEASE_TIER:
         jobs, tasks = {}, []
     if tier == VERIFIED_TIER:
-        known = checks()
         tasks = [task for task in tasks if _shipping(known.get(task), task)]
         jobs = {
             job: kept
             for job, listed in jobs.items()
             if (kept := [t for t in listed if job in SHIPPING_JOBS or _publishes(known[t])])
         }
+    image_tasks = [t for t in sorted(selection.tasks) if _target(t) == IMAGE_TARGET]
     return {
         "tasks": json.dumps(tasks),
         "jobs": json.dumps(sorted(jobs)),
         "job_tasks": json.dumps(jobs),
         "release_groups": json.dumps(release_groups(selection)),
+        "image_tasks": json.dumps(image_tasks),
     }
+
+
+def omit_reused_jobs(published: dict[str, str], reused: Mapping[str, str]) -> dict[str, str]:
+    """Drop grouped jobs whose every check is already in reused so they never boot a runner.
+
+    detect uploads ci-checks-reused.json so reuse anchors still survive across subsequent pushes.
+    """
+    if not reused:
+        return published
+    known = checks()
+    jobs = cast("dict[str, list[str]]", json.loads(published["job_tasks"]))
+    kept = {
+        job: listed
+        for job, listed in jobs.items()
+        if not all(
+            known[t].runner == "nx" and known[t].check in reused for t in listed if t in known
+        )
+    }
+    return {**published, "jobs": json.dumps(sorted(kept)), "job_tasks": json.dumps(kept)}
 
 
 def _first_reason(reasons: list[dict[str, str]]) -> str:
@@ -553,15 +625,20 @@ def main() -> int:
     selection = select(range_args)
     target = os.environ.get(TASK_FILES_ENV)
     if target:
-        Path(target).write_text(json.dumps(task_files(selection)))
-    published = outputs(
-        selection,
-        # CI_EVENT: ci.yml names a gitea-mq branch push merge_group (lib/github.py ci_event).
-        os.environ.get("CI_EVENT") or os.environ.get("GITHUB_EVENT_NAME", LOCAL_EVENT),
-        os.environ.get("GITHUB_REF_NAME"),
-        os.environ.get("CI_TIER", ""),
-        frozenset(json.loads(os.environ.get("PASSED_JOBS") or "[]")),
-        only_checks.requested(),
+        target_path = Path(target)
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        target_path.write_text(json.dumps(task_files(selection)))
+    published = omit_reused_jobs(
+        outputs(
+            selection,
+            # CI_EVENT: ci.yml names a gitea-mq branch push merge_group (lib/github.py ci_event).
+            os.environ.get("CI_EVENT") or os.environ.get("GITHUB_EVENT_NAME", LOCAL_EVENT),
+            os.environ.get("GITHUB_REF_NAME"),
+            os.environ.get("CI_TIER", ""),
+            frozenset(json.loads(os.environ.get("PASSED_JOBS") or "[]")),
+            only_checks.requested(),
+        ),
+        cast("dict[str, str]", json.loads(os.environ.get("REUSED") or "{}")),
     )
     lines = "".join(f"{key}={value}\n" for key, value in published.items())
     sink = os.environ.get("GITHUB_OUTPUT")

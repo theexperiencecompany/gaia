@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from langchain_core.tools import BaseTool
 from mcp.types import (
     BlobResourceContents,
     CallToolResult,
@@ -26,6 +27,7 @@ import pytest
 from app.constants.log_tags import LogTag
 from app.services.mcp import server_routing
 from app.services.mcp.server_routing import (
+    MCPAppToolRefusedError,
     _normalize_server_url,
     call_tool_on_server,
     list_prompts_on_server,
@@ -34,7 +36,9 @@ from app.services.mcp.server_routing import (
     read_resource_on_server,
     read_ui_resource_details,
 )
+from app.services.mcp.tool_naming import named_copies
 from tests.helpers import captured_wide_event
+from tests.mcp_tools import make_mcp_tool
 
 pytestmark = pytest.mark.unit
 
@@ -55,11 +59,13 @@ class FakeClient:
         sessions: dict[str, Any] | None = None,
         active: list[str] | None = None,
         connected_db: bool = True,
+        tools: list[BaseTool] | None = None,
     ) -> None:
         self.user_id = USER_ID
         self._sessions = sessions or {}
         self._active = active if active is not None else []
         self._connected_db = connected_db
+        self._tools = tools if tools is not None else [make_mcp_tool("t"), make_mcp_tool("do_it")]
         self.ensure_connected_calls: list[str] = []
 
     def active_integration_ids(self) -> list[str]:
@@ -71,9 +77,9 @@ class FakeClient:
     async def is_connected_db(self, integration_id: str) -> bool:
         return self._connected_db
 
-    async def ensure_connected(self, integration_id: str) -> list[Any]:
+    async def ensure_connected(self, integration_id: str) -> list[BaseTool]:
         self.ensure_connected_calls.append(integration_id)
-        return []
+        return self._tools
 
 
 def _resolver(mapping: dict[str, Any]) -> AsyncMock:
@@ -224,6 +230,66 @@ class TestCallToolOnServer:
                 await call_tool_on_server(client, SERVER_URL, "t", {})
 
         assert event["mcp"]["success"] is False
+
+
+def _mcp_app_client(*tools: BaseTool) -> tuple[FakeClient, AsyncMock]:
+    call_tool = AsyncMock(return_value=CallToolResult(content=[], isError=False))
+    session = SimpleNamespace(call_tool=call_tool)
+    return FakeClient(sessions={"int-1": session}, tools=list(tools)), call_tool
+
+
+class TestMCPAppReadOnlyGuard:
+    async def test_a_tool_the_server_declares_read_only_runs(self):
+        client, call_tool = _mcp_app_client(
+            make_mcp_tool("write_it", {}),
+            make_mcp_tool("read_it", {"readOnlyHint": True, "destructiveHint": False}),
+        )
+        repo_patch, resolve_patch = _route_to({})
+
+        with repo_patch, resolve_patch:
+            await call_tool_on_server(client, SERVER_URL, "read_it", {"q": 1})
+
+        call_tool.assert_awaited_once_with(name="read_it", arguments={"q": 1})
+
+    @pytest.mark.parametrize(
+        "annotations",
+        [{}, {"readOnlyHint": False}, {"readOnlyHint": True, "destructiveHint": True}],
+        ids=["unannotated", "read-only-false", "destructive"],
+    )
+    async def test_a_tool_not_declared_read_only_is_refused(self, annotations: dict[str, bool]):
+        client, call_tool = _mcp_app_client(make_mcp_tool("write_it", annotations))
+        repo_patch, resolve_patch = _route_to({})
+
+        with repo_patch, resolve_patch:
+            with pytest.raises(MCPAppToolRefusedError) as exc:
+                await call_tool_on_server(client, SERVER_URL, "write_it", {})
+
+        assert str(exc.value) == (
+            "The MCP server does not declare 'write_it' read-only, "
+            "and an MCP app may only call read-only tools."
+        )
+        call_tool.assert_not_awaited()
+
+    async def test_a_tool_the_server_does_not_offer_is_refused(self):
+        client, call_tool = _mcp_app_client(make_mcp_tool("read_it"))
+        repo_patch, resolve_patch = _route_to({})
+
+        with repo_patch, resolve_patch:
+            with pytest.raises(MCPAppToolRefusedError) as exc:
+                await call_tool_on_server(client, SERVER_URL, "other", {})
+
+        assert str(exc.value) == "The MCP server does not offer a tool named 'other'."
+        call_tool.assert_not_awaited()
+
+    async def test_a_tool_gaia_renamed_is_still_called_by_the_servers_name(self):
+        renamed = named_copies([make_mcp_tool("execute")], {"execute": "dodo_execute"})
+        client, call_tool = _mcp_app_client(*renamed)
+        repo_patch, resolve_patch = _route_to({})
+
+        with repo_patch, resolve_patch:
+            await call_tool_on_server(client, SERVER_URL, "execute", {})
+
+        call_tool.assert_awaited_once_with(name="execute", arguments={})
 
 
 def _client_session_host(client_session: Any) -> FakeClient:

@@ -103,6 +103,7 @@ from __future__ import annotations
 import argparse
 import ast
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from enum import StrEnum
 import io
 import json
@@ -1973,7 +1974,15 @@ def cmd_post_statuses(args: list[str]) -> int:
         checks = {
             name: recorded_outcome(name, outcome, reused) for name, outcome in outcomes.items()
         }
-        opts.record.write_text(json.dumps({"job": opts.job, "checks": checks}, indent=2) + "\n")
+        durations = {
+            task: round(float(result["seconds"]), 2)
+            for task, result in raw.items()
+            if isinstance(result.get("seconds"), int | float)
+        }
+        payload: dict[str, object] = {"job": opts.job, "checks": checks}
+        if durations:
+            payload["durations"] = durations
+        opts.record.write_text(json.dumps(payload, indent=2) + "\n")
     failed = [name for name, outcome in outcomes.items() if outcome not in PASSING_OUTCOMES]
     for name, outcome in outcomes.items():
         label = f"reused — {reused[name]}" if outcome == "skipped" and name in reused else outcome
@@ -2024,12 +2033,17 @@ VALIDATED_BASE_TITLE = "reuse-plan base"
 DETECT_JOB = "detect"
 
 
-def _check_tasks() -> dict[str, list[str]]:
+def _check_tasks(event: str | None = None) -> dict[str, list[str]]:
     """Map each reusable check to the nx tasks that decide it; a check marked reuse: false always runs."""
     tasks: dict[str, list[str]] = {}
     for check in nx_affected.checks().values():
-        if check.check and check.reuse and check.runner == "nx":
-            tasks.setdefault(check.check, []).append(check.task)
+        if not (check.check and check.reuse and check.runner == "nx"):
+            continue
+        # Only wait on checks that can actually run on this event; otherwise len(anchors) == len(wanted)
+        # is unreachable and _reuse_anchors scans every historical run on the branch.
+        if event is not None and not check.runs_on(event, None):
+            continue
+        tasks.setdefault(check.check, []).append(check.task)
     return tasks
 
 
@@ -2081,14 +2095,18 @@ def _recorded_base(gh: GitHub, job: Json, title: str = VALIDATED_BASE_TITLE) -> 
 
 def _proven_checks(gh: GitHub, repo: str, run_id: int) -> set[str]:
     """Return the checks run `run_id`'s grouped jobs recorded as passed, or reused from a pass."""
-    proven: set[str] = set()
-    for artifact in gh.collect(
-        f"repos/{repo}/actions/runs/{run_id}/artifacts?per_page=100", "artifacts"
-    ):
-        if not text_of(artifact, "name").startswith(CHECKS_ARTIFACT_PREFIX) or artifact.get(
-            "expired"
-        ):
-            continue
+    artifacts = [
+        artifact
+        for artifact in gh.collect(
+            f"repos/{repo}/actions/runs/{run_id}/artifacts?per_page=100", "artifacts"
+        )
+        if text_of(artifact, "name").startswith(CHECKS_ARTIFACT_PREFIX)
+        and not artifact.get("expired")
+    ]
+    if not artifacts:
+        return set()
+
+    def _read_artifact(artifact: Json) -> set[str]:
         archive = gh.get_bytes(
             f"repos/{repo}/actions/artifacts/{field_of(artifact, 'id', int)}/zip"
         )
@@ -2102,7 +2120,12 @@ def _proven_checks(gh: GitHub, repo: str, run_id: int) -> set[str]:
         checks = record.get("checks") if isinstance(record, dict) else None
         if not isinstance(checks, dict):
             raise GitHubError(f"run {run_id}'s {text_of(artifact, 'name')} holds no checks")
-        proven |= {str(name) for name, outcome in checks.items() if outcome in PROVEN_OUTCOMES}
+        return {str(name) for name, outcome in checks.items() if outcome in PROVEN_OUTCOMES}
+
+    proven: set[str] = set()
+    with ThreadPoolExecutor(max_workers=min(6, len(artifacts))) as pool:
+        for names in pool.map(_read_artifact, artifacts):
+            proven |= names
     return proven
 
 
@@ -2195,19 +2218,81 @@ def _affected_since(
     anchors: dict[str, _Anchor], head_sha: str, current_base: str
 ) -> dict[tuple[str, str], dict[str, list[dict[str, str]]] | None]:
     """Ask nx once per anchor what changed since it, on the head and the base; None when undiffable."""
-    out: dict[tuple[str, str], dict[str, list[dict[str, str]]] | None] = {}
-    for anchor in anchors.values():
-        key = (anchor.head_sha, anchor.base_sha)
-        if key in out:
-            continue
-        head_changes = _changed_between(anchor.head_sha, head_sha)
-        base_changes = _changed_between(anchor.base_sha, current_base)
-        out[key] = (
+    keys = list(dict.fromkeys((a.head_sha, a.base_sha) for a in anchors.values()))
+    if not keys:
+        return {}
+
+    def _compute(
+        key: tuple[str, str],
+    ) -> tuple[tuple[str, str], dict[str, list[dict[str, str]]] | None]:
+        anchor_head, anchor_base = key
+        head_changes = _changed_between(anchor_head, head_sha)
+        base_changes = _changed_between(anchor_base, current_base)
+        result = (
             None
             if head_changes is None or base_changes is None
             else _affected_tasks(sorted(set(head_changes + base_changes)))
         )
-    return out
+        return key, result
+
+    if len(keys) == 1:
+        k, v = _compute(keys[0])
+        return {k: v}
+    with ThreadPoolExecutor(max_workers=min(4, len(keys))) as pool:
+        return dict(pool.map(_compute, keys))
+
+
+def _plan_reused_checks(opts: argparse.Namespace, current_base: str) -> dict[str, str]:
+    """Compute {check: note} for PR checks whose inputs have not changed since their last pass."""
+    tasks = _check_tasks(opts.event)
+    if opts.affected_tasks_file:
+        affected_names = set(json.loads(Path(opts.affected_tasks_file).read_text()))
+        tasks = {
+            check: check_tasks
+            for check, check_tasks in tasks.items()
+            if any(task in affected_names for task in check_tasks)
+        }
+    if not tasks:
+        return {}
+    try:
+        anchors = _reuse_anchors(
+            GitHub.from_env(),
+            _PrRuns(opts.repo, opts.workflow, opts.branch, opts.base, opts.run_id),
+            set(tasks),
+        )
+    except GitHubError as err:
+        # Unreadable means no proof of an earlier pass; running more is the safe side.
+        print(f"reuse-plan: earlier runs are unreadable ({err}) — every check runs")
+        anchors = {}
+    affected = _affected_since(anchors, opts.head_sha, current_base)
+    reused: dict[str, str] = {}
+    for check in sorted(tasks):
+        note = _reuse_note(check, tasks[check], anchors.get(check), affected)
+        if note:
+            reused[check] = note
+    return reused
+
+
+def _write_reuse_outputs(opts: argparse.Namespace, reused: dict[str, str]) -> None:
+    if opts.record_reused and reused:
+        target = Path(opts.record_reused)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(
+            json.dumps({"checks": dict.fromkeys(sorted(reused), "reused")}, indent=2) + "\n"
+        )
+    outputs = os.environ.get("GITHUB_OUTPUT")
+    if outputs:
+        with Path(outputs).open("a") as handle:
+            handle.write(f"reused={json.dumps(reused)}\n")
+            if opts.job_tasks and reused:
+                pruned = nx_affected.omit_reused_jobs({"job_tasks": opts.job_tasks}, reused)
+                handle.write(f"jobs={pruned['jobs']}\n")
+                handle.write(f"job_tasks={pruned['job_tasks']}\n")
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary and reused:
+        rows = "\n".join(f"| `{check}` | {note} |" for check, note in sorted(reused.items()))
+        with Path(summary).open("a") as handle:
+            handle.write(f"### Reused checks\n\n| check | why |\n| --- | --- |\n{rows}\n")
 
 
 def cmd_reuse_plan(args: list[str]) -> int:
@@ -2224,6 +2309,18 @@ def cmd_reuse_plan(args: list[str]) -> int:
     parser.add_argument("--run-id", required=True, type=int)
     parser.add_argument("--run-attempt", type=int, default=1, help="a manual re-run reuses nothing")
     parser.add_argument("--event", required=True)
+    parser.add_argument(
+        "--record-reused",
+        help="optional path to write {check: 'reused'} so detect preserves anchors for omitted jobs",
+    )
+    parser.add_argument(
+        "--affected-tasks-file",
+        help="optional task-files.json from detect; narrows GitHub lookback to checks this PR affects",
+    )
+    parser.add_argument(
+        "--job-tasks",
+        help="optional JSON {job: [tasks]} from affected; emits pruned jobs and job_tasks to GITHUB_OUTPUT",
+    )
     opts = parser.parse_args(args)
 
     reused: dict[str, str] = {}
@@ -2236,32 +2333,9 @@ def cmd_reuse_plan(args: list[str]) -> int:
             f"{current_base or 'unknown'} — every check runs"
         )
     else:
-        tasks = _check_tasks()
-        try:
-            anchors = _reuse_anchors(
-                GitHub.from_env(),
-                _PrRuns(opts.repo, opts.workflow, opts.branch, opts.base, opts.run_id),
-                set(tasks),
-            )
-        except GitHubError as err:
-            # Unreadable means no proof of an earlier pass; running more is the safe side.
-            print(f"reuse-plan: earlier runs are unreadable ({err}) — every check runs")
-            anchors = {}
-        affected = _affected_since(anchors, opts.head_sha, current_base)
-        for check in sorted(tasks):
-            note = _reuse_note(check, tasks[check], anchors.get(check), affected)
-            if note:
-                reused[check] = note
+        reused = _plan_reused_checks(opts, current_base)
 
-    outputs = os.environ.get("GITHUB_OUTPUT")
-    if outputs:
-        with Path(outputs).open("a") as handle:
-            handle.write(f"reused={json.dumps(reused)}\n")
-    summary = os.environ.get("GITHUB_STEP_SUMMARY")
-    if summary and reused:
-        rows = "\n".join(f"| `{check}` | {note} |" for check, note in sorted(reused.items()))
-        with Path(summary).open("a") as handle:
-            handle.write(f"### Reused checks\n\n| check | why |\n| --- | --- |\n{rows}\n")
+    _write_reuse_outputs(opts, reused)
     print(f"reuse-plan: {len(reused)} check(s) reused")
     return 0
 

@@ -11,6 +11,7 @@ the test ends, and a filtered read no index serves fails it (index_plans.py).
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Awaitable, Callable
+from datetime import UTC, datetime
 import uuid
 
 import pytest
@@ -33,8 +34,10 @@ from app.config.settings import settings
 import app.db.postgresql as postgresql_module
 from app.db.repositories.conversation_log import ConversationLogRepository
 from app.db.repositories.integrations import integration_repository
+from app.db.repositories.plans import plan_repository
 from app.db.tables import metadata
 from app.models.oauth_models import OAuthIntegration
+from app.models.payment_models import PlanDocument, PlanDuration, PlanTier
 from app.services.conversation.log_store import ConversationLogStore
 
 #: Inserts the users row a user-owned row's foreign key needs, returning its id.
@@ -48,18 +51,81 @@ SetDatabaseSetting = Callable[[str, str], Awaitable[None]]
 #: Emptying the tables leaves ~100 KB of dead rows in pg_class each time, and autovacuum is off here:
 #: 23,000 tests of one mutation shard filled the server's 2 GB and failed every module after it.
 CATALOG_MAX_BYTES = 8 * 1024 * 1024
+CATALOG_CHECK_EVERY = 25
+_TRUNCATE_COUNTS: dict[str, int] = {}
+_CATALOG_NEEDS_VACUUM: set[str] = set()
+_ALL_TABLES_SQL = ", ".join(f'"{table.name}"' for table in metadata.sorted_tables)
+_KNOWN_TABLES = frozenset(table.name for table in metadata.sorted_tables)
+_NAMED_WRITES = ("INSERT", "UPDATE", "DELETE")
+#: Per-worker dirty tables written by the previous test; None means full TRUNCATE required.
+_DIRTY_TABLES: dict[str, set[str] | None] = {}
+_PLATFORM_SEEDED: set[str] = set()
 
 
-async def empty_every_table(engine: AsyncEngine) -> None:
-    """Empty every table, and rebuild the catalog's own table once that has left it too large."""
-    tables = ", ".join(f'"{table.name}"' for table in metadata.sorted_tables)
+def _written_tables_from(sql: str) -> set[str] | None:
+    """Return table names a DML statement writes, empty set for read-only SELECT, or None for DDL/unknown."""
+    head = sql.lstrip().upper()
+    if head.startswith(
+        ("SELECT", "EXPLAIN", "SET", "SHOW", "BEGIN", "COMMIT", "ROLLBACK", "SAVEPOINT", "RELEASE")
+    ):
+        return set()
+    if not head.startswith(_NAMED_WRITES):
+        return None
+    words = sql.replace("(", " ").replace(";", " ").split()
+    found = {
+        words[idx + 1].strip('"').split(".")[-1].strip('"')
+        for idx, word in enumerate(words[:-1])
+        if word.upper() in {"INTO", "UPDATE", "FROM"}
+    }
+    matched = found & _KNOWN_TABLES
+    return matched if matched else None
+
+
+async def _reset_dirty_tables(engine: AsyncEngine, url: str) -> bool:
+    """Reset only tables written by the previous test via fast reverse-FK DELETE (~1ms vs ~100ms TRUNCATE).
+
+    Returns True when the platform integrations catalogue must be (re-)seeded.
+    """
+    dirty = _DIRTY_TABLES.pop(url, None)
+    if dirty is None or url not in _PLATFORM_SEEDED:
+        await empty_every_table(engine, url_key=url)
+        _PLATFORM_SEEDED.discard(url)
+        return True
+    if not dirty:
+        return False
     async with engine.begin() as connection:
-        await connection.execute(text(f"TRUNCATE {tables} CASCADE"))
-        size = await connection.scalar(text("SELECT pg_relation_size('pg_class')"))
+        for table in reversed(metadata.sorted_tables):
+            if table.name in dirty:
+                await connection.execute(table.delete())
+    if "integrations" in dirty:
+        _PLATFORM_SEEDED.discard(url)
+        return True
+    return False
+
+
+async def empty_every_table(engine: AsyncEngine, *, url_key: str = "") -> None:
+    """Empty every table, and rebuild the catalog's own table once that has left it too large."""
+    count = _TRUNCATE_COUNTS.get(url_key, 0) + 1
+    _TRUNCATE_COUNTS[url_key] = count
+    check_size = count % CATALOG_CHECK_EVERY == 0 or url_key in _CATALOG_NEEDS_VACUUM
+    size = 0
+    async with engine.begin() as connection:
+        await connection.execute(text(f"TRUNCATE {_ALL_TABLES_SQL} CASCADE"))
+        if check_size:
+            size = int(await connection.scalar(text("SELECT pg_relation_size('pg_class')")) or 0)
     if size > CATALOG_MAX_BYTES:
         async with engine.connect() as connection:
             await connection.execution_options(isolation_level="AUTOCOMMIT")
             await connection.execute(text("VACUUM FULL pg_class"))
+            reclaimed = int(
+                await connection.scalar(text("SELECT pg_relation_size('pg_class')")) or 0
+            )
+        if reclaimed > CATALOG_MAX_BYTES:
+            _CATALOG_NEEDS_VACUUM.add(url_key)
+        else:
+            _CATALOG_NEEDS_VACUUM.discard(url_key)
+    elif check_size:
+        _CATALOG_NEEDS_VACUUM.discard(url_key)
 
 
 @pytest.fixture
@@ -70,21 +136,41 @@ async def pg_engine(
     url = worker_database_url("pgrepo")
     await ensure_migrated_database(url)
     # A database_setting is read at login, so only its tests log in for every operation.
-    engine = create_test_engine(url, pooled="database_setting" not in request.fixturenames)
-    await empty_every_table(engine)
+    has_db_setting = "database_setting" in request.fixturenames
+    engine = create_test_engine(url, pooled=not has_db_setting)
+    need_platform_seed = await _reset_dirty_tables(engine, url)
 
     async def engine_accessor() -> AsyncEngine:
         return engine
 
     monkeypatch.setattr(postgresql_module, "get_postgresql_engine", engine_accessor)
     monkeypatch.setattr(settings, "POSTGRES_URL", url)
-    # What every pod registers at startup: the row each code-catalogue id's records reference.
-    await integration_repository.register_platform(OAUTH_INTEGRATIONS)
+    if need_platform_seed:
+        await integration_repository.register_platform(OAUTH_INTEGRATIONS)
+        _PLATFORM_SEEDED.add(url)
     recorder = StatementRecorder()
+    written: set[str] = set()
+    need_full_reset = has_db_setting
+
+    def _track_writes(_conn: object, _cursor: object, statement: str, *_rest: object) -> None:
+        nonlocal need_full_reset
+        if need_full_reset:
+            return
+        tables = _written_tables_from(statement)
+        if tables is None:
+            need_full_reset = True
+        else:
+            written.update(tables)
+
     event.listen(engine.sync_engine, "before_cursor_execute", recorder)
-    yield engine
-    event.remove(engine.sync_engine, "before_cursor_execute", recorder)
-    unindexed = await explain_unindexed(engine, list(recorder.statements.values()))
+    event.listen(engine.sync_engine, "before_cursor_execute", _track_writes)
+    try:
+        yield engine
+    finally:
+        event.remove(engine.sync_engine, "before_cursor_execute", recorder)
+        event.remove(engine.sync_engine, "before_cursor_execute", _track_writes)
+        _DIRTY_TABLES[url] = None if need_full_reset else written
+    unindexed = await explain_unindexed(engine, list(recorder.statements.values()), cache_key=url)
     await engine.dispose()
     assert not unindexed, "finders whose filter no index serves:\n" + "\n".join(
         str(scan) for scan in unindexed
@@ -172,6 +258,24 @@ def make_user(pg_engine: AsyncEngine) -> MakeUser:
         return user_id
 
     return insert
+
+
+@pytest.fixture
+async def pro_plan(pg_engine: AsyncEngine) -> PlanDocument:
+    """Put the Pro plan the billing deliveries sell in the catalogue; without it they grant nothing."""
+    now = datetime.now(UTC)
+    return await plan_repository.create(
+        PlanDocument(
+            name="Pro",
+            plan_type=PlanTier.PRO,
+            amount=3000,
+            currency="USD",
+            duration=PlanDuration.MONTHLY,
+            dodo_product_id="pdt_pro",
+            created_at=now,
+            updated_at=now,
+        )
+    )
 
 
 @pytest.fixture

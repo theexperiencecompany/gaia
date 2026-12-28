@@ -10,6 +10,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TypeVar
 
+from pydantic import TypeAdapter
+
+from app.browser_host.attaching import KEPT_FILES_FUNCTION
 from app.browser_host.cdp_mux import (
     CdpCommandError,
     CdpFrame,
@@ -89,6 +92,9 @@ class GateUnreadable(RuntimeError):
     """Raised when the gate cannot read the page it must decide from."""
 
 
+_NAMES = TypeAdapter(list[str])
+
+
 @dataclass(frozen=True, slots=True)
 class Located:
     """An element the gate read: its backendNodeId (what a permit names) and its facts."""
@@ -135,7 +141,11 @@ class PageInspector:
             session_id=session or None,
             timeout=_GATE_READ_TIMEOUT_SECONDS,
         )
-        return shape.model_validate(reply)
+        read = shape.model_validate(reply)
+        if isinstance(read, Evaluation) and read.exception_details is not None:
+            # A read that threw says nothing of what is there: never that nothing is.
+            raise GateUnreadable(f"the page broke the read: {read.exception_details.text}")
+        return read
 
     async def _read_of(self, object_id: str, function: str, session: str) -> object:
         """Return what the gate's own function reads off a page object."""
@@ -149,6 +159,17 @@ class PageInspector:
 
     async def _facts_of(self, object_id: str, function: str, session: str) -> PageElement | None:
         return PAGE_ELEMENT.validate_python(await self._read_of(object_id, function, session))
+
+    async def node_of(self, object_id: str, session: str) -> int:
+        """Return the engine-wide id of the element a client's remote object is, the same in every cell."""
+        described = await self._call(
+            "DOM.describeNode", {"objectId": object_id}, session, DescribedNode
+        )
+        return described.node.backend_node_id
+
+    async def kept_files(self, object_id: str, session: str) -> list[str]:
+        """Return the names of the files a field keeps when one more is added."""
+        return _NAMES.validate_python(await self._read_of(object_id, KEPT_FILES_FUNCTION, session))
 
     async def surroundings(self, located: Located) -> Surroundings:
         """Return what the page shows around a control, for the judge of a press its facts do not settle."""

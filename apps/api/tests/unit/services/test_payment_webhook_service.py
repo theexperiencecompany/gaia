@@ -1760,6 +1760,23 @@ class TestAPermanentFailureIsAbandonedNotRetried:
         assert result.message == "User not found"
         mock_processed_webhook_repository.record_outcome.assert_not_awaited()
 
+    async def test_an_activation_for_an_unknown_product_is_abandoned(
+        self,
+        webhook_service,
+        mock_processed_webhook_repository,
+        mock_webhook_subscription_repository,
+        mock_webhook_plan_repository,
+    ) -> None:
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(return_value=None)
+        mock_webhook_plan_repository.get_pro_by_product_id.return_value = None
+        event_data = _make_webhook_event("subscription.active", SUBSCRIPTION_DATA_PAYLOAD)
+
+        result = await webhook_service.process_webhook(event_data, "wh_active_unknown_product")
+
+        assert result.status == "abandoned"
+        assert result.message == "Product not in the plan catalogue"
+        mock_processed_webhook_repository.record_outcome.assert_not_awaited()
+
     async def test_a_young_lifecycle_event_with_no_row_still_asks_for_a_retry(
         self,
         webhook_service,

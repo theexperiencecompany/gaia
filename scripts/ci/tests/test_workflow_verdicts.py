@@ -219,7 +219,7 @@ CHECKOUT_DIR = "verify-logs/verdicts"
 
 
 def test_the_gate_reads_verdicts_from_the_runners_own_temp_dir(workflow: dict[str, Any]) -> None:
-    steps = _gate(workflow)["steps"]
+    steps = job_steps(_gate(workflow))
     download = [s for s in steps if "download-artifact" in str(s.get("uses", ""))]
     assert download, "the gate downloads no verdict artifacts"
     for step in download:
@@ -458,7 +458,8 @@ def test_a_steps_shell_script_resolves_from_its_working_directory(path: Path) ->
 
 
 def test_every_job_that_reads_the_checks_installs_node_first(workflow: dict[str, Any]) -> None:
-    """Regression: scan's post-statuses asks nx for the check list and found no pnpm (merge queue only)."""
+    """Every job calling run-job or post-statuses must load detect's NX_GRAPH_FILE or install nx first."""
+    graph_providers = {"./.github/actions/task-files", "./.github/actions/setup-node-pnpm"}
     for name, job in workflow["jobs"].items():
         steps = job_steps(job)
         readers = [
@@ -468,11 +469,9 @@ def test_every_job_that_reads_the_checks_installs_node_first(workflow: dict[str,
         ]  # fmt: skip
         if not readers:
             continue
-        setups = [
-            i for i, s in enumerate(steps) if s.get("uses") == "./.github/actions/setup-node-pnpm"
-        ]
+        setups = [i for i, s in enumerate(steps) if s.get("uses") in graph_providers]
         assert setups and setups[0] < readers[0], (
-            f"{name} asks nx for its checks before installing it"
+            f"{name} reads nx check metadata before loading task-files (NX_GRAPH_FILE) or installing nx"
         )
 
 
@@ -497,7 +496,7 @@ def test_the_browser_slice_and_its_engine_build_are_outside_the_gate(
 
 def test_an_advisory_upload_lands_where_the_gate_never_reads(workflow: dict[str, Any]) -> None:
     (download,) = [
-        s for s in _gate(workflow)["steps"] if "actions/download-artifact" in str(s.get("uses"))
+        s for s in job_steps(_gate(workflow)) if "actions/download-artifact" in str(s.get("uses"))
     ]
     pattern = download["with"]["pattern"]
     assert pattern == "verdict-*"

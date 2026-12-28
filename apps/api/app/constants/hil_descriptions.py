@@ -10,6 +10,8 @@ from enum import StrEnum
 
 from app.constants.browser import (
     SUBMIT_KIND_ARGUMENT,
+    SUBMIT_REFUSAL_ARGUMENT,
+    SUBMIT_SESSION_ARGUMENT,
     SUBMIT_SITE_ARGUMENT,
     SUBMIT_STEP_ARGUMENT,
     BrowserTool,
@@ -57,6 +59,8 @@ class ToolDescription:
     action: str
     phrase: tuple[str, ...]
     fields: tuple[DetailField, ...] = ()
+    # Argument keys that mean nothing to the person deciding: no surface shows them.
+    internal: frozenset[str] = frozenset()
 
 
 _EMAIL_TO = DetailField("To", ("recipient_email", "extra_recipients"), DetailRole.RECIPIENTS)
@@ -69,6 +73,9 @@ _TODO_PRIORITY = DetailField("Priority", ("priority",))
 _TODO_LABELS = DetailField("Labels", ("labels",))
 _TODO_NOTES = DetailField("Notes", ("description",), DetailRole.CONTENT)
 _EVENTS = "events[]."
+_SKILL_SUMMARY = "What it does"
+_SKILL_TARGET = "Used by"
+_SAVE_SKILL = ("save the skill", _TITLE, " for later runs")
 
 HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
     "GMAIL_SEND_EMAIL": ToolDescription(
@@ -157,6 +164,7 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
             DetailField("Final step", (SUBMIT_KIND_ARGUMENT,)),
             DetailField("What it does", ("why",), DetailRole.CONTENT),
         ),
+        internal=frozenset({SUBMIT_REFUSAL_ARGUMENT, SUBMIT_SESSION_ARGUMENT}),
     ),
     "send_notification": ToolDescription(
         "Send a notification",
@@ -270,6 +278,49 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
             DetailField("Event", ("trigger_config.trigger_name",)),
             DetailField("Runs only when", ("runs_only_when",)),
             DetailField("Results", ("delivery",)),
+        ),
+    ),
+    "install_skill_from_github": ToolDescription(
+        "Install a skill from GitHub",
+        ("install a skill", " from {place}"),
+        (
+            DetailField("Repository", ("repo_url",), DetailRole.PLACE),
+            DetailField("Folder", ("skill_path",)),
+            DetailField(_SKILL_TARGET, ("target",)),
+        ),
+    ),
+    "create_skill": ToolDescription(
+        "Save a new skill",
+        _SAVE_SKILL,
+        (
+            DetailField("Name", ("name",), DetailRole.TITLE),
+            DetailField(_SKILL_SUMMARY, ("description",)),
+            DetailField(_SKILL_TARGET, ("target",)),
+            DetailField("Instructions", ("instructions",), DetailRole.CONTENT),
+        ),
+    ),
+    "save_learned_skill": ToolDescription(
+        "Save a skill from this work",
+        _SAVE_SKILL,
+        (
+            DetailField("Name", ("spec.name",), DetailRole.TITLE),
+            DetailField(_SKILL_SUMMARY, ("spec.description",)),
+            DetailField(_SKILL_TARGET, ("spec.target",)),
+            DetailField("When to use it", ("spec.when_to_use",)),
+            DetailField("Needs", ("spec.integrations",)),
+            DetailField("Tools", ("spec.steps[].tool",)),
+            DetailField("Steps", ("spec.steps[].goal",), DetailRole.CONTENT),
+            DetailField("Step notes", ("spec.steps[].notes",), DetailRole.CONTENT),
+        ),
+    ),
+    "update_skill": ToolDescription(
+        "Change a saved skill",
+        ("change the skill", _TITLE),
+        (
+            DetailField("Name", ("name",), DetailRole.TITLE),
+            DetailField(_SKILL_SUMMARY, ("description",)),
+            DetailField(_SKILL_TARGET, ("target",)),
+            DetailField("New instructions", ("instructions",), DetailRole.CONTENT),
         ),
     ),
     "update_integration_instructions": ToolDescription(

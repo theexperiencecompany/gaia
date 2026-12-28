@@ -332,6 +332,23 @@ class TestAlwaysGate:
             )
 
 
+class TestSkillWrites:
+    """A skill is instructions later runs follow, so text GAIA read must not write one unseen."""
+
+    @pytest.mark.parametrize(
+        "tool_name",
+        ["install_skill_from_github", "create_skill", "save_learned_skill", "update_skill"],
+    )
+    async def test_writing_a_skill_asks_even_when_the_user_turned_approvals_off(
+        self, tool_name: str
+    ) -> None:
+        with patch(
+            f"{MODULE}.get_hil_preferences",
+            new=AsyncMock(return_value=prefs("always_allow", **{tool_name: False})),
+        ):
+            assert await resolve_policy(make_request(), USER_ID, tool_name) == "ask"
+
+
 class TestAsksEveryTime:
     """A pure answer from the call's name and args: callers read it directly, nothing to await."""
 

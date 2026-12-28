@@ -13,6 +13,7 @@ from app.constants.email import (
     SIGNUP_EMAIL_TASK,
 )
 from app.constants.mcp import RENEW_MCP_GRANT_TASK
+from app.constants.memory import MEMORY_IMPORT_RESULT_TTL_SECONDS, MEMORY_IMPORT_TASK
 from app.constants.notifications import (
     ASK_BATCH_MAX_TRIES,
     ASK_BATCH_TASK,
@@ -53,6 +54,7 @@ from app.workers.tasks import (
     execute_workflow_by_id,
     fill_missing_vectors,
     generate_workflow_steps,
+    import_memories,
     learn_memory_patterns,
     process_gmail_emails_to_memory,
     process_onboarding_intelligence_task,
@@ -151,6 +153,12 @@ _cleanup_stuck_personalization = arq_task(cleanup_stuck_personalization)
 _reconcile_integrations = arq_task(reconcile_integrations)
 _backfill_active_users = arq_task(backfill_active_users)
 _backfill_user_memories = arq_task(backfill_user_memories)
+# keep_result: the settings page reads how the import ended from ARQ's own result.
+_import_memories = func(
+    arq_task(import_memories),
+    name=MEMORY_IMPORT_TASK,
+    keep_result=MEMORY_IMPORT_RESULT_TTL_SECONDS,
+)
 _sweep_idle_sandboxes = arq_task(sweep_idle_sandboxes)
 _refresh_lab_sandboxes = arq_task(refresh_lab_sandboxes)
 _prune_inactive_sessions = arq_task(prune_inactive_sessions)
@@ -287,6 +295,7 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _expire_trigger_subscription,
     _backfill_active_users,
     _backfill_user_memories,
+    _import_memories,
     _send_day_zero_hello,
     _promote_usage_badges,
     _sweep_abandoned_imessage_registrations,

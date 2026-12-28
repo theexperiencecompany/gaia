@@ -15,7 +15,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "apps" / "api"))
 import tests.offline_env  # noqa: F401 -- hermetic settings before any app import
 
-from app.services.mcp.tool_naming import ServerToolNames, gaia_names_by_integration
+from app.services.mcp.tool_naming_rules import ServerToolNames, gaia_names_by_integration
 
 MAX_TOOLS = 2
 #: The names tools are drawn from by index: the plain ones two servers may share, and the ones

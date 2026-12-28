@@ -164,19 +164,30 @@ def _deploying(gh: GitHub, repo: str, run_id: int) -> bool:
 
 def _cancel_superseded_branch_runs(gh: GitHub, repo: str, run_id: int) -> None:
     workflow, branch = workflow_file(), head_branch()
-    query = urllib.parse.urlencode(
-        {"branch": branch, "event": os.environ.get("GITHUB_EVENT_NAME", ""), "per_page": 50}
-    )
-    runs = gh.collect(f"repos/{repo}/actions/workflows/{workflow}/runs?{query}", "workflow_runs")
-    older = [
-        field_of(r, "id", int)
-        for r in runs
-        if field_of(r, "id", int) < run_id and field_of(r, "status", str) in ACTIVE_RUN_STATUSES
+    event = os.environ.get("GITHUB_EVENT_NAME", "")
+    # Query only active statuses instead of paginating every historical run on the branch.
+    runs = [
+        run
+        for status in sorted(ACTIVE_RUN_STATUSES)
+        for run in gh.collect(
+            f"repos/{repo}/actions/workflows/{workflow}/runs?"
+            + urllib.parse.urlencode(
+                {"branch": branch, "event": event, "status": status, "per_page": 100}
+            ),
+            "workflow_runs",
+        )
     ]
+    older = sorted(
+        {
+            field_of(r, "id", int)
+            for r in runs
+            if field_of(r, "id", int) < run_id and field_of(r, "status", str) in ACTIVE_RUN_STATUSES
+        }
+    )
     if not older:
         ok(f"no superseded {workflow} runs on {branch}")
     for old in older:
-        if os.environ.get("GITHUB_EVENT_NAME") == "push" and _deploying(gh, repo, old):
+        if event == "push" and _deploying(gh, repo, old):
             ok(f"run {old} is deploying to production: left to finish, this run deploys after it")
             continue
         _cancel(gh, repo, old, "superseded")
@@ -359,7 +370,7 @@ MID_HOST_THREADS = 7
 LOW_MEM_BIG_HOST_GB = 12
 BIG_HOST_NX = 6  # benchmark run 33108678517: --parallel 4 42s, 8 59s; 6 leaves room for a lane
 LOW_MEM_BIG_HOST_NX = 8
-SMALL_HOST_NX = 3
+SMALL_HOST_NX = 4
 SMALL_HOST_DOCKER = 2
 
 
@@ -538,13 +549,17 @@ def cmd_run_job(args: list[str]) -> int:
         results_file.write_text(json.dumps(results, indent=2) + "\n")
         check = str(known[task].check)
         passed = result["status"] in nx_affected.PASSED
+        elapsed = result.get("seconds")
+        timing = f", {elapsed:.1f}s" if isinstance(elapsed, int | float) else ""
         if passed:
             print(
-                f"::group::{check}: passed ({task})\n{result['output']}\n::endgroup::", flush=True
+                f"::group::{check}: passed ({task}{timing})\n{result['output']}\n::endgroup::",
+                flush=True,
             )
         else:
             print(
-                f"{check}: FAILED ({task}, exit {result['code']})\n{result['output']}", flush=True
+                f"{check}: FAILED ({task}{timing}, exit {result['code']})\n{result['output']}",
+                flush=True,
             )
         waiting[check].discard(task)
         if not waiting[check]:
@@ -553,6 +568,17 @@ def cmd_run_job(args: list[str]) -> int:
     parallel = measure_parallelism().nx
     passed = nx_affected.run(tasks, parallel, on_done)
     results_file.write_text(json.dumps(results, indent=2) + "\n")
+    timed = sorted(
+        (
+            (float(r["seconds"]), t)
+            for t, r in results.items()
+            if isinstance(r.get("seconds"), int | float)
+        ),
+        reverse=True,
+    )
+    if timed:
+        slowest = ", ".join(f"{t}={s:.1f}s" for s, t in timed[:5])
+        print(f"run-job {job} slowest tasks: {slowest}", flush=True)
     ok(f"run-job {job}: {len(tasks)} task(s); {len(planned) - len(tasks)} reused or run by a step")
     return 0 if passed else 1
 

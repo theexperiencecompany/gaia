@@ -36,6 +36,7 @@ from app.agents.tools.core.tool_runtime_config import (
     build_executor_child_tool_runtime_config,
 )
 from app.agents.tools.discovery_tools import search_public_workflows
+from app.agents.tools.execute.execute_tool import build_execute_tool
 from app.agents.tools.executor_tool import call_executor, cancel_executor
 from app.agents.tools.finish_task_tool import finish_task
 from app.agents.tools.integration_tool import find_integrations
@@ -50,7 +51,7 @@ from app.agents.tools.weather_tool import get_weather
 from app.agents.tools.webpage_tool import fetch_webpages, web_search_tool
 from app.constants.agents import EXECUTOR_SPAWN_EXCLUDED_TOOLS
 from app.constants.browser import BrowserTool
-from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
+from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME, EXECUTE_TOOL_NAME
 from app.constants.general import ASK_USER_TOOL_NAME, COMMS_AGENT_NAME, FINISH_TASK_NAME
 from app.constants.graphs import GraphName
 from app.constants.log_tags import LogTag
@@ -121,6 +122,15 @@ def executor_tool_dict(tool_registry: ToolRegistry) -> DynamicToolDict:
     return tool_dict
 
 
+def executor_spawn_tool_dict(tool_registry: ToolRegistry) -> DynamicToolDict:
+    """Return what the executor's spawns draw from: its tools, with a proxy that refuses the ones no spawn may call."""
+    tool_dict = executor_tool_dict(tool_registry)
+    tool_dict.update(
+        {EXECUTE_TOOL_NAME: build_execute_tool(excluded_tool_names=EXECUTOR_SPAWN_EXCLUDED_TOOLS)}
+    )
+    return tool_dict
+
+
 def executor_middleware(chat_llm: LanguageModelLike | None) -> AgentMiddlewareStack:
     """Return the executor's middleware stack; its SubagentMiddleware is wired by the graph build."""
     return create_executor_middleware(
@@ -163,7 +173,7 @@ async def build_executor_graph(
             f"{LogTag.AGENT} SubagentMiddleware not found in middleware stack; spawn_subagent will be unavailable"
         )
     else:
-        subagent_mw.set_tools(registry=tool_dict)
+        subagent_mw.set_tools(registry=executor_spawn_tool_dict(tool_registry))
         subagent_mw.set_store(store)
         subagent_mw.set_spawn_graph_provider(get_spawn_graph)
 

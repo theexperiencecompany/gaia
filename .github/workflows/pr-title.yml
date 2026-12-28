@@ -23,6 +23,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   pr-title:
     name: Validate PR Title
@@ -74,7 +78,7 @@ jobs:
       # `changes.base` is in the payload only on a retarget; absent it is null,
       # which compares equal to ''.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name == 'pull_request'
+        if: github.event.action == 'edited' && github.event.changes.base != ''
         with:
           fetch-depth: 1
           persist-credentials: false

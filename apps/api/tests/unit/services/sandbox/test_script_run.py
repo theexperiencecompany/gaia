@@ -181,6 +181,7 @@ class TestRunScript:
             last_await(run).kwargs["envs"]["GAIA_EXECUTE_TOKEN"], SandboxExecuteClaims
         )
         assert claims.effect is None
+        assert claims.apps_read_only is False
         assert claims.app == AppRun(grant_id=GRANT_ID)
         assert claims.user_id == USER_ID
         assert claims.run_id == "run-1"
@@ -287,7 +288,12 @@ class TestArmCodeMode:
     ) -> None:
         sbx = fake_sandbox()
         grant = ExecuteGrant(
-            user_id=USER_ID, run_id="run-1", scoped_tool_names=None, effect=effect, app=None
+            user_id=USER_ID,
+            run_id="run-1",
+            scoped_tool_names=None,
+            effect=effect,
+            app=None,
+            apps_read_only=False,
         )
 
         envs = await arm_code_mode(sbx, grant, command_timeout_seconds=60, layout=WORKSPACE_LAYOUT)
