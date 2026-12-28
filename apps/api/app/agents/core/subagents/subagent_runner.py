@@ -66,7 +66,6 @@ from app.constants.agents import (
 )
 from app.constants.general import (
     EXECUTOR_INTEGRATION_ID,
-    EXECUTOR_THREAD_PREFIX,
     RUN_ENDING_TOOLS,
 )
 from app.constants.graphs import GraphName
@@ -100,6 +99,7 @@ from app.models.stream_events import ReasoningPayload, ToolOutputPayload
 from app.override.langgraph_bigtool.utils import NUDGE_CONTINUE_NODE, State
 from app.services.files import FileService
 from app.services.latency_metrics import observe_subagent_run
+from app.utils.checkpoint_threads import executor_thread_id
 from app.utils.tool_events import normalize_custom_event
 from shared.py.wide_events import log
 
@@ -1098,7 +1098,7 @@ async def prepare_executor_execution(
     # Deterministic executor thread, derived purely from the conversation thread
     # so it reconstructs from the conversation id alone — the executor (and its
     # spawned subagents) retains history across call_executor calls in this conversation.
-    executor_thread_id = f"{EXECUTOR_THREAD_PREFIX}{thread_id}"
+    executor_thread = executor_thread_id(thread_id)
 
     # VFS session stays pinned to the conversation thread so files written by
     # one executor call are visible to the next.
@@ -1135,7 +1135,7 @@ async def prepare_executor_execution(
             dev_option=dev_option(configurable.get("dev_executor_model")),
         ),
         thread=AgentThread(
-            thread_id=executor_thread_id,
+            thread_id=executor_thread,
             base_configurable=configurable,
             subagent_id="executor_agent",  # Use agent_name as the memory namespace id
             vfs_session_id=vfs_session_id,
