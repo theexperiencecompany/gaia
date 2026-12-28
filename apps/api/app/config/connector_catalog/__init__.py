@@ -4,6 +4,7 @@ Each entry is a platform integration whose connector_config is an ordinary Conne
 so listing, connecting, running, approvals and scrubbing are the connector path itself.
 """
 
+from app.config.app_logos import own_logo
 from app.config.connector_catalog.cli import CLI_CONNECTORS
 from app.config.connector_catalog.rest import DEVELOPER_APIS
 from app.config.connector_catalog.rest_builders import BUILDER_APIS
@@ -36,7 +37,8 @@ def _entry(row: CatalogRow) -> OAuthIntegration:
         provider=row.id,
         managed_by=MANAGED_BY_CONNECTOR,
         connector_config=connector,
-        icon_url=GOOGLE_FAVICON_URL.format(
+        icon_url=own_logo(row.id)
+        or GOOGLE_FAVICON_URL.format(
             domain=connector.provider_domain, size=GOOGLE_FAVICON_DEFAULT_SIZE
         ),
     )

@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from app.constants.public_pages import PUBLIC_LIST_CACHE_PREFIXES, PublicPageDomain
+from app.constants.public_pages import PUBLIC_CACHE_PREFIXES, PublicPageDomain
 from app.models.integration_models import PublicIntegrationSearchHit
 from app.schemas.integrations.responses import CommunityIntegrationItem
 from app.services.integrations import community_service
@@ -140,4 +140,4 @@ async def test_the_browse_list_is_cached_under_the_prefix_an_integration_change_
     key = "marketplace:community:popular:all:100:200"
     get_cache.assert_awaited_once_with(key)
     assert last_await(set_cache).args[0] == key
-    assert key.startswith(f"{PUBLIC_LIST_CACHE_PREFIXES[PublicPageDomain.INTEGRATIONS]}:")
+    assert key.startswith(f"{PUBLIC_CACHE_PREFIXES[PublicPageDomain.INTEGRATIONS]}:")

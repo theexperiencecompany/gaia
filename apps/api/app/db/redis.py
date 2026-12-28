@@ -528,7 +528,7 @@ async def get_and_delete_cache(key: str, model: type[T] | None = None) -> T | Js
 
 
 async def delete_cache_by_pattern(pattern: str) -> None:
-    """Delete cache keys matching a glob pattern, using KEYS then deleting each one.
+    """Delete cache keys matching a glob pattern, using KEYS then one DEL for them all.
 
     KEYS can be slow on large Redis instances — use sparingly in production.
     """
@@ -541,9 +541,8 @@ async def delete_cache_by_pattern(pattern: str) -> None:
         if not keys:
             log.info(f"{LogTag.STORAGE} No keys found for pattern", pattern=pattern)
             return
-        for key in keys:
-            await redis_cache.delete(key)
-            log.info(f"{LogTag.STORAGE} Cache deleted for key", key_namespace=key_namespace(key))
+        await redis_cache.redis.delete(*keys)
+        log.info(f"{LogTag.STORAGE} Cache deleted for pattern", pattern=pattern, keys=len(keys))
     except Exception as e:
         log.error(
             f"{LogTag.STORAGE} Error deleting Redis keys by pattern",

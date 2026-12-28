@@ -13,7 +13,7 @@ import pytest
 
 from app.constants.error_codes import BRIEFS_OFF
 from app.constants.notifications import NotificationChannel
-from app.constants.public_pages import PUBLIC_LIST_CACHE_PREFIXES, PublicPageDomain
+from app.constants.public_pages import PUBLIC_CACHE_PREFIXES, PublicPageDomain
 from app.constants.trigger_gates import GateAuthor
 from app.constants.waits import WaitCondition
 from app.constants.workflows import WorkflowDelivery
@@ -3520,7 +3520,7 @@ class TestCommunityWorkflowsCacheKey:
         ):
             await WorkflowService.get_community_workflows(limit=100, offset=200)
 
-        key = "workflows:community:100:200:None"
+        key = "workflows:public:community:100:200:None"
         assert last_await(get_cache).args[0] == key
         assert last_await(set_cache).kwargs["key"] == key
-        assert key.startswith(f"{PUBLIC_LIST_CACHE_PREFIXES[PublicPageDomain.WORKFLOWS]}:")
+        assert key.startswith(f"{PUBLIC_CACHE_PREFIXES[PublicPageDomain.WORKFLOWS]}:")
