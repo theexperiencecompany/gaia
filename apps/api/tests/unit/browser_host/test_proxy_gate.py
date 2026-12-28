@@ -752,7 +752,10 @@ async def test_a_press_whose_control_cannot_be_read_is_refused_not_let_through()
 
     assert refusal is not None
     assert refusal.kind is RefusalKind.FORBIDDEN
-    assert "could not be checked" in refusal.summary
+    assert refusal.summary == (
+        "The page could not be checked before this step "
+        "(the page broke the read: m.toLowerCase is not a function); try again"
+    )
 
 
 @pytest.mark.parametrize(
