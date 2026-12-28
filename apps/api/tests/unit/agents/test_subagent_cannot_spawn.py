@@ -6,6 +6,7 @@ caller passes.
 
 from unittest.mock import MagicMock
 
+from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 import pytest
 
 from app.agents.middleware import (
@@ -19,7 +20,7 @@ from app.agents.middleware import (
 class TestSubagentCannotSpawn:
     def test_the_spawn_middleware_is_absent_even_when_a_caller_asks_for_it(self) -> None:
         stack = create_subagent_middleware(
-            chat_llm=MagicMock(),
+            chat_llm=GenericFakeChatModel(messages=iter([])),
             agent_name="gmail_agent",
             subagent=SubagentStackOptions(
                 enabled=True,  # a future caller regression, not a legal request
