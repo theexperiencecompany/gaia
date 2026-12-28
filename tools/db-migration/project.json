@@ -28,6 +28,11 @@
       ],
       "metadata": {
         "ci": {
+          "local_paths": [
+            "tools/db-migration/",
+            "apps/api/app/db/",
+            "apps/api/app/models/"
+          ],
           "job": "lint-python",
           "check": "db-migration-tests",
           "area": "tests"

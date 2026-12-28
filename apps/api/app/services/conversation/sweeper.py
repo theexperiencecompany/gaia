@@ -1,7 +1,7 @@
 """The conversation runtime's liveness sweep: whatever a dead process left, the next sweep finishes.
 
-It carries out approval decisions whose hand-off to their work failed, logs live work whose
-executor died as lost, and work whose own finish was never saved as failed (either wakes the
+It carries out approval decisions whose hand-off to their work failed, queues the continuation
+of live work whose executor died, tells the executor of a background subagent that died, logs what cannot be continued as lost, and work whose own finish was never saved as failed (either wakes the
 step to tell the user), settles work paused on an approval
 that can no longer be decided, and starts a step for any conversation with unsettled
 inputs; the step's claim refuses while a live holder still runs it. One pass pages through
@@ -16,6 +16,8 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from app.agents.core.background.executor_queue import run_is_lost
+from app.agents.core.background.executor_runner import continue_lost_run
+from app.agents.core.subagents.delegation import land_lost_run
 from app.constants.conversation import (
     APPROVAL_EXPIRY_GRACE,
     APPROVAL_REGISTER_GRACE,
@@ -46,6 +48,8 @@ from shared.py.wide_events import log
 class SweepReport:
     """What one sweep did."""
 
+    recovered: int = 0
+    landed: int = 0
     lost_work: int = 0
     unsaved_work: int = 0
     undecidable_approvals: int = 0
@@ -77,6 +81,8 @@ async def sweep_conversations() -> SweepReport:
         after = page[-1].conversation_id
     log.set(
         conversation_sweep={
+            "recovered": report.recovered,
+            "landed": report.landed,
             "lost_work": report.lost_work,
             "unsaved_work": report.unsaved_work,
             "undecidable_approvals": report.undecidable_approvals,
@@ -112,6 +118,12 @@ async def _sweep_one(ports: RuntimePorts, head: SweepHead, report: SweepReport) 
             await _settle_undecidable(head, work, ports.clock, report)
             continue
         if not await run_is_lost(conversation_id, work.task_id):
+            continue
+        if await continue_lost_run(conversation_id, work.task_id):
+            report.recovered += 1
+            continue
+        if await land_lost_run(conversation_id, user_id, work.task_id):
+            report.landed += 1
             continue
         outcome = await record_work_lost(conversation_id, user_id, work.task_id)
         log.warning(
