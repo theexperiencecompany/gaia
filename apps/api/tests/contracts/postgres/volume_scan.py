@@ -13,6 +13,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 import functools
 import json
+import os
 import re
 import threading
 from typing import cast
@@ -371,4 +372,7 @@ def _volume_loop() -> _VolumeLoop:
 
 async def judged_at_volume(issued: list[IssuedStatement]) -> list[CostlyRead]:
     """Return which of a test's statements cost more than they return on the volume database."""
+    if os.environ.get("MUTANT_UNDER_TEST"):
+        # mutmut forks a warm process for each mutant, and a fork has no volume thread to answer.
+        return []
     return await _volume_loop().costly_reads(issued)
