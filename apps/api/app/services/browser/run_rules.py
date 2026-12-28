@@ -12,7 +12,12 @@ from urllib.parse import urlsplit
 from app.browser_host.user_only import BROWSER_ERROR_SCHEMES
 from app.browser_host.wire import PageLoad
 from app.config.settings import settings
-from app.constants.browser import SECURITY_WARNING_UNNAMED, SERVER_ERROR_STATUS
+from app.constants.browser import (
+    SECURITY_WARNING_UNNAMED,
+    SERVER_ERROR_STATUS,
+    SITE_REFUSED,
+    SITE_REFUSED_STATUSES,
+)
 
 #: A web address as a user writes one in a message, up to the space or bracket after it.
 _WRITTEN_URL = re.compile(r"https?://[^\s<>\"'()\[\]]+", re.IGNORECASE)
@@ -30,6 +35,13 @@ def unreachable(load: PageLoad) -> str | None:
     if load.status >= SERVER_ERROR_STATUS:
         return f"HTTP {load.status}"
     return None
+
+
+def refused(load: PageLoad) -> str | None:
+    """Say how a site turned the page's request away; None when it served it."""
+    if load.status not in SITE_REFUSED_STATUSES:
+        return None
+    return SITE_REFUSED.format(host=urlsplit(load.url).hostname, status=load.status)
 
 
 def _bare(url: str) -> str:
