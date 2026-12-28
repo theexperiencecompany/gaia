@@ -59,6 +59,8 @@ TURNSTILE_UNAVAILABLE = "turnstile_unavailable"
 CONTACT_EMAIL_REQUIRED = "contact_email_required"
 # 404 — the conversation does not exist or belongs to another user (never told apart).
 CONVERSATION_NOT_FOUND = "CONVERSATION_NOT_FOUND"
+TEMPORARY_CHAT_ENDED = "temporary_chat_ended"
+NOT_A_TEMPORARY_CHAT = "not_a_temporary_chat"
 
 # 503 — MAINTENANCE_MODE is on; clients show the upgrade screen and retry later.
 MAINTENANCE = "MAINTENANCE"

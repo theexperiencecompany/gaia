@@ -24,6 +24,7 @@ import hashlib
 import os
 from pathlib import Path
 
+from app.agents.workspace.paths import MEMORY_DIRNAME
 from app.memory.pg_store.episodes import EpisodeEntry
 from app.services.storage._vfs_common import (
     GUIDE_FILENAME,
@@ -35,7 +36,6 @@ from shared.py.wide_events import log
 
 # --- Path constants ---------------------------------------------------------
 
-MEMORY_DIRNAME = "memory"
 MEMORY_MARKER = ".gaia/memory.v"
 JOURNAL_DIRNAME = "journal"
 FACTS_DIRNAME = "facts"
@@ -227,7 +227,6 @@ def _remove_stale_paths(memory_root: Path, expected: set[str]) -> None:
 __all__ = [
     "FACTS_DIRNAME",
     "JOURNAL_DIRNAME",
-    "MEMORY_DIRNAME",
     "MEMORY_MARKER",
     "MemoryFileProjection",
     "materialize_memory",

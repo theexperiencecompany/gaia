@@ -77,6 +77,7 @@ export {
   settingsCommand,
   statusCommand,
   stopCommand,
+  temporaryCommand,
   todoCommand,
   unlinkCommand,
   workflowCommand,

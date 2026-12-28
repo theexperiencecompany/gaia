@@ -17,6 +17,7 @@ import pytest
 
 from app.api.v1.endpoints.bot import _bot_turn_refused, bot_send_message
 from app.constants.bot import BotRequestFailure
+from app.constants.chat import TemporaryChat
 from app.constants.integrations import IntegrationStatus
 from app.db.redis import redis_cache
 from app.models.bot_models import BotChatRequest
@@ -27,6 +28,7 @@ from app.models.payment_models import (
 from app.models.user_models import AuthenticatedUser, UserDocument
 from app.models.work_cancel_models import ConversationStopResponse, WorkCancelled
 from app.services.audio_transcription_service import AudioTooLargeError
+from app.services.bot_session_stop import SessionReset
 from app.services.turn_timings import TurnPhase, TurnStep, begin_turn_timings
 from app.utils.log_identifiers import hash_platform_user_id
 from shared.py.analytics import UserId
@@ -111,19 +113,28 @@ class TestResetSession:
         client: AsyncClient,
     ):
         mock_get_user.return_value = UserDocument(email="user@example.com", id=USER_ID)
-        mock_reset.return_value = "new-convo-id"
+        mock_reset.return_value = SessionReset("new-convo-id", deleted_temporary=True)
         response = await client.post(
             f"{BOT_BASE}/reset-session",
             json={
                 "platform": "discord",
                 "platform_user_id": "u1",
                 "channel_id": "ch1",
+                "temporary": "with_memory",
             },
         )
         assert response.status_code == 200
         data = response.json()
         assert data["success"] is True
         assert data["conversation_id"] == "new-convo-id"
+        assert data["deleted_temporary"] is True
+        assert mock_reset.await_args is not None
+        *session, user = mock_reset.await_args.args
+        assert (session, user.user_id) == (["discord", "u1", "ch1"], USER_ID)
+        assert mock_reset.await_args.kwargs == {
+            "is_dm": False,
+            "temporary": TemporaryChat.WITH_MEMORY,
+        }
         mock_get_user.assert_awaited_once_with("discord", "u1")
         # Bot routes are auth-excluded — the id must be explicit or the event
         # lands on an anonymous profile.
@@ -1259,7 +1270,7 @@ class TestBotRefusalsSayWhy:
             ),
             patch(
                 "app.api.v1.endpoints.bot.reset_bot_session",
-                new=AsyncMock(return_value="new-convo-id"),
+                new=AsyncMock(return_value=SessionReset("c-new", deleted_temporary=False)),
             ),
             patch("app.api.v1.endpoints.bot.capture"),
         ):

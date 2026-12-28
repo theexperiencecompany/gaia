@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 from prometheus_client import REGISTRY
 import pytest
 
-from app.constants.chat import ConversationSource
+from app.constants.chat import ConversationSource, TemporaryChat, TemporarySend
 from app.constants.platform_links import Platform
 from app.models.bot_models import BotChatRequest, BotDelivery, BotSessionDocument, PartialReply
 from app.models.calendar_models import GoogleCalendarEventDateTime
@@ -31,7 +31,11 @@ from app.services.conversation.send import (
 )
 from app.services.turn_timings import TurnPhase, begin_turn_timings
 from app.utils.background_tasks import IfCut
-from app.utils.errors import ConversationAlreadyExistsError, ConversationNotFoundError
+from app.utils.errors import (
+    ConversationAlreadyExistsError,
+    ConversationNotFoundError,
+    TemporaryChatEndedError,
+)
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.catalog.chat import ChatMessageSubmitted
@@ -242,6 +246,7 @@ async def test_a_first_send_opens_the_conversation_logs_the_message_titles_and_c
         world.user,
         artifacts_unseeded=True,
         connected_app_grant_id=None,
+        temporary=None,
     )
     world.adopt.assert_awaited_once_with(USER, CONVERSATION)
     # Read on the send that found no conversation and on the retry after opening it; attached
@@ -308,6 +313,7 @@ async def test_an_apps_first_send_opens_a_conversation_that_app_owns(world: Worl
         world.user,
         artifacts_unseeded=True,
         connected_app_grant_id="grant-1",
+        temporary=None,
     )
 
 
@@ -336,6 +342,7 @@ async def test_a_spoken_first_send_opens_the_conversation_in_the_app_it_was_spok
         world.user,
         artifacts_unseeded=True,
         connected_app_grant_id=None,
+        temporary=None,
     )
     world.adopt.assert_awaited_once_with(USER, CONVERSATION)
 
@@ -586,3 +593,29 @@ async def test_the_accept_ends_ingress_and_reports_where_it_went(world: World) -
     ]
     assert list(latency["steps"]["ingress"]) == ["session", "charge", "accept", "other"]
     assert timings.phase is TurnPhase.CLOSED
+
+
+async def test_a_temporary_chats_first_send_opens_it_untitled(world: World) -> None:
+    body = SendMessageRequest(message_id="m1", text="hi", temporary=TemporarySend.WITH_MEMORY)
+    with patch(f"{SEND}.refuse_unless_open", AsyncMock()) as checked:
+        await submit_message(CONVERSATION, world.user, body, ConversationSource.WEB)
+
+    checked.assert_awaited_once_with(CONVERSATION, USER, TemporaryChat.WITH_MEMORY)
+    created = world.create.await_args
+    assert created is not None
+    assert created.kwargs["temporary"] is TemporaryChat.WITH_MEMORY
+    world.title.assert_not_called()
+
+
+async def test_a_message_for_a_temporary_chat_that_ended_opens_nothing(world: World) -> None:
+    body = SendMessageRequest(message_id="m1", text="hi", temporary=TemporarySend.CONTINUE)
+    ended = TemporaryChatEndedError(message="over")
+    with (
+        patch(f"{SEND}.refuse_unless_open", AsyncMock(side_effect=ended)) as checked,
+        pytest.raises(TemporaryChatEndedError),
+    ):
+        await submit_message(CONVERSATION, world.user, body, ConversationSource.WEB)
+
+    checked.assert_awaited_once_with(CONVERSATION, USER, None)
+    world.create.assert_not_awaited()
+    assert await world.entries() == []

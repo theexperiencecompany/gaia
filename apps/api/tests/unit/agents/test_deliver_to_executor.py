@@ -35,7 +35,7 @@ from app.constants.cache import (
     EXECUTOR_BUSY_TTL,
     EXECUTOR_DEAD_HOLDER_MIN_AGE_SECONDS,
 )
-from app.constants.chat import ConversationSource
+from app.constants.chat import ConversationSource, TemporaryChat
 from app.constants.executor import EXECUTOR_CARRY_TASK
 from app.constants.llm_ledger import LlmJob
 from app.constants.log_tags import LogTag
@@ -461,6 +461,20 @@ class TestTheSurfaceADetachedRunMetersOn:
         configurable = h.spawn.call_args.args[0].configurable
         assert configurable.get("connected_app_grant_id") == opened_by
         stored_conversation_app.assert_awaited_once_with(CONVERSATION, user_id="u1")
+
+    @pytest.mark.parametrize("kind", [TemporaryChat.WITHOUT_MEMORY, None])
+    async def test_a_run_in_a_temporary_chat_knows_it_is_in_one(
+        self, fake_redis, stored_conversation_app: AsyncMock, kind: TemporaryChat | None
+    ) -> None:
+        read = AsyncMock(return_value=kind)
+        with (
+            patch.object(er.conversation_repository, "temporary_kind", read),
+            _real_lifecycle() as h,
+        ):
+            await er.deliver_to_executor(CONVERSATION, USER, TASK)
+
+        assert h.spawn.call_args.args[0].configurable.get("temporary") == kind
+        read.assert_awaited_once_with(CONVERSATION, user_id="u1")
 
 
 class TestCarryingPendingWork:

@@ -14,7 +14,11 @@ from dataclasses import dataclass, field
 from http import HTTPStatus
 from typing import override
 
-from app.constants.error_codes import INTEGRATION_NOT_CONNECTED
+from app.constants.error_codes import (
+    INTEGRATION_NOT_CONNECTED,
+    NOT_A_TEMPORARY_CHAT,
+    TEMPORARY_CHAT_ENDED,
+)
 
 
 @dataclass
@@ -157,6 +161,24 @@ class ConversationAlreadyExistsError(AppError):
     """The conversation a create named already exists for this user."""
 
     status_code: int = 409
+
+
+@dataclass
+class TemporaryChatEndedError(AppError):
+    """A message named a temporary chat that has ended; it is never opened again as an ordinary one."""
+
+    message: str = "This temporary chat has ended"
+    status_code: int = 410
+    code: str = TEMPORARY_CHAT_ENDED
+
+
+@dataclass
+class NotATemporaryChatError(AppError):
+    """A message meant for a temporary chat named one that is kept."""
+
+    message: str = "This chat is not a temporary one"
+    status_code: int = 409
+    code: str = NOT_A_TEMPORARY_CHAT
 
 
 @dataclass

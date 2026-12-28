@@ -32,6 +32,7 @@ from app.services.storage.juicefs import (
     ensure_safe_path_id,
     ensure_user_skills_dir,
     ensure_user_workspace,
+    leads_into,
     page_bounds,
     read_user_file,
     read_user_file_bytes,
@@ -819,3 +820,37 @@ async def test_without_a_mount_a_skill_uninstall_touches_nothing(mount_root: Pat
     (d / "SKILL.md").write_text("body")
     await delete_user_skill(USER, "my-skill")
     assert (d / "SKILL.md").read_text() == "body"
+
+
+@pytest.mark.parametrize(
+    ("path", "target", "leads"),
+    [
+        ("memory", None, True),
+        ("memory/user.md", None, True),
+        ("notes/../memory/user.md", None, True),
+        ("memory-notes/a.md", None, False),
+        ("sessions/s/memory/a.md", None, False),
+        ("sessions/s/link/user.md", "../../memory", True),
+        ("sessions/s/link/user.md", "/workspace/memory", True),
+        ("sessions/s/link/user.md", "/mnt/jfs/memory", True),
+        ("sessions/s/link/user.md", "/workspace/sessions/s/hop", True),
+        ("sessions/s/link/a.md", "/workspace/sessions/other", False),
+        ("sessions/s/link/INDEX.md", "/etc", False),
+        ("sessions/s/link/a.md", "/workspace/sessions/s/link", True),
+    ],
+)
+def test_a_path_leads_into_a_folder_by_name_or_through_a_link_made_in_the_sandbox(
+    mount: Path, path: str, target: str | None, leads: bool
+) -> None:
+    session = mount / "users" / USER / "sessions" / "s"
+    session.mkdir(parents=True)
+    (session / "hop").symlink_to("/workspace/memory")
+    if target is not None:
+        (session / "link").symlink_to(target)
+
+    assert leads_into(USER, path, ("memory",)) is leads
+
+
+def test_without_the_mount_a_path_is_judged_by_its_name(mount_root: Path) -> None:
+    assert leads_into(USER, "memory/user.md", ("memory",)) is True
+    assert leads_into(USER, "sessions/s/a.md", ("memory",)) is False

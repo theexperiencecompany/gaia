@@ -42,11 +42,13 @@ from app.services.conversation.event_stream import event_lines, follow_screen
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.send import submit_barge_in, submit_message, submit_retry
 from app.services.conversation.stream_metrics import metered
+from app.services.conversation.temporary import (
+    end_or_delete_all_conversations,
+    end_or_delete_conversation,
+)
 from app.services.conversation_service import (
     batch_sync_conversations,
     create_conversation_service,
-    delete_all_conversations,
-    delete_conversation,
     get_conversation,
     get_conversations,
     get_entries_before,
@@ -297,7 +299,7 @@ async def delete_all_conversations_endpoint(
         user={"id": user.user_id},
         conversation={"operation": ConversationOperation.DELETE_ALL},
     )
-    return await delete_all_conversations(user)
+    return await end_or_delete_all_conversations(user)
 
 
 @router.delete("/conversations/{conversation_id}")
@@ -311,7 +313,7 @@ async def delete_conversation_endpoint(
         user={"id": user.user_id},
         conversation={"operation": ConversationOperation.DELETE, "id": conversation_id},
     )
-    return await delete_conversation(conversation_id, user)
+    return await end_or_delete_conversation(conversation_id, user)
 
 
 @router.put("/conversations/{conversation_id}/messages/{message_id}/pin")

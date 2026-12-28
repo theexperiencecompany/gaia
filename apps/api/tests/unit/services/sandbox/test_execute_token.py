@@ -4,12 +4,15 @@ A forgeable/eternal token would let arbitrary sandbox code run any tool as any
 user, so tamper, expiry and unconfigured-secret all fail loud.
 """
 
+import base64
+import json
 from unittest.mock import patch
 
 from pydantic import ConfigDict, ValidationError
 import pytest
 
 from app.config.settings import settings
+from app.constants.chat import TemporaryChat
 from app.constants.execute import SANDBOX_EXECUTE_TOKEN_SECRET_MIN_CHARS
 from app.models.execute_models import AllowedEffect, ConnectedApp
 from app.services.sandbox import execute_token
@@ -381,3 +384,23 @@ class TestAppClaim:
         with pytest.raises(AppError) as err:
             verify_sandbox_token(token, SandboxExecuteClaims)
         assert err.value.status_code == 401
+
+
+@pytest.mark.parametrize("temporary", [None, *TemporaryChat])
+def test_a_token_carries_the_chats_kind_and_leaves_out_what_an_older_server_would_refuse(
+    temporary: TemporaryChat | None,
+) -> None:
+    grant = ExecuteGrant(
+        effect=AllowedEffect.READ_WRITE,
+        user_id="u1",
+        run_id="r",
+        scoped_tool_names=None,
+        temporary=temporary,
+        apps_read_only=False,
+        app=None,
+    )
+    token = mint_execute_token(grant, ttl_seconds=60)
+    claims = verify_sandbox_token(token, SandboxExecuteClaims)
+    assert claims.temporary is temporary
+    sent = json.loads(base64.urlsafe_b64decode(token.partition(".")[0]))
+    assert ("temporary" in sent) is (temporary is not None)

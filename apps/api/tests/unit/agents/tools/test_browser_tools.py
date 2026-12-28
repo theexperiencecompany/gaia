@@ -28,6 +28,7 @@ from app.constants.browser import (
     IrreversibleKind,
     UserOnlyStep,
 )
+from app.constants.chat import TemporaryChat
 from app.models.chat_models import ConversationSource
 from app.schemas.browser import BrowserSecret
 from app.services.browser import cards, live
@@ -68,6 +69,8 @@ class _BrowserService:
     charged: list[tuple[str, str]] = field(default_factory=list)
     prepared: list[str] = field(default_factory=list)
     runners: list[tuple[str, str, str]] = field(default_factory=list)
+    #: Whether each runner was kept from the user's memory folders.
+    blind: list[bool] = field(default_factory=list)
     cells: list[tuple[str, str]] = field(default_factory=list)
     said: str | list[ContentBlock] = _PAGE
     handed: list[tuple[str, HandoffKind, HandoffMode]] = field(default_factory=list)
@@ -114,9 +117,10 @@ def service(
         seen.prepared.append(user_id)
 
     async def start_cell_runner(
-        user_id: str, conversation_id: str, host: BrowserHostSession
+        user_id: str, conversation_id: str, host: BrowserHostSession, *, hide_memories: bool
     ) -> None:
         seen.runners.append((user_id, conversation_id, host.session_id))
+        seen.blind.append(hide_memories)
 
     async def run_python(browser: LiveBrowser, code: str, goal: str) -> str | list[ContentBlock]:
         assert browser is seen.browser
@@ -564,3 +568,17 @@ class TestBrowserClose:
 
         assert answer == BROWSER_CLOSED
         assert service.ended == [("c1", Ending(BrowserEnd.CLOSED, "Bought the mug with [hidden]"))]
+
+
+@pytest.mark.parametrize("temporary", [None, *TemporaryChat])
+async def test_only_a_chat_with_memories_off_keeps_the_browsers_python_from_the_memory_folders(
+    service: _BrowserService, temporary: TemporaryChat | None
+) -> None:
+    config: RunnableConfig = {
+        "configurable": {"user_id": _USER, "conversation_id": "c1", "temporary": temporary}
+    }
+    service.created = True
+    await _call(tools.browser_open, {"task": "buy", "url": _SAFE_URL, "goal": _OPEN_GOAL}, config)
+    off = temporary is TemporaryChat.WITHOUT_MEMORY
+    assert service.blind == [off]
+    assert service.owners[0].memories_off is off

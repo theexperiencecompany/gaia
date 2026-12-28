@@ -1065,6 +1065,10 @@ async def _prepare_executor_run(
             conversation_id, user_id=user.user_id
         ):
             configurable["connected_app_grant_id"] = grant_id
+        if temporary := await conversation_repository.temporary_kind(
+            conversation_id, user_id=user.user_id
+        ):
+            configurable["temporary"] = temporary
         conversation_log = runtime_ports().log
         head = (await conversation_log.state(conversation_id, user.user_id)).head
         before = await turns_before(conversation_log, conversation_id, user.user_id, head + 1)

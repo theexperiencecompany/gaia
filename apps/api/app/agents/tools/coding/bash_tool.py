@@ -21,12 +21,14 @@ from app.agents.tools.coding._context import (
     sh_quote,
 )
 from app.agents.workspace.paths import (
+    REMEMBERED_DIRNAMES,
     WORKSPACE_ROOT,
     detect_content_type,
     is_under_workspace,
     runs_log_dir,
     session_artifacts,
     session_dir,
+    session_runs_log_dir,
 )
 from app.constants.log_tags import LogTag
 from app.constants.sandbox import (
@@ -39,6 +41,7 @@ from app.constants.sandbox import (
 from app.constants.todos import FAILED_LABEL, GAIA_TRACKED_LABEL
 from app.db.repositories.todos import todo_repository
 from app.decorators import with_doc, with_rate_limiting
+from app.models.agent_config import read_agent_configurable
 from app.models.stream_events import ToolRunOutcome
 from app.models.todo_models import TodoDocument
 from app.services.agent_lab.lab_runs import (
@@ -54,12 +57,14 @@ from app.services.agent_lab.sandbox_setup import (
     lab_events_url,
     mint_lab_hooks_token,
 )
+from app.services.remembered_files import REMEMBERED_FILES_REFUSAL, memories_off
 from app.services.sandbox import (
     CodingSandbox,
     SandboxAcquisitionError,
     acquire_sandbox,
 )
 from app.services.sandbox.execute_client import WORKSPACE_LAYOUT, agent_run_grant
+from app.services.sandbox.hidden_memories import without_memories
 from app.services.sandbox.script_run import (
     ScriptCommand,
     ScriptTimeoutError,
@@ -205,6 +210,21 @@ class _BashInvocation:
     session_id: str | None
     config: RunnableConfig
     scoped_tools: Mapping[str, BaseTool] | None
+    #: The run's chat may not see the user's memory folders.
+    hide_memories: bool
+    #: Where the command's full output is kept.
+    logs_dir: str
+
+    def in_sandbox(self, sbx: CodingSandbox, script: str) -> tuple[str, str | None]:
+        """Return the script as this run may run it, and the sandbox user to run it as."""
+        return without_memories(sbx, script) if self.hide_memories else (script, None)
+
+
+def _logs_dir(config: RunnableConfig, session_id: str | None) -> str:
+    """Keep a temporary chat's logs in its own folder, so they are deleted with it."""
+    if session_id and read_agent_configurable(config).temporary is not None:
+        return session_runs_log_dir(session_id)
+    return runs_log_dir()
 
 
 async def _build_execute_env(run: _BashInvocation, sbx: CodingSandbox) -> dict[str, str] | None:
@@ -371,6 +391,13 @@ def _prepare_invocation(
     cwd, cwd_error = _resolve_cwd(request.cwd, session_id)
     if cwd_error:
         return cwd_error
+    hide_memories = memories_off(config)
+    if (
+        hide_memories
+        and posixpath.relpath(cwd or WORKSPACE_ROOT, WORKSPACE_ROOT).split("/")[0]
+        in REMEMBERED_DIRNAMES
+    ):
+        return f"Error: {REMEMBERED_FILES_REFUSAL}"
 
     return _BashInvocation(
         user_id=user_id,
@@ -382,13 +409,18 @@ def _prepare_invocation(
         session_id=session_id,
         config=config,
         scoped_tools=scoped_tools,
+        hide_memories=hide_memories,
+        logs_dir=_logs_dir(config, session_id),
     )
 
 
 async def _execute_invocation(*, run: _BashInvocation, run_todo_id: str | None) -> _BashResult:
     """Run one prepared invocation in the sandbox: env, lab setup, dispatch, artifacts."""
     try:
-        async with fs_timer(FsOps.TOOL_BASH), acquire_sandbox(run.user_id) as sbx:
+        async with (
+            fs_timer(FsOps.TOOL_BASH),
+            acquire_sandbox(run.user_id, hide_memories=run.hide_memories) as sbx,
+        ):
             if run.cwd:
                 # Session dirs are created on demand, so a resolved cwd may
                 # not exist yet. `make_dir` creates parents and no-ops if it
@@ -557,16 +589,18 @@ async def _run_foreground(
             session_id=run.session_id,
         )
 
+    script, user = run.in_sandbox(sbx, run.command)
     result = await run_foreground(
         sbx,
         ScriptCommand(
             run_id=run.run_id,
-            script=run.command,
+            script=script,
             cwd=run.cwd or WORKSPACE_ROOT,
             timeout_seconds=run.timeout,
+            user=user,
         ),
         envs,
-        layout=WORKSPACE_LAYOUT,
+        layout=replace(WORKSPACE_LAYOUT, runs_dir=run.logs_dir),
         on_stdout=_on_stdout,
         on_stderr=_on_stderr,
     )
@@ -601,16 +635,17 @@ async def _run_background(
     tools too, until the token's TTL (bounded by BASH_MAX_TIMEOUT_SECONDS)
     runs out; after that calls fail with 401 rather than living forever.
     """
-    log_path = f"{runs_log_dir()}/{run.run_id}.log"
+    log_path = f"{run.logs_dir}/{run.run_id}.log"
     # Braces keep `&` on nohup alone: `a && b & echo` backgrounds the whole list
     # in a subshell that holds stdout, so the launch blocks until the command ends.
     wrapped = (
-        f"mkdir -p {sh_quote(runs_log_dir())} && "
+        f"mkdir -p {sh_quote(run.logs_dir)} && "
         f"{{ nohup bash -c {sh_quote(run.command)} > {sh_quote(log_path)} 2>&1 & }} "
         "&& echo $!"
     )
+    script, user = run.in_sandbox(sbx, wrapped)
     result = await sbx.commands.run(
-        wrapped, cwd=run.cwd or WORKSPACE_ROOT, envs=envs or {}, timeout=10
+        script, cwd=run.cwd or WORKSPACE_ROOT, envs=envs or {}, user=user, timeout=10
     )
     pid = (getattr(result, "stdout", "") or "").strip()
     if not pid:
