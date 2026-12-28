@@ -19,6 +19,8 @@ no plan.
 
 Someone who never paid has no billing history: that is a normal result, not an error.
 
+Each charge has an id, for get_payment_details and save_invoice only: never show it to the user.
+
 Returns:
     A readable summary of the plan, billing state, and recent charges
 """
@@ -79,5 +81,5 @@ Get a link to the user's own billing page, where they change the card, download 
 or start again.
 
 Use it whenever they want to change something about paying, cancelling included: you cannot do it for
-them. Give the link as it is, only to them.
+them. Give the link as it is, only to them; it signs them in, so there is none in a group chat.
 """

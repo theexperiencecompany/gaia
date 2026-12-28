@@ -30,6 +30,7 @@ from app.constants.outbox import (
 from app.constants.payments import SubscriptionWorkflowSync
 from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.subscriptions import subscription_repository
+from app.db.timeline_rules import NotRecorded
 from app.db.unit_of_work import unit_of_work
 from app.models.email_models import EmailMessage
 from app.models.outbox_models import (
@@ -105,7 +106,10 @@ async def outbox_loses_a_deadlock_once(pg_engine: AsyncEngine) -> AsyncIterator[
 def ran() -> Iterator[AsyncMock]:
     """Stand in for the support-emails effect, recording each payload it is run with."""
     recorder = AsyncMock()
-    with patch.dict(effects.EFFECTS, {OutboxEffect.SUPPORT_EMAILS: recorder}):
+    with patch.dict(
+        effects.EFFECTS,
+        {OutboxEffect.SUPPORT_EMAILS: effects.Effect(recorder, NotRecorded("a test"))},
+    ):
         yield recorder
 
 

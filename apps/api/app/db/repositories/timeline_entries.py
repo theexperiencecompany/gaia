@@ -28,7 +28,15 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB, insert as pg_insert
 from sqlalchemy.orm import InstrumentedAttribute, aliased
 
-from app.constants.timeline import PROBLEM_RESULTS, Kind, Result, Who, Why
+from app.constants.timeline import (
+    PROBLEM_RESULTS,
+    REGULAR_KINDS,
+    UNMATCHED_FOLD_WINDOW,
+    Kind,
+    Result,
+    Who,
+    Why,
+)
 from app.db.postgresql import Base
 from app.db.repositories.postgres_base import ASCENDING, DESCENDING, UserScopedPostgresRepository
 from app.db.tables.conversations import BotSessionRow, ConversationRow
@@ -188,7 +196,7 @@ class TimelineEntriesRepository(UserScopedPostgresRepository[TimelineEntry, Time
             .where(
                 chat.platform == platform,
                 chat.platform_user_id == platform_user_id,
-                chat.channel_id.is_(None),
+                or_(chat.channel_id.is_(None), chat.channel_id == chat.platform_user_id),
                 _Row.user_id == _owner_of(chat.conversation_id),
                 _Row.what == Kind.MESSAGE_SENT,
             )
@@ -269,6 +277,7 @@ class TimelineEntriesRepository(UserScopedPostgresRepository[TimelineEntry, Time
             _Row.what == Kind.EVENT_RECEIVED,
             _Row.result == Result.NOTHING.value,
             _Row.at < before,
+            _Row.at >= before - UNMATCHED_FOLD_WINDOW,
             ~_Row.details.has_key("folded"),
         ]
         day = func.date_trunc("day", _Row.at)
@@ -399,7 +408,13 @@ class TimelineEntriesRepository(UserScopedPostgresRepository[TimelineEntry, Time
         )
 
     async def usual_gaps(self, user_id: str, since: datetime) -> list["UsualGap"]:
-        """Read how far apart each repeated thing normally succeeds, and how long since it last did."""
+        """Read how far apart each regular thing normally succeeds and when it last did, less those deleted."""
+        gone = aliased(_Row)
+        deleted = exists().where(
+            gone.user_id == _Row.user_id,
+            gone.on_id == _Row.on_id,
+            gone.what == func.split_part(_Row.what, ".", 1).concat(".deleted"),
+        )
         gaps = (
             select(
                 _Row.what,
@@ -416,7 +431,8 @@ class TimelineEntriesRepository(UserScopedPostgresRepository[TimelineEntry, Time
                 _Row.at >= since,
                 _Row.result == Result.DONE.value,
                 _Row.on_id.is_not(None),
-                _Row.what.in_(list(Kind)),
+                _Row.what.in_(REGULAR_KINDS),
+                ~deleted,
             )
             .subquery()
         )

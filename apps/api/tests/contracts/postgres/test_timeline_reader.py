@@ -192,6 +192,35 @@ async def test_a_change_reads_as_before_and_after(pg_engine: AsyncEngine) -> Non
     assert "timezone Asia/Kolkata -> Europe/Paris" in said
 
 
+async def test_a_page_that_said_no_on_the_screen_is_not_brought_up_again_but_a_crash_is() -> None:
+    page = "POST /api/v1/image/generate"
+    await _tell(Kind.REQUEST_MADE, refused(Why.NO_PLAN), key="p1", on_id=page, on_name="Draw")
+    assert await trouble(USER) == []
+    await _tell(Kind.REQUEST_MADE, failed(Why.OUR_ERROR), key="p2", on_id=page, on_name="Draw")
+    [crash] = await trouble(USER)
+    assert "our_error" in crash
+
+
+@pytest.mark.parametrize("ended", ["deleted", "a chat nobody writes in"])
+async def test_what_ended_or_was_never_regular_has_not_gone_quiet(
+    pg_engine: AsyncEngine, ended: str
+) -> None:
+    kind = Kind.WORKFLOW_RAN if ended == "deleted" else Kind.MESSAGE_ANSWERED
+    for days in range(10, 4, -1):
+        entry = await _tell(kind, done(), key=f"d{days}", on_id="w1", on_name="Daily digest")
+        await _age(pg_engine, entry, timedelta(days=days))
+    if ended == "deleted":
+        async with pg_engine.begin() as connection:
+            await connection.execute(
+                text(
+                    "INSERT INTO timeline_entries (user_id, what, who, on_id, result, key, ended_at)"
+                    " VALUES (:user, 'workflow.deleted', 'user', 'w1', 'done', 'x', now())"
+                ),
+                {"user": USER},
+            )
+    assert "GONE QUIET" not in await _ask()
+
+
 async def test_something_that_stopped_happening_is_noticed(pg_engine: AsyncEngine) -> None:
     for days in range(10, 4, -1):
         entry = await _tell(

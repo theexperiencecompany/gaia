@@ -144,6 +144,17 @@ KIND_MEANINGS: dict[Kind, str] = {
     Kind.MEMORIES_IMPORTED: "GAIA reading in what another assistant remembered about the user",
 }
 
+#: Work with a rhythm of its own, whose silence means something; a chat simply ends.
+REGULAR_KINDS = frozenset(
+    {
+        Kind.WORKFLOW_RAN,
+        Kind.TODO_RAN,
+        Kind.REMINDER_SENT,
+        Kind.BRIEF_SENT,
+        Kind.EVENT_RECEIVED,
+        Kind.INBOX_SCANNED,
+    }
+)
 #: The results that leave the user without what they asked for.
 PROBLEM_RESULTS = frozenset(
     {Result.UNCONFIRMED, Result.REFUSED, Result.FAILED, Result.DIED, Result.MISSED}
@@ -156,6 +167,8 @@ TIMELINE_ERROR_MAX_CHARS = 500
 TIMELINE_RETENTION = timedelta(days=90)
 #: An app event that matched nothing is only worth its count after this.
 UNMATCHED_EVENT_RETENTION = timedelta(days=2)
+#: How far back the nightly fold looks past that: enough to catch up on missed nights, never the whole table.
+UNMATCHED_FOLD_WINDOW = timedelta(days=7)
 #: How long past its deadline an open entry waits before the sweep ends it.
 TIMELINE_SWEEP_GRACE = timedelta(minutes=5)
 #: How late a scheduled run may start before it reads as missed.

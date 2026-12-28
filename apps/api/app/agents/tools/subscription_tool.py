@@ -18,10 +18,16 @@ from app.config.settings import settings
 from app.constants.apple_purchases import APPLE_SUBSCRIPTIONS_URL
 from app.constants.chat import ConversationSource
 from app.constants.log_tags import LogTag
-from app.constants.payments import NO_PLANS_HERE_MESSAGE, NO_USER_MESSAGE, PHONE_PURCHASE_RULE
+from app.constants.payments import (
+    NO_PLANS_HERE_MESSAGE,
+    NO_USER_MESSAGE,
+    NOT_IN_A_GROUP,
+    PHONE_PURCHASE_RULE,
+)
 from app.decorators import with_doc
 from app.models.agent_models import AgentConfigurable, agent_configurable, get_user_id
 from app.models.payment_models import PlanDuration, Seller, SubscriptionDetails
+from app.services.conversation.bot_followers import followed_session
 from app.services.payments.apple.products import is_sold_through_apple
 from app.services.payments.payment_service import payment_service
 from app.services.storage import write_session_file
@@ -177,6 +183,13 @@ def _no_web_billing_here(configurable: AgentConfigurable) -> str | None:
     return PHONE_PURCHASE_RULE if _in_phone_app(configurable) else None
 
 
+async def _not_private(config: RunnableConfig) -> str | None:
+    """Return what to say when others read this chat, where nothing that opens the user's billing belongs."""
+    session_id = get_session_id(config)
+    session = await followed_session(session_id) if session_id else None
+    return NOT_IN_A_GROUP if session is not None and session.in_group else None
+
+
 @tool
 @with_doc(GET_PAYMENT_DETAILS)
 async def get_payment_details(
@@ -215,7 +228,7 @@ async def save_invoice(
     config: RunnableConfig,
     payment_id: Annotated[str, "The charge's id, from get_subscription_details"],
 ) -> str:
-    instead = _no_web_billing_here(agent_configurable(config))
+    instead = _no_web_billing_here(agent_configurable(config)) or await _not_private(config)
     if instead is not None:
         return instead
     user_id = get_user_id(config)
@@ -239,7 +252,7 @@ async def save_invoice(
 @tool
 @with_doc(GET_BILLING_LINK)
 async def get_billing_link(config: RunnableConfig) -> str:
-    instead = _no_web_billing_here(agent_configurable(config))
+    instead = _no_web_billing_here(agent_configurable(config)) or await _not_private(config)
     if instead is not None:
         return instead
     user_id = get_user_id(config)

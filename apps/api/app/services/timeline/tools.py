@@ -11,7 +11,10 @@ from app.services.timeline.writer import tell
 from app.utils.errors import IntegrationNotConnectedError
 from shared.py.ids import new_object_id
 
-_STATUS = re.compile(r"\b([45]\d{2})\b")
+#: An HTTP status, only where the words say it is one: "status code 429", "HTTP/1.1 502", "error '403".
+_STATUS = re.compile(
+    r"(?i)\b(?:https?(?:/[\d.]+)?|status|code|\w*error)\b(?:\s+code)?\W{0,3}([45]\d{2})\b"
+)
 _WORDS: tuple[tuple[re.Pattern[str], Why], ...] = (
     (
         re.compile(r"(?i)invalid_grant|token (has )?(expired|revoked)|re-?authenti"),

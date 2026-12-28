@@ -437,6 +437,26 @@ class TestChats:
         assert sent.details["code"] == "130497"
         assert "restricted" in str(sent.details["message"])
 
+    async def test_a_direct_chat_kept_under_the_users_own_id_is_failed_too_and_a_group_is_not(
+        self, chat: ConversationLogStore, pg_engine: AsyncEngine
+    ) -> None:
+        await chat.append(CHAT, USER, Notice(id="n1", text="Your brief", origin="brief"))
+        refused_there = DeliveryFailure(
+            platform=ConversationSource.WHATSAPP,
+            kind=DeliveryFailureKind.PLATFORM_REJECTED,
+            reason="destination_blocked",
+            destination_id="1555",
+            reporter="whatsapp-bot",
+        )
+        for channel, result in (("team", Result.OPEN), ("1555", Result.FAILED)):
+            async with pg_engine.begin() as connection:
+                await connection.execute(
+                    text("UPDATE bot_sessions SET channel_id = :channel"), {"channel": channel}
+                )
+            await record_undelivered(refused_there)
+            (sent,) = await _told(Kind.MESSAGE_SENT)
+            assert sent.result is result
+
     async def test_background_work_is_caused_by_the_message_that_asked_for_it(
         self, chat: ConversationLogStore
     ) -> None:

@@ -319,6 +319,12 @@ async def overview(user_id: str, since: datetime, zone: Timezone) -> str:
     return "\n".join(sections)
 
 
+def _already_dealt_with(entry: TimelineEntry) -> bool:
+    """Whether a problem needs no word from GAIA: its own slip put right in the run, or a no the user saw on screen."""
+    refused_on_screen = entry.what == Kind.REQUEST_MADE and entry.result is Result.REFUSED
+    return entry.why is Why.BAD_INPUT or refused_on_screen
+
+
 async def trouble(user_id: str) -> list[str]:
     """Return the newest things that went wrong and have not worked since, for GAIA to know before it answers."""
     now = datetime.now(UTC)
@@ -328,8 +334,7 @@ async def trouble(user_id: str) -> list[str]:
     if not problems:
         return []
     zone = await resolve_user_timezone(user_id)
-    # A call turned down for its arguments is the agent's own slip, already put right in its run.
-    told = [entry for entry in problems if entry.why is not Why.BAD_INPUT]
+    told = [entry for entry in problems if not _already_dealt_with(entry)]
     return [
         line(fold.entry, zone, now, times=fold.times, things=fold.things)
         for fold in _folded(told)[:TROUBLE_LINES]

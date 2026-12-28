@@ -9,7 +9,7 @@ the tool's contract with the model, and the mutation gate treats every
 surviving string mutant as a fact the suite never checked.
 """
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
@@ -26,6 +26,8 @@ from app.agents.tools.subscription_tool import (
     save_invoice,
 )
 from app.config.settings import settings
+from app.constants.platform_links import Platform
+from app.models.bot_models import BotSessionDocument
 
 assert (
     isinstance(get_subscription_details, StructuredTool)
@@ -576,12 +578,42 @@ class TestInvoice:
         assert said == "Saved: /w/i.pdf. Attach this path to the reply so they get the file."
 
 
+@pytest.fixture(autouse=True)
+def _direct_chat() -> Iterator[None]:
+    """Answer that the chat is no chat app's, unless a test says otherwise."""
+    with patch(f"{MODULE}.followed_session", AsyncMock(return_value=None)):
+        yield
+
+
 async def test_the_billing_link_is_the_users_own() -> None:
     link = AsyncMock(return_value=CustomerPortalLink(url="https://billing.test/s/1"))
     with patch(f"{MODULE}.payment_service.get_customer_portal_url", link):
         said = await get_billing_link.ainvoke({}, _asked())
     link.assert_awaited_once_with(FAKE_USER_ID)
     assert said.startswith("https://billing.test/s/1\n")
+
+
+@pytest.mark.parametrize(
+    ("billing_tool", "arguments"), [(save_invoice, {"payment_id": "p"}), (get_billing_link, {})]
+)
+async def test_a_page_that_signs_them_in_or_an_invoice_is_never_put_in_a_group_chat(
+    billing_tool: StructuredTool, arguments: dict[str, str]
+) -> None:
+    group = BotSessionDocument(
+        session_key="slack:u:team",
+        conversation_id="conv-1",
+        platform=Platform.SLACK,
+        platform_user_id="u",
+        channel_id="team",
+    )
+    with (
+        patch(f"{MODULE}.followed_session", AsyncMock(return_value=group)) as session,
+        patch(f"{MODULE}.payment_service") as payments,
+    ):
+        said = await billing_tool.ainvoke(arguments, _asked())
+    session.assert_awaited_once_with("conv-1")
+    assert payments.mock_calls == []
+    assert "group chat" in said
 
 
 @pytest.mark.parametrize(
