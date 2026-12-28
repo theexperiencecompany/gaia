@@ -187,10 +187,11 @@ jobs:
 
       - name: Report deploy duration
         if: always() && steps.t0.outcome == 'success'
+        env:
+          START: ${{ steps.t0.outputs.epoch }}
         run: |
           end=$(date +%s)
-          start=${{ steps.t0.outputs.epoch }}
-          dur=$((end - start))
+          dur=$((end - START))
           mins=$((dur/60)); secs=$((dur%60))
           echo "### ⏱️ Production deploy duration: ${mins}m ${secs}s (${dur}s)" >> "$GITHUB_STEP_SUMMARY"
           if [ "${{ job.status }}" = "success" ]; then
@@ -200,8 +201,10 @@ jobs:
 
       - name: Report skipped superseded deploy
         if: steps.freshness.outputs.stale == 'true'
+        env:
+          TIP: ${{ steps.freshness.outputs.tip }}
         run: |
-          echo "### ⏭️ Deploy skipped — superseded by ${{ steps.freshness.outputs.tip }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "### ⏭️ Deploy skipped — superseded by $TIP" >> "$GITHUB_STEP_SUMMARY"
           echo "This run is behind master tip; HEAD, or the next green run that touches web, deploys the superset. No prod write, no rollback needed." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Fail visibly on deploy error

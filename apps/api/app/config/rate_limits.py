@@ -18,6 +18,7 @@ from app.constants.llm import (
     PRO_DAILY_COST_BUDGET_USD,
     PRO_PER_REQUEST_TOKEN_CEILING,
 )
+from app.constants.memory import MEMORY_IMPORT_FEATURE_KEY
 from app.constants.openui_artifacts import (
     ARTIFACT_CREATION_DAILY_CAP,
     ARTIFACT_CREATION_MONTHLY_CAP,
@@ -242,6 +243,14 @@ FEATURE_LIMITS: dict[str, TieredRateLimits] = {
         free=RateLimitConfig(day=20, month=100),  # Good trial
         pro=RateLimitConfig(day=750, month=22500),  # +50% (500→750, 15000→22500)
         info=FeatureInfo(title="Memory Operations", description="Store and retrieve memories"),
+    ),
+    MEMORY_IMPORT_FEATURE_KEY: TieredRateLimits(
+        # Moving in is a one-off per assistant; one import is up to ten extraction calls.
+        free=RateLimitConfig(day=3, month=10),
+        pro=RateLimitConfig(day=20, month=100),
+        info=FeatureInfo(
+            title="Memory Import", description="Bring memories over from another assistant"
+        ),
     ),
     # Coding tools (persistent E2B workspace)
     "sandbox_creation": TieredRateLimits(

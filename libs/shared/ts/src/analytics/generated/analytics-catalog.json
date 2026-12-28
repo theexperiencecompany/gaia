@@ -5456,6 +5456,53 @@
       }
     },
     {
+      "event": "memory:imported",
+      "class": "MemoryImported",
+      "owner": "server",
+      "domain": "memory",
+      "description": "GAIA saved what another assistant remembered about the user.",
+      "previous_names": [],
+      "budget_per_user_day": 20,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "$defs": {
+          "MemoryImportSource": {
+            "description": "The assistant an imported list of memories came from.",
+            "enum": [
+              "chatgpt",
+              "claude",
+              "other"
+            ],
+            "title": "MemoryImportSource",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "description": "GAIA saved what another assistant remembered about the user.",
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/MemoryImportSource"
+          },
+          "added_count": {
+            "title": "Added Count",
+            "type": "integer"
+          },
+          "updated_count": {
+            "title": "Updated Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source",
+          "added_count",
+          "updated_count"
+        ],
+        "title": "MemoryImported",
+        "type": "object"
+      }
+    },
+    {
       "event": "memory:item_deleted",
       "class": "MemoryItemDeleted",
       "owner": "server",

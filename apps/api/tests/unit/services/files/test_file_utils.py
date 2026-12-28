@@ -477,7 +477,7 @@ class TestProcessDoc:
 
 
 class TestProcessOfficeDocument:
-    """Mocks only the anydoc boundary — the real _chunk_markdown runs, including the heading-split path."""
+    """Mocks only the anydoc boundary — the real chunk_markdown runs, including the heading-split path."""
 
     async def test_success_returns_list_of_summaries(self, processor: DocumentProcessor) -> None:
         """Markdown short enough to fit the size bound stays a single chunk."""
@@ -648,41 +648,41 @@ class TestSummarizeChunks:
 
 
 # ---------------------------------------------------------------------------
-# _chunk_markdown
+# chunk_markdown
 # ---------------------------------------------------------------------------
 
 
 class TestChunkMarkdown:
-    """Asserts _chunk_markdown's promised invariants (size bound, content preservation), not the splitter's internals."""
+    """Asserts chunk_markdown's promised invariants (size bound, content preservation), not the splitter's internals."""
 
     def test_short_markdown_stays_a_single_chunk(self) -> None:
         """Multiple headings don't force a split when the whole doc fits the bound."""
         md = "# One\nbody one\n\n# Two\nbody two\n\n# Three\nbody three"
-        assert file_utils._chunk_markdown(md) == [md]
+        assert file_utils.chunk_markdown(md) == [md]
 
     def test_oversized_markdown_is_split_within_the_size_bound(self) -> None:
         md = (
             "# One\n" + ("a" * 2000) + "\n\n# Two\n" + ("b" * 2000) + "\n\n# Three\n" + ("c" * 2000)
         )
-        chunks = file_utils._chunk_markdown(md, max_chunk_chars=3000)
+        chunks = file_utils.chunk_markdown(md, max_chunk_chars=3000)
         assert len(chunks) > 1
         assert all(len(c) <= 3000 for c in chunks)
         assert _strip_ws("".join(chunks)) == _strip_ws(md)
 
     def test_preamble_before_first_heading_is_preserved(self) -> None:
         md = "intro text before any heading\n\n# One\nbody one\n\n# Two\nbody two"
-        chunks = file_utils._chunk_markdown(md)
+        chunks = file_utils.chunk_markdown(md)
         assert "intro text before any heading" in "".join(chunks)
 
     def test_falls_back_to_fixed_size_slices_without_headings(self) -> None:
         md = "x" * 7000
-        chunks = file_utils._chunk_markdown(md, max_chunk_chars=3000)
+        chunks = file_utils.chunk_markdown(md, max_chunk_chars=3000)
         assert all(len(c) <= 3000 for c in chunks)
         assert sum(len(c) for c in chunks) == 7000
 
     def test_empty_or_whitespace_markdown_returns_no_chunks(self) -> None:
-        assert file_utils._chunk_markdown("") == []
-        assert file_utils._chunk_markdown("   \n\n  ") == []
+        assert file_utils.chunk_markdown("") == []
+        assert file_utils.chunk_markdown("   \n\n  ") == []
 
 
 # ---------------------------------------------------------------------------

@@ -8,6 +8,7 @@ declare them, and mise db:schema-lint checks every table has its rollback trigge
 uv run python scripts/schema_parity.py
 """
 
+import argparse
 import asyncio
 from collections.abc import Callable
 from pathlib import Path
@@ -105,17 +106,27 @@ async def _build(database: str, build: Callable[[Connection], None]) -> None:
     await engine.dispose()
 
 
-async def main() -> int:
+async def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--migrated-db",
+        help="reuse an already-migrated database instead of running upgrade_to_head again",
+    )
+    opts = parser.parse_args(argv)
     server = _engine(make_url(settings.POSTGRES_URL).database or "postgres")
-    for database in (FROM_MODELS, FROM_MIGRATIONS):
+    reused = opts.migrated_db
+    to_drop = (FROM_MODELS,) if reused else (FROM_MODELS, FROM_MIGRATIONS)
+    for database in to_drop:
         await _recreate(server, database)
     try:
         await _build(FROM_MODELS, _create_from_models)
-        await _build(FROM_MIGRATIONS, upgrade_to_head)
-        models, migrations = await _catalog(FROM_MODELS), await _catalog(FROM_MIGRATIONS)
+        migrations_db = reused or FROM_MIGRATIONS
+        if not reused:
+            await _build(FROM_MIGRATIONS, upgrade_to_head)
+        models, migrations = await _catalog(FROM_MODELS), await _catalog(migrations_db)
     finally:
         async with server.connect() as connection:
-            for database in (FROM_MODELS, FROM_MIGRATIONS):
+            for database in to_drop:
                 await connection.execute(text(f'DROP DATABASE IF EXISTS "{database}" WITH (FORCE)'))
         await server.dispose()
     drift = sorted(models ^ migrations)
