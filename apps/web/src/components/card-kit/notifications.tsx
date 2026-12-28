@@ -1,13 +1,8 @@
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
 import { useConfirmation } from "@/hooks/useConfirmation";
 
+export { openUrl } from "@/lib/open-url";
 export { NotificationsAPI as notificationsApi } from "@/services/api/notifications";
-
-/** Follow an address that leaves GAIA. */
-export function openUrl(url: string, { newTab }: { newTab: boolean }): void {
-  if (newTab) window.open(url, "_blank", "noopener,noreferrer");
-  else window.location.href = url;
-}
 
 interface ConfirmRequest {
   title: string;

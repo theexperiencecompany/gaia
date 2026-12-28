@@ -760,13 +760,17 @@ class TestWhoMayFinishLinking:
         *,
         platform: str = "discord",
         cookie: str | None = None,
+        started_for: str | None = None,
     ) -> tuple[str, AsyncMock, AsyncMock]:
         """Finish uid1's sign-in as visitor; where it ends, and the code exchange and link it reached."""
         user = AuthenticatedUser(user_id=visitor) if visitor else None
         if cookie:
             client.cookies.set(oauth_browser_cookie(platform), cookie)
         proof = hashlib.sha256(b"opened").hexdigest()
-        state: OAuthStateData = {**_state(browser_proof=proof), "integration_id": platform}
+        state: OAuthStateData = {
+            **_state(browser_proof=proof),
+            "integration_id": started_for or platform,
+        }
         with (
             patch.dict(app.dependency_overrides, {get_optional_user: lambda: user}),
             patch(
@@ -783,6 +787,18 @@ class TestWhoMayFinishLinking:
                 follow_redirects=False,
             )
         return resp.headers["location"], exchange, link
+
+    @pytest.mark.regression
+    async def test_a_sign_in_started_for_another_platform_links_nothing(
+        self, test_app: FastAPI, client: AsyncClient
+    ) -> None:
+        location, exchange, link = await self._arrive(
+            test_app, client, "uid1", platform="slack", started_for="discord"
+        )
+
+        assert location == _frontend("/settings?section=linked-accounts&oauth_error=invalid_state")
+        exchange.assert_not_awaited()
+        link.assert_not_awaited()
 
     @pytest.mark.parametrize("platform", ["discord", "slack"])
     @pytest.mark.parametrize(

@@ -1,8 +1,11 @@
 "use client";
 
+import { ApiError } from "@shared/api";
 import { useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { pricingApi } from "@/features/pricing/api/pricingApi";
+import { toast } from "@/lib/toast";
+import { requireSafeUrl } from "@/lib/url-safety";
 
 interface ManageBillingButtonProps {
   /** Full-width in the actions stack; compact inside the billing section. */
@@ -25,16 +28,19 @@ export function ManageBillingButton({
     const tab = window.open("", "_blank");
     setIsOpening(true);
     try {
-      const { url } = await pricingApi.createCustomerPortal();
+      const portal = await pricingApi.createCustomerPortal();
+      const url = requireSafeUrl(portal.url);
       if (tab) {
         tab.opener = null;
         tab.location.href = url;
       } else {
         window.location.href = url;
       }
-    } catch {
-      // The typed client already toasted the failure.
+    } catch (error) {
       tab?.close();
+      // The typed client already toasted a failed request.
+      if (!(error instanceof ApiError))
+        toast.error("Couldn't open the billing portal");
     } finally {
       setIsOpening(false);
     }
