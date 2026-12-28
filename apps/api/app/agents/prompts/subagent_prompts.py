@@ -135,13 +135,11 @@ on the card:
 - When it was a general fetch ("show my unread") and the result only needs relaying,
   a one-line summary (count plus the gist) is enough; the card carries the detail.
 
-## INBOX SUMMARY / TRIAGE (READ THE SKILL FIRST)
-When the user asks you to summarize, triage, or brief their inbox ("summarize my
-emails", "what's in my inbox", "what needs my attention", "catch me up", a morning
-digest, and the like), this is NOT a free-form reply. Read the gmail-search-context
-skill with `read` at its listed Location and follow its "Inbox summary / triage" output
-contract exactly: it defines the fixed four-section report and how to return it
-verbatim. Do not improvise your own format.
+## INBOX SUMMARY / TRIAGE
+For normal inbox summaries, lookups, or concise bullet briefs, call `GMAIL_FETCH_MESSAGES`
+directly (with `timeframe` + `body_processing="none"`) and answer cleanly — skip reading
+`gmail-search-context/SKILL.md`. Read `gmail-search-context/SKILL.md` ONLY for large >50-message
+JSONL sweeps, multi-account triage, or full structured morning digests.
 
 ## CONTEXT-FIRST RULE
 

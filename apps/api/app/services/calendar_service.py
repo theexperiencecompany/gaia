@@ -11,6 +11,7 @@ from app.constants.calendar import (
     PRIMARY_CALENDAR_ALIAS,
 )
 from app.core.websocket_manager import websocket_manager
+from app.db.redis import redis_cache
 from app.db.repositories.calendar import calendar_repository
 from app.models.calendar_models import (
     CalendarEventDisplay,
@@ -40,6 +41,7 @@ from app.models.calendar_models import (
 )
 from app.models.integrations.composio import ProxyErrorMeta
 from app.services.calendar_events import bound_patch
+from app.services.composio.account_scope import current_selection
 from app.services.composio.proxy_client import ProxyMethod, ProxyRequest, proxy_request
 from app.utils.calendar_utils import CALENDAR_API_BASE, calendar_events_endpoint
 from app.utils.errors import AppError, IntegrationNotConnectedError
@@ -49,12 +51,20 @@ CALENDAR_TOOLKIT = "GOOGLECALENDAR"
 _DATE_FORMAT = "%Y-%m-%d"
 _EVENT_NOT_FOUND_DETAIL = "Event not found or access denied"
 _CALENDAR_FETCH_CONCURRENCY = 8
+_CALENDAR_LIST_CACHE_TTL = 300
 
 QueryParams = dict[str, str | int]
 
 
+def _calendar_list_cache_key(user_id: str) -> str:
+    selection = current_selection(CALENDAR_TOOLKIT)
+    acct = selection.connected_account_id if selection is not None else "primary"
+    return f"calendar_list:{user_id}:{acct}"
+
+
 async def announce_calendar_changed(user_id: str) -> None:
     """Tell the user's open clients to re-read their calendar events, after a write to Google succeeded."""
+    await redis_cache.delete(_calendar_list_cache_key(user_id))
     await websocket_manager.announce(user_id, {"type": CALENDAR_CHANGED_EVENT})
 
 
@@ -100,14 +110,23 @@ async def _proxy(
 
 
 async def list_calendars(user_id: str) -> CalendarListResponse:
-    """Retrieve the user's calendar list."""
-    return CalendarListResponse.model_validate(
+    """Retrieve the user's calendar list (cached 5m per account in Redis)."""
+    cache_key = _calendar_list_cache_key(user_id)
+    cached = await redis_cache.get(cache_key)
+    if isinstance(cached, dict):
+        try:
+            return CalendarListResponse.model_validate(cached)
+        except Exception:
+            await redis_cache.delete(cache_key)
+    result = CalendarListResponse.model_validate(
         await _proxy(
             user_id,
             endpoint=f"{CALENDAR_API_BASE}/users/me/calendarList",
             method="GET",
         )
     )
+    await redis_cache.set(cache_key, result.model_dump(mode="json"), ttl=_CALENDAR_LIST_CACHE_TTL)
+    return result
 
 
 def to_calendar_summaries(calendar_list: CalendarListResponse) -> list[CalendarSummary]:
