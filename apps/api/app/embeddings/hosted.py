@@ -91,30 +91,41 @@ def _client() -> httpx.AsyncClient:
     return client
 
 
-_Tokens: TypeAlias = list[int]
+#: A text or its token array; OpenAI takes either, never both in one request.
+_Input: TypeAlias = str | list[int]
 
 
-def _fit(text: str) -> _Tokens:
-    """Tokenize a text and cut it to the model's input limit; OpenAI embeds token arrays as sent."""
+def _fit(text: str) -> _Input:
+    """Return a text that fits the model's input limit as it is, else its tokens cut to the limit."""
+    # A token is at least one byte. Tokenizing every text would keep a ~45 MB vocabulary resident.
+    if len(text.encode()) <= HOSTED_EMBEDDING_MAX_INPUT_TOKENS:
+        return text
     tokens = tiktoken.encoding_for_model(MEMORY_VECTOR_MODEL).encode_ordinary(text)
     return tokens[:HOSTED_EMBEDDING_MAX_INPUT_TOKENS]
 
 
-def _batches(texts: Sequence[str]) -> list[list[_Tokens]]:
-    """Group fitted inputs in order, each batch under both the input and token caps of one request."""
-    batches: list[list[_Tokens]] = []
-    batch: list[_Tokens] = []
+def _most_tokens(fitted: _Input) -> int:
+    """Return the most tokens an input can be: its own count, or a text's length in bytes."""
+    return len(fitted.encode()) if isinstance(fitted, str) else len(fitted)
+
+
+def _batches(texts: Sequence[str]) -> list[list[_Input]]:
+    """Group fitted inputs in order, each batch of one kind and under one request's input and token caps."""
+    batches: list[list[_Input]] = []
+    batch: list[_Input] = []
     batch_tokens = 0
-    for tokens in map(_fit, texts):
+    for fitted in map(_fit, texts):
+        tokens = _most_tokens(fitted)
         if batch and (
             len(batch) == HOSTED_EMBEDDING_BATCH_TEXTS
-            or batch_tokens + len(tokens) > HOSTED_EMBEDDING_MAX_REQUEST_TOKENS
+            or batch_tokens + tokens > HOSTED_EMBEDDING_MAX_REQUEST_TOKENS
+            or isinstance(batch[0], str) != isinstance(fitted, str)
         ):
             batches.append(batch)
             batch = []
             batch_tokens = 0
-        batch.append(tokens)
-        batch_tokens += len(tokens)
+        batch.append(fitted)
+        batch_tokens += tokens
     if batch:
         batches.append(batch)
     return batches
@@ -124,7 +135,7 @@ class _RetryableStatusError(HostedEmbeddingError):
     """OpenAI answered with a status a resend may pass."""
 
 
-async def _request(inputs: list[_Tokens], job: LlmJob | None) -> list[list[float]]:
+async def _request(inputs: list[_Input], job: LlmJob | None) -> list[list[float]]:
     """Make one request, recorded in the ledger and never charged to the user."""
     # Ahead of the recorded call: with no key there is no request to record.
     client = _client()
@@ -164,7 +175,7 @@ async def _request(inputs: list[_Tokens], job: LlmJob | None) -> list[list[float
 
 
 async def _embed(
-    inputs: list[_Tokens], *, retries: int, job: LlmJob | None = None
+    inputs: list[_Input], *, retries: int, job: LlmJob | None = None
 ) -> list[list[float]]:
     """Retry transport errors and retryable statuses with backoff; the last try stands."""
     for attempt in range(retries):

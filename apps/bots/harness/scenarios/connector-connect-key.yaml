@@ -1,0 +1,15 @@
+# "Connect my Resend account" on a chat platform. A key never goes through chat: the
+# conversation gets one card linking its web page, where the same connect card takes the key,
+# ahead of the model's own short reply. It once got two messages, one with a dead link.
+#
+#   mise dev --sim
+#   nx run bot-harness:sim -- run apps/bots/harness/scenarios/connector-connect-key.yaml
+name: connector connect key
+emulate: telegram
+user: bot-connector-key-scenario@gaia.local
+settleMs: 8000
+turns:
+  - send: 'connect my resend account [[tool:run_connector {"connector_id":"resend-api","argv":["emails","list"]}]] [[say:Link sent.]]'
+    expect:
+      - bubbles: ["Add your Resend API key", "Link sent."]
+      - excludes: ["paste your", "API key:", "What it made"]

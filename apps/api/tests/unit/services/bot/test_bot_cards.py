@@ -46,6 +46,13 @@ from app.services.hil.errors import (
     ApprovalRequestNotFoundError,
 )
 from app.services.mail.mail_service import EmailContent
+from app.utils.artifact_utils import FILE_LINKS
+from tests.connector_factories import (
+    ConnectorPreset,
+    make_connector_doc,
+    make_connector_spec,
+    resolve_connector_doc,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -106,6 +113,73 @@ class TestPrepareBotCard:
         assert entry.data["needs_api_key"] is True
         assert entry.data["connect_url_valid_minutes"] is None
         assert entry.data["connect_url"] == "https://gaia.test/appX/integrations"
+
+    @pytest.mark.parametrize(
+        ("preset", "conversation_id", "prepared"),
+        [
+            pytest.param(
+                "rest",
+                "c1",
+                {
+                    "connect_url": FILE_LINKS.conversation_page("c1"),
+                    "connect_url_valid_minutes": None,
+                    "needs_api_key": True,
+                },
+                id="a key goes in on the conversation's page",
+            ),
+            pytest.param(
+                "rest",
+                None,
+                {
+                    "connect_url": "https://gaia.test/integrations",
+                    "connect_url_valid_minutes": None,
+                    "needs_api_key": True,
+                },
+                id="with no conversation it goes in on the integrations page",
+            ),
+            pytest.param(
+                "cli_login",
+                "c1",
+                {"connect_sent_in_chat": True},
+                id="a sign-in posts its own link in the chat",
+            ),
+            pytest.param(
+                "cli_login",
+                None,
+                {
+                    "connect_url": "https://gaia.test/integrations",
+                    "connect_url_valid_minutes": None,
+                    "needs_api_key": False,
+                },
+                id="a sign-in with no chat to post in starts from the integrations page",
+            ),
+        ],
+    )
+    async def test_a_connector_never_gets_a_login_free_link_which_could_not_start_it(
+        self, preset: ConnectorPreset, conversation_id: str | None, prepared: dict[str, object]
+    ) -> None:
+        connector = await resolve_connector_doc(
+            make_connector_doc("conn-1", _UID, make_connector_spec(preset))
+        )
+        with (
+            patch(
+                "app.services.bot.cards.settings",
+                SimpleNamespace(FRONTEND_URL="https://gaia.test"),
+            ),
+            patch(
+                "app.services.bot.cards.IntegrationResolver.resolve",
+                new=AsyncMock(return_value=connector),
+            ),
+            patch("app.services.bot.cards.build_connect_link_url", new=AsyncMock()) as mint,
+        ):
+            entry = await prepare_bot_card(
+                "integration_connection_required",
+                {"integration_id": "conn-1"},
+                BotCardPrepareContext(user_id=_UID, conversation_id=conversation_id),
+            )
+
+        mint.assert_not_awaited()
+        assert entry.data == {"integration_id": "conn-1", **prepared}
 
     async def test_connect_returns_raw_when_non_dict_or_already_linked_or_missing_id(self) -> None:
         with patch(

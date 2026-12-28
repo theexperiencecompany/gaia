@@ -42,6 +42,7 @@ from app.models.workflow_models import (
     WorkflowResponse,
     WorkflowStatusResponse,
     as_read_view,
+    public_trigger_config,
 )
 from app.services.analytics_service import capture
 from app.services.integrations.integration_status import get_all_integrations_status
@@ -784,8 +785,9 @@ async def get_public_workflow(request: Request, workflow_ref: str) -> WorkflowRe
         # creator_info is excluded from serialization, so the view is the plain workflow plus `creator`.
         view = as_read_view(workflow)
         view.creator = creator
-        # Never expose private custom integration ids on a public view.
+        # Never expose private custom integration ids or trigger registration ids on a public view.
         view.integration_ids = []
+        view.trigger_config = public_trigger_config(workflow.trigger_config)
 
         log.set(
             public_workflow={

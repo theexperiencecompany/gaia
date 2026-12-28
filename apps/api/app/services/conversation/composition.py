@@ -1,8 +1,8 @@
 """The conversation runtime's composition root: the production RuntimePorts, and the steps they run here.
 
 Built and installed once at process startup (API lifespan, ARQ worker startup). A kick
-starts advance as a tracked task; while the process drains for shutdown it starts none,
-and the sweeper (or the next process) advances what was left.
+starts advance as a tracked task. A stopping process still answers what its own work
+finishes; once its time is up it starts none, and the next process's sweep advances what is left.
 """
 
 import asyncio
@@ -13,7 +13,7 @@ from app.agents.core.background.work_cancel import cancel_named_work, stop_idle_
 from app.agents.llm.client import init_llm
 from app.agents.middleware.factory import create_comms_history_fold
 from app.config.settings import settings
-from app.constants.conversation import STEP_DRAIN_GRACE_SECONDS, STEP_TICK_SECONDS
+from app.constants.conversation import STEP_TICK_SECONDS
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.memory.chat_index import index_chat
 from app.models.chat_models import ReactionBy
@@ -41,11 +41,11 @@ from app.services.hil.ledger_decide import cancel_ledger_approvals
 from app.services.hil.open_items import answer_plain_reply
 from app.services.workflow.thread_reset import reset_workflow_threads
 from app.utils.artifact_utils import FILE_LINKS
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from shared.py.analytics import Dedupe, UserId
 from shared.py.analytics.context import AnalyticsContext, analytics_context
 from shared.py.approvals import ApprovalOutcome
-from shared.py.wide_events import log, spawn_logged_task
+from shared.py.wide_events import spawn_logged_task
 
 # The entries before a message the instant reaction reads GAIA's previous words from.
 _REACTION_CONTEXT_ENTRIES = 20
@@ -60,11 +60,10 @@ async def _tick() -> None:
 
 
 class _Steps:
-    """The steps running in this process, and whether it still starts new ones."""
+    """Whether this process still starts steps."""
 
     def __init__(self) -> None:
-        self.running: set[asyncio.Task[None]] = set()  # pragma: no mutate — built at import
-        self.draining = False  # pragma: no mutate — only read as truthiness
+        self.stopped = False  # pragma: no mutate — only read as truthiness
 
 
 _steps = _Steps()
@@ -95,14 +94,14 @@ class RuntimeEffects:
         self._ports = ports
 
     async def kick(self, conversation_id: str, user_id: str) -> None:
-        """Start advancing the conversation here, unless this process is draining for shutdown."""
-        if _steps.draining:
+        """Start advancing the conversation here, unless this process stopped starting steps."""
+        if _steps.stopped:
             return
-        task = spawn_background_task(
-            advance(self._ports(), conversation_id, user_id), name="conversation_step"
+        spawn_background_task(
+            advance(self._ports(), conversation_id, user_id),
+            name="conversation_step",
+            if_cut=IfCut.GOES_ON,
         )
-        _steps.running.add(task)
-        task.add_done_callback(_steps.running.discard)
 
     async def cancel_work(
         self, conversation_id: str, user_id: str, cancel: CancelWork
@@ -143,17 +142,17 @@ class RuntimeEffects:
 
     async def fold_history(self, conversation_id: str, user_id: str) -> None:
         """Fold the settled thread beside the step; asked while one folds, it folds once more after."""
-        if _steps.draining:
+        if _steps.stopped:
             return
         if conversation_id in _folds.running:
             _folds.again.add(conversation_id)
             return
         _folds.running.add(conversation_id)
-        task = spawn_background_task(
-            self._fold(conversation_id, user_id), name="conversation_history_fold"
+        spawn_background_task(
+            self._fold(conversation_id, user_id),
+            name="conversation_history_fold",
+            if_cut=IfCut.GOES_ON,
         )
-        _steps.running.add(task)
-        task.add_done_callback(_steps.running.discard)
 
     async def remember(self, conversation_id: str, user_id: str) -> None:
         """Index the settled exchange for search beside the step; the hourly catch-up repeats a lost one."""
@@ -248,23 +247,9 @@ def build_runtime_ports() -> RuntimePorts:
     )
 
 
-def running_steps() -> tuple[asyncio.Task[None], ...]:
-    """Return the conversation steps running in this process."""
-    return tuple(_steps.running)
-
-
-async def drain_conversation_steps(grace_seconds: float = STEP_DRAIN_GRACE_SECONDS) -> int:
-    """Stop starting steps and wait up to grace_seconds for the running ones; return how many were cut off.
+def stop_starting_steps() -> None:
+    """Start no more steps in this process, which is about to cut off the ones it runs.
 
     A step cut off keeps its unsettled inputs, and its alive key lapses, so the next process's sweep resumes it.
     """
-    _steps.draining = True
-    running = running_steps()
-    cut_off = 0
-    if running:
-        _done, pending = await asyncio.wait(running, timeout=grace_seconds)
-        for task in pending:
-            task.cancel()
-        cut_off = len(pending)
-    log.set(conversation_drain={"running": len(running), "cut_off": cut_off})
-    return cut_off
+    _steps.stopped = True

@@ -7,13 +7,19 @@ import type {
 import type { NextRequest } from "next/server";
 import { internalApiHeaders } from "@/lib/internalApiHeaders";
 import { cardResponse, loadAppIcon } from "../card";
-import { createErrorResponse, getApiBaseUrl, getBaseUrl } from "../lib";
+import {
+  createErrorResponse,
+  getApiBaseUrl,
+  getBaseUrl,
+  pathSegment,
+} from "../lib";
 
 const MAX_ICONS = 6;
 
 async function fetchWorkflow(
   apiBaseUrl: string,
   slug: string,
+  segment: string,
 ): Promise<PublicWorkflowCard | WorkflowWithIntegrations | null> {
   try {
     const [exploreResponse, communityResponse] = await Promise.all([
@@ -40,7 +46,7 @@ async function fetchWorkflow(
     }
 
     const publicResponse = await fetch(
-      `${apiBaseUrl}/workflows/public/${slug}`,
+      `${apiBaseUrl}/workflows/public/${segment}`,
       { cache: "no-store" },
     );
     if (publicResponse.ok) {
@@ -57,8 +63,10 @@ async function fetchWorkflow(
 export async function GET(request: NextRequest) {
   const slug = request.nextUrl.searchParams.get("slug");
   if (!slug) return new Response("Missing slug", { status: 400 });
+  const segment = pathSegment(slug);
+  if (!segment) return new Response("Invalid slug", { status: 400 });
   try {
-    const workflow = await fetchWorkflow(getApiBaseUrl(), slug);
+    const workflow = await fetchWorkflow(getApiBaseUrl(), slug, segment);
     const categories = [
       ...new Set(
         (workflow?.steps ?? []).map((step: { category: string }) =>

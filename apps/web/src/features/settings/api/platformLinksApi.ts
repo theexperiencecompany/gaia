@@ -16,6 +16,13 @@ export const platformLinksApi = {
       silent: true,
     }),
 
+  // A code from settings only links; onboarding's also carries the first conversation.
+  mintCode: () =>
+    api.post("/api/v1/platform-links/code", {
+      query: { origin: "settings" },
+      silent: true,
+    }),
+
   disconnect: (platform: BotPlatform) =>
     api.delete("/api/v1/platform-links/{platform}", {
       path: { platform },

@@ -770,40 +770,41 @@ def test_does_not_retry_on_permanent_error():
     assert client.request.call_count == 1
 ```
 
-### Mocking Time with Freezegun
+### Mocking Time with time-machine
 
-Use freezegun to control time in tests for predictable time-dependent behavior.
+Use time-machine to control time in tests for predictable time-dependent behavior.
 
 ```python
-from freezegun import freeze_time
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
-@freeze_time("2026-01-15 10:00:00")
+import time_machine
+
+@time_machine.travel(datetime(2026, 1, 15, 10, tzinfo=UTC), tick=False)
 def test_token_expiry():
     """Test token expires at correct time."""
     token = create_token(expires_in_seconds=3600)
-    assert token.expires_at == datetime(2026, 1, 15, 11, 0, 0)
+    assert token.expires_at == datetime(2026, 1, 15, 11, 0, 0, tzinfo=UTC)
 
-@freeze_time("2026-01-15 10:00:00")
+@time_machine.travel(datetime(2026, 1, 15, 10, tzinfo=UTC), tick=False)
 def test_is_expired_returns_false_before_expiry():
     """Test token is not expired when within validity period."""
     token = create_token(expires_in_seconds=3600)
     assert not token.is_expired()
 
-@freeze_time("2026-01-15 12:00:00")
+@time_machine.travel(datetime(2026, 1, 15, 12, tzinfo=UTC), tick=False)
 def test_is_expired_returns_true_after_expiry():
     """Test token is expired after validity period."""
-    token = Token(expires_at=datetime(2026, 1, 15, 11, 30, 0))
+    token = Token(expires_at=datetime(2026, 1, 15, 11, 30, 0, tzinfo=UTC))
     assert token.is_expired()
 
 def test_with_time_travel():
-    """Test behavior across time using freeze_time context."""
-    with freeze_time("2026-01-01") as frozen_time:
+    """Test behavior across time using a travel context."""
+    with time_machine.travel(datetime(2026, 1, 1, tzinfo=UTC), tick=False) as clock:
         item = create_item()
-        assert item.created_at == datetime(2026, 1, 1)
+        assert item.created_at == datetime(2026, 1, 1, tzinfo=UTC)
 
         # Move forward in time
-        frozen_time.move_to("2026-01-15")
+        clock.move_to(datetime(2026, 1, 15, tzinfo=UTC))
         assert item.age_days == 14
 ```
 

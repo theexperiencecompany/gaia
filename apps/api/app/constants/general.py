@@ -40,6 +40,9 @@ SPAWN_THREAD_PREFIX = "spawn_"
 # Shared because prepare_executor_execution mints these and the workflow thread
 # reset selects on them — a drift would replay a workflow's whole history.
 EXECUTOR_THREAD_PREFIX = "executor_"
+
+# Thread-id prefix for the workflow builder's checkpoint thread (`workflow_<calling thread>`).
+WORKFLOW_THREAD_PREFIX = "workflow_"
 # SubagentExecutionContext.integration_id of an executor run — the one run the
 # executor tier drives with the worker driver without being a delegated worker.
 EXECUTOR_INTEGRATION_ID = "executor"
@@ -56,7 +59,7 @@ CHECKPOINT_MESSAGES_CHANNEL = "messages"
 # serializer type (e.g. "msgpack"); this sentinel means "no value stored here".
 CHECKPOINT_EMPTY_BLOB_TYPE = "empty"
 
-# Nightly version-prune caps. Threads are processed largest-first so the worst
+# Nightly version-prune cap over the recently written threads, largest first so the worst
 # offenders shrink first; the rest are covered on subsequent nights.
 CHECKPOINT_PRUNE_MAX_THREADS_PER_RUN = 1000
 # Skip threads that cannot yield savings (a lone head has no prunable ancestors).
@@ -66,6 +69,10 @@ CHECKPOINT_ORPHAN_SWEEP_MAX_THREADS = 2000
 
 # Threads per transaction when stripping superseded channel state from ancestors.
 CHECKPOINT_STRIP_BATCH_THREADS = 200
+
+# The nightly prune and strip visit only threads written this recently: an idle one was already cut
+# to what it needs. A week, so a night that failed is made up by the next ones.
+CHECKPOINT_ACTIVE_WINDOW_DAYS = 7
 
 # How long a finished spawn's thread is kept before the nightly sweep reclaims it.
 # It only has to outlive its parent turn's replay window, and HIL_APPROVAL_TIMEOUT_SECONDS

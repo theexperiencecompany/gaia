@@ -657,7 +657,7 @@ class TestFetchMessages:
 
     def test_default_fields_excludes_body(self, mock_proxy):
         """Default fields list must NOT contain body, cc, or bcc."""
-        defaults = FetchMessagesInput.model_fields["fields"].default_factory()
+        defaults = FetchMessagesInput.model_fields["fields"].get_default(call_default_factory=True)
         assert "body" not in defaults
         assert "cc" not in defaults
         assert "bcc" not in defaults

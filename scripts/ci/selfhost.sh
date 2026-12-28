@@ -184,7 +184,7 @@ cmd_up() {
     code=$(curl -s -o /dev/null -w '%{http_code}' "$web_url/health/ready" || true)
     [[ "$code" == "200" ]] && break
     ((SECONDS < deadline)) || ci_die "$web_url/health/ready answered $code for ${ready_timeout}s"
-    sleep 5
+    sleep 1
   done
   wait "$browser_install" || ci_die "selfhost up: the e2e browser did not install"
   ci_ok "selfhost up: $web_url ready"

@@ -55,6 +55,7 @@
 @source "../../../hooks/useConfirmation.ts";
 @source "../../../hooks/useElectron.ts";
 @source "../../../hooks/useGitHubStars.ts";
+@source "../../../hooks/useLinkConfirmation.ts";
 @source "../../../hooks/useOAuthSuccessToast.ts";
 @source "../../../i18n/config.ts";
 @source "../../../i18n/getAlternates.ts";
@@ -72,6 +73,7 @@
 @source "../../../layouts/SiteProviders.tsx";
 @source "../../../lib/analytics-headers.ts";
 @source "../../../lib/analytics.ts";
+@source "../../../lib/areaOfPath.ts";
 @source "../../../lib/blog.ts";
 @source "../../../lib/bounce.ts";
 @source "../../../lib/canonicalLinks.ts";
@@ -86,6 +88,7 @@
 @source "../../../lib/idle.ts";
 @source "../../../lib/imageDimensions.ts";
 @source "../../../lib/internalApiHeaders.ts";
+@source "../../../lib/open-url.ts";
 @source "../../../lib/page-faqs.ts";
 @source "../../../lib/privateBlob.ts";
 @source "../../../lib/queryClient.ts";
@@ -96,11 +99,13 @@
 @source "../../../lib/streamRecordingSink.ts";
 @source "../../../lib/timezone.ts";
 @source "../../../lib/toast.tsx";
+@source "../../../lib/trusted-image.ts";
 @source "../../../lib/url-safety.ts";
 @source "../../../lib/urlMetadata.ts";
 @source "../../../lib/utils.ts";
 @source "../../../stores/chatStore.ts";
 @source "../../../stores/composerStore.ts";
+@source "../../../stores/keyConnectStore.ts";
 @source "../../../stores/layoutStore.ts";
 @source "../../../stores/loginModalStore.ts";
 @source "../../../stores/todoStore.ts";
@@ -151,6 +156,7 @@
 @source "../../../components/card-kit/todos.ts";
 @source "../../../components/card-kit/workflows.tsx";
 @source "../../../components/dev/AgentationProvider.tsx";
+@source "../../../components/layout/AreaStyles.tsx";
 @source "../../../components/layout/StandalonePage.tsx";
 @source "../../../components/layouts/LandingLayoutShell.tsx";
 @source "../../../components/layouts/marketingChrome.ts";
@@ -204,6 +210,7 @@
 @source "../../../components/shared/shape.ts";
 @source "../../../components/shared/SuspenseLoader.tsx";
 @source "../../../components/shared/tabsVariants.ts";
+@source "../../../components/shared/terminalVariants.ts";
 @source "../../../components/shared/TruncatedText.tsx";
 @source "../../../components/ui/blur-stack.tsx";
 @source "../../../components/ui/chart-loader.ts";
@@ -231,6 +238,7 @@
 @source "../../../features/briefing/paperMaterial.ts";
 @source "../../../features/browser/constants.ts";
 @source "../../../features/chat/constants.tsx";
+@source "../../../features/connected-apps/constants.ts";
 @source "../../../features/contact/constants.ts";
 @source "../../../features/download/constants.ts";
 @source "../../../features/notification/constants.ts";
@@ -243,6 +251,7 @@
 @source "../../../features/short-links/link-constants.generated.ts";
 @source "../../../features/thanks/faviconFlip.ts";
 @source "../../../features/use-cases/constants.ts";
+@source "../../../hooks/api/usePublicSiteRefusals.ts";
 @source "../../../hooks/providers/GlobalAuth.tsx";
 @source "../../../hooks/providers/GlobalInterceptor.tsx";
 @source "../../../hooks/ui/useCreateConfetti.ts";
@@ -293,8 +302,10 @@
 @source "../../../../../../libs/shared/ts/src/cards/file-types.ts";
 @source "../../../../../../libs/shared/ts/src/cards/HandoffPrompt.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/mcp-app-host.ts";
+@source "../../../../../../libs/shared/ts/src/cards/safeUrl.ts";
 @source "../../../../../../libs/shared/ts/src/cards/surface.ts";
 @source "../../../../../../libs/shared/ts/src/cards/tone.ts";
+@source "../../../../../../libs/shared/ts/src/cards/useConnectAttempt.ts";
 @source "../../../../../../libs/shared/ts/src/cards/useHandoffDecision.ts";
 @source "../../../../../../libs/shared/ts/src/cards/useRecipientSelection.ts";
 @source "../../../../../../libs/shared/ts/src/cards/workflow-draft.ts";
@@ -461,6 +472,7 @@
 @source "../../[locale]/(sign-in)/layout.tsx";
 @source "../../[locale]/(unindexed)/error.tsx";
 @source "../../[locale]/(unindexed)/layout.tsx";
+@source "areaRoutes.ts";
 @source "../../../components/layout/sidebar/RightSidebarPanel.tsx";
 @source "../../../components/layout/sidebar/RightSidebarSlot.tsx";
 @source "../../../components/navigation/footer/FooterBar.tsx";
@@ -504,6 +516,7 @@
 @source "../../../features/auth/hooks/useCurrentUser.ts";
 @source "../../../features/auth/hooks/useFetchUser.ts";
 @source "../../../features/auth/hooks/useLoginModal.ts";
+@source "../../../features/auth/utils/interruptedLink.ts";
 @source "../../../features/auth/utils/loginHref.ts";
 @source "../../../features/auth/utils/sessionHint.ts";
 @source "../../../features/auth/utils/signupMode.ts";
@@ -563,11 +576,11 @@
 @source "../../../features/chat/hooks/useWorkflowSelection.ts";
 @source "../../../features/chat/live/connection.ts";
 @source "../../../features/chat/live/liveConversationStore.ts";
-@source "../../../features/chat/live/sendMessage.ts";
 @source "../../../features/chat/live/useLiveChat.ts";
 @source "../../../features/chat/utils/AutoInvertIcon.tsx";
 @source "../../../features/chat/utils/callToolResult.ts";
 @source "../../../features/chat/utils/currentConversationId.ts";
+@source "../../../features/chat/utils/logoSrc.ts";
 @source "../../../features/chat/utils/mathPlugin.ts";
 @source "../../../features/chat/utils/toolIcons.tsx";
 @source "../../../features/comparisons/data/comparisonsData.ts";
@@ -585,6 +598,13 @@
 @source "../../../features/integrations/api/integrationsApi.ts";
 @source "../../../features/integrations/api/queries.ts";
 @source "../../../features/integrations/api/queryKeys.ts";
+@source "../../../features/integrations/components/CliLoginApproval.tsx";
+@source "../../../features/integrations/components/CliLoginFlow.tsx";
+@source "../../../features/integrations/components/ConnectorConnect.tsx";
+@source "../../../features/integrations/components/ConnectorKeyForm.tsx";
+@source "../../../features/integrations/components/ConnectorKeyInfo.tsx";
+@source "../../../features/integrations/components/ConnectorTerminal.tsx";
+@source "../../../features/integrations/components/CredentialInput.tsx";
 @source "../../../features/integrations/components/InstanceSetupNotice.tsx";
 @source "../../../features/integrations/components/IntegrationChipLink.tsx";
 @source "../../../features/integrations/components/IntegrationIcon.tsx";
@@ -594,11 +614,16 @@
 @source "../../../features/integrations/components/mentionExtensions.tsx";
 @source "../../../features/integrations/components/MentionList.tsx";
 @source "../../../features/integrations/constants/connect.ts";
+@source "../../../features/integrations/hooks/useCliLogin.ts";
+@source "../../../features/integrations/hooks/useIntegrationAccounts.ts";
 @source "../../../features/integrations/hooks/useIntegrationLookup.ts";
 @source "../../../features/integrations/hooks/useIntegrations.ts";
+@source "../../../features/integrations/hooks/usePrimaryAccountName.ts";
 @source "../../../features/integrations/lib/marketplaceDirectoryPages.ts";
 @source "../../../features/integrations/lib/marketplaceSlug.ts";
 @source "../../../features/integrations/lib/serverMarketplaceApi.ts";
+@source "../../../features/integrations/utils/catalog.ts";
+@source "../../../features/integrations/utils/connectMethods.ts";
 @source "../../../features/integrations/utils/mentionDoc.ts";
 @source "../../../features/integrations/utils/toolMentions.ts";
 @source "../../../features/landing/components/LazyMotionProvider.tsx";
@@ -610,6 +635,8 @@
 @source "../../../features/landing/data/featuresData.ts";
 @source "../../../features/landing/data/personaFaqs.ts";
 @source "../../../features/mail/api/mailApi.ts";
+@source "../../../features/mail/hooks/useEmailFrame.ts";
+@source "../../../features/mail/utils/emailDocument.ts";
 @source "../../../features/mail/utils/sanitizeEmailHtml.ts";
 @source "../../../features/mascot/components/EarlyMascotFiles.tsx";
 @source "../../../features/mascot/components/Mascot.tsx";
@@ -820,6 +847,7 @@
 @source "../../../features/chat/components/code-block/StandardCodeBlock.tsx";
 @source "../../../features/chat/components/files/FileCard.tsx";
 @source "../../../features/chat/components/files/FileTypeIcon.tsx";
+@source "../../../features/chat/components/interface/MarkdownImage.tsx";
 @source "../../../features/chat/components/interface/MarkdownRenderer.tsx";
 @source "../../../features/chat/components/tools/MCPAppLoading.tsx";
 @source "../../../features/chat/components/tools/MCPAppRenderer.tsx";

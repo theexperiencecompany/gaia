@@ -76,6 +76,11 @@ export type ServerEventName =
   | "integration:account_renamed"
   | "integration:connect_initiated"
   | "integration:connected"
+  | "integration:connector_call_ran"
+  | "integration:connector_defined"
+  | "integration:connector_login_ended"
+  | "integration:connector_login_started"
+  | "integration:connector_verify_failed"
   | "integration:custom_deleted"
   | "integration:custom_published"
   | "integration:custom_unpublished"
@@ -90,6 +95,7 @@ export type ServerEventName =
   | "memory:cleared"
   | "memory:created"
   | "memory:document_updated"
+  | "memory:imported"
   | "memory:item_deleted"
   | "memory:updated"
   | "notes:created"
@@ -1020,10 +1026,58 @@ export interface EventProperties {
     "auth_type"?: "bearer" | "none";
     "source"?: "marketplace" | "workspace";
     "managed_by"?: string;
-    "connection_method"?: "oauth";
+    "connection_method"?: "oauth" | "key" | "cli_login";
     "provider"?: string;
     "is_new_link"?: boolean;
     "is_reconnect"?: boolean;
+  };
+  "integration:connector_call_ran": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "integration_id": string;
+    "kind": "cli" | "rest" | "sdk";
+    "is_write": boolean;
+    "ok": boolean;
+    "failure"?: "auth" | "install" | "timeout" | "runner" | "exit";
+    "duration_ms": number;
+    "output_capped": boolean;
+    "runner": "e2b" | "docker" | "server";
+    "ran_long": boolean;
+  };
+  "integration:connector_defined": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "integration_id": string;
+    "kind": "cli" | "rest" | "sdk";
+    "created": boolean;
+    "reach_changed": boolean;
+  };
+  "integration:connector_login_ended": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "integration_id": string;
+    "outcome": "connected" | "failed" | "timed_out" | "cancelled";
+    "duration_ms": number;
+    "failure"?: "exited" | "install" | "runner" | "limit" | "capture_limit" | "nothing_captured" | "refused" | "crashed" | "interrupted";
+  };
+  "integration:connector_login_started": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "integration_id": string;
+    "needs_code": boolean;
+  };
+  "integration:connector_verify_failed": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "integration_id": string;
+    "kind": "cli" | "rest" | "sdk";
+    "auth": "key" | "cli_login";
+    "reason": "auth" | "install" | "timeout" | "runner" | "exit";
   };
   "integration:custom_deleted": {
     "actor": "user" | "staff" | "agent";
@@ -1119,6 +1173,14 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+  };
+  "memory:imported": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "source": "chatgpt" | "claude" | "other";
+    "added_count": number;
+    "updated_count": number;
   };
   "memory:item_deleted": {
     "actor": "user" | "staff" | "agent";

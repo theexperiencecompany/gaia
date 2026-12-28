@@ -839,7 +839,7 @@ class TestMcpOAuthCallbackStateAuth:
             "http://frontend.test/integrations?id=test-integration&status=connected"
         )
         get_client.assert_awaited_once_with(user_id=_SESSION_USER_ID)
-        assert last_await(exchange).kwargs["state"] == state
+        assert last_await(exchange).kwargs["grant"].state == state
 
     @pytest.mark.usefixtures("fake_redis")
     async def test_the_owners_own_session_completes_it(

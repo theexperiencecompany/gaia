@@ -51,7 +51,7 @@ def signed_dodo_webhook(
 
 
 def dodo_payment_events(
-    user_id: str, email: str
+    user_id: str, email: str, product_id: str
 ) -> list[tuple[DodoWebhookEventType, DodoEventData]]:
     """Return the subscription.active, then payment.succeeded, Dodo sends when this user buys Pro."""
     now = datetime.now(UTC)
@@ -61,7 +61,7 @@ def dodo_payment_events(
     subscription_id = f"sub_e2e_{uuid4().hex}"
     subscription = DodoSubscriptionData(
         subscription_id=subscription_id,
-        product_id="prod_e2e",
+        product_id=product_id,
         customer=customer,
         billing=billing,
         status="active",

@@ -15,6 +15,7 @@ import { AddMemoryModal } from "@/features/memory/components/AddMemoryModal";
 import { EditMemoryModal } from "@/features/memory/components/EditMemoryModal";
 import { MemoryRow } from "@/features/memory/components/MemoryRow";
 import { useMemoryActions } from "@/features/memory/hooks/useMemoryActions";
+import { useOnMemoriesImported } from "@/features/memory/hooks/useOnMemoriesImported";
 
 import { useConfirmation } from "@/hooks/useConfirmation";
 import { toast } from "@/lib/toast";
@@ -50,6 +51,8 @@ export function MemoryList({ onChanged }: Readonly<MemoryListProps>) {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
   const { confirm, confirmationProps } = useConfirmation();
+
+  useOnMemoriesImported(list.refresh);
 
   const handleChanged = useCallback(() => {
     list.refresh();

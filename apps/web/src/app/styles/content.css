@@ -1,3 +1,5 @@
+/* Names this sheet for AreaStyles, which turns the other areas' off. */
+@layer area-content;
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @import "./theme.css";

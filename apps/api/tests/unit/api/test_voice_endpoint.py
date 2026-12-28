@@ -203,7 +203,7 @@ class TestGetVoiceToken:
         mock_get_voice.return_value = None
         resp = await client.get(VOICE_BASE + "/token")
         assert resp.status_code == 500
-        assert "Failed to generate voice token" in resp.json()["message"]
+        assert resp.json()["message"] == "Failed to generate voice token"
 
     async def test_a_self_host_refuses_voice_naming_why(
         self, client: AsyncClient, monkeypatch: pytest.MonkeyPatch

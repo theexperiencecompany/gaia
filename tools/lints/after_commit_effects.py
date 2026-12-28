@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from _call_index import CallIndex, Function, Module
-from _common import Violation, app_relative
+from _common import Violation, app_relative, walk
 from unit_required import ENQUEUE_METHODS, REPOSITORIES, _app_root, repository_writes
 
 RULE = "after-commit-effects"
@@ -53,7 +53,7 @@ class _Reach:
     def body(self, node: ast.AST, module: Module, scope: Function | None) -> list[str] | None:
         """Walk node and return the first chain to a forbidden effect, following every app function it names."""
         bills = any(source.split(".")[0] == BILLING_PACKAGE for source in module.imports.values())
-        for child in ast.walk(node):
+        for child in walk(node):
             if (
                 isinstance(child, ast.Call)
                 and isinstance(child.func, ast.Attribute)

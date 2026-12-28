@@ -12,6 +12,8 @@ interface ConfirmationDialogProps {
   confirmText?: string;
   cancelText?: string;
   variant?: "default" | "destructive";
+  /** What Enter and the first focus pick; "cancel" when a stranger's content asked. */
+  defaultAction?: "confirm" | "cancel";
   isLoading?: boolean;
   onConfirm: () => void | Promise<void>;
   onCancel: () => void;
@@ -24,17 +26,19 @@ export function ConfirmationDialog({
   confirmText = "Confirm",
   cancelText = "Cancel",
   variant = "default",
+  defaultAction = "confirm",
   isLoading = false,
   onConfirm,
   onCancel,
 }: Readonly<ConfirmationDialogProps>) {
-  const confirmButtonRef = useRef<HTMLButtonElement>(null);
+  const defaultButtonRef = useRef<HTMLButtonElement>(null);
+  const enterConfirms = defaultAction === "confirm";
   // Track if confirm was just pressed to avoid triggering onCancel
   const confirmPressedRef = useRef(false);
 
   const handleKeyDown = useEffectEvent((e: KeyboardEvent) => {
     if (!isOpen) return;
-    if (e.key === "Enter") {
+    if (e.key === "Enter" && enterConfirms) {
       e.preventDefault();
       confirmPressedRef.current = true;
       void onConfirm();
@@ -51,9 +55,9 @@ export function ConfirmationDialog({
       return;
     }
 
-    // Focus the confirm button when dialog opens
+    // Focus the default button when dialog opens
     const timer = setTimeout(() => {
-      confirmButtonRef.current?.focus();
+      defaultButtonRef.current?.focus();
     }, 100);
 
     window.addEventListener("keydown", handleKeyDown);
@@ -82,10 +86,11 @@ export function ConfirmationDialog({
             <Modal.CloseTrigger aria-label="Close" />
             <Modal.Header className="flex flex-col gap-1">{title}</Modal.Header>
             <Modal.Body>
-              <p>{message}</p>
+              <p className="wrap-anywhere whitespace-pre-line">{message}</p>
             </Modal.Body>
             <Modal.Footer>
               <GaiaButton
+                ref={enterConfirms ? undefined : defaultButtonRef}
                 variant="default-soft"
                 tone="body"
                 className={fillVariants({ hoverFill: "tint" })}
@@ -101,14 +106,14 @@ export function ConfirmationDialog({
                 </Kbd>
               </GaiaButton>
               <GaiaButton
-                ref={confirmButtonRef}
+                ref={enterConfirms ? defaultButtonRef : undefined}
                 onPress={handleConfirmPress}
                 variant={variant === "destructive" ? "danger" : "primary"}
                 isPending={isLoading}
                 isDisabled={isLoading}
               >
                 {confirmText}
-                {!isLoading && (
+                {!isLoading && enterConfirms && (
                   <Kbd>
                     <Kbd.Abbr keyValue="enter" />
                   </Kbd>

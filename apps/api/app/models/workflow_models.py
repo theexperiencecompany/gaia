@@ -217,9 +217,29 @@ def _require_valid_schedule(trigger_config: TriggerConfig) -> TriggerConfig:
     return trigger_config
 
 
+def _drop_server_set_fields(trigger_config: TriggerConfig) -> TriggerConfig:
+    """Drop what only the server sets: a caller naming another user's trigger id would get their events."""
+    return trigger_config.model_copy(update={"composio_trigger_ids": None, "next_run": None})
+
+
 #: A trigger config on its way in. Stored configs stay plain TriggerConfig so a
 #: legacy schedule that breaks the rule still loads and can be fixed.
-NewTriggerConfig = Annotated[TriggerConfig, AfterValidator(_require_valid_schedule)]
+NewTriggerConfig = Annotated[
+    TriggerConfig,
+    AfterValidator(_require_valid_schedule),
+    AfterValidator(_drop_server_set_fields),
+]
+
+
+def public_trigger_config(config: TriggerConfig) -> TriggerConfig:
+    """The trigger config anonymous readers may see: no registered trigger ids or computed next run."""
+    return TriggerConfig(
+        type=config.type,
+        trigger_name=config.trigger_name,
+        trigger_data=config.trigger_data,
+        cron_expression=config.cron_expression,
+        timezone=config.timezone,
+    )
 
 
 class WorkflowCreator(TypedDict):
@@ -554,7 +574,6 @@ class UpdateWorkflowRequest(BaseModel):
         default=None,
         description="Absent keeps the gate, null removes it, a value replaces it",
     )
-    activated: bool | None = Field(default=None)
     delivery: WorkflowDelivery | None = Field(default=None)
     delivery_channel: NotificationChannel | None = Field(
         default=None,

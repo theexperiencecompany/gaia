@@ -13,11 +13,12 @@ it run detached on the event loop where a raised exception would only surface as
 an "unhandled exception in task" warning instead of a test failure.
 """
 
-from unittest.mock import AsyncMock, patch
+from unittest.mock import ANY, AsyncMock, patch
 
 from app.services.conversation import workspace
 from app.services.conversation.workspace import schedule_last_active_touch
 from app.services.storage import JuiceFSUnavailable
+from app.utils.background_tasks import IfCut
 from shared.py.wide_events import log
 
 
@@ -31,7 +32,7 @@ class TestScheduleLastActiveTouch:
             patch.object(log, "warning") as mock_warning,
         ):
             schedule_last_active_touch("user-1", "conv-1")
-            mock_spawn.assert_called_once()
+            mock_spawn.assert_called_once_with(ANY, if_cut=IfCut.LOST)
             coro = mock_spawn.call_args.args[0]
             await coro  # must not raise
 

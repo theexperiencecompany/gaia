@@ -105,6 +105,11 @@ class TestExecuteClient:
         grant = agent_run_grant(config, user_id="u1", run_id="r", scoped_tool_names=None)
         assert grant.effect is effect
 
+    def test_an_apps_read_only_run_carries_that_restriction_into_its_grant(self) -> None:
+        config: RunnableConfig = {"configurable": {"user_id": "u1", "apps_read_only": True}}
+        grant = agent_run_grant(config, user_id="u1", run_id="r", scoped_tool_names=None)
+        assert grant.apps_read_only is True
+
     def test_token_ttl_is_bounded_to_the_command_timeout(self) -> None:
         import time
 

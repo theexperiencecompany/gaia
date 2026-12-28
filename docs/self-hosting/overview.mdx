@@ -56,7 +56,7 @@ Self-hosted GAIA runs the same code as GAIA Cloud, with a lighter setup.
 <Accordion title="How it is configured">
   Self-host runs with `ENV=selfhost` and `AUTH_MODE=local`. Cloud and development use `AUTH_MODE=workos`.
 
-  Only the database addresses (Compose provides them) and three machine secrets are needed: `AGENT_SECRET`, `BOT_SESSION_TOKEN_SECRET` and `EMAIL_UNSUBSCRIBE_SECRET`. `gaia up` generates them. Infisical is never contacted, even if old credentials are in the environment.
+  Only the database addresses (Compose provides them) and the machine secrets are needed: `AGENT_SECRET`, `BOT_SESSION_TOKEN_SECRET`, `EMAIL_UNSUBSCRIBE_SECRET`, `INTERNAL_API_TOKEN` and `MCP_ENCRYPTION_KEY`, which seals the credentials of the MCP servers and connectors you connect. `gaia up` generates them, and `gaia update` adds any a new release needs. Infisical is never contacted, even if old credentials are in the environment.
 
   `INSTANCE_SECRET` signs sessions and encrypts the keys you save. `gaia up` writes it to `.env` on a fresh install, so the key lives apart from the database. Without it, GAIA generates one on first boot and stores it in the database next to the keys, so a database dump alone can read them. See [the instance secret](/self-hosting/maintenance#the-instance-secret).
 </Accordion>

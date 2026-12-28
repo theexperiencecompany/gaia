@@ -38,7 +38,7 @@ from app.services.device.device_service import (
     list_devices as list_devices_service,
 )
 from app.services.integrations.connect_by_name import connect_by_name
-from app.services.integrations.integration_checker import request_integration_connection
+from app.services.integrations.connect_request import request_integration_connection
 from app.services.integrations.integration_search import (
     find_integrations as find_integrations_service,
 )

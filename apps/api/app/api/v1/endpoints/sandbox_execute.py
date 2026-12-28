@@ -120,6 +120,7 @@ async def _tool_space(claims: SandboxExecuteClaims) -> ToolSpace | DispatchError
         exposure=Exposure.INTERNAL,
         integration_only=True,
         tool_names=tool_names,
+        apps_read_only=claims.apps_read_only,
     )
 
 

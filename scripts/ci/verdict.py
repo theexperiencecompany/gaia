@@ -1117,6 +1117,47 @@ def _report_retry(
     )
 
 
+def _slow_baseline(path: Path | None) -> set[str]:
+    """Read legacy slow-test entries (one classname::name per non-comment line)."""
+    if path is None or not path.is_file():
+        return set()
+    return {
+        line.strip()
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    }
+
+
+def _slow_test_findings(
+    cases: list[JUnitCase], max_seconds: float, baseline: set[str], path_prefix: str = ""
+) -> list[Finding]:
+    """Return a finding for every passed test exceeding max_seconds outside the baseline."""
+    findings: list[Finding] = []
+    for case in cases:
+        if case.failed or case.errored or case.skipped or case.seconds <= max_seconds:
+            continue
+        classname = case.name.split("::", 1)[0]
+        base_name = case.name.split("[", 1)[0]
+        if case.name in baseline or base_name in baseline or classname in baseline:
+            continue
+        resolved = case.file
+        if not resolved or resolved.endswith("/"):
+            if path := _test_file(classname):
+                resolved = f"{path_prefix}{path}"
+        findings.append(
+            {
+                "file": resolved,
+                "line": case.line,
+                "message": f"SLOW {case.name} ({case.seconds:.1f}s > {max_seconds:g}s budget)",
+                "detail": (
+                    f"{case.name} took {case.seconds:.2f}s (setup + call + teardown), "
+                    f"exceeding the {max_seconds:g}s per-test speed budget for this slice."
+                ),
+            }
+        )
+    return findings
+
+
 def cmd_pytest_verdict(args: list[str]) -> int:
     """Emit a slice's verdict from the JUnit report it already wrote."""
     parser = _verdict_parser("pytest-verdict", default_lane="")
@@ -1130,6 +1171,18 @@ def cmd_pytest_verdict(args: list[str]) -> int:
     parser.add_argument("--retried", help="the retry's JUnit report")
     parser.add_argument("--run-id", default="", help="the run the retry happened in")
     parser.add_argument("--timings", type=Path, help="where to write the seconds per test file")
+    parser.add_argument(
+        "--max-test-seconds",
+        type=float,
+        default=None,
+        help="fail the slice if any passed test outside --slow-baseline exceeds this many seconds",
+    )
+    parser.add_argument(
+        "--slow-baseline",
+        type=Path,
+        default=None,
+        help="ratcheted baseline file of legacy slow tests exempt from --max-test-seconds",
+    )
     opts = parser.parse_args(args)
     if not opts.lane:
         parser.error("--lane is required")
@@ -1195,6 +1248,23 @@ def cmd_pytest_verdict(args: list[str]) -> int:
             out_dir=opts.out,
         )
         return 0
+    if opts.max_test_seconds is not None:
+        slow = _slow_test_findings(
+            cases, opts.max_test_seconds, _slow_baseline(opts.slow_baseline), opts.path_prefix
+        )
+        if slow:
+            report(
+                opts.lane,
+                Status.FAIL,
+                f"{len(slow)} test(s) exceeded the {opts.max_test_seconds:g}s per-test speed budget",
+                findings=slow,
+                advice=[
+                    "Speed up the slow test (avoid sleeps, heavy app boots, or whole-repo scans in fast slices) "
+                    "or move it to an integration slice."
+                ],
+                out_dir=opts.out,
+            )
+            return 1
     report(opts.lane, Status.PASS, f"{len(cases)} test(s) passed", out_dir=opts.out)
     return 0
 
@@ -2049,7 +2119,7 @@ def _check_tasks(event: str | None = None) -> dict[str, list[str]]:
 
 def _affected_tasks(changed: list[str]) -> dict[str, list[dict[str, str]]]:
     """Return the nx tasks a set of changed files reaches, each with why."""
-    return nx_affected.select(["--files", *changed]).tasks if changed else {}
+    return nx_affected.select(["--stdin"], "\n".join(changed)).tasks if changed else {}
 
 
 def _changed_between(anchor: str, head: str) -> list[str] | None:
@@ -2242,6 +2312,59 @@ def _affected_since(
         return dict(pool.map(_compute, keys))
 
 
+def _plan_reused_checks(opts: argparse.Namespace, current_base: str) -> dict[str, str]:
+    """Compute {check: note} for PR checks whose inputs have not changed since their last pass."""
+    tasks = _check_tasks(opts.event)
+    if opts.affected_tasks_file:
+        affected_names = set(json.loads(Path(opts.affected_tasks_file).read_text()))
+        tasks = {
+            check: check_tasks
+            for check, check_tasks in tasks.items()
+            if any(task in affected_names for task in check_tasks)
+        }
+    if not tasks:
+        return {}
+    try:
+        anchors = _reuse_anchors(
+            GitHub.from_env(),
+            _PrRuns(opts.repo, opts.workflow, opts.branch, opts.base, opts.run_id),
+            set(tasks),
+        )
+    except GitHubError as err:
+        # Unreadable means no proof of an earlier pass; running more is the safe side.
+        print(f"reuse-plan: earlier runs are unreadable ({err}) — every check runs")
+        anchors = {}
+    affected = _affected_since(anchors, opts.head_sha, current_base)
+    reused: dict[str, str] = {}
+    for check in sorted(tasks):
+        note = _reuse_note(check, tasks[check], anchors.get(check), affected)
+        if note:
+            reused[check] = note
+    return reused
+
+
+def _write_reuse_outputs(opts: argparse.Namespace, reused: dict[str, str]) -> None:
+    if opts.record_reused and reused:
+        target = Path(opts.record_reused)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(
+            json.dumps({"checks": dict.fromkeys(sorted(reused), "reused")}, indent=2) + "\n"
+        )
+    outputs = os.environ.get("GITHUB_OUTPUT")
+    if outputs:
+        with Path(outputs).open("a") as handle:
+            handle.write(f"reused={json.dumps(reused)}\n")
+            if opts.job_tasks and reused:
+                pruned = nx_affected.omit_reused_jobs({"job_tasks": opts.job_tasks}, reused)
+                handle.write(f"jobs={pruned['jobs']}\n")
+                handle.write(f"job_tasks={pruned['job_tasks']}\n")
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary and reused:
+        rows = "\n".join(f"| `{check}` | {note} |" for check, note in sorted(reused.items()))
+        with Path(summary).open("a") as handle:
+            handle.write(f"### Reused checks\n\n| check | why |\n| --- | --- |\n{rows}\n")
+
+
 def cmd_reuse_plan(args: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="verdict.py reuse-plan")
     parser.add_argument("--repo", required=True)
@@ -2260,6 +2383,14 @@ def cmd_reuse_plan(args: list[str]) -> int:
         "--record-reused",
         help="optional path to write {check: 'reused'} so detect preserves anchors for omitted jobs",
     )
+    parser.add_argument(
+        "--affected-tasks-file",
+        help="optional task-files.json from detect; narrows GitHub lookback to checks this PR affects",
+    )
+    parser.add_argument(
+        "--job-tasks",
+        help="optional JSON {job: [tasks]} from affected; emits pruned jobs and job_tasks to GITHUB_OUTPUT",
+    )
     opts = parser.parse_args(args)
 
     reused: dict[str, str] = {}
@@ -2272,38 +2403,9 @@ def cmd_reuse_plan(args: list[str]) -> int:
             f"{current_base or 'unknown'} — every check runs"
         )
     else:
-        tasks = _check_tasks(opts.event)
-        try:
-            anchors = _reuse_anchors(
-                GitHub.from_env(),
-                _PrRuns(opts.repo, opts.workflow, opts.branch, opts.base, opts.run_id),
-                set(tasks),
-            )
-        except GitHubError as err:
-            # Unreadable means no proof of an earlier pass; running more is the safe side.
-            print(f"reuse-plan: earlier runs are unreadable ({err}) — every check runs")
-            anchors = {}
-        affected = _affected_since(anchors, opts.head_sha, current_base)
-        for check in sorted(tasks):
-            note = _reuse_note(check, tasks[check], anchors.get(check), affected)
-            if note:
-                reused[check] = note
+        reused = _plan_reused_checks(opts, current_base)
 
-    if opts.record_reused and reused:
-        target = Path(opts.record_reused)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(
-            json.dumps({"checks": dict.fromkeys(sorted(reused), "reused")}, indent=2) + "\n"
-        )
-    outputs = os.environ.get("GITHUB_OUTPUT")
-    if outputs:
-        with Path(outputs).open("a") as handle:
-            handle.write(f"reused={json.dumps(reused)}\n")
-    summary = os.environ.get("GITHUB_STEP_SUMMARY")
-    if summary and reused:
-        rows = "\n".join(f"| `{check}` | {note} |" for check, note in sorted(reused.items()))
-        with Path(summary).open("a") as handle:
-            handle.write(f"### Reused checks\n\n| check | why |\n| --- | --- |\n{rows}\n")
+    _write_reuse_outputs(opts, reused)
     print(f"reuse-plan: {len(reused)} check(s) reused")
     return 0
 

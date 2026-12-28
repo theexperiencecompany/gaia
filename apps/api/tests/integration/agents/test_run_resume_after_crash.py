@@ -21,7 +21,7 @@ from app.agents.tools.execute.execute_tool import execute
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.models.agent_models import agent_configurable
 from tests.integration.agents.spawn_run import (
-    SPAWN_CALL_ID,
+    SPAWN_CALL_KEY,
     ScriptedWorker,
     Turn,
     finish,
@@ -110,7 +110,7 @@ async def test_a_run_killed_mid_call_resumes_without_redoing_any_effect(
                 task=TASK,
                 context="",
                 parent_configurable=agent_configurable(harness.config),
-                tool_call_id=SPAWN_CALL_ID,
+                call_key=SPAWN_CALL_KEY,
                 inherited_tool_names=None,
             )
             resumed = await execute_subagent_stream(ctx=resume_subagent(delegation.ctx))

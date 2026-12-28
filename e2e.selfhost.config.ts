@@ -29,5 +29,5 @@ export default {
   workers: 1,
   output: ".e2e/selfhost",
   reporters: ["list", htmlReporter()],
-  trace: "on",
+  trace: "retain-on-failure",
 } satisfies E2EConfig;

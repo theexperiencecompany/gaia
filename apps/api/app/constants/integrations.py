@@ -17,6 +17,10 @@ MAX_INTEGRATION_TOOLS_FOR_LLM = 40
 # integrations can truncate find_integrations at all.
 MAX_MY_INTEGRATIONS_RESULTS = 100
 
+# Google's favicon service: the icon an integration falls back to, by registrable domain.
+GOOGLE_FAVICON_URL: Final = "https://www.google.com/s2/favicons?domain={domain}&sz={size}"
+GOOGLE_FAVICON_DEFAULT_SIZE: Final = 256
+
 
 class IntegrationStatus(StrEnum):
     """Connection state of a user's integration, as stored and sent to clients."""
@@ -70,6 +74,15 @@ COMPOSIO_CATALOG_MAX_PAGE_SIZE: Final = 200
 COMPOSIO_CATALOG_DEFAULT_PAGE_SIZE: Final = 50
 #: How many of the 3,300 app tools stay built between calls, at 0.1 to 1 MB each.
 BUILT_COMPOSIO_TOOLS_MAX: Final = 64
+
+# Sign-ins that need no app or credential of GAIA's: Composio's hosted page registers itself with
+# the service (DCR), or asks the user for their own key. In the order one is picked.
+COMPOSIO_SELF_SERVE_SCHEMES: Final = ("DCR_OAUTH", "API_KEY", "BEARER_TOKEN", "BASIC")
+
+# The marketplace's page of Composio apps a user can add.
+COMPOSIO_LOGO_URL: Final = "https://logos.composio.dev/api/{slug}"
+ADDABLE_APPS_DEFAULT_PAGE_SIZE: Final = 24
+ADDABLE_APPS_MAX_PAGE_SIZE: Final = 100
 # Label for an account whose provider exposes no identity (no metadata_config).
 FALLBACK_ACCOUNT_LABEL: Final = "{integration} account {number}"
 # What the agent is told when the account a call ran as has lost its connection.
@@ -112,6 +125,19 @@ class ToolsSetup(StrEnum):
     RUNNING = "running"
     READY = "ready"
     FAILED = "failed"
+
+
+class IntegrationConnectionState(StrEnum):
+    """How every surface presents one integration's connection, decided on the server alone."""
+
+    #: Usable now.
+    CONNECTED = "connected"
+    #: Added, but its sign-in never finished; the action is a retry. Never a connector.
+    PENDING = "pending"
+    #: Was connected and its sign-in died; the action is a reconnect.
+    EXPIRED = "expired"
+    #: Never connected; the action is a first connect.
+    DISCONNECTED = "disconnected"
 
 
 class ReadIssue(StrEnum):
@@ -183,36 +209,66 @@ USE_CASES_COUNT = 5
 HOW_IT_WORKS_COUNT = 3
 FAQ_COUNT = 4
 
-# Category for an integration that fits no other bucket, or whose inference failed.
-DEFAULT_INTEGRATION_CATEGORY = "other"
 
-# Fixed set of marketplace categories an integration can be classified into.
-INTEGRATION_CATEGORIES = [
-    "productivity",  # Notion, Todoist, project management
-    "communication",  # Slack, Discord, email
-    "developer",  # GitHub, GitLab, CI/CD, databases, infrastructure
-    "analytics",  # Data tools, dashboards
-    "finance",  # Payments, accounting
-    "ai-ml",  # AI services, ML tools, model hosting
-    "education",  # Learning platforms, courses, academic tools
-    "personal",  # Health, fitness, lifestyle (Strava, etc.)
-    "capabilities",  # Agent reasoning & cognitive enhancements only
-    DEFAULT_INTEGRATION_CATEGORY,
-]
+class IntegrationCategory(StrEnum):
+    """What an app is for: how the marketplace files it. The web and phone order and label these."""
+
+    EMAIL_CALENDAR = "email-calendar"
+    COMMUNICATION = "communication"
+    TASKS = "tasks"
+    FILES_NOTES = "files-notes"
+    PRODUCTIVITY = "productivity"
+    SOCIAL = "social"
+    SALES = "sales"
+    MARKETING = "marketing"
+    SUPPORT = "support"
+    FINANCE = "finance"
+    DESIGN = "design"
+    DEVELOPER = "developer"
+    ANALYTICS = "analytics"
+    AI_ML = "ai-ml"
+    EDUCATION = "education"
+    NEWS = "news"
+    PLACES = "places"
+    TRAVEL = "travel"
+    HEALTH = "health"
+    HR = "hr"
+    LEGAL = "legal"
+    PERSONAL = "personal"
+    CAPABILITIES = "capabilities"
+    OTHER = "other"
+
+
+# Category for an integration that fits no other bucket, or whose inference failed.
+DEFAULT_INTEGRATION_CATEGORY = IntegrationCategory.OTHER
 
 CATEGORY_INFERENCE_PROMPT = """
 Given the following MCP integration details, classify it into ONE of these categories:
 {categories}
 
 Category Guidelines:
-- productivity: Task management, notes, project planning, document collaboration
-- communication: Messaging, email, team chat, video conferencing
+- email-calendar: Email, calendars, meeting scheduling
+- communication: Team chat, messaging, video calls, phone and SMS
+- tasks: To-do lists, project management, issue tracking, time tracking
+- files-notes: Documents, notes, spreadsheets, file storage, saved reading
+- productivity: Office work that fits none of the four above
+- social: Social networks and posting to them
+- sales: CRM, leads, outreach
+- marketing: Newsletters, campaigns, forms, SEO, ads
+- support: Help desks, customer chat, tickets from customers
+- finance: Payments, invoicing, accounting, banking, budgets
+- design: Design files, images, video, websites
 - developer: Code hosting, CI/CD, infrastructure, databases, API tools, deployment platforms
 - analytics: Data analysis, dashboards, business intelligence, metrics
-- finance: Payments, invoicing, accounting, transactions
 - ai-ml: AI model APIs, ML platforms, model hosting services
 - education: Learning platforms, academic research, courses, educational content
-- personal: Health, fitness, lifestyle, personal tracking
+- news: News, stories and discussion about them
+- places: Maps, weather, restaurants, local businesses, property, shopping
+- travel: Flights, hotels, trips
+- health: Medical, clinical, fitness, wellbeing
+- hr: Hiring, payroll, people operations
+- legal: Law, courts, contracts, compliance
+- personal: Home, hobbies, games, music, sports
 - capabilities: Agent capabilities - reasoning enhancements (thinking frameworks, problem-solving methods), web interaction tools (web search, URL fetching, browser automation), and other fundamental agent abilities. NOT for business services, infrastructure platforms, or domain-specific external APIs.
 - other: Anything that doesn't clearly fit the above
 

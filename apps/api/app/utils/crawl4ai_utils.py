@@ -26,7 +26,7 @@ from app.constants.search import (
     PAGE_READ_REASON_MAX_CHARS,
     PageReadOutcome,
 )
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from app.utils.concurrency import loop_bound_semaphore
 from app.utils.crawl_browser_run import BrowserRunCrawlerStrategy
 from app.utils.crawl_obscura import crawl_obscura
@@ -175,7 +175,7 @@ async def _close_crawler(crawler: AsyncWebCrawler, context_name: str) -> None:
 
 
 def _spawn_shielded_close(crawler: AsyncWebCrawler, context_name: str) -> asyncio.Task[None]:
-    return spawn_background_task(_close_crawler(crawler, context_name))
+    return spawn_background_task(_close_crawler(crawler, context_name), if_cut=IfCut.LOST)
 
 
 @asynccontextmanager

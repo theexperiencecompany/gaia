@@ -25,4 +25,4 @@ runs:
         target: obscura-bin
         outputs: type=local,dest=${{ runner.temp }}/obscura
         cache-from: type=gha,scope=obscura-bin
-        cache-to: type=gha,scope=obscura-bin,mode=min
+        cache-to: ${{ github.ref == 'refs/heads/master' && 'type=gha,scope=obscura-bin,mode=min' || '' }}

@@ -59,19 +59,19 @@ describe("the integrations banner", () => {
   });
 
   it("leads an admin without a Composio key to add one, with the other ways in as secondary", () => {
-    render(<IntegrationsBanner onAddMcpServer={vi.fn()} />);
+    render(<IntegrationsBanner view="mine" onAddMcpServer={vi.fn()} />);
 
     expect(screen.getAllByRole("heading")).toHaveLength(1);
     expect(linkTo(/add composio key/i)).toBe(SETUP_PATH);
     expect(
       screen.getByRole("button", { name: /add mcp server/i }),
     ).toBeTruthy();
-    expect(linkTo(/^marketplace$/i)).toBe("/marketplace");
+    expect(linkTo(/^marketplace$/i)).toBe("/integrations/marketplace");
   });
 
   it("opens the catalog for an admin whose instance has a key", () => {
     instance.composioKey = true;
-    render(<IntegrationsBanner onAddMcpServer={vi.fn()} />);
+    render(<IntegrationsBanner view="mine" onAddMcpServer={vi.fn()} />);
 
     expect(
       screen.getByRole("button", { name: /browse 1,600\+ apps/i }),
@@ -81,10 +81,17 @@ describe("the integrations banner", () => {
 
   it("offers a member the Marketplace, not instance setup", () => {
     user.role = "member";
-    render(<IntegrationsBanner onAddMcpServer={vi.fn()} />);
+    render(<IntegrationsBanner view="mine" onAddMcpServer={vi.fn()} />);
 
-    expect(linkTo(/browse marketplace/i)).toBe("/marketplace");
+    expect(linkTo(/browse marketplace/i)).toBe("/integrations/marketplace");
     expect(screen.queryByText(/composio/i)).toBeNull();
+  });
+
+  it("leads on from the marketplace inside the app to what the community published", () => {
+    user.role = "member";
+    render(<IntegrationsBanner view="marketplace" onAddMcpServer={vi.fn()} />);
+
+    expect(linkTo(/community apps/i)).toBe("/marketplace");
   });
 });
 

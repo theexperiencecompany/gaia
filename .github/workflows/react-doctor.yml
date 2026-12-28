@@ -55,6 +55,8 @@ concurrency:
 
 jobs:
   react-doctor:
+    # Skip title/body-only PR edits (keep base-branch retargets, pushes, syncs).
+    if: github.event_name != 'pull_request' || github.event.action != 'edited' || github.event.changes.base != ''
     # GitHub-hosted, not Blacksmith: 40 s of work billed a full Blacksmith
     # minute was 2,731 runs and $12.32 in Nov 2026. Its verdict can wait behind
     # the hosted backlog; nothing merges or deploys on it.
@@ -65,6 +67,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          fetch-tags: false
           filter: blob:none
 
       # v2 = 736abc183ac491b4e954fc6bedec3a9a1b73d38b (immutable pin: the

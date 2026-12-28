@@ -13,6 +13,7 @@ import { memoryApi } from "@/features/memory/api/memoryApi";
 import { EditMemoryModal } from "@/features/memory/components/EditMemoryModal";
 import { MemoryRow } from "@/features/memory/components/MemoryRow";
 import { useMemoryActions } from "@/features/memory/hooks/useMemoryActions";
+import { useOnMemoriesImported } from "@/features/memory/hooks/useOnMemoriesImported";
 import { cn } from "@/lib/utils";
 
 interface MemoryTreeProps {
@@ -37,6 +38,8 @@ export function MemoryTree({ onChanged }: MemoryTreeProps) {
   useEffect(() => {
     fetchTree();
   }, [fetchTree]);
+
+  useOnMemoriesImported(fetchTree);
 
   const handleChanged = useCallback(() => {
     fetchTree();

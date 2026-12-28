@@ -189,6 +189,8 @@ COOLIFY_SECRETS = {
     "SANDBOX_EXECUTE_TOKEN_SECRET": "${SERVICE_PASSWORD_64_SANDBOXEXECUTETOKEN}",
     "INSTANCE_SECRET": "${SERVICE_PASSWORD_64_INSTANCE}",
     "INTERNAL_API_TOKEN": "${SERVICE_PASSWORD_64_INTERNALAPI}",
+    # base64 of 32 random bytes: the API's key ring decodes it as a Fernet key.
+    "MCP_ENCRYPTION_KEY": "${SERVICE_REALBASE64_32_MCPENCRYPTION}",
 }
 
 #: What `gaia up` writes into apps/api/.env for a self-host install, with the
@@ -261,6 +263,8 @@ def _coolify_service(name: str, service: YamlMap, shared_env: Anchored) -> YamlM
             **service["healthcheck"],
             "test": Flow(service["healthcheck"]["test"]),
         }
+    if "stop_grace_period" in service:
+        out["stop_grace_period"] = service["stop_grace_period"]
     if service.get("restart") == ONE_SHOT_RESTART:
         # Coolify restarts every service unless told not to, and counts an exited one as down.
         out["restart"] = ONE_SHOT_RESTART

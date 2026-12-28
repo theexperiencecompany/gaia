@@ -25,6 +25,7 @@ import { marketplacePath } from "@/features/integrations/lib/marketplaceSlug";
 import {
   getAllCommunityIntegrations,
   getNativeIntegrations,
+  getWrittenPages,
 } from "@/features/integrations/lib/serverMarketplaceApi";
 import { CONFIG as BEST_AI_ASSISTANT_CONFIG } from "@/features/landing/data/bestAssistants/best-ai-assistant";
 import { CONFIG as BEST_AI_CALENDAR_ASSISTANT_CONFIG } from "@/features/landing/data/bestAssistants/best-ai-calendar-assistant";
@@ -254,9 +255,10 @@ const STATIC_PAGES: Readonly<Record<string, () => Promise<string> | string>> = {
   },
   marketplace: async () => {
     const { title, description } = copyFor("/marketplace");
-    const [native, community] = await Promise.all([
+    const [native, community, written] = await Promise.all([
       getNativeIntegrations(),
       getAllCommunityIntegrations(),
+      getWrittenPages(),
     ]);
     const sections = new Map<
       string,
@@ -265,7 +267,7 @@ const STATIC_PAGES: Readonly<Record<string, () => Promise<string> | string>> = {
         items: { name: string; slug: string; description: string }[];
       }
     >();
-    for (const page of marketplaceDirectoryPages(native, community)) {
+    for (const page of marketplaceDirectoryPages(native, community, written)) {
       for (const section of page.sections) {
         const current = sections.get(section.id);
         if (current) {

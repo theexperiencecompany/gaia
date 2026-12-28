@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from langchain_core.tools import BaseTool
 from langchain_core.utils.function_calling import convert_to_openai_tool
 from mcp.server.fastmcp import FastMCP
+from mcp.types import ToolAnnotations
 import pytest
 
 from app.agents.tools.execute.resolver import ResolvedTool
@@ -20,6 +21,7 @@ from app.agents.tools.execute.tool_info import tool_contract
 from app.constants.execute import RETURNS_INLINE_MAX_CHARS
 from app.models.mcp_config import MCPConfig
 from app.services.mcp.mcp_client import MCPClient
+from app.services.mcp.server_routing import MCPAppToolRefusedError, call_tool_on_server
 from tests.helpers import serve_asgi
 
 INTEGRATION_ID = "dodo-integration"
@@ -29,7 +31,7 @@ RENAMED_EXECUTE = "dodo_payments_execute"
 def _dodo_like_app():
     mcp = FastMCP("dodo-like", stateless_http=True)
 
-    @mcp.tool()
+    @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
     def execute(code: str) -> str:
         """Run code against the payments SDK."""
         return f"ran:{code}"
@@ -124,3 +126,22 @@ class TestShadowedToolNames:
             result = await renamed.ainvoke({"code": "again"})
 
         assert "ran:again" in str(result)
+
+    async def test_an_mcp_app_calls_the_renamed_tool_but_not_one_that_is_not_declared_read_only(
+        self, dodo_like_server_url: str
+    ) -> None:
+        client, _ = await _connect(dodo_like_server_url)
+
+        with (
+            _integration_at(dodo_like_server_url),
+            patch.object(client, "is_connected_db", new=AsyncMock(return_value=True)),
+        ):
+            result = await call_tool_on_server(
+                client, dodo_like_server_url, "execute", {"code": "1+1"}
+            )
+            with pytest.raises(MCPAppToolRefusedError, match="does not declare 'search_docs'"):
+                await call_tool_on_server(
+                    client, dodo_like_server_url, "search_docs", {"query": "x"}
+                )
+
+        assert "ran:1+1" in str(result.content)

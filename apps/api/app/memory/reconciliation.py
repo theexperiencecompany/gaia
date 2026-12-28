@@ -12,11 +12,17 @@ alone never auto-drops a fact, so an update is never silently lost.
 import asyncio
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+import math
 import re
 
+import numpy as np
+
 from app.constants.memory import (
+    INGEST_DB_CONCURRENCY,
     RECONCILE_CANDIDATES,
+    REPEAT_CANDIDATES,
     EmbeddingModel,
+    MemoryShelfLife,
     ReconcileOutcome,
 )
 from app.db.tables.memory import MemoryRecord
@@ -43,6 +49,57 @@ class ReconciledFact:
     target_memory_id: str | None = None
 
 
+async def drop_repeats(
+    user_id: str, facts: list[ExtractedFact], embeddings: list[list[float]]
+) -> tuple[list[ExtractedFact], list[list[float]]]:
+    """Keep the first of the facts that say the same thing, for as long as any of them lasts.
+
+    For facts extracted apart: neither the extractor nor the store has seen them side by side.
+    Only a repeat goes. One list has no newer half, so a fact it "updates" is another fact.
+    """
+    if len(facts) < 2:
+        return facts, embeddings
+    vectors = np.asarray(embeddings)
+    vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)
+    similarities = vectors @ vectors.T
+
+    asked: list[int] = []
+    pairs: list[tuple[ExtractedFact, list[SimilarMemory]]] = []
+    for index, fact in enumerate(facts):
+        closest = np.argsort(-similarities[index, :index])[:REPEAT_CANDIDATES]
+        earlier = [
+            SimilarMemory(
+                id=str(other),
+                content=facts[other].content,
+                age_days=0,
+                happened_on=facts[other].happened_on,
+            )
+            for other in closest.tolist()
+            if similarities[index, other] >= active_model().same_item_similarity
+        ]
+        if earlier:
+            asked.append(index)
+            pairs.append((fact, earlier))
+    if not pairs:
+        return facts, embeddings
+
+    batch = await reconcile_facts(pairs, user_id=user_id)
+    kept = dict(enumerate(facts))
+    said_by: dict[int, int] = {}
+    for index, (fact, earlier), decision in zip(asked, pairs, batch.decisions, strict=True):
+        target = decision.target_memory_id
+        if decision.decision is not ReconcileOutcome.DUPLICATE or target not in {
+            one.id for one in earlier
+        }:
+            continue
+        first = said_by.get(int(target), int(target))
+        said_by[index] = first
+        del kept[index]
+        if fact.shelf_life is MemoryShelfLife.DURABLE:
+            kept[first] = kept[first].model_copy(update={"shelf_life": fact.shelf_life})
+    return list(kept.values()), [embeddings[index] for index in kept]
+
+
 async def reconcile(
     user_id: str,
     facts: list[ExtractedFact],
@@ -60,12 +117,16 @@ async def reconcile(
     stated_at = stated_at or datetime.now(UTC)
 
     model = active_model().name
-    similar_lists = await asyncio.gather(
+    share = math.ceil(len(embeddings) / INGEST_DB_CONCURRENCY)
+    shares = await asyncio.gather(
         *(
-            memory_vectors.nearest_memories(user_id, model, embedding, RECONCILE_CANDIDATES)
-            for embedding in embeddings
+            memory_vectors.nearest_to_each(
+                user_id, model, embeddings[start : start + share], RECONCILE_CANDIDATES
+            )
+            for start in range(0, len(embeddings), share)
         )
     )
+    similar_lists = [similar for found in shares for similar in found]
 
     results: list[ReconciledFact | None] = [None] * len(facts)
     ambiguous: list[tuple[int, list[tuple[MemoryRecord, float]]]] = []
@@ -129,7 +190,7 @@ async def _reconcile_ambiguous(
     *,
     stated_at: datetime,
 ) -> dict[int, ReconciledFact]:
-    """Resolve the close-match band: exact-text duplicates cheaply, the rest via one LLM call."""
+    """Resolve the close-match band: exact-text duplicates cheaply, the rest via the LLM."""
     model = active_model()
     now = datetime.now(UTC)
 

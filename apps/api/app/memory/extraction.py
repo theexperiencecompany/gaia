@@ -5,6 +5,7 @@ extraction raises, so the caller retries the transcript instead of recording it 
 learned; a failed reconcile degrades to all-NEW decisions, which loses nothing.
 """
 
+import asyncio
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import TypeVar
@@ -20,6 +21,7 @@ from app.constants.memory import (
     EXTRACTION_TRANSCRIPT_HEAD_CHARS,
     EXTRACTION_TRANSCRIPT_MAX_CHARS,
     EXTRACTION_TRANSCRIPT_TAIL_CHARS,
+    RECONCILE_FACTS_PER_CALL,
     ReconcileOutcome,
 )
 from app.memory.prompts import (
@@ -398,12 +400,31 @@ async def reconcile_facts(
 ) -> ReconcileBatchResult:
     """Decide how each new fact relates to its similar existing memories.
 
-    One batched LLM call for all facts. On total failure every fact is
-    treated as NEW — never raises into callers.
+    Each fact is decided on its own candidates, so a long list is split over
+    calls made at once. A call that fails leaves its facts NEW, and never raises.
     """
-    if not pairs:
-        return ReconcileBatchResult()
+    batches = [
+        pairs[start : start + RECONCILE_FACTS_PER_CALL]
+        for start in range(0, len(pairs), RECONCILE_FACTS_PER_CALL)
+    ]
+    decided = await asyncio.gather(*(_reconcile_batch(batch, user_id=user_id) for batch in batches))
+    return ReconcileBatchResult(
+        decisions=[
+            decision.model_copy(
+                update={
+                    "new_fact_index": index * RECONCILE_FACTS_PER_CALL + decision.new_fact_index
+                }
+            )
+            for index, decisions in enumerate(decided)
+            for decision in decisions
+        ]
+    )
 
+
+async def _reconcile_batch(
+    pairs: list[tuple[ExtractedFact, list[SimilarMemory]]], *, user_id: str
+) -> list[ReconcileDecision]:
+    """Decide one call's worth of facts, one decision each and in their order."""
     result = await _invoke_structured(
         ReconcileBatchResult,
         [
@@ -420,7 +441,7 @@ async def reconcile_facts(
             fact_count=len(pairs),
             fallback="all_new",
         )
-        return _all_new_decisions(len(pairs))
+        return _all_new_decisions(len(pairs)).decisions
 
     # Normalize: one decision per fact, indexed 0..n-1; anything the LLM
     # missed or pointed out of range defaults to NEW.
@@ -429,8 +450,7 @@ async def reconcile_facts(
         for decision in result.decisions
         if 0 <= decision.new_fact_index < len(pairs)
     }
-    decisions = [
+    return [
         by_index.get(index, ReconcileDecision(new_fact_index=index, decision=ReconcileOutcome.NEW))
         for index in range(len(pairs))
     ]
-    return ReconcileBatchResult(decisions=decisions)

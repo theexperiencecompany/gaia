@@ -1,16 +1,18 @@
-"""The integration catalogue a pod serves, and the integrations row every id in it needs."""
+"""The integration catalogue a pod serves."""
 
-from app.config.oauth_config import known_integrations
-from app.db.repositories.integrations import integration_repository
+from app.config.settings import settings
 from app.services.composio.instance_toolkits import load_instance_toolkits
 from app.services.composio.user_toolkits import load_user_toolkits
+from app.services.integrations.catalogue_sync import sync_catalogue
 
 
 async def load_integration_catalogue() -> None:
-    """Load the instance toolkits, then the user toolkits that may not shadow them, then register every id.
+    """Load the instance toolkits, then the user toolkits that may not shadow them.
 
-    A pod registers each id it can resolve before it serves, so a user record naming one never misses its row.
+    The release step has written every app's row by now; a development database, which has no
+    release step, is brought up to date here, as its schema is.
     """
     await load_instance_toolkits()
     await load_user_toolkits()
-    await integration_repository.register_platform(known_integrations())
+    if settings.deployment.migrates_on_boot:
+        await sync_catalogue()

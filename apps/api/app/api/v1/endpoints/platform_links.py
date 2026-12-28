@@ -1,14 +1,16 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from app.api.v1.dependencies.oauth_dependencies import get_current_user
 from app.api.v1.middleware.client_type import request_connect_entry
-from app.constants.cache import PLATFORM_LINK_TOKEN_PREFIX
+from app.constants.cache import PLATFORM_LINK_CODE_TTL, PLATFORM_LINK_TOKEN_PREFIX
 from app.constants.integrations import ConnectEntry
 from app.constants.platform_links import (
     CHAT_LINK_PLATFORMS,
     PLATFORM_LINK_CODE_FEATURE_KEY,
+    SETTINGS_HANDOFF_MESSAGE,
+    LinkCodeOrigin,
     Platform,
 )
 from app.db.redis import redis_cache
@@ -25,7 +27,7 @@ from app.models.platform_models import (
     MintPlatformLinkCodeResponse,
     PlatformConversationResponse,
 )
-from app.models.user_models import AuthenticatedUser
+from app.models.user_models import AuthenticatedUser, OnboardingPreferences
 from app.schemas.errors import error_responses
 from app.services.account_fs import schedule_account_sync
 from app.services.analytics_service import capture
@@ -78,23 +80,29 @@ async def get_platform_links(
 @router.post("/code", responses=error_responses({401: NOT_AUTHENTICATED}))
 async def mint_link_code(
     current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    origin: Annotated[
+        LinkCodeOrigin, Query(description="The screen that asks for the code")
+    ] = LinkCodeOrigin.ONBOARDING,
 ) -> MintPlatformLinkCodeResponse:
     """Mint a single-use code that links the user on their first bot message.
 
-    The code carries the opening message composed from their onboarding answers,
+    An onboarding code carries the opening message composed from their answers,
     so the platform they pick starts a real conversation instead of asking them
-    to type /auth.
+    to type /auth. A settings code only links: GAIA does not introduce itself again.
     """
     user_id = current_user.user_id
-    log.set(user={"id": user_id}, operation="mint_platform_link_code")
+    log.set(user={"id": user_id}, operation="mint_platform_link_code", origin=origin.value)
 
     await enforce_rate_limit(user_id, PLATFORM_LINK_CODE_FEATURE_KEY)
 
-    status = await get_user_onboarding_status(user_id)
-    # The prewritten WhatsApp/iMessage text is still the user's own opener, so it
-    # is composed here; GAIA's side of the first contact is composed at redeem.
-    first_message = compose_first_message(status.preferences)
-    code = await mint_platform_link_code(user_id, status.preferences)
+    preferences: OnboardingPreferences | None = None
+    first_message = SETTINGS_HANDOFF_MESSAGE
+    if origin is LinkCodeOrigin.ONBOARDING:
+        # The prewritten WhatsApp/iMessage text is still the user's own opener, so it
+        # is composed here; GAIA's side of the first contact is composed at redeem.
+        preferences = (await get_user_onboarding_status(user_id)).preferences
+        first_message = compose_first_message(preferences)
+    code = await mint_platform_link_code(user_id, preferences)
 
     # The code is the credential — the audit names the actor and the outcome,
     # never the code itself.
@@ -102,6 +110,7 @@ async def mint_link_code(
     log.set(outcome="success")
     return MintPlatformLinkCodeResponse(
         code=code,
+        expires_in=PLATFORM_LINK_CODE_TTL,
         first_message=first_message,
         handoff_text=build_handoff_text(first_message, code),
         links=build_handoff_links(code, first_message),

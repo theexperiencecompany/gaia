@@ -1,7 +1,8 @@
 "use client";
 
 import { Chip } from "@heroui/react";
-import { getCategoryLabel } from "@shared/integrations";
+import { ALL_CATEGORIES, getCategoryLabel } from "@shared/integrations";
+import { CategoryRow } from "./CategoryRow";
 
 interface CategoryFilterProps {
   categories: string[];
@@ -14,14 +15,13 @@ export function CategoryFilter({
   selectedCategory,
   onCategoryChange,
 }: Readonly<CategoryFilterProps>) {
-  // Add "all" as the first option
-  const allCategories = ["all", ...categories];
-
   return (
-    <div className="flex flex-wrap gap-2">
-      {allCategories.map((category) => (
+    <CategoryRow
+      categories={[ALL_CATEGORIES, ...categories]}
+      selected={selectedCategory}
+    >
+      {(category) => (
         <Chip
-          key={category}
           variant={selectedCategory === category ? "primary" : "soft"}
           color={selectedCategory === category ? "accent" : "default"}
           className="cursor-pointer transition-colors duration-200"
@@ -29,7 +29,7 @@ export function CategoryFilter({
         >
           {getCategoryLabel(category)}
         </Chip>
-      ))}
-    </div>
+      )}
+    </CategoryRow>
   );
 }

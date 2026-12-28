@@ -1724,15 +1724,7 @@
       "nth": 0
     }
   ],
-  "/settings/devices/approve?code": [
-    {
-      "kind": "toggle",
-      "action": "click",
-      "role": "button",
-      "name": "Approve device",
-      "nth": 0
-    }
-  ],
+  "/settings/devices/approve?code": [],
   "/settings/experimental": [],
   "/settings/instructions": [],
   "/settings/integrations-setup": [],

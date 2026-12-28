@@ -4,6 +4,8 @@ A one-off process of the new image that finishes before that image serves: GAIA 
 it as a Swarm job before the stack rolls (scripts/ci/deploy.sh migrate); the self-host
 compose runs it before the API and worker start.
 
+Every --apply also writes the app catalogue's changed rows (catalogue_sync), whichever steps are done.
+
 With --apply it first brings Alembic's schema and LangGraph's tables to this release and re-asserts
 every role's session timeouts (app/db/role_timeouts.py); it is the only process that runs DDL
 outside development, so only it needs a role that may. Dry run unless
@@ -30,7 +32,11 @@ from app.db.role_timeouts import LOGIN_ROLE, apply_role_timeouts, role_timeouts
 from app.db.schema_migrations import not_valid_constraints, validate_constraints
 from app.db.schema_release import migrate_schema
 from app.db.vector.memory_fill import fill_memory_vectors
+from app.db.vector.memory_vectors import fill_short_vectors
 from app.memory.chat_index import index_missing_chats
+from app.services.composio.instance_toolkits import load_instance_toolkits
+from app.services.composio.user_toolkits import load_user_toolkits
+from app.services.integrations.catalogue_sync import sync_catalogue
 from app.services.workflow.scheduler import workflow_scheduler
 from scripts._cli import apply_requested
 from scripts.backfill_last_active_at import backfill as backfill_last_active_at
@@ -40,11 +46,22 @@ from scripts.drain_browser_jobs import migrate as drain_browser_jobs
 from scripts.provision_daily_briefings import rollout as provision_daily_briefings
 from scripts.reindex_vectors import run as fill_user_vectors
 
+#: Rows per transaction: each reads a 6 kB vector stored out of line.
+SHORT_VECTOR_BATCH = 500
+
 
 async def index_past_chats(*, apply: bool) -> None:
     """Build the chat search index from the conversation log, before the release that reads it serves."""
     if apply:
         print(f"  {await index_missing_chats()} passages written")
+
+
+async def fill_short_memory_vectors(*, apply: bool) -> None:
+    """Give every memory stored before the column existed the short vector searches rank by."""
+    written = 0
+    while apply and (batch := await fill_short_vectors(batch=SHORT_VECTOR_BATCH)):
+        written += batch
+    print(f"  {written} short vectors written")
 
 
 async def validate_not_valid_constraints(*, apply: bool) -> None:
@@ -102,6 +119,7 @@ POST_DEPLOY_STEPS: tuple[tuple[str, Callable[..., Awaitable[object]]], ...] = (
     ("fill_user_vectors", fill_user_vectors),
     ("drain_browser_jobs", drain_browser_jobs),
     ("clear_default_reminder_cutoffs", clear_default_reminder_cutoffs),
+    ("fill_short_memory_vectors", fill_short_memory_vectors),
 )
 
 
@@ -138,6 +156,10 @@ async def release(apply: bool) -> list[str]:
         await set_role_timeouts()
     # The steps read Postgres and the embedders through the lazy providers, which only a boot registers.
     boot_process()
+    if apply:
+        await load_instance_toolkits()
+        await load_user_toolkits()
+        print(f"  {await sync_catalogue()} app rows written")
     await workflow_scheduler.initialize()
     try:
         return await run_post_deploy(apply)

@@ -55,17 +55,20 @@ jobs:
       # with neither, fall back to the version in package.json (build-only check).
       - name: Set version from tag
         shell: bash
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
-          TAG="${{ github.event.release.tag_name || inputs.tag }}"
           if [ -n "$TAG" ]; then
-            # Strip component prefix (e.g., 'desktop-v0.11.0' -> '0.11.0')
-            VERSION="${TAG#*-v}"
-            # Fallback: if tag is just 'v0.11.0' format, strip the 'v'
-            VERSION="${VERSION#v}"
+            TAG_PATTERN='^desktop-v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+            if ! [[ "$TAG" =~ $TAG_PATTERN ]]; then
+              echo "::error::The release tag must look like desktop-v0.11.0."
+              exit 1
+            fi
+            export VERSION="${TAG#desktop-v}"
             echo "Setting desktop version to: $VERSION"
             cd apps/desktop
             # Update version in package.json using node
-            node -e "const pkg = require('./package.json'); pkg.version = '$VERSION'; require('fs').writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');"
+            node -e 'const pkg = require("./package.json"); pkg.version = process.env.VERSION; require("fs").writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");'
             UPDATED_VERSION="$(node -p 'require("./package.json").version')"
             echo "Updated package.json version to: $UPDATED_VERSION"
           else

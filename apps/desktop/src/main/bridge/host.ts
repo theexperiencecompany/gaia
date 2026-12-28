@@ -35,6 +35,7 @@ import {
 } from "@gaia/shared/bridge-core";
 import { app, session } from "electron";
 import { getApiOrigin } from "../api-origin";
+import { confirmServer } from "./confirm-server";
 import { resolveLoginShellPath } from "./env";
 
 /** Backend REST prefix — the device endpoints live under `<origin>/api/v1`. */
@@ -201,7 +202,13 @@ export class BridgeHost {
     });
   }
 
+  /** Save and connect a server once the user approves it. The only way a command, address or
+   * folder enters the config here, so no caller can skip the question.
+   *
+   * @throws Error when the user does not approve it. */
   async addServer(config: ServerConfig): Promise<void> {
+    this.configureStateDir();
+    await confirmServer(config);
     // Save immediately and mark "connecting"; test + cloud-register run in
     // the background (connectServer) so the card returns at once. A bad
     // command (e.g. `npm` for `npx`) surfaces as "error" with retry, not a hang.

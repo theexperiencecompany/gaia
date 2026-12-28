@@ -115,7 +115,7 @@ class TestProxyToolCall:
                 },
             )
         assert resp.status_code == 500
-        assert "Tool call failed" in resp.json()["message"]
+        assert resp.json()["message"] == "Tool call failed"
 
     async def test_a_tool_name_outside_the_mcp_charset_is_refused_before_the_call(
         self, client: AsyncClient
@@ -210,7 +210,7 @@ class TestProxyResourcesList:
                 json={"server_url": "https://example.com/mcp"},
             )
         assert resp.status_code == 500
-        assert "resources/list failed" in resp.json()["message"]
+        assert resp.json()["message"] == "resources/list failed"
 
     async def test_resources_list_requires_auth(self, unauthed_client: AsyncClient) -> None:
         resp = await unauthed_client.post(
@@ -292,6 +292,7 @@ class TestProxyResourceTemplatesList:
                 json={"server_url": "https://example.com/mcp"},
             )
         assert resp.status_code == 500
+        assert resp.json()["message"] == "resources/templates/list failed"
 
     async def test_templates_list_requires_auth(self, unauthed_client: AsyncClient) -> None:
         resp = await unauthed_client.post(
@@ -351,7 +352,7 @@ class TestProxyResourceRead:
                 },
             )
         assert resp.status_code == 500
-        assert "resources/read failed" in resp.json()["message"]
+        assert resp.json()["message"] == "resources/read failed"
 
     async def test_resource_read_validation_error(self, client: AsyncClient) -> None:
         resp = await client.post(f"{API}/proxy/resources/read", json={})
@@ -427,7 +428,7 @@ class TestProxyPromptsList:
                 json={"server_url": "https://example.com/mcp"},
             )
         assert resp.status_code == 500
-        assert "prompts/list failed" in resp.json()["message"]
+        assert resp.json()["message"] == "prompts/list failed"
 
     async def test_prompts_list_requires_auth(self, unauthed_client: AsyncClient) -> None:
         resp = await unauthed_client.post(

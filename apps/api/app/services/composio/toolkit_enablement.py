@@ -5,7 +5,7 @@ integration, which replaces creating one by hand in the Composio dashboard.
 Any other toolkit is also stored as an instance toolkit, so it joins the
 integration catalog with generic config.
 
-A user can also add a Composio-managed toolkit to their own account from chat;
+A user can also add a toolkit that needs no credential of ours to their own account;
 the first adder creates one shared definition, and an admin enabling the same
 toolkit later takes that definition over.
 """
@@ -25,7 +25,11 @@ from app.agents.tools.core.registry import get_tool_registry
 from app.config.oauth_config import OAUTH_INTEGRATIONS, get_integration_by_id
 from app.config.settings import settings
 from app.constants.cache import ALL_USERS_TOOLS_CACHE_PATTERN
-from app.constants.integrations import MAX_USER_ADDED_TOOLKITS, IntegrationStatus
+from app.constants.integrations import (
+    COMPOSIO_SELF_SERVE_SCHEMES,
+    MAX_USER_ADDED_TOOLKITS,
+    IntegrationStatus,
+)
 from app.constants.log_tags import LogTag
 from app.db.repositories.user_integrations import user_integration_repository
 from app.db.unit_of_work import unit_of_work
@@ -58,7 +62,7 @@ from app.services.composio.toolkit_catalog import (
 )
 from app.services.composio.user_toolkits import delete_user_toolkit, save_user_toolkit
 from app.services.integrations.user_integrations import add_user_integration
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from app.utils.errors import AppError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import (
@@ -81,12 +85,17 @@ class AuthPlan:
 
 
 def plan_auth(toolkit: ToolkitRetrieveResponse) -> AuthPlan:
-    """Prefer Composio's own app; otherwise the first scheme that needs sign-in, with its fields."""
+    """Prefer Composio's own app, then a sign-in that needs nothing from GAIA, then the first there is, with its fields."""
     managed = toolkit.composio_managed_auth_schemes or []
     if managed:
         scheme = _PREFERRED_MANAGED_SCHEME if _PREFERRED_MANAGED_SCHEME in managed else managed[0]
         return AuthPlan(scheme=scheme, composio_managed=True, fields=[])
-    detail = next((d for d in toolkit.auth_config_details or [] if d.mode != _NO_AUTH), None)
+    details = [d for d in toolkit.auth_config_details or [] if d.mode != _NO_AUTH]
+    self_serve = {d.mode: d for d in details if not d.fields.auth_config_creation.required}
+    detail = next(
+        (self_serve[scheme] for scheme in COMPOSIO_SELF_SERVE_SCHEMES if scheme in self_serve),
+        details[0] if details else None,
+    )
     if detail is None:
         return AuthPlan(scheme=None, composio_managed=False, fields=[])
     creation = detail.fields.auth_config_creation
@@ -140,13 +149,9 @@ def toolkit_credentials_refusal(toolkit_name: str) -> AppError:
     )
 
 
-def _managed_auth_options(name: str) -> AuthConfig:
-    return AuthConfigUnionMember0(type="use_composio_managed_auth", name=_auth_label(name))
-
-
 def _auth_options(name: str, plan: AuthPlan, credentials: dict[str, str]) -> AuthConfig:
     if plan.composio_managed:
-        return _managed_auth_options(name)
+        return AuthConfigUnionMember0(type="use_composio_managed_auth", name=_auth_label(name))
     missing = [
         f.display_name
         for f in plan.fields
@@ -296,7 +301,7 @@ async def enable_toolkit(
     integration = await enable()
     origin: Literal["code", "instance"] = "code" if code_integration is not None else "instance"
     if code_integration is None:
-        spawn_background_task(_index_toolkit_tools(integration))
+        spawn_background_task(_index_toolkit_tools(integration), if_cut=IfCut.LOST)
     log.set_ns(
         "composio_toolkit",
         slug=slug,
@@ -348,12 +353,12 @@ async def _refuse_over_user_cap(user_id: str) -> None:
 async def _define_user_toolkit(
     user_id: str, toolkit: ComposioToolkit
 ) -> tuple[OAuthIntegration, bool]:
-    """Create the shared definition for a Composio-managed toolkit; return it and whether this call made it."""
+    """Create the shared definition for a toolkit that needs no credential of ours; return it and whether this call made it."""
     plan = plan_auth(await _retrieve(toolkit.slug))
-    if not plan.composio_managed or plan.scheme is None:
+    if plan.scheme is None or any(field.required for field in plan.fields):
         raise toolkit_credentials_refusal(toolkit.name)
     auth_config_id = await _create_auth_config(
-        toolkit.slug, toolkit.name, _managed_auth_options(toolkit.name)
+        toolkit.slug, toolkit.name, _auth_options(toolkit.name, plan, {})
     )
     outcome = await save_user_toolkit(
         _toolkit_record(toolkit, plan.scheme), auth_config_id=auth_config_id, created_by=user_id
@@ -405,7 +410,7 @@ async def add_toolkit_for_user(user_id: str, slug: str) -> AddedToolkit:
 
     integration, created_definition = await add()
     if created_definition:
-        spawn_background_task(_index_toolkit_tools(integration))
+        spawn_background_task(_index_toolkit_tools(integration), if_cut=IfCut.LOST)
     capture(
         UserId(user_id),
         IntegrationToolkitAdded(

@@ -59,7 +59,7 @@ _SCANNED_PDF_NEEDS_OCR = (
 )
 
 
-def _chunk_markdown(markdown: str, max_chunk_chars: int = MAX_CHUNK_CHARS) -> list[str]:
+def chunk_markdown(markdown: str, max_chunk_chars: int = MAX_CHUNK_CHARS) -> list[str]:
     """Split flat Markdown into size-bounded chunks for summarization/embedding.
 
     MarkdownTextSplitter guarantees the size bound and prefers natural cut
@@ -202,7 +202,7 @@ class DocumentProcessor:
             asyncio.to_thread(local_document_parser.extract_office_document, data, suffix),
             timeout=LOCAL_EXTRACTION_TIMEOUT_SECONDS,
         )
-        chunks = _chunk_markdown(markdown)
+        chunks = chunk_markdown(markdown)
         return await self._summarize_chunks(chunks)
 
     async def _extract_pdf_chunks(self, data: bytes) -> list[str]:

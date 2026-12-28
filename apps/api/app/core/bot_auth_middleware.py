@@ -7,7 +7,7 @@ Supports two authentication methods:
 2. API key + platform headers (initial auth) - looks up user by platform ID
 
 This middleware sets request.state.user and request.state.authenticated,
-allowing bot requests to use the same endpoints as normal web auth.
+on the routes the bots call (BOT_AUTH_PATHS) and no others.
 """
 
 from collections.abc import Awaitable, Callable
@@ -17,10 +17,9 @@ from typing import override
 from fastapi import Request, Response
 from jwt import PyJWTError
 from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.types import ASGIApp
 
 from app.config.settings import settings
-from app.constants.auth import BOT_API_KEY_HEADER
+from app.constants.auth import BOT_API_KEY_HEADER, BOT_AUTH_PATHS
 from app.constants.cache import TEN_MINUTES_TTL
 from app.constants.log_tags import LogTag
 from app.db.redis import get_cache, set_cache
@@ -45,24 +44,11 @@ class BotAuthMiddleware(BaseHTTPMiddleware):
     On success, sets request.state.user and request.state.authenticated.
     """
 
-    def __init__(
-        self,
-        app: ASGIApp,
-        exclude_paths: list[str] | None = None,
-    ) -> None:
-        super().__init__(app)
-        self.exclude_paths = exclude_paths or [
-            "/docs",
-            "/redoc",
-            "/openapi.json",
-            "/health",
-        ]
-
     @override
     async def dispatch(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        if any(request.url.path.startswith(path) for path in self.exclude_paths):
+        if not BOT_AUTH_PATHS.fullmatch(request.url.path):
             return await call_next(request)
 
         # Skip if already authenticated by WorkOS middleware

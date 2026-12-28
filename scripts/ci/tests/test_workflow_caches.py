@@ -207,3 +207,18 @@ def test_wait_steps_never_carry_if_and_match_background_steps() -> None:
                     assert step["wait"] in bg_ids, (
                         f"{wf_name}:{job_name} waits on {step['wait']!r} with no preceding background step"
                     )
+
+
+def test_nextjs_and_obscura_caches_never_thrash_the_10gb_pool() -> None:
+    """restore-nextjs-cache must not key per run_id (300-800 MB/push), and build-obscura must save on master only."""
+    for step in _composite("restore-nextjs-cache"):
+        action = str(step.get("uses", "")).split("@")[0]
+        if action in ("actions/cache", "actions/cache/save"):
+            key = str(mapping(step.get("with") or {}).get("key", ""))
+            assert "github.run_id" not in key, (
+                "restore-nextjs-cache must use a daily bucket key, never github.run_id (evicts uv/fastembed/chromium)"
+            )
+    obscura_text = (GITHUB / "actions" / "build-obscura" / "action.yml").read_text()
+    assert MASTER in obscura_text, (
+        "build-obscura must guard GHA cache-to to master so PRs/batches do not thrash the 10 GB cache"
+    )
