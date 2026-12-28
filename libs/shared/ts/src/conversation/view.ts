@@ -1,3 +1,4 @@
+import type { WorkItem } from "../api/generated";
 import { applyReplyDelta, EMPTY_REPLY_DRAFT } from "./draft";
 import {
   DISPLAY_STATE,
@@ -16,7 +17,6 @@ import type {
 } from "./types";
 
 type DeltaFrame = Extract<ConversationFrame, { kind: "reply_delta" }>;
-type WorkItem = Extract<ScreenItem, { kind: "work" }>;
 
 export const EMPTY_CONVERSATION_VIEW: ConversationView = {
   items: [],
