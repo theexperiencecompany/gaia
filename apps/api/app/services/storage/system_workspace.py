@@ -25,11 +25,12 @@ from app.agents.workspace.system_files import SystemFile, system_files
 from app.constants.log_tags import LogTag
 from app.services.storage.juicefs import (
     JuiceFSUnavailable,
-    _host_base_and_rel,
     _mount_root,
     _require_mount,
     ensure_safe_path_id,
+    workspace_file,
 )
+from app.services.storage.workspace_path import WorkspacePath
 from shared.py.wide_events import log
 
 # Subdir under the JuiceFS root that holds the single shared copy.
@@ -72,6 +73,11 @@ def _prune_orphan_system_files(root: Path, files: list[SystemFile]) -> None:
         rel = existing.relative_to(root).as_posix()
         if rel != _SYSTEM_HASH_MARKER and rel not in expected:
             existing.unlink(missing_ok=True)
+
+
+def make_system_dir() -> None:
+    """Make the shared subtree's folder: a sandbox's mounts need it there even before it is filled."""
+    (_require_mount() / SYSTEM_SUBDIR).mkdir(exist_ok=True)
 
 
 async def ensure_system_subtree() -> bool:
@@ -130,31 +136,16 @@ def _link_target(rel_path: str) -> str:
     return f"{SANDBOX_SYSTEM_DIR}/{rel_path}"
 
 
-def _link_location(user_id: str, rel_path: str) -> Path:
-    """Host path where the per-user symlink for rel_path must be written.
-
-    Reuses _host_base_and_rel — the single source of the workspace-rel →
-    host-path routing (skill bodies live in the /skills/<uid> overlay subtree,
-    everything else under /users/<uid>) — so the symlink placement can never
-    disagree with where the read fast-path looks for the same file.
-    """
-    base, rel = _host_base_and_rel(user_id, rel_path)
-    return base / rel
-
-
-def _place_symlink(link: Path, target: str) -> bool:
+def _place_symlink(link: WorkspacePath, target: str) -> bool:
     """Create/refresh link -> target symlink, replacing any stale copy.
 
     Returns True if it created or changed the link, False if already correct.
     """
-    link.parent.mkdir(parents=True, exist_ok=True)
-    if link.is_symlink():
-        if link.readlink() == Path(target):
-            return False
-        link.unlink()
-    elif link.exists():
-        # A real per-user copy from the old (pre-symlink) materializer — drop it.
-        link.unlink()
+    link.parent.mkdir()
+    if link.is_symlink() and link.readlink() == target:
+        return False
+    # An older link, or a real per-user copy from the pre-symlink materializer.
+    link.unlink()
     link.symlink_to(target)
     return True
 
@@ -166,19 +157,16 @@ async def link_system_files_into_workspace(user_id: str) -> int:
     copy-writers transparently fall back to per-user copies. Raises
     ValueError on a user_id that isn't a single safe path component.
     """
-    # Checked first: _link_location joins user_id into the host path and
-    # _place_symlink unlinks whatever it finds, so an id like "../_system"
-    # would replace the ONE shared copy with an unrepairable self-symlink.
+    # Checked before the early return: an unsafe id is the caller's bug, mount or no mount.
     ensure_safe_path_id(user_id, label="user_id")
     if not system_subtree_available():
         return 0
 
     def _link() -> int:
-        _require_mount()
         changed = 0
         for f in system_files():
-            link = _link_location(user_id, f.rel_path)
-            if _place_symlink(link, _link_target(f.rel_path)):
+            # The routing the read fast-path uses, so a link is where it looks for the file.
+            if _place_symlink(workspace_file(user_id, f.rel_path), _link_target(f.rel_path)):
                 changed += 1
         return changed
 
@@ -193,5 +181,6 @@ __all__ = [
     "SYSTEM_SUBDIR",
     "ensure_system_subtree",
     "link_system_files_into_workspace",
+    "make_system_dir",
     "system_subtree_available",
 ]

@@ -21,6 +21,7 @@ import pytest
 from app.agents.workspace.skill_loader import load_builtin_skills, skills_by_subagent
 from app.agents.workspace.system_files import builtin_skill_rel_path
 from app.services.storage.sessions.skills import materialize_skills
+from app.services.storage.workspace_path import WorkspacePath
 
 pytestmark = pytest.mark.e2e
 
@@ -82,7 +83,7 @@ class TestPathContract:
         self, library, tmp_path: Path
     ):
         """The load-bearing test: a drift means the agent reads nothing and quietly falls back to generic behaviour with no error."""
-        materialize_skills(tmp_path, set())
+        materialize_skills(WorkspacePath(tmp_path), set())
 
         missing = [
             (skill.slug, str(builtin_skill_rel_path(skill)))
@@ -107,7 +108,7 @@ class TestPathContract:
 
     def test_a_materialized_skill_file_has_content(self, library, tmp_path: Path):
         """An empty file satisfies "the path exists" and teaches the agent nothing."""
-        materialize_skills(tmp_path, set())
+        materialize_skills(WorkspacePath(tmp_path), set())
 
         skill = self._integration_skills(library)[0]
 
@@ -123,25 +124,25 @@ class TestConnectedMarker:
     """
 
     def test_a_connected_integration_is_marked(self, tmp_path: Path):
-        materialize_skills(tmp_path, {"gmail"})
+        materialize_skills(WorkspacePath(tmp_path), {"gmail"})
 
         assert (tmp_path / "integrations" / "gmail" / "agent" / ".connected").is_file()
 
     def test_an_unconnected_integration_is_not_marked(self, tmp_path: Path):
-        materialize_skills(tmp_path, {"gmail"})
+        materialize_skills(WorkspacePath(tmp_path), {"gmail"})
 
         assert not (tmp_path / "integrations" / "googlecalendar" / "agent" / ".connected").exists()
 
     def test_disconnecting_clears_a_previously_set_marker(self, tmp_path: Path):
         """Re-materialization is how a disconnect takes effect — a stale marker keeps telling the agent it still has that integration."""
-        materialize_skills(tmp_path, {"gmail"})
-        materialize_skills(tmp_path, set())
+        materialize_skills(WorkspacePath(tmp_path), {"gmail"})
+        materialize_skills(WorkspacePath(tmp_path), set())
 
         assert not (tmp_path / "integrations" / "gmail" / "agent" / ".connected").exists()
 
     def test_the_catalog_survives_disconnection(self, tmp_path: Path):
         """Only the marker moves — deleting the bodies on disconnect would mean reconnecting has to rewrite everything."""
-        materialize_skills(tmp_path, {"gmail"})
-        materialize_skills(tmp_path, set())
+        materialize_skills(WorkspacePath(tmp_path), {"gmail"})
+        materialize_skills(WorkspacePath(tmp_path), set())
 
         assert list((tmp_path / "integrations" / "gmail" / "agent" / "skills").iterdir())

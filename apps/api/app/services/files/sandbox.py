@@ -53,7 +53,7 @@ async def _overwrite_read_only(user_id: str, conversation_id: str, relative_path
     """Make a prior read-only copy writable so a re-mirror can replace it."""
     prior = session_root(user_id, conversation_id) / relative_path
     with contextlib.suppress(Exception):
-        if prior.exists():
+        if await asyncio.to_thread(prior.exists):
             await chmod_path(prior, _WRITABLE)
 
 

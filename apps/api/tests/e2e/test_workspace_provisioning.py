@@ -31,6 +31,7 @@ from app.services.storage.system_workspace import (
     SYSTEM_SUBDIR,
     ensure_system_subtree,
 )
+from app.services.storage.workspace_path import WorkspacePath
 
 pytestmark = pytest.mark.e2e
 
@@ -124,7 +125,7 @@ def link_location(mount: Path, rel_path: str, user: str = USER) -> Path:
     """Where a system file's per-user pointer must land.
 
     Mirrors the skills/ overlay split by hand rather than importing
-    _host_base_and_rel: the point is to check the routing, and reusing the
+    workspace_file: the point is to check the routing, and reusing the
     routing function would only prove it agrees with itself.
     """
     if rel_path == "skills" or rel_path.startswith("skills/"):
@@ -152,7 +153,7 @@ class TestTheProvisionedTree:
         assert user_tree(bootstrapped).is_dir()
 
     async def test_every_system_file_gets_a_pointer_in_the_users_tree(self, bootstrapped: Path):
-        """system_files() and _link_location are computed independently and must agree on every path."""
+        """system_files() and workspace_file are computed independently and must agree on every path."""
         await lc.provision_user_workspace(USER)
 
         missing = [
@@ -250,7 +251,7 @@ class TestTheFallbackCopiesSurviveTheirOwnPruner:
     NESTED = ("scripts/build.sh", "templates/report.mjs")
 
     def test_nested_resources_survive_the_pass_that_wrote_them(self, tmp_path: Path):
-        materialize_skills(tmp_path, set())
+        materialize_skills(WorkspacePath(tmp_path), set())
         skill_dir = tmp_path / self.SKILL_DIR
 
         missing = [rel for rel in self.NESTED if not (skill_dir / rel).is_file()]
@@ -259,7 +260,7 @@ class TestTheFallbackCopiesSurviveTheirOwnPruner:
 
     def test_the_nested_resource_holds_the_shipped_content(self, tmp_path: Path):
         """Existence is not enough — an empty or truncated file still satisfies is_file()."""
-        materialize_skills(tmp_path, set())
+        materialize_skills(WorkspacePath(tmp_path), set())
         skill = next(s for s in skills_by_subagent()["docgen"] if s.slug == "create-docx")
         expected = dict(skill.resources)["templates/report.mjs"]
 
@@ -269,20 +270,20 @@ class TestTheFallbackCopiesSurviveTheirOwnPruner:
 
     def test_a_resource_that_left_the_manifest_is_removed(self, tmp_path: Path):
         """Control: without the pruner a renamed template would outlive the registry change forever."""
-        materialize_skills(tmp_path, set())
+        materialize_skills(WorkspacePath(tmp_path), set())
         stale = tmp_path / self.SKILL_DIR / "templates" / "retired.mjs"
         stale.write_text("a template that was renamed two releases ago")
 
-        materialize_skills(tmp_path, set())
+        materialize_skills(WorkspacePath(tmp_path), set())
 
         assert not stale.exists()
 
     def test_a_second_pass_rewrites_nothing_and_deletes_nothing(self, tmp_path: Path):
         """Provisioning re-runs on every connect/disconnect; a repeat pass must churn nothing."""
-        materialize_skills(tmp_path, set())
+        materialize_skills(WorkspacePath(tmp_path), set())
         before = {p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*") if p.is_file()}
 
-        written = materialize_skills(tmp_path, set())
+        written = materialize_skills(WorkspacePath(tmp_path), set())
         after = {p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*") if p.is_file()}
 
         assert written == 0

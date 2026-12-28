@@ -33,7 +33,7 @@ def _secret(monkeypatch: pytest.MonkeyPatch) -> None:
 def _mint_url(tmp_path: Path, filename: str = "report.pdf", **kwargs: Any) -> str:
     host = tmp_path / filename
     host.write_bytes(b"%PDF-1.4 x")
-    with patch(f"{MODULE}.resolve_user_file_sync", return_value=host):
+    with patch(f"{MODULE}.open_user_file", side_effect=lambda *_: host.open("rb")):
         return mint_share_url(user_id="u1", workspace_path=filename, **kwargs)
 
 
@@ -49,7 +49,7 @@ class TestMintShareUrl:
     ) -> None:
         host = tmp_path / "report.pdf"
         host.write_bytes(b"%PDF-1.4 x")
-        with patch(f"{MODULE}.resolve_user_file_sync", return_value=host) as res:
+        with patch(f"{MODULE}.open_user_file", side_effect=lambda *_: host.open("rb")) as res:
             url = mint_share_url(
                 user_id="u1",
                 workspace_path="/workspace/sessions/c/report.pdf",
@@ -63,7 +63,7 @@ class TestMintShareUrl:
     def test_missing_file_raises_before_minting(self, _secret: None) -> None:
         with (
             patch(
-                f"{MODULE}.resolve_user_file_sync",
+                f"{MODULE}.open_user_file",
                 side_effect=FileNotFoundError("gone"),
             ),
             pytest.raises(FileNotFoundError),
@@ -79,7 +79,7 @@ class TestMintShareUrl:
         host = tmp_path / "a.txt"
         host.write_bytes(b"x")
         with (
-            patch(f"{MODULE}.resolve_user_file_sync", return_value=host),
+            patch(f"{MODULE}.open_user_file", side_effect=lambda *_: host.open("rb")),
             pytest.raises(AppError, match="HTTPS") as exc,
         ):
             mint_share_url(user_id="u1", workspace_path="a.txt")
@@ -95,7 +95,7 @@ class TestMintShareUrl:
         monkeypatch.setattr(settings, "HOST", "https://api.example.com")
         host = tmp_path / "a.txt"
         host.write_bytes(b"x")
-        with patch(f"{MODULE}.resolve_user_file_sync", return_value=host):
+        with patch(f"{MODULE}.open_user_file", side_effect=lambda *_: host.open("rb")):
             url = mint_share_url(user_id="u1", workspace_path="a.txt")
         assert url.startswith("https://api.example.com/api/v1/files/s/")
 
@@ -107,7 +107,7 @@ class TestMintShareUrl:
         monkeypatch.setattr(settings, "HOST", "http://localhost:8000")
         host = tmp_path / "a.txt"
         host.write_bytes(b"x")
-        with patch(f"{MODULE}.resolve_user_file_sync", return_value=host):
+        with patch(f"{MODULE}.open_user_file", side_effect=lambda *_: host.open("rb")):
             url = mint_share_url(user_id="u1", workspace_path="a.txt")
         assert url.startswith("http://localhost:8000/api/v1/files/s/")
 
@@ -118,7 +118,7 @@ class TestMintShareUrl:
         host = tmp_path / "a.txt"
         host.write_bytes(b"x")
         with (
-            patch(f"{MODULE}.resolve_user_file_sync", return_value=host),
+            patch(f"{MODULE}.open_user_file", side_effect=lambda *_: host.open("rb")),
             pytest.raises(AppError, match="not configured"),
         ):
             mint_share_url(user_id="u1", workspace_path="a.txt")
@@ -130,7 +130,7 @@ class TestMintShareUrl:
         host = tmp_path / "a.txt"
         host.write_bytes(b"x")
         with (
-            patch(f"{MODULE}.resolve_user_file_sync", return_value=host),
+            patch(f"{MODULE}.open_user_file", side_effect=lambda *_: host.open("rb")),
             pytest.raises(AppError, match="not configured"),
         ):
             mint_share_url(user_id="u1", workspace_path="a.txt")
@@ -282,7 +282,7 @@ class TestRedeemShareGrant:
         host = tmp_path / "a.txt"
         host.write_bytes(b"x")
         with (
-            patch(f"{MODULE}.resolve_user_file_sync", return_value=host),
+            patch(f"{MODULE}.open_user_file", side_effect=lambda *_: host.open("rb")),
             pytest.raises(AppError, match="lifetime"),
         ):
             mint_share_url(user_id="u1", workspace_path="a.txt", ttl_seconds=-1)
@@ -290,7 +290,7 @@ class TestRedeemShareGrant:
     async def test_huge_ttl_clamps_to_max(self, _secret: None, tmp_path: Path) -> None:
         host = tmp_path / "a.txt"
         host.write_bytes(b"x")
-        with patch(f"{MODULE}.resolve_user_file_sync", return_value=host):
+        with patch(f"{MODULE}.open_user_file", side_effect=lambda *_: host.open("rb")):
             url = mint_share_url(user_id="u1", workspace_path="a.txt", ttl_seconds=10**9)
         payload = ShareGrantPayload.model_validate(_serializer().loads(_token_of(url)))
         assert payload.expires_at - time.time() <= SHARE_GRANT_MAX_TTL_SECONDS

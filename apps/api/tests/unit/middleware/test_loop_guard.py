@@ -48,6 +48,7 @@ from app.override.langgraph_bigtool.utils import State
 from app.services.hil.utils import GatedCall
 from shared.py.wide_events import log
 from tests.helpers import unchecked
+from tests.workspace_paths import in_workspace
 
 
 def _warnings(message: str) -> list[dict[str, Any]]:
@@ -1137,8 +1138,8 @@ def _workspace_read_setup(
 
 def _resolve_patch(target: Path) -> Any:
     return patch(
-        "app.agents.middleware.loop_guard.resolve_user_file",
-        AsyncMock(return_value=target),
+        "app.agents.middleware.loop_guard.workspace_file",
+        return_value=in_workspace(target),
     )
 
 
@@ -1223,20 +1224,20 @@ async def test_a_workspace_read_after_a_write_runs_again() -> None:
 
 async def test_read_fingerprint_needs_a_string_path() -> None:
     with (
-        patch("app.agents.middleware.loop_guard.resolve_user_file") as resolve,
+        patch("app.agents.middleware.loop_guard.workspace_file") as resolve,
         patch("app.agents.middleware.loop_guard.log") as mock_log,
     ):
         result = await LoopGuardMiddleware._read_fingerprint({"user_id": "u1"}, {"path": 123})
     assert result is None
-    resolve.assert_not_awaited()
+    resolve.assert_not_called()
     mock_log.warning.assert_not_called()
 
 
 async def test_read_fingerprint_needs_a_user() -> None:
-    with patch("app.agents.middleware.loop_guard.resolve_user_file") as resolve:
+    with patch("app.agents.middleware.loop_guard.workspace_file") as resolve:
         result = await LoopGuardMiddleware._read_fingerprint({}, {"path": "/workspace/x/canvas.md"})
     assert result is None
-    resolve.assert_not_awaited()
+    resolve.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -1265,8 +1266,8 @@ async def test_read_fingerprint_uses_the_runs_user_and_session(
     with (
         patch("app.agents.middleware.loop_guard.canonical_rel", wraps=canonical_rel) as canonical,
         patch(
-            "app.agents.middleware.loop_guard.resolve_user_file",
-            AsyncMock(return_value=target),
+            "app.agents.middleware.loop_guard.workspace_file",
+            return_value=in_workspace(target),
         ) as resolve,
     ):
         result = await LoopGuardMiddleware._read_fingerprint(

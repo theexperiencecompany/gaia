@@ -344,6 +344,22 @@ that names neither the symbol nor a constructor is not seen.
 
 ---
 
+## workspace-boundary
+
+**Rule:** under `app/`, only `app/services/storage/` (and the modules `MAY_NAME`
+lists with a reason) names the workspace volume's place on the host:
+`JUICEFS_HOST_MOUNT_PATH`, `_mount_root`, `_require_mount`. Only
+`app/services/storage/juicefs.py` makes a `WorkspacePath`.
+
+**Why:** a `WorkspacePath` resolves, checks and opens in one step and keeps the
+path inside the user's folder. A host path built beside it has none of that.
+
+**Fix:** take a `WorkspacePath` (`user_workspace_path`, `session_root`,
+`workspace_file`) and join to it with `/`; call its verbs (`open`, `write_bytes`,
+`iterdir`, `remove_tree`, …) instead of `open()`, `os` or `shutil`.
+
+---
+
 ## ignore-whys
 
 Not an AST rule — a config check on the root ``pyproject.toml``:

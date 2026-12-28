@@ -21,31 +21,33 @@ from app.services.conversation.work_artifacts import (
 )
 from app.services.storage import JuiceFSUnavailable
 from app.services.storage.sessions import artifacts as artifacts_module
+from app.services.storage.workspace_path import WorkspacePath
 from shared.py.conversation_wire import ToolDataEntry
 
 
 @pytest.fixture
-def session_base(tmp_path: Path, conversation: str) -> Callable[[str, str], Path]:
+def session_base(tmp_path: Path, conversation: str) -> Callable[[str, str], WorkspacePath]:
     """Point the conversation's session dir at a temp dir; any other session resolves to an empty one."""
     elsewhere = tmp_path / "elsewhere"
     (elsewhere / "artifacts").mkdir(parents=True)
     (tmp_path / "artifacts").mkdir()
 
-    def resolve(user_id: str, conversation_id: str) -> Path:
-        return tmp_path if (user_id, conversation_id) == (UID, conversation) else elsewhere
+    def resolve(user_id: str, conversation_id: str) -> WorkspacePath:
+        own = (user_id, conversation_id) == (UID, conversation)
+        return WorkspacePath(tmp_path if own else elsewhere)
 
     return resolve
 
 
 @pytest.fixture
 def tree(
-    session_base: Callable[[str, str], Path],
+    session_base: Callable[[str, str], WorkspacePath],
     monkeypatch: pytest.MonkeyPatch,
-    conversation: str,
+    tmp_path: Path,
 ) -> Path:
     """Install the temp-dir session resolver and return the conversation's artifacts/ dir."""
     monkeypatch.setattr(artifacts_module, "session_base", session_base)
-    return session_base(UID, conversation) / "artifacts"
+    return tmp_path / "artifacts"
 
 
 def _write(tree: Path, name: str, body: str, mtime: float) -> None:
@@ -63,7 +65,7 @@ def _carded(path: str) -> ToolDataEntry:
     return ToolDataEntry(tool_name=ARTIFACT_CARD, data={"event": "upsert", "path": path})
 
 
-def _offline_session_base(_user_id: str, _conversation_id: str) -> Path:
+def _offline_session_base(_user_id: str, _conversation_id: str) -> WorkspacePath:
     raise JuiceFSUnavailable("mount missing")
 
 
@@ -74,10 +76,10 @@ class _FlakyScan:
         self.failing = False
         self._real = os.scandir
 
-    def __call__(self, path: str) -> AbstractContextManager[Iterable[os.DirEntry[str]]]:
+    def __call__(self, folder: int) -> AbstractContextManager[Iterable[os.DirEntry[str]]]:
         if self.failing:
             raise OSError(errno.EIO, "Input/output error")
-        return self._real(path)
+        return self._real(folder)
 
 
 async def test_a_file_no_tool_carded_gets_a_card_once(conversation: str, tree: Path) -> None:
