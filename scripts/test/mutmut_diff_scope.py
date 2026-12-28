@@ -31,11 +31,11 @@ import warnings
 
 import mutmut
 from mutmut import __main__ as mutmut_main
+import mutmut_decorated_patch
 
-#: Compact JSON ``[[start, end], ...]`` of the module's changed line ranges.
-RANGES_ENV = "MUTMUT_CHANGED_RANGES"
-#: The module those ranges belong to, repo-relative as mutmut walks it.
-MODULE_ENV = "MUTMUT_SCOPED_MODULE"
+#: Compact JSON ``{module: [[start, end], ...]}``: each mutated module, repo-relative as mutmut
+#: walks it, and the changed lines to mutate in it.
+SCOPES_ENV = "MUTMUT_SCOPES"
 
 
 def _serial_create_mutants(_max_children: int) -> mutmut_main.MutantGenerationStats:
@@ -43,9 +43,9 @@ def _serial_create_mutants(_max_children: int) -> mutmut_main.MutantGenerationSt
 
     mutmut generates mutants in a ``multiprocessing.Pool``, and the workers only
     inherit ``_covered_lines`` under the fork start method — so the scoping would
-    apply on Linux CI and silently not on macOS (spawn). A run mutates exactly
-    one file (``source_paths`` is the single module under test), so the pool wins
-    nothing and dropping it makes the scoping platform-independent.
+    apply on Linux CI and silently not on macOS (spawn). A run mutates one file, or
+    a local batch's few, each in well under a second, so the pool wins nothing and
+    dropping it makes the scoping platform-independent.
 
     ``_max_children`` sizes that pool and is therefore unused here; mutmut passes
     it positionally, so the name is free to say so.
@@ -54,6 +54,7 @@ def _serial_create_mutants(_max_children: int) -> mutmut_main.MutantGenerationSt
     """
     stats = mutmut_main.MutantGenerationStats()
     for path in mutmut_main.walk_source_files():
+        mutmut_decorated_patch.start_module()
         result = mutmut_main.create_file_mutants(path)
         for warning in result.warnings:
             warnings.warn(warning, stacklevel=2)
@@ -71,17 +72,17 @@ def _serial_create_mutants(_max_children: int) -> mutmut_main.MutantGenerationSt
 
 
 def apply() -> None:
-    raw_ranges, module = os.environ.get(RANGES_ENV), os.environ.get(MODULE_ENV)
-    if not raw_ranges or not module:
+    raw = os.environ.get(SCOPES_ENV)
+    if not raw:
         return
-    ranges = json.loads(raw_ranges)
-    if not ranges:
-        return
-
     # The key must match what mutmut looks up: code_coverage builds it as the
     # absolute path of the file inside the mutants/ tree.
-    key = str((Path("mutants") / module).absolute())
-    mutmut._covered_lines = {key: {line for start, end in ranges for line in range(start, end + 1)}}
+    mutmut._covered_lines = {
+        str((Path("mutants") / module).absolute()): {
+            line for start, end in ranges for line in range(start, end + 1)
+        }
+        for module, ranges in json.loads(raw).items()
+    }
     vars(mutmut_main)["create_mutants"] = _serial_create_mutants
 
 

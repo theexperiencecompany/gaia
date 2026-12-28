@@ -124,9 +124,15 @@ MutationVisitor._skip_node_and_children = _skip_node_and_children
 # cast(T, x) returns x whatever T is, so no test can catch a mutant of T, and one that nothing
 # catches runs every mapped test to the end (postgres_base.py spent its whole 720 s cap on seven).
 _cast_types: set[cst.CSTNode] = set()
-# One process mutates one module; typing_cast is what the SQLAlchemy modules import typing's as.
-_typing_cast_names = {"cast", "typing_cast"}
+# typing_cast is what the SQLAlchemy modules import typing's as.
+_TYPING_CASTS = frozenset({"cast", "typing_cast"})
+_typing_cast_names = set(_TYPING_CASTS)
 _create_all_mutations = MutationVisitor._create_mutations
+
+
+def start_module() -> None:
+    """Forget what the last module imported: whether cast is typing's is one module's own fact."""
+    _typing_cast_names.update(_TYPING_CASTS)
 
 
 def _create_mutations(self: MutationVisitor, node: cst.CSTNode) -> None:

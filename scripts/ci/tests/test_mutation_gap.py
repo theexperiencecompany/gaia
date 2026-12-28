@@ -55,7 +55,7 @@ def workdir(tmp_path: Path) -> Path:
     request = mutation.ModuleRequest(
         module="m.py", testfiles=("test_m.py",), ranges="[[2,2]]", scope="[[2,2]]"
     )
-    mutation.configure_mutmut(request, tmp_path)
+    mutation.configure_mutmut([request], tmp_path)
     return tmp_path
 
 

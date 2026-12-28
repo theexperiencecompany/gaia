@@ -44,7 +44,7 @@ def gap(tmp_path_factory: pytest.TempPathFactory) -> Iterator[ModuleType]:
     request = mutation.ModuleRequest(
         module="sample.py", testfiles=("t.py",), ranges="[[1,1]]", scope="[[1,1]]"
     )
-    mutation.configure_mutmut(request, workdir)
+    mutation.configure_mutmut([request], workdir)
     with pytest.MonkeyPatch.context() as patch:
         patch.chdir(workdir)
         yield _load("mutation_gap", CI_DIR / "lib" / "mutation_gap.py")

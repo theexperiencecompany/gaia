@@ -79,11 +79,11 @@ def test_preparation_time_comes_out_of_mutmuts_cap(
     clock = [1000.0]
     remaining: list[float] = []
 
-    def slow_copy(_request: mutation.ModuleRequest, _workdir: Path) -> None:
+    def slow_copy(_requests: list[mutation.ModuleRequest], _workdir: Path) -> None:
         clock[0] += 200
 
     def fake_mutmut(
-        _request: mutation.ModuleRequest, _venv: Path, _workdir: Path, deadline: float
+        _requests: list[mutation.ModuleRequest], _venv: Path, _workdir: Path, deadline: float
     ) -> tuple[int, str]:
         remaining.append(deadline - clock[0])
         return mutation.MUTMUT_TIMED_OUT, ""
@@ -91,7 +91,7 @@ def test_preparation_time_comes_out_of_mutmuts_cap(
     monkeypatch.setenv(mutation.MUTMUT_CAP_ENV, "300")
     monkeypatch.setattr(time, "monotonic", lambda: clock[0])
     monkeypatch.setattr(mutation, "copy_workdir", slow_copy)
-    monkeypatch.setattr(mutation, "configure_mutmut", lambda _request, _workdir: None)
+    monkeypatch.setattr(mutation, "configure_mutmut", lambda _requests, _workdir: None)
     monkeypatch.setattr(mutation, "run_mutmut", fake_mutmut)
 
     request = mutation.ModuleRequest(

@@ -15,7 +15,7 @@ lane without grepping the workflow first.
 | The service containers a suite talks to | `test-services.sh` | `up`, `prepare`, `down`, `exec`, `ports` |
 | The real browsers a lane drives | `browser.sh` | `locate`, `install-chromium`, `install-playwright-chromium` |
 | Running the Python suite | `pytest.sh` | `timings` and `slices` (the plan, `lib/test_slices.py`), `slice`, `flake-gate`, `regression-proof` |
-| Is the suite strong enough | `mutation.py` | `matrix`, `plan`, `shard`, `module`, `local`, `replay` |
+| Is the suite strong enough | `mutation.py` | `matrix`, `plan`, `shard`, `module`, `batch`, `local`, `replay` |
 | Which tests a diff can reach | `test_impact.py` | `record`, `select`, `fetch`, `selection-path`, `retry-scope` |
 | What this PR changed | `changes.sh` | `base`, `base-rev`, `files`, `py-source`, `affected` |
 | The self-host stack an end-to-end lane boots and drives | `selfhost.sh` | `prepare`, `prebuild`, `stub`, `up`, `postgres`, `journey`, `logs`, `e2e` |
@@ -142,11 +142,23 @@ themselves are written only by `verdict.py emit`, one per module, lane
 
 A survivor is read back through `mutation.py survivors <shard.verdict.json |
 record dir | shard.log> [--json]` (`mise mutation:survivors`), never by parsing
-`shard.log` or mutmut's own state. `mutation.py local <module>`
-(`mise mutation:one`) runs a module locally through the lane's own `shard`
-path, writes its record to `verify-logs/mutation/<module>.verdict.json`, and
+`shard.log` or mutmut's own state. `mutation.py local [module…]`
+(`mise mutation:one`, and the pre-push hook) runs the changed modules on this
+machine, writes each record to `verify-logs/mutation/<module>.verdict.json`, and
 prints that view on failure — the local proof step, with no lane and nothing
 to poll.
+
+`local` mutates up to 20 modules in one process (`mutation.py batch`), because
+nearly all of a module's time on a laptop is not its mutants: the app import
+(~17 s) and the passes over the mapped tests. Each module's mutants still meet
+only its own mapped tests (`mutmut_covering_tests.keep_mapped_tests`): one a
+neighbour's test kills would survive in the lane. A batch only ever says pass,
+survivors, gap or nothing to mutate; anything else (a timeout, a crash) and any
+module whose tests fail on the unmutated code goes to a run of its own through
+`shard`, which decides. A clean module leaves a `LineProof` in
+`<git-common-dir>/gaia-mutation-local`, under the same `proof_key()` as the
+lane's proofs, so no worktree mutates it again until it changes. The queue never
+reads those: a laptop's word is not a proof there.
 
 What the lane mutates has two owners, both measured on #1853 (116
 mutation-driven commits: the 4 real bugs were all decision logic) and approved
@@ -173,7 +185,9 @@ A module's `cost` is `20 s + mutants x 0.30 s` in the unit pool. In services it 
 is one run of the module's whole mapped suite: mutmut runs it twice before any
 mutant (stats, then clean), and each mutant re-runs a slice of it. The clean
 run and the forced fail after it take only the tests the stats run saw reach a mutant
-(`scripts/test/mutmut_covering_tests.py`), so two passes is the upper bound. The flat unit
+(`scripts/test/mutmut_covering_tests.py`), so two passes is the upper bound. Both the
+stats and the clean run fork the suite's own workers (`tests/_harness/forks.py`), one per
+mutant worker, so the formula now over-estimates; refit it from a queue run's durations. The flat unit
 formula had under-estimated services modules 4-7x (batch 55, run 50710729247:
 shards 8/9 and 9/9 took 25 min against a 420 s budget; `repositories/todos.py`
 took 689 s, estimated 34). The services fit sits at 0.65-1.2x the five

@@ -399,6 +399,7 @@ def _sandbox(tmp_path: Path, mutmut_behaviour: str) -> Path:
         (LOG_LIB, "lib/log.sh"),
         (REPO_ROOT / "scripts" / "ci" / "lib" / "mutation_gap.py", "lib/mutation_gap.py"),
         (REPORT, "lib/mutation_report.py"),
+        (REPORT.with_name("local_store.py"), "lib/local_store.py"),
     ):
         (scripts_ci / name).write_bytes(source.read_bytes())
     # The shard sizes its mutant workers from the test suite's Redis DB block.

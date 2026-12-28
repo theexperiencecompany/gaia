@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# The CI lanes this push touches (mise ci:local), as git's own pre-push hook.
+# The CI lanes this push touches (mise ci:local), then mutation on the app modules it changes
+# (mise mutation:one): a survivor found here costs a minute, in the merge queue it ejects the PR.
+# Git's own pre-push hook.
 # Not a prek hook: prek stashes every uncommitted change around the hooks it runs,
 # and an edit made during this multi-minute check was lost when the stash came back.
 #   scripts/dev/pre-push.sh install   write the hook (mise run pre-commit:install does)
@@ -35,4 +37,5 @@ fi
 # temporary folder would then set core.bare on it, which breaks every worktree.
 # shellcheck disable=SC2046  # one name per word, as unset wants them
 unset $(git rev-parse --local-env-vars)
-exec mise ci:local
+mise ci:local
+exec mise mutation:one
