@@ -974,7 +974,10 @@ async def test_a_refund_reported_while_a_phone_restores_the_purchase_ends_it(
         return spent
 
     async def waits_or_is_done() -> bool:
-        waiting = "SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted"
+        waiting = (
+            "SELECT 1 FROM pg_locks JOIN pg_stat_activity USING (pid)"
+            " WHERE datname = current_database() AND locktype = 'advisory' AND NOT granted"
+        )
         return refund.done() or bool(await _rows(pg_engine, waiting))
 
     with patch.object(purchases, "_is_spent", pause_after_looking):
