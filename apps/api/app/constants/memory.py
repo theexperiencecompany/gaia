@@ -404,6 +404,14 @@ EXTRACTION_TRANSCRIPT_TAIL_CHARS = 60_000
 # Default importance assigned to a fact when the extractor omits it.
 DEFAULT_MEMORY_IMPORTANCE = 0.5
 
+#: Facts one reconcile call decides; more are decided by several calls at once. A chat turn
+#: rarely has this many, so it still makes one.
+RECONCILE_FACTS_PER_CALL = 8
+#: Earlier facts of the same list one fact is compared with, to find what the list says twice.
+REPEAT_CANDIDATES = 5
+#: Database calls one ingestion makes at once, of the 10 connections every user shares.
+INGEST_DB_CONCURRENCY = 4
+
 # Agent-tool payloads streamed to the frontend (``memory_data`` events) cap
 # text so chat payloads stay small; the settings UI fetches full content.
 MEMORY_TOOL_CONTENT_MAX_CHARS = 400
@@ -424,10 +432,11 @@ MEMORY_CONTENT_MAX_CHARS = 10_000
 MEMORY_DOCUMENT_CONTENT_MAX_CHARS = 50_000
 CATEGORY_PATH_MAX_CHARS = 120
 
-# What another assistant remembers about the user, pasted into settings. One extraction
-# reads one part: a long list handed over whole comes back with facts missing.
+# What another assistant remembers about the user, pasted into settings. Small parts, all
+# read at once: a call takes as long as the facts it writes out, and a long list handed over
+# whole comes back with some missing.
 MEMORY_IMPORT_MAX_CHARS = 60_000
-MEMORY_IMPORT_PART_CHARS = 6_000
+MEMORY_IMPORT_PART_CHARS = 1_500
 MEMORY_IMPORT_TASK = "import_memories"
 #: The rate-limit bucket an import spends from; the route and config/rate_limits.py read it here.
 MEMORY_IMPORT_FEATURE_KEY = "memory_import"

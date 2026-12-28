@@ -39,6 +39,7 @@ from app.constants.cache import (
     EXECUTOR_DEAD_HOLDER_MIN_AGE_SECONDS,
 )
 from app.constants.log_tags import LogTag
+from app.core.shutdown_signal import shutdown_requested
 from app.db.redis import redis_cache
 from app.models.agent_models import (
     CONFIGURABLE_OWNED_KEYS,
@@ -208,28 +209,31 @@ async def keep_alive(conversation_id: str, lock_value: str) -> asyncio.Task[None
 async def finish_while_alive(alive: asyncio.Task[None], finish: Awaitable[None]) -> None:
     """Await a run's finish with its liveness still held, and end the liveness only once it returns or raises.
 
-    Saving a finish can outlast the liveness left once the beat stops, and work that is
-    still live with no liveness is what the sweep calls lost. A beat that gives up proving
-    liveness during the finish cancels its holder: the finish takes that one cancel and still ends
-    on its own. Every other cancel, a deadline or a shutdown, stops it once its cleanup has run.
+    Work still live with no liveness is what the sweep calls lost. The finish outlasts one cancel by a
+    beat that gave up, and every cancel of a stopping process, whose drain waits for it. Any other
+    cancel, a deadline or an abort, stops it once its cleanup has run.
     """
     beating = not alive.done()
     running = cast("asyncio.Task[object]", asyncio.current_task())  # pragma: no mutate
     cancels_before = running.cancelling()
     saving = asyncio.ensure_future(finish)
     try:
-        try:
-            await asyncio.shield(saving)
-        except asyncio.CancelledError:
-            # Only a beat that gave up, alone, is taken: any other cancel beside it still stops the finish.
-            beat_only = running.cancelling() == cancels_before + 1
-            if not (beating and beat_only and alive.done() and not alive.cancelled()):
-                # Its own cleanup (handing on late work) still runs before the cancel goes on.
-                saving.cancel()
-                await asyncio.wait({saving})
-                raise
-            running.uncancel()
-            await saving
+        while True:
+            try:
+                await asyncio.shield(saving)
+                return
+            except asyncio.CancelledError:
+                # Only a beat that gave up, alone and once, is taken: any other cancel beside it still stops the finish.
+                beat_only = running.cancelling() == cancels_before + 1
+                gave_up = beating and beat_only and alive.done() and not alive.cancelled()
+                if saving.done() or not (gave_up or shutdown_requested().is_set()):
+                    # Its own cleanup (handing on late work) still runs before the cancel goes on.
+                    saving.cancel()
+                    await asyncio.wait({saving})
+                    raise
+                beating = False  # pragma: no mutate — read only as truthiness
+                while running.cancelling() > cancels_before:
+                    running.uncancel()
     finally:
         alive.cancel()
 

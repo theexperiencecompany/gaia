@@ -13,6 +13,7 @@ from datetime import UTC, date as date_type, datetime, timedelta
 from difflib import SequenceMatcher
 import time
 from typing import TypedDict, Unpack
+import uuid
 
 from app.constants.memory import (
     AGENDA_CATEGORY_PATH,
@@ -24,6 +25,7 @@ from app.constants.memory import (
     EPISODE_ENTRY_TIME_FORMAT,
     FREE_MEMORY_CAP_COUNT_SAFETY_MARGIN,
     FREE_MEMORY_FACT_LIMIT,
+    INGEST_DB_CONCURRENCY,
     MEMORY_WRITE_LOCK_KEY,
     RECENT_FACTS_LIMIT,
     STATE_FACT_TTL_DAYS,
@@ -49,9 +51,9 @@ from app.memory.extraction import (
 from app.memory.locks import memory_lock
 from app.memory.management import retire_memory
 from app.memory.mappers import row_to_entry
-from app.memory.pg_store import EpisodeEntry
+from app.memory.pg_store import EpisodeEntry, MemoryEdge
 from app.memory.pg_store.episodes import entry_text, journal_entries
-from app.memory.reconciliation import ReconciledFact, reconcile
+from app.memory.reconciliation import ReconciledFact, drop_repeats, reconcile
 from app.memory.schemas import ExtractedFact, ExtractedMemoryBatch
 from app.memory.user_time import resolve_user_timezone
 from app.models.memory_models import MemoryEntry
@@ -297,6 +299,8 @@ class RetainOptions(TypedDict, total=False):
 
     conversation_id names the conversation the transcript is from: its facts point at it.
     forgotten names its exchanges already left out of the transcript.
+    read_apart extracts each message on its own, all at once, then drops what they repeat: for
+    the parts of a list, which don't need each other to be understood.
     """
 
     conversation_id: str | None
@@ -304,6 +308,7 @@ class RetainOptions(TypedDict, total=False):
     extraction_hints: str | None
     user_name: str | None
     now: datetime | None
+    read_apart: bool
 
 
 @dataclass(frozen=True)
@@ -315,6 +320,37 @@ class _IngestContext:
     local_now: datetime
     journaled_today: list[str]
     open_agenda: list[str]
+
+
+async def _read(
+    user_id: str, messages: list[dict[str, str]], context: ExtractionContext, *, apart: bool
+) -> ExtractedMemoryBatch:
+    """Extract the messages as one transcript, or each on its own with what they yield joined."""
+    if not apart:
+        return await extract_memories(messages, user_id=user_id, context=context)
+    batches = await asyncio.gather(
+        *(extract_memories([message], user_id=user_id, context=context) for message in messages)
+    )
+    return ExtractedMemoryBatch(
+        facts=[fact for batch in batches for fact in batch.facts],
+        episode_entries=[entry for batch in batches for entry in batch.episode_entries],
+        agenda_updates=[update for batch in batches for update in batch.agenda_updates],
+    )
+
+
+async def _embed(
+    user_id: str, facts: list[ExtractedFact], timings: dict[str, int], *, read_apart: bool
+) -> tuple[list[ExtractedFact], list[list[float]]]:
+    """Embed the facts to store: all of them, less the repeats among facts read apart."""
+    stage = time.perf_counter()
+    embeddings = await embed_batch([fact.content for fact in facts])
+    timings["embed_ms"] = _elapsed_ms(stage)
+    if not read_apart:
+        return facts, embeddings
+    stage = time.perf_counter()
+    kept = await drop_repeats(user_id, facts, embeddings)
+    timings["repeats_ms"] = _elapsed_ms(stage)
+    return kept
 
 
 async def _load_ingest_context(user_id: str, now: datetime) -> _IngestContext:
@@ -398,19 +434,17 @@ async def retain(
     if forgotten is None:
         forgotten = await _forgotten_in(user_id, conversation_id)
     stage = time.perf_counter()
-    batch = await extract_memories(
-        messages,
-        user_id=user_id,
-        context=ExtractionContext(
-            user_name=options.get("user_name") or _DEFAULT_USER_NAME,
-            folder_tree=_format_folder_tree(context.folder_tree),
-            recent_facts=context.recent_facts,
-            journaled_today=context.journaled_today,
-            open_agenda=context.open_agenda,
-            extraction_hints=options.get("extraction_hints"),
-            current_date=local_now,
-        ),
+    extraction_context = ExtractionContext(
+        user_name=options.get("user_name") or _DEFAULT_USER_NAME,
+        folder_tree=_format_folder_tree(context.folder_tree),
+        recent_facts=context.recent_facts,
+        journaled_today=context.journaled_today,
+        open_agenda=context.open_agenda,
+        extraction_hints=options.get("extraction_hints"),
+        current_date=local_now,
     )
+    read_apart = bool(options.get("read_apart"))
+    batch = await _read(user_id, messages, extraction_context, apart=read_apart)
     timings["extract_ms"] = _elapsed_ms(stage)
 
     batch, resolved_agenda = _route_by_shelf_life(_only_facts(batch, source_type))
@@ -428,13 +462,11 @@ async def retain(
         )
         return result
 
-    stage = time.perf_counter()
-    embeddings = await embed_batch([fact.content for fact in batch.facts])
-    timings["embed_ms"] = _elapsed_ms(stage)
+    facts, embeddings = await _embed(user_id, batch.facts, timings, read_apart=read_apart)
 
     async with memory_lock(MEMORY_WRITE_LOCK_KEY.format(user_id=user_id)).hold():
         stage = time.perf_counter()
-        reconciled = await reconcile(user_id, batch.facts, embeddings, stated_at=now)
+        reconciled = await reconcile(user_id, facts, embeddings, stated_at=now)
         timings["reconcile_ms"] = _elapsed_ms(stage)
 
         # Free-plan cap: a batch that crosses the cap lands exactly at it, not over.
@@ -462,7 +494,7 @@ async def retain(
         new=applied.new,
         updated=applied.updated,
         extended=applied.extended,
-        duplicates=applied.duplicates,
+        duplicates=applied.duplicates + len(batch.facts) - len(facts),
         entities_linked=applied.entities_linked,
         edges_added=applied.edges_added,
         episode_entries=appended,
@@ -625,6 +657,31 @@ async def _build_single_fact(
     )
 
 
+async def _reaffirm_repeated(
+    user_id: str, reconciled: list[ReconciledFact], mentioned_at: datetime | None
+) -> None:
+    """Restart the shelf life of every stored memory the batch only said again."""
+    slots = asyncio.Semaphore(INGEST_DB_CONCURRENCY)
+
+    async def reaffirm(memory_id: str, fact: ExtractedFact) -> None:
+        async with slots:
+            await pg_store.reaffirm_memory(
+                memory_id,
+                user_id,
+                mentioned_at=mentioned_at or datetime.now(UTC),
+                shelf_life=fact.shelf_life,
+                forget_after=_forget_after(fact.shelf_life, mentioned_at, fact.occurred_start),
+            )
+
+    await asyncio.gather(
+        *(
+            reaffirm(item.target_memory_id, item.fact)
+            for item in reconciled
+            if item.outcome is ReconcileOutcome.DUPLICATE and item.target_memory_id is not None
+        )
+    )
+
+
 async def _apply_reconciled(
     user_id: str,
     reconciled: list[ReconciledFact],
@@ -639,6 +696,7 @@ async def _apply_reconciled(
     restatement of the same subject-attribute is a revision, not a distinct
     fact, so only the complete form stays live.
     """
+    await _reaffirm_repeated(user_id, reconciled, mentioned_at)
     inserted: list[tuple[MemoryRecord, ExtractedFact]] = []
     new = updated = extended = duplicates = 0
 
@@ -646,16 +704,6 @@ async def _apply_reconciled(
     for item in reconciled:
         if item.outcome is ReconcileOutcome.DUPLICATE:
             duplicates += 1
-            if item.target_memory_id is not None:
-                await pg_store.reaffirm_memory(
-                    item.target_memory_id,
-                    user_id,
-                    mentioned_at=mentioned_at or datetime.now(UTC),
-                    shelf_life=item.fact.shelf_life,
-                    forget_after=_forget_after(
-                        item.fact.shelf_life, mentioned_at, item.fact.occurred_start
-                    ),
-                )
             continue
         record = _build_record(
             item.fact,
@@ -722,27 +770,20 @@ async def _apply_graph(
         return 0, 0
 
     id_map = await pg_store.upsert_entities(user_id, names_types)
-    entities_linked = edges_added = 0
+    links: list[tuple[uuid.UUID, uuid.UUID]] = []
+    edges: list[MemoryEdge] = []
     for record, fact in inserted:
-        entity_ids = [
-            id_map[entity.name.strip().lower()]
-            for entity in fact.entities
-            if entity.name.strip().lower() in id_map
-        ]
-        await pg_store.link_entities(record.id, entity_ids)
-        entities_linked += len(entity_ids)
-
-        edges = [
-            (
-                id_map[edge.source.strip().lower()],
-                edge.relationship,
-                id_map[edge.target.strip().lower()],
-            )
-            for edge in fact.edges
-            if edge.source.strip().lower() in id_map and edge.target.strip().lower() in id_map
-        ]
-        edges_added += await pg_store.insert_edges(user_id, edges, record.id)
-    return entities_linked, edges_added
+        for entity in fact.entities:
+            entity_id = id_map.get(entity.name.strip().lower())
+            if entity_id is not None:
+                links.append((record.id, entity_id))
+        for edge in fact.edges:
+            source = id_map.get(edge.source.strip().lower())
+            target = id_map.get(edge.target.strip().lower())
+            if source is not None and target is not None:
+                edges.append(MemoryEdge(source, edge.relationship, target, record.id))
+    await pg_store.link_entities(links)
+    return len(links), await pg_store.insert_edges(user_id, edges)
 
 
 def _normalize_entry(text: str) -> str:

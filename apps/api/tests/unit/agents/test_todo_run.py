@@ -31,7 +31,7 @@ from app.agents.core.background.todo_run import (
 )
 from app.agents.core.background.todo_run_delivery import FinishedTodoRun
 from app.agents.llm.lane import AgentRole
-from app.constants.cache import BACKGROUND_EXECUTOR_WAIT_TIMEOUT
+from app.constants.cache import BACKGROUND_EXECUTOR_WAIT_TIMEOUT, TODO_CONTINUATION_DELAY
 from app.constants.log_tags import LogTag
 from app.constants.notifications import ProactiveMessageClass
 from app.constants.todos import CONTINUE_TRACKED_TODO_TASK
@@ -392,7 +392,30 @@ class _RunMidCall:
 
 
 class TestACancelledJob:
-    """A worker shutting down cancels the job: its shielded run must not outlive it holding the chat."""
+    """An aborted job's shielded run must not outlive it holding the chat; a deploy's goes on elsewhere."""
+
+    @pytest.mark.regression
+    async def test_a_deploy_hands_the_run_to_the_next_process_instead_of_starting_it_over(
+        self, seams: _Seams
+    ) -> None:
+        """The job's retry ran the whole todo again on an empty thread, repeating what it had done."""
+        run, stop = _RunMidCall(), AsyncMock(return_value=[])
+        run.release.set()
+        stopping = asyncio.Event()
+        stopping.set()
+        with (
+            self._seamed(run, stop),
+            patch.object(todo_run, "shutdown_requested", return_value=stopping),
+            patch.object(todo_run, "hand_paused_run_to_job", new_callable=AsyncMock) as handed,
+        ):
+            job = await self._cancelled_mid_call(run)
+            assert await job is None
+
+        stop.assert_not_awaited()
+        paused = last_await(handed).args[0]
+        assert (paused.todo_id, paused.paused_stream_id) == (RUN.todo_id, run.ended[0])
+        assert run.ended[-1] == "finalized"
+        seams.finish.assert_not_awaited()
 
     @staticmethod
     async def _cancelled_mid_call(run: _RunMidCall) -> asyncio.Task[FinishedTodoRun | None]:
@@ -819,7 +842,8 @@ class TestTheFinishedRunsFields:
         assert str(raised.value) == "its work never finished"
 
 
-async def test_a_first_hand_off_is_due_at_once() -> None:
+async def test_a_first_hand_off_is_due_once_its_job_let_go_of_the_todos_lock() -> None:
+    """Another server picking it up at once found the lock held and put it off a whole minute."""
     paused = PausedTodoRun(
         todo_id=RUN.todo_id,
         user_id="user-1",
@@ -838,9 +862,9 @@ async def test_a_first_hand_off_is_due_at_once() -> None:
     ):
         await todo_run.hand_paused_run_to_job(paused)
 
-    held.assert_awaited_once_with("run-conv", "task-1", timedelta(0))
+    held.assert_awaited_once_with("run-conv", "task-1", TODO_CONTINUATION_DELAY)
     assert last_await(enqueue).args[3] == 0
-    assert last_await(enqueue).kwargs == {"_defer_by": timedelta(0)}
+    assert last_await(enqueue).kwargs == {"_defer_by": TODO_CONTINUATION_DELAY}
 
 
 async def test_a_paused_run_is_held_alive_until_its_continuation_is_due() -> None:
