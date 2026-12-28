@@ -70,7 +70,7 @@ import subprocess
 import sys
 from typing import Any
 
-from lib.github import GitHub, GitHubError, Json, ci_event, field_of, records, text_of
+from lib.github import GitHub, GitHubError, Json, ci_event, field_of, ran_from, records, text_of
 from lib.test_slices import pool_members
 
 MAP_VERSION = 1
@@ -788,12 +788,11 @@ def _trusted_runs(repo: str) -> list[tuple[int, str]]:
     for query in TRUSTED_RUN_QUERIES:
         listing = gh.get(f"repos/{repo}/actions/workflows/ci.yml/runs?{query}&per_page=20")
         for run in records(listing, "workflow_runs"):
-            head_repo = run.get("head_repository")
             if run.get("event") not in TRUSTED_EVENTS:
                 continue
             if run.get("event") == "push" and not _trusted_push_branch(run):
                 continue
-            if not isinstance(head_repo, dict) or head_repo.get("full_name") != repo:
+            if not ran_from(run, repo):
                 continue
             runs[field_of(run, "id", int)] = text_of(run, "created_at")
     return sorted(runs.items(), key=lambda run: run[1], reverse=True)

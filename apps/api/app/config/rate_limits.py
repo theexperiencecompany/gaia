@@ -189,6 +189,15 @@ FEATURE_LIMITS: dict[str, TieredRateLimits] = {
             description="Create, execute, and manage AI workflows",
         ),
     ),
+    # Its own budget, so rewriting a draft never spends the one for creating and running.
+    "workflow_generation": TieredRateLimits(
+        free=RateLimitConfig(day=5, month=20),  # Keep restrictive
+        pro=RateLimitConfig(day=100, month=3000),
+        info=FeatureInfo(
+            title="Workflow Generation",
+            description="Write workflow instructions and steps with AI",
+        ),
+    ),
     "trigger_workflow_executions": TieredRateLimits(
         free=RateLimitConfig(day=5, month=20),  # Keep restrictive (trial)
         # Account-level triggers (e.g. Gmail) fire one execution per event, so Pro

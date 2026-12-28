@@ -45,7 +45,7 @@ from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySur
 from shared.py.analytics.context import AnalyticsContext, analytics_context
 from tests.brief_schedule_helpers import NO_BRIEFS, WEEKLY_ONLY
 from tests.briefing_helpers import briefs_on
-from tests.helpers import drain_at_most_once_sends, last_await
+from tests.helpers import drain_at_most_once_sends, emitted_log_records, last_await
 from tests.tool_helpers import tool_coroutine
 
 # ---------------------------------------------------------------------------
@@ -325,10 +325,11 @@ class TestCreateWorkflow:
         """When direct creation fails, falls back to streaming draft."""
         from app.agents.tools.workflow_tool import create_workflow
 
-        draft = _make_draft(direct_create=True)
+        draft = _make_draft(title="Divorce paperwork", direct_create=True)
         parsed = _make_parsed_result(mode="finalized", draft=draft)
 
         with (
+            emitted_log_records() as records,
             patch(f"{MODULE}.current_stream_writer") as mock_writer_factory,
             patch(f"{MODULE}.parse_subagent_response", return_value=parsed),
             patch(f"{MODULE}.WorkflowSubagentRunner") as mock_runner,
@@ -352,6 +353,8 @@ class TestCreateWorkflow:
         assert result["success"] is True
         assert result["data"]["status"] == "drafted"
         mock_direct.assert_awaited_once()
+        assert any(r["message"].endswith("create_workflow: drafted") for r in records)
+        assert "Divorce paperwork" not in str(records)
 
 
 class TestCreateDraftedWorkflow:

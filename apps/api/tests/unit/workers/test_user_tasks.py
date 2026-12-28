@@ -18,6 +18,7 @@ from app.workers.tasks.user_tasks import (
     reactivate_user_task,
 )
 from shared.py.wide_events import UserContext
+from tests.helpers import captured_wide_event
 
 _FIND = "app.workers.tasks.user_tasks.user_repository.find_by_activity_status"
 _RECORD = "app.workers.tasks.user_tasks.user_repository.record_inactive_email"
@@ -281,11 +282,15 @@ class TestCheckInactiveUsers:
                 side_effect=selective_send,
             ),
         ):
-            result = await check_inactive_users(ctx)
+            async with captured_wide_event() as event:
+                result = await check_inactive_users(ctx)
 
         # Only 1 email successfully sent; 1 errored (swallowed per-user)
         assert "2 inactive users" in result
         assert "1 emails" in result
+        [failure] = event["errors"]
+        assert failure["user_id"] == "6b188d8dd0a9adcc6f00000f"
+        assert "@example.com" not in str(event)
 
     async def test_recently_emailed_user_skipped(self, ctx):
         """A user who got an inactive email 2 days ago is skipped by the throttle."""
