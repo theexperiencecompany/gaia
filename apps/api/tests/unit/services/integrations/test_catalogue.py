@@ -1,5 +1,6 @@
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
+from fakeredis.aioredis import FakeRedis
 import pytest
 
 from app.config import oauth_config
@@ -70,3 +71,16 @@ def test_an_apps_row_holds_its_logo_and_its_page(app_id: str, icon: str) -> None
     assert app.icon_url == icon
     assert app.content is not None
     assert app.content == catalogue_sync.read_pages()[app_id]
+
+
+@pytest.mark.parametrize(("written", "kept"), [(0, 1), (3, 0)])
+async def test_a_release_that_changes_an_app_clears_the_cached_marketplace_answers(
+    fake_redis: FakeRedis, written: int, kept: int
+) -> None:
+    await fake_redis.set("marketplace:page:hives", "old")
+    with patch.object(
+        catalogue_sync.integration_repository, "sync_platform", AsyncMock(return_value=written)
+    ):
+        assert await catalogue_sync.sync_catalogue() == written
+
+    assert await fake_redis.exists("marketplace:page:hives") == kept

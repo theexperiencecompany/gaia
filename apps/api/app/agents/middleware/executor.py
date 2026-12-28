@@ -169,9 +169,8 @@ def _middleware_failure_message(tool_name: str, tool_call_id: str) -> ToolMessag
 def _tool_metric_name(tool_name: str, tool: BaseTool | None) -> str:
     """Return the Prometheus label for a tool call.
 
-    MCP/dynamic tools carry user-defined names, so they collapse to "mcp";
-    the adapter class is method-local, so its tool_connector field is the
-    structural signal.
+    MCP/dynamic tools carry user-defined names, so they collapse to "mcp"; their
+    tool_connector field tells them apart.
     """
     if tool is not None and hasattr(tool, "tool_connector"):
         return "mcp"

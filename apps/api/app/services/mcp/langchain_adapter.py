@@ -35,7 +35,7 @@ import mcp_use.agents.adapters.langchain_adapter as _mcp_use_lc_adapter
 from mcp_use.agents.adapters.langchain_adapter import LangChainAdapter
 from mcp_use.client.connectors.base import BaseConnector
 from mcp_use.errors.error_formatting import format_error
-from pydantic import BaseModel, JsonValue, TypeAdapter
+from pydantic import JsonValue, SkipValidation, TypeAdapter
 
 from app.agents.llm.image_codec import ImageCodec, InvalidImageError
 from app.agents.llm.multimodal import (
@@ -265,6 +265,51 @@ def _to_server_names(value: JsonValue, schema: JsonValue) -> JsonValue:
     return renamed
 
 
+class McpTool(BaseTool):
+    """One tool of a connected MCP server, called by mcp_name so name can be renamed on GAIA's side.
+
+    One class for every tool: a class of its own held 95 KB per tool, for every user connected.
+    """
+
+    mcp_name: str
+    # Kept as given: neither is input, and checking the schema would copy it for every user.
+    server_schema: SkipValidation[dict[str, JsonValue]]
+    tool_connector: SkipValidation[BaseConnector]
+    handle_tool_error: bool = True  # ty: ignore[incompatible-mutable-override]  # set once per tool, never reassigned
+
+    @override
+    def __repr__(self) -> str:
+        return f"MCP tool: {self.name}: {self.description}"
+
+    @override
+    def _run(self, **kwargs: object) -> NoReturn:
+        raise NotImplementedError("MCP tools only support async operations")
+
+    @override
+    async def _arun(self, **kwargs: object) -> str | list[ContentBlock] | _FormattedToolError:
+        try:
+            # Nested objects arrive as Pydantic models, under the model's names.
+            # Equivalent under mutation: the generated models hold only JSON-native values.
+            as_json = _ARGUMENTS.dump_python(kwargs, mode="json")  # pragma: no mutate
+            arguments = _to_server_names(as_json, self.server_schema)
+            # cast: mcp_use's connector is untyped.
+            tool_result = cast(
+                CallToolResult, await self.tool_connector.call_tool(self.mcp_name, arguments)
+            )
+        except Exception as e:
+            if self.handle_tool_error:
+                return cast(_FormattedToolError, format_error(e, tool=self.name))
+            raise
+        try:
+            content = await _tool_result_to_content(tool_result)
+        except Exception as e:
+            return cast(_FormattedToolError, format_error(e, tool=self.name))
+        # A caller that handles errors itself is told the server failed the call.
+        if tool_result.isError and not self.handle_tool_error:
+            raise McpToolResultError(content)
+        return content
+
+
 class SanitizingLangChainAdapter(LangChainAdapter):
     """LangChain adapter that sanitizes MCP schemas and preserves annotations.
 
@@ -322,64 +367,21 @@ class SanitizingLangChainAdapter(LangChainAdapter):
         """Convert an MCP tool to LangChain format.
 
         Mirrors mcp_use's implementation except: result parsing avoids pydantic
-        reprs and lost media, MCP annotations survive for the HIL gate, and the
-        server is called by mcp_name so name can be renamed on GAIA's side.
+        reprs and lost media, and MCP annotations survive for the HIL gate.
         """
         if mcp_tool.name in self.disallowed_tools:
             return None
 
-        adapter_self = self
-
-        class McpToLangChainAdapter(BaseTool):
-            name: str = mcp_tool.name or "NO NAME"
-            mcp_name: str = mcp_tool.name
-            description: str = mcp_tool.description or ""
-            args_schema: type[BaseModel] = _mcp_use_lc_adapter.jsonschema_to_pydantic(  # ty: ignore[incompatible-mutable-override]  # set once per tool class, never reassigned
-                cast(
-                    "dict[str, JsonValue]",
-                    adapter_self.fix_schema(copy.deepcopy(mcp_tool.inputSchema)),
-                )
-            )
-            server_schema: dict[str, JsonValue] = mcp_tool.inputSchema
-            tool_connector: BaseConnector = connector
-            handle_tool_error: bool = True  # ty: ignore[incompatible-mutable-override]  # set once per tool class, never reassigned
-
-            @override
-            def __repr__(self) -> str:
-                return f"MCP tool: {self.name}: {self.description}"
-
-            @override
-            def _run(self, **kwargs: object) -> NoReturn:
-                raise NotImplementedError("MCP tools only support async operations")
-
-            @override
-            async def _arun(
-                self, **kwargs: object
-            ) -> str | list[ContentBlock] | _FormattedToolError:
-                try:
-                    # Nested objects arrive as Pydantic models, under the model's names.
-                    # Equivalent under mutation: the generated models hold only JSON-native values.
-                    as_json = _ARGUMENTS.dump_python(kwargs, mode="json")  # pragma: no mutate
-                    arguments = _to_server_names(as_json, self.server_schema)
-                    # cast: mcp_use's connector is untyped.
-                    tool_result = cast(
-                        CallToolResult,
-                        await self.tool_connector.call_tool(self.mcp_name, arguments),
-                    )
-                except Exception as e:
-                    if self.handle_tool_error:
-                        return cast(_FormattedToolError, format_error(e, tool=self.name))
-                    raise
-                try:
-                    content = await _tool_result_to_content(tool_result)
-                except Exception as e:
-                    return cast(_FormattedToolError, format_error(e, tool=self.name))
-                # A caller that handles errors itself is told the server failed the call.
-                if tool_result.isError and not self.handle_tool_error:
-                    raise McpToolResultError(content)
-                return content
-
-        tool = McpToLangChainAdapter()
+        tool = McpTool(
+            name=mcp_tool.name or "NO NAME",
+            mcp_name=mcp_tool.name,
+            description=mcp_tool.description or "",
+            args_schema=_mcp_use_lc_adapter.jsonschema_to_pydantic(
+                cast("dict[str, JsonValue]", self.fix_schema(copy.deepcopy(mcp_tool.inputSchema)))
+            ),
+            server_schema=mcp_tool.inputSchema,
+            tool_connector=connector,
+        )
         if mcp_tool.annotations is not None:
             tool.metadata = {
                 **(tool.metadata or {}),
