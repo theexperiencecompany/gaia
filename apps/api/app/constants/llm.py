@@ -247,25 +247,6 @@ FINISH_BESIDE_HELD_BACK = (
 FINISH_BESIDE_RETURNED = "\n\nWhat the last actions returned:\n{results}"
 # What one action's answer may add to that result: enough for its ids, links, and bounded lists.
 FINISH_ACTION_RESULT_MAX_CHARS = 3_500
-# Bounded state-dump read tools that can finish in 1 step when clean and within FINISH_ACTION_RESULT_MAX_CHARS,
-# passing their raw result straight to Comms to narrate in GAIA's human voice (no Executor wrap-up call).
-BOUNDED_FAST_FINISH_READ_TOOLS = frozenset(
-    {
-        "list_todos",
-        "get_today_todos",
-        "get_upcoming_todos",
-        "get_todos_summary",
-        "get_todo_statistics",
-        "get_todos_by_label",
-        "list_projects",
-        "list_user_reminders_tool",
-        "list_workflows",
-        "get_notifications",
-        "get_notification_count",
-        "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS",
-        "GOOGLECALENDAR_CUSTOM_GET_DAY_SUMMARY",
-    }
-)
 # Tools a run calls for what they return, though they can also change something.
 TOOLS_RUN_FOR_THEIR_OUTPUT = frozenset(
     {

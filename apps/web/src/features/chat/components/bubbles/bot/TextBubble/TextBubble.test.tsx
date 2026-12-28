@@ -81,7 +81,7 @@ describe("a turn the user stopped", () => {
 });
 
 describe("consecutive GAIA bubble grouping", () => {
-  it("drops the bottom tail when another GAIA row follows below", () => {
+  it("drops the bottom tail and avoids doubling inter-row margin when another GAIA row follows below", () => {
     const { container } = render(
       <TextBubble
         {...turn({ text: "On it.", bubbles: ["On it."] })}
@@ -92,6 +92,24 @@ describe("consecutive GAIA bubble grouping", () => {
     const bubble = container.querySelector(".imessage-bubble");
     expect(bubble?.className).toContain("imessage-grouped-first");
     expect(bubble?.className).not.toContain("imessage-grouped-last");
+    expect(bubble?.className).not.toContain("mb-1.5");
+  });
+
+  it("keeps intra-row spacing between parts inside the same GAIA row", () => {
+    const { container } = render(
+      <TextBubble
+        {...turn({
+          text: "First\n\nSecond",
+          bubbles: ["First", "Second"],
+        })}
+        grouping={{ withPrev: false, withNext: false }}
+      />,
+    );
+
+    const bubbles = container.querySelectorAll(".imessage-bubble");
+    expect(bubbles[0]?.className).toContain("mb-1.5");
+    expect(bubbles[1]?.className).toContain("imessage-grouped-last");
+    expect(bubbles[1]?.className).not.toContain("mb-1.5");
   });
 
   it("keeps the tail on the final GAIA bubble of a grouped run", () => {

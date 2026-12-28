@@ -19,7 +19,6 @@ from app.constants.agents import OutcomeState
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.general import FINISH_TASK_NAME, RUN_ENDING_TOOLS
 from app.constants.llm import (
-    BOUNDED_FAST_FINISH_READ_TOOLS,
     STEP_LIST_TOOLS,
     TOOLS_RUN_FOR_THEIR_OUTPUT,
 )
@@ -33,14 +32,17 @@ _ARGUMENTS: Final[dict[str, dict[str, object]]] = {
         "type": "string",
         "enum": [_FINISH, "continue"],
         "description": (
-            "finish ONLY on a 1-step safe create/update or bounded lookup with no prior work turns "
-            "(tool output, IDs & links auto-append); use continue on multi-step runs, searches needing "
-            "follow-up, or destructive/external sends/deletes."
+            "finish ONLY on a 1-step safe create/update with no prior work turns "
+            "(tool output & IDs auto-append); use continue on reads, multi-step runs, "
+            "or destructive/external sends/deletes."
         ),
     },
     REPORT_ARG: {
         "type": "string",
-        "description": "With finish: crisp 1-line summary (tool output & IDs auto-append).",
+        "description": (
+            "With finish: concise summary stating every exact title, time (24h HH:MM if asked), "
+            "day/schedule, figure, and direct answer to the user's question."
+        ),
     },
 }
 _NEVER_LAST = RUN_ENDING_TOOLS | STEP_LIST_TOOLS | TOOLS_RUN_FOR_THEIR_OUTPUT
@@ -79,11 +81,7 @@ def _can_be_last(tool: BaseTool) -> bool:
     if tool.name in _NEVER_LAST:
         return False
     # execute runs reads too: an ending beside one is refused once it is known what ran.
-    return (
-        tool.name == EXECUTE_TOOL_NAME
-        or tool.name in BOUNDED_FAST_FINISH_READ_TOOLS
-        or voices_write_intent(tool.name)
-    )
+    return tool.name == EXECUTE_TOOL_NAME or voices_write_intent(tool.name)
 
 
 def offer_last_action(

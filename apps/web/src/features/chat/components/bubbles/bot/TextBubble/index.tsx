@@ -169,23 +169,31 @@ function BubbleContent({
 function resolveMarkdownBubbleStyles({
   isLast,
   isFirst,
+  hasNextInRow,
   isEmojiOnly,
   emojiCount,
 }: {
   isLast: boolean;
   isFirst: boolean;
+  /** True only when another bubble follows inside this same row (inter-row spacing lives on ChatBubbleBot). */
+  hasNextInRow: boolean;
   isEmojiOnly: boolean;
   emojiCount: number;
 }): { bubbleClassName: string; groupedClasses: string; textClass: string } {
   // Single message shows tail (last styling); otherwise first = no tail,
-  // middle = no tail, last = show tail.
+  // middle = no tail, last = show tail. Bottom margin separates intra-row parts
+  // only; grouped sibling rows get their single `mt-1.5` from ChatBubbleBot.
   let groupedClasses: string;
   if (isLast) {
     groupedClasses = "imessage-grouped-last";
   } else if (isFirst) {
-    groupedClasses = "imessage-grouped-first mb-1.5";
+    groupedClasses = hasNextInRow
+      ? "imessage-grouped-first mb-1.5"
+      : "imessage-grouped-first";
   } else {
-    groupedClasses = "imessage-grouped-middle mb-1.5";
+    groupedClasses = hasNextInRow
+      ? "imessage-grouped-middle mb-1.5"
+      : "imessage-grouped-middle";
   }
   let bubbleClassName = "imessage-bubble imessage-from-them";
   let textClass = "";
@@ -208,6 +216,7 @@ function resolveMarkdownBubbleStyles({
 interface TextPartProps {
   isFirst: boolean;
   isLast: boolean;
+  hasNextInRow: boolean;
   baseId: string;
   originalIndex: number;
   loading: ChatBubbleBotProps["loading"];
@@ -221,6 +230,7 @@ function MarkdownPartBubble({
   part,
   isFirst,
   isLast,
+  hasNextInRow,
   loading,
   disclaimer,
   replyToMessage,
@@ -234,6 +244,7 @@ function MarkdownPartBubble({
     resolveMarkdownBubbleStyles({
       isLast,
       isFirst,
+      hasNextInRow,
       isEmojiOnly,
       emojiCount,
     });
@@ -407,9 +418,8 @@ export default function TextBubble({
               <div className="flex flex-col">
                 {visibleParts.map(({ part, originalIndex }, visibleIndex) => {
                   const isFirst = visibleIndex === 0 && !grouping?.withPrev;
-                  const isLast =
-                    visibleIndex === visibleParts.length - 1 &&
-                    !grouping?.withNext;
+                  const hasNextInRow = visibleIndex < visibleParts.length - 1;
+                  const isLast = !hasNextInRow && !grouping?.withNext;
                   const hasOpenUI = part.includes(":::openui");
                   const partKey = `${baseId}-text-part-${originalIndex}`;
                   const partTransition: PartTransition = {
@@ -424,6 +434,7 @@ export default function TextBubble({
                       part={part}
                       isFirst={isFirst}
                       isLast={isLast}
+                      hasNextInRow={hasNextInRow}
                       baseId={baseId}
                       originalIndex={originalIndex}
                       loading={loading}
@@ -438,6 +449,7 @@ export default function TextBubble({
                       part={part}
                       isFirst={isFirst}
                       isLast={isLast}
+                      hasNextInRow={hasNextInRow}
                       baseId={baseId}
                       originalIndex={originalIndex}
                       loading={loading}

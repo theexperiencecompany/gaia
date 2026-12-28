@@ -26,7 +26,6 @@ from app.agents.tools.execute.effect import reads_only
 from app.agents.tools.execute.resolver import find_tool
 from app.constants.general import FINISH_TASK_NAME
 from app.constants.llm import (
-    BOUNDED_FAST_FINISH_READ_TOOLS,
     FINISH_ACTION_RESULT_MAX_CHARS,
     FINISH_BESIDE_FAILED,
     FINISH_BESIDE_GATED,
@@ -63,20 +62,10 @@ def _acted_beside(step: AIMessage, messages: Sequence[AnyMessage]) -> list[_Acte
     return acted
 
 
-def _is_bounded_clean_read(acted: _Acted) -> bool:
-    """Return True when acted is an allowlisted state-dump read whose answer fits inline without offload."""
-    if acted.name not in BOUNDED_FAST_FINISH_READ_TOOLS or acted.result is None:
-        return False
-    text = extract_text_content(acted.result.content)
-    return len(text) <= FINISH_ACTION_RESULT_MAX_CHARS and "/workspace/tool-outputs/" not in text
-
-
 async def _unread_answer(acted: _Acted, user_id: str | None) -> str | None:
     """Name what the result could not know when it was written beside this action; None when nothing."""
     found = await find_tool(user_id, acted.name)
-    if acted.name in TOOLS_RUN_FOR_THEIR_OUTPUT:
-        return FINISH_BESIDE_OTHER_CALLS
-    if await reads_only(found) and not _is_bounded_clean_read(acted):
+    if acted.name in TOOLS_RUN_FOR_THEIR_OUTPUT or await reads_only(found):
         return FINISH_BESIDE_OTHER_CALLS
     tool = found.tool if found is not None else None
     if asks_every_time(acted.name, acted.args) or await is_tool_destructive(

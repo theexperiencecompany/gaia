@@ -53,25 +53,25 @@ class ToolGroup(NamedTuple):
 
 TOOLS_LOADED_BY_NAME: Final[tuple[ToolGroup, ...]] = (
     ToolGroup(
-        "tracked todos (ongoing/deadline work GAIA tracks over time with canvas.md/activity.md)",
+        "tracked todos (ongoing/deadline work with canvas.md/activity.md)",
         TRACKED_TODO_TOOL_NAMES,
     ),
-    ToolGroup("multi-step scratch plan (5+ distinct steps only)", TASK_PLAN_TOOL_NAMES),
+    ToolGroup("multi-step scratch plan (5+ steps only)", TASK_PLAN_TOOL_NAMES),
     ToolGroup(
-        "interactive/PDF-exportable artifact card (report, dashboard, plan, comparison, memo)",
+        "interactive artifact card (report, dashboard, plan, comparison, memo)",
         ARTIFACT_TOOL_NAMES,
     ),
     ToolGroup(
-        "live browser (forms, sign-in, bookings, UI clicks; only when no direct integration tool exists)",
+        "live browser (forms, login, bookings, UI clicks; no direct tool)",
         BROWSER_ENTRY_TOOL_NAMES,
     ),
-    ToolGroup("run commands on the user's paired computers/devices", DEVICE_TOOL_NAMES),
+    ToolGroup("run commands on paired devices", DEVICE_TOOL_NAMES),
     ToolGroup(
         "find, connect or disconnect an app",
         ("find_integrations", "connect_integration", "disconnect_integration"),
     ),
     ToolGroup(
-        "wake a tracked todo when something happens outside GAIA",
+        "wake tracked todo on external triggers",
         (
             "list_trigger_fields",
             "subscribe_todo_to_trigger",
@@ -79,41 +79,42 @@ TOOLS_LOADED_BY_NAME: Final[tuple[ToolGroup, ...]] = (
         ),
     ),
     ToolGroup(
-        "the user's standing instructions: read or change how GAIA behaves for them",
+        "standing instructions (read/update GAIA behavior)",
         ("get_user_instructions", "update_user_instructions"),
     ),
     ToolGroup("save or revise a learned skill", ("save_learned_skill", "update_skill")),
     ToolGroup(
-        "GAIA automated workflows (create, edit, pause, resume, execute, list, inspect, or search triggers)",
+        "workflows (create/edit/pause/resume/execute/list/get/triggers)",
         WORKFLOW_TOOL_NAMES,
     ),
     ToolGroup(
-        "GAIA notifications (count, list, search, mark read, send, or change channel preferences)",
+        "notifications (count/list/search/mark read/send/preferences)",
         NOTIFICATION_TOOL_NAMES,
     ),
     ToolGroup(
-        "read subscription details or update account preferences",
+        "subscription details or account preferences",
         ("get_subscription_details", "update_preferences"),
     ),
-    ToolGroup("a researched report across many sources", ("deep_research",)),
+    ToolGroup("weather/forecast for a city (never web_search_tool)", ("get_weather",)),
+    ToolGroup("researched report across many sources", ("deep_research",)),
     ToolGroup(
-        "pair one of the user's own computers",
+        "pair a user's computer",
         ("add_device", "approve_device_pairing"),
     ),
     ToolGroup(
-        "a spawned subagent that is still running (loaded for you when one starts)",
+        "steer a running spawned subagent (auto-loaded)",
         SUBAGENT_STEERING_TOOL_NAMES,
     ),
     ToolGroup(
-        "parallel read-only batch or cross-app read script (no writes)",
+        "parallel read-only batch or cross-app read script",
         READ_BATCH_TOOL_NAMES,
     ),
     ToolGroup(
-        "single-call cross-app context snapshot ('what's going on', 'catch me up')",
+        "cross-app snapshot ('what's going on'/'catch me up')",
         ("gather_context",),
     ),
     ToolGroup(
-        "a workflow's playbook (loaded for you when a run is asked to decide on one)",
+        "workflow playbook (auto-loaded when deciding)",
         PLAYBOOK_TOOL_NAMES,
     ),
 )

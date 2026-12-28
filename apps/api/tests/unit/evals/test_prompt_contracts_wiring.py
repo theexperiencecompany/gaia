@@ -118,8 +118,8 @@ def test_tightening_an_openui_rule_moves_the_rubric_with_it(
         monkeypatch,
         "openui",
         lambda text: text.replace(
-            "   - Places or a route: MapBlock.",
-            f"   {added}\n   - Places or a route: MapBlock.",
+            "   - Steps: Steps (commands in details).",
+            f"   {added}\n   - Steps: Steps (commands in details).",
             1,
         ),
     )
@@ -135,8 +135,8 @@ def test_rewording_the_conversational_absolute_breaks_the_rubric_loudly(
         monkeypatch,
         "openui",
         lambda text: text.replace(
-            "Never put :::openui inside greetings, opinions, or plain conversational replies.",
-            "Never put :::openui inside greetings, opinions, jokes, or plain chat.",
+            "1-line takeaway + component + optional follow-up; never duplicate numbers; never in greetings/chat.",
+            "Give a short takeaway; skip components in plain chat.",
         ),
     )
 
@@ -151,9 +151,7 @@ def test_deleting_an_openui_rule_fails_the_case_instead_of_grading_a_ghost(
     _ship_edited_prompt(
         monkeypatch,
         "openui",
-        lambda text: text.replace(
-            "3. Casual chat, a one-line answer, an opinion, feelings", "3. Removed"
-        ),
+        lambda text: text.replace("3. Casual chat, one-liner, opinion, feelings", "3. Removed"),
     )
 
     with pytest.raises(ClauseResolutionError, match="openui.rule_plain_text"):

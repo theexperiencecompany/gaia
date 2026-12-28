@@ -150,24 +150,20 @@ def test_actions_with_nothing_to_add_leave_the_result_as_it_was() -> None:
     assert returned_beside(_step("update_tasks"), _answers("1 of 1")) == ""
 
 
-async def test_bounded_clean_read_can_finish_beside_but_oversized_or_offloaded_bounces() -> None:
-    assert await beside_problem(_step("get_today_todos"), _answers('["milk"]'), _USER) is None
-    assert (
-        await beside_problem(
-            _step("get_today_todos"),
-            _answers("a" * (FINISH_ACTION_RESULT_MAX_CHARS + 10)),
-            _USER,
+@pytest.mark.parametrize(
+    "tool_name",
+    ["get_today_todos", "get_notification_count", "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS"],
+)
+async def test_reads_never_finish_beside_so_executor_always_reads_output(tool_name: str) -> None:
+    async def find_read(user_id: str | None, name: str) -> ResolvedTool:
+        assert user_id == _USER
+        return _resolved(name, ToolEffect.READ)
+
+    with patch.object(finish_beside, "find_tool", find_read):
+        assert (
+            await beside_problem(_step(tool_name), _answers('{"count": 0}'), _USER)
+            == FINISH_BESIDE_OTHER_CALLS
         )
-        == FINISH_BESIDE_OTHER_CALLS
-    )
-    assert (
-        await beside_problem(
-            _step("get_today_todos"),
-            _answers("Saved to /workspace/tool-outputs/out.json"),
-            _USER,
-        )
-        == FINISH_BESIDE_OTHER_CALLS
-    )
 
 
 def test_a_long_answer_is_cut_to_its_ids_and_links() -> None:
