@@ -72,6 +72,14 @@ COMPOSIO_TOOLKIT_PAGE_SIZE: Final = 1000
 COMPOSIO_CATALOG_MAX_PAGE_SIZE: Final = 200
 # Page the admin's catalog browser gets when it names no limit.
 COMPOSIO_CATALOG_DEFAULT_PAGE_SIZE: Final = 50
+
+# Sign-ins that need no app or credential of GAIA's: Composio's hosted page registers itself with
+# the service (DCR), or asks the user for their own key. In the order one is picked.
+COMPOSIO_SELF_SERVE_SCHEMES: Final = ("DCR_OAUTH", "API_KEY", "BEARER_TOKEN", "BASIC")
+
+# The marketplace's page of Composio apps a user can add.
+ADDABLE_APPS_DEFAULT_PAGE_SIZE: Final = 24
+ADDABLE_APPS_MAX_PAGE_SIZE: Final = 100
 # Label for an account whose provider exposes no identity (no metadata_config).
 FALLBACK_ACCOUNT_LABEL: Final = "{integration} account {number}"
 # What the agent is told when the account a call ran as has lost its connection.
@@ -219,6 +227,10 @@ class IntegrationCategory(StrEnum):
     EDUCATION = "education"
     NEWS = "news"
     PLACES = "places"
+    TRAVEL = "travel"
+    HEALTH = "health"
+    HR = "hr"
+    LEGAL = "legal"
     PERSONAL = "personal"
     CAPABILITIES = "capabilities"
     OTHER = "other"
@@ -248,8 +260,12 @@ Category Guidelines:
 - ai-ml: AI model APIs, ML platforms, model hosting services
 - education: Learning platforms, academic research, courses, educational content
 - news: News, stories and discussion about them
-- places: Maps, travel, restaurants, local businesses, shopping
-- personal: Health, fitness, home, personal tracking
+- places: Maps, weather, restaurants, local businesses, property, shopping
+- travel: Flights, hotels, trips
+- health: Medical, clinical, fitness, wellbeing
+- hr: Hiring, payroll, people operations
+- legal: Law, courts, contracts, compliance
+- personal: Home, hobbies, games, music, sports
 - capabilities: Agent capabilities - reasoning enhancements (thinking frameworks, problem-solving methods), web interaction tools (web search, URL fetching, browser automation), and other fundamental agent abilities. NOT for business services, infrastructure platforms, or domain-specific external APIs.
 - other: Anything that doesn't clearly fit the above
 

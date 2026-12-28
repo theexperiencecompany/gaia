@@ -11,16 +11,18 @@ from composio_client.types.toolkit_list_response import Item as ToolkitListItem
 
 from app.config.oauth_config import OAUTH_INTEGRATIONS
 from app.constants.cache import COMPOSIO_TOOLKIT_CATALOG_KEY, COMPOSIO_TOOLKIT_CATALOG_TTL
+from app.constants.composio_categories import COMPOSIO_CATEGORIES
+from app.constants.integrations import COMPOSIO_SELF_SERVE_SCHEMES, IntegrationCategory
 from app.constants.providers import CredentialProviderName
 from app.decorators.caching import Cacheable
 from app.helpers.integration_helpers import build_search_patterns
-from app.models.composio_toolkit_models import UNCATEGORISED_TOOLKIT_CATEGORY
 from app.schemas.integrations.composio_setup import (
     ComposioCatalogEntry,
     ComposioCatalogResponse,
     ComposioToolkit,
     ComposioToolkitStatus,
 )
+from app.services.composio.app_details import app_details
 from app.services.composio.auth_config_resolver import resolve_auth_configs
 from app.services.composio.auth_config_setup import composio_key_rejected
 from app.services.composio.composio_service import get_composio_service
@@ -32,10 +34,12 @@ from shared.py.wide_events import log
 
 
 def _summary(item: ToolkitListItem) -> ComposioToolkit:
+    slug = item.slug.lower()
+    details = app_details().get(slug)
     return ComposioToolkit(
-        slug=item.slug.lower(),
-        name=item.name,
-        description=item.meta.description,
+        slug=slug,
+        name=details.name if details else item.name,
+        description=details.description if details else item.meta.description,
         logo=item.meta.logo or None,
         categories=[c.name for c in item.meta.categories],
         auth_schemes=list(item.auth_schemes or []),
@@ -122,14 +126,25 @@ async def find_toolkit(name: str) -> ComposioToolkit | None:
     )
 
 
-def primary_category(toolkit: ComposioToolkit) -> str:
-    """Return the category an added toolkit is filed under: Composio's first, else the catch-all."""
-    return toolkit.categories[0] if toolkit.categories else UNCATEGORISED_TOOLKIT_CATEGORY
+def primary_category(toolkit: ComposioToolkit) -> IntegrationCategory:
+    """Return the category GAIA files the toolkit under, else that of Composio's first category it knows, else OTHER."""
+    if details := app_details().get(toolkit.slug):
+        return details.category
+    mapped = (COMPOSIO_CATEGORIES.get(name.lower()) for name in toolkit.categories)
+    return next((category for category in mapped if category), IntegrationCategory.OTHER)
 
 
 def addable_without_credentials(toolkit: ComposioToolkit) -> bool:
-    """Whether a user can add the toolkit from chat: Composio signs them in with its own app."""
-    return toolkit.composio_managed and not toolkit.no_auth
+    """Whether a user can add the toolkit themselves: Composio's hosted page signs them in, or takes their own key."""
+    return not toolkit.no_auth and (
+        toolkit.composio_managed
+        or any(scheme in COMPOSIO_SELF_SERVE_SCHEMES for scheme in toolkit.auth_schemes)
+    )
+
+
+def takes_users_key(toolkit: ComposioToolkit) -> bool:
+    """Whether adding the toolkit asks the user for a key, where GAIA's own connector does it better."""
+    return not toolkit.composio_managed and "DCR_OAUTH" not in toolkit.auth_schemes
 
 
 async def annotate(toolkits: Sequence[ComposioToolkit]) -> list[ComposioCatalogEntry]:

@@ -104,7 +104,7 @@ def _toolkit(
         name=name or slug.title(),
         description=description,
         logo=None,
-        categories=["finance"],
+        categories=["accounting"],
         auth_schemes=["OAUTH2"],
         composio_managed=managed,
         no_auth=no_auth,
@@ -230,7 +230,10 @@ class TestFindIntegrations:
         ]
         seams.toolkits = [
             _toolkit("splitwise", name="Splitwise", description="expense\n splitting").model_copy(
-                update={"logo": "https://logos/splitwise.png", "categories": ["finance", "other"]}
+                update={
+                    "logo": "https://logos/splitwise.png",
+                    "categories": ["accounting", "other"],
+                }
             )
         ]
 

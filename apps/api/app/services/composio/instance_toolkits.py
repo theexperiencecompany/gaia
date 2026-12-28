@@ -15,6 +15,7 @@ from app.config.oauth_config import (
     set_instance_integrations,
 )
 from app.config.settings import settings
+from app.constants.composio_categories import COMPOSIO_CATEGORIES
 from app.constants.log_tags import LogTag
 from app.db.repositories.instance_settings import instance_settings_repository
 from app.db.repositories.integrations import integration_repository
@@ -38,7 +39,8 @@ def build_toolkit_integration(
         id=record.slug,
         name=record.name,
         description=record.description,
-        category=record.category,
+        # A toolkit stored before GAIA had its own categories holds Composio's name.
+        category=COMPOSIO_CATEGORIES.get(record.category.lower(), record.category),
         provider=record.slug,
         managed_by="composio",
         origin=origin,

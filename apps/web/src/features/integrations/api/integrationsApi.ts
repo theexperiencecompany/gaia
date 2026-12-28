@@ -1,6 +1,7 @@
 import type {
   CliLoginCodeRequest,
   ConnectIntegrationResponse,
+  IntegrationCategory,
   UpdateIntegrationAccountRequest,
 } from "@shared/api/generated";
 import { CredentialRefusedError } from "@shared/cards/useConnectAttempt";
@@ -42,6 +43,28 @@ function leaveForSignIn(redirectUrl: string): "redirecting" | "opened" {
   }
   window.location.href = safeUrl;
   return "redirecting";
+}
+
+/** This page without an earlier sign-in's outcome: where a connect brings the user back to. */
+function returnPath(): string {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("integration");
+  url.searchParams.delete("oauth_success");
+  url.searchParams.delete("oauth_error");
+  return url.pathname + url.search;
+}
+
+/** What the page does with a connect's answer: leave for a sign-in, throw a failure, or report it. */
+function settleConnect(
+  response: ConnectIntegrationResponse,
+): ConnectIntegrationOutcome {
+  if (response.status === "redirect" && response.redirectUrl) {
+    return { ...response, status: leaveForSignIn(response.redirectUrl) };
+  }
+  if (response.status === "error") {
+    throw connectError(response, "Failed to connect integration");
+  }
+  return response;
 }
 
 export const integrationsApi = {
@@ -94,34 +117,45 @@ export const integrationsApi = {
         credentialRefused: false,
       };
 
-    const url = new URL(window.location.href);
-    url.searchParams.delete("integration");
-    url.searchParams.delete("oauth_success");
-    url.searchParams.delete("oauth_error");
-    const redirectPath = url.pathname + url.search;
-
     const response = await api.post(
       "/api/v1/integrations/connect/{integration_id}",
       {
         path: { integration_id: integrationId.toLowerCase() },
         body: {
           ...options,
-          redirect_path: redirectPath,
+          redirect_path: returnPath(),
           return_to: signInPlace(),
         },
       },
     );
 
-    if (response.status === "redirect" && response.redirectUrl) {
-      return { ...response, status: leaveForSignIn(response.redirectUrl) };
-    }
-
-    if (response.status === "error") {
-      throw connectError(response, "Failed to connect integration");
-    }
-
-    return response;
+    return settleConnect(response);
   },
+
+  /** Each category's apps the user can still add: how many, and the first few. */
+  getAddableAppCategories: () =>
+    api.get("/api/v1/integrations/apps/categories", { silent: true }),
+
+  /** One page of the apps the user can still add. */
+  getAddableApps: (
+    query: string,
+    category: IntegrationCategory | null,
+    offset: number,
+  ) =>
+    api.get("/api/v1/integrations/apps", {
+      query: { q: query, category, offset },
+      silent: true,
+    }),
+
+  /** Add an app and start its sign-in; the caller shows a failure. */
+  connectAddableApp: async (slug: string): Promise<ConnectIntegrationOutcome> =>
+    settleConnect(
+      await api.post("/api/v1/integrations/apps/{slug}/connect", {
+        path: { slug },
+        body: { redirect_path: returnPath(), return_to: signInPlace() },
+        silent: true,
+      }),
+    ),
 
   /** Where the user's CLI sign-in for a connector is; null when none was started. */
   getCliLogin: (integrationId: string) =>

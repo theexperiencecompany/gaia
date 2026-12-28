@@ -2159,6 +2159,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Addable Apps
+         * @description Search the apps beyond the built-in ones that the user can still add.
+         */
+        get: operations["integrations_list_addable_apps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/apps/{slug}/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect Addable App
+         * @description Add an app to the user's account and start its sign-in.
+         */
+        post: operations["integrations_connect_addable_app"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/apps/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Addable App Categories
+         * @description Count the apps the user can still add in each category, with the first few of each.
+         */
+        get: operations["integrations_list_addable_app_categories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/community": {
         parameters: {
             query?: never;
@@ -7196,6 +7256,41 @@ export interface components {
             reasoning_tokens: number;
             /** Tokens */
             tokens: number;
+        };
+        /**
+         * AddableAppCategoriesResponse
+         * @description Every category that holds an app the user can still add.
+         */
+        AddableAppCategoriesResponse: {
+            /** Categories */
+            categories: components["schemas"]["AddableAppCategory"][];
+        };
+        /**
+         * AddableAppCategory
+         * @description One category's apps the user can still add.
+         */
+        AddableAppCategory: {
+            category: components["schemas"]["IntegrationCategory"];
+            /**
+             * First
+             * @description The first few, most used first
+             */
+            first: components["schemas"]["MyIntegrationItem"][];
+            /** Total */
+            total: number;
+        };
+        /**
+         * AddableAppsResponse
+         * @description One page of the apps the user can still add.
+         */
+        AddableAppsResponse: {
+            /** Items */
+            items: components["schemas"]["MyIntegrationItem"][];
+            /**
+             * Total
+             * @description Matches across all pages
+             */
+            total: number;
         };
         /**
          * AddIntegrationResponse
@@ -13904,7 +13999,7 @@ export interface components {
          * @description What an app is for: how the marketplace files it. The web and phone order and label these.
          * @enum {string}
          */
-        IntegrationCategory: "email-calendar" | "communication" | "tasks" | "files-notes" | "productivity" | "social" | "sales" | "marketing" | "support" | "finance" | "design" | "developer" | "analytics" | "ai-ml" | "education" | "news" | "places" | "personal" | "capabilities" | "other";
+        IntegrationCategory: "email-calendar" | "communication" | "tasks" | "files-notes" | "productivity" | "social" | "sales" | "marketing" | "support" | "finance" | "design" | "developer" | "analytics" | "ai-ml" | "education" | "news" | "places" | "travel" | "health" | "hr" | "legal" | "personal" | "capabilities" | "other";
         /**
          * IntegrationConfigItem
          * @description One integration in the platform's integration catalog.
@@ -24432,6 +24527,9 @@ export type ActionStyle = components['schemas']['ActionStyle'];
 export type ActionType = components['schemas']['ActionType'];
 export type ActiveBotConversation = components['schemas']['ActiveBotConversation'];
 export type ActivityDay = components['schemas']['ActivityDay'];
+export type AddableAppCategoriesResponse = components['schemas']['AddableAppCategoriesResponse'];
+export type AddableAppCategory = components['schemas']['AddableAppCategory'];
+export type AddableAppsResponse = components['schemas']['AddableAppsResponse'];
 export type AddIntegrationResponse = components['schemas']['AddIntegrationResponse'];
 export type AddUserIntegrationRequest = components['schemas']['AddUserIntegrationRequest'];
 export type AddUserIntegrationResponse = components['schemas']['AddUserIntegrationResponse'];
@@ -31765,6 +31863,168 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IntegrationToolsResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    integrations_list_addable_apps: {
+        parameters: {
+            query?: {
+                category?: components["schemas"]["IntegrationCategory"] | null;
+                limit?: number;
+                offset?: number;
+                /** @description Search text */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddableAppsResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    integrations_connect_addable_app: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectIntegrationRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectIntegrationResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description The app cannot be added */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    integrations_list_addable_app_categories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddableAppCategoriesResponse"];
                 };
             };
             /** @description Unprocessable Entity */

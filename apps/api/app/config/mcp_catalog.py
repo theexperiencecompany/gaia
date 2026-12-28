@@ -161,6 +161,15 @@ MCP_SERVERS: dict[IntegrationCategory, tuple[McpServer, ...]] = {
             "https://mcp.krisp.ai/mcp",
         ),
     ),
+    IntegrationCategory.HR: (
+        McpServer(
+            "greenhouse-mcp",
+            "Greenhouse",
+            "greenhouse.io",
+            "Review jobs, candidates and interviews in Greenhouse",
+            "https://mcp.greenhouse.io/mcp",
+        ),
+    ),
     IntegrationCategory.PRODUCTIVITY: (
         McpServer(
             "zapier-mcp",
@@ -175,13 +184,6 @@ MCP_SERVERS: dict[IntegrationCategory, tuple[McpServer, ...]] = {
             "make.com",
             "Run and manage your Make scenarios",
             "https://mcp.make.com",
-        ),
-        McpServer(
-            "greenhouse-mcp",
-            "Greenhouse",
-            "greenhouse.io",
-            "Review jobs, candidates and interviews in Greenhouse",
-            "https://mcp.greenhouse.io/mcp",
         ),
     ),
     IntegrationCategory.SOCIAL: (

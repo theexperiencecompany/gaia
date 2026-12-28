@@ -3,7 +3,16 @@
 import secrets
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Request, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    status,
+)
 from fastapi.responses import RedirectResponse
 
 from app.api.v1.dependencies.oauth_dependencies import (
@@ -17,7 +26,14 @@ from app.config.settings import settings
 from app.constants.auth import AUDIT_ACTOR_UNAUTHENTICATED
 from app.constants.cache import OAUTH_STATE_TTL
 from app.constants.connectors import MANAGED_BY_CONNECTOR
-from app.constants.integrations import COMPOSIO_CALLBACK_PATH, MANAGED_BY_MCP, ConnectEntry
+from app.constants.integrations import (
+    ADDABLE_APPS_DEFAULT_PAGE_SIZE,
+    ADDABLE_APPS_MAX_PAGE_SIZE,
+    COMPOSIO_CALLBACK_PATH,
+    MANAGED_BY_MCP,
+    ConnectEntry,
+    IntegrationCategory,
+)
 from app.constants.log_tags import LogTag
 from app.constants.mcp import MCP_OAUTH_CALLBACK_PATH
 from app.constants.platform_links import platform_callback_path
@@ -31,6 +47,8 @@ from app.schemas.integrations.requests import (
     ConnectLinkPreviewRequest,
 )
 from app.schemas.integrations.responses import (
+    AddableAppCategoriesResponse,
+    AddableAppsResponse,
     ConnectHandbackResponse,
     ConnectIntegrationResponse,
     ConnectLinkPreviewResponse,
@@ -40,11 +58,13 @@ from app.schemas.integrations.responses import (
     MyIntegrationsResponse,
 )
 from app.services.analytics_service import capture
+from app.services.composio.toolkit_enablement import add_toolkit_for_user
 from app.services.connect_link_service import (
     ConnectLinkBinding,
     preview_connect_code,
     resolve_and_consume_connect_code,
 )
+from app.services.integrations.addable_apps import addable_app_categories, addable_apps
 from app.services.integrations.integration_connection_service import (
     build_integrations_config,
     disconnect_integration,
@@ -52,6 +72,7 @@ from app.services.integrations.integration_connection_service import (
 )
 from app.services.integrations.integration_resolver import (
     IntegrationResolver,
+    ResolvedIntegration,
     can_user_access_integration,
 )
 from app.services.integrations.my_integrations import (
@@ -63,6 +84,7 @@ from app.services.mcp.mcp_token_store import bind_oauth_state_to_browser, oauth_
 from app.services.oauth.connect_finish import finish_handed_back
 from app.services.platform_link_service import start_platform_connect
 from app.utils.auth_utils import session_cookie_secure
+from app.utils.errors import AppError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import (
     IntegrationConnected,
@@ -175,6 +197,79 @@ async def connect_integration_endpoint(
     if not await can_user_access_integration(resolved, user_id):
         raise HTTPException(status_code=404, detail=f"Integration {integration_id} not found")
 
+    return await _connect_resolved(user_id, resolved, request, http_request)
+
+
+@router.get("/apps")
+@limiter.route("60/minute")
+async def list_addable_apps(
+    request: Request,  # noqa: ARG001 -- slowapi's limit requires request in the handler signature
+    user_id: Annotated[str, Depends(get_user_id)],
+    q: Annotated[str, Query(max_length=100, description="Search text")] = "",
+    category: Annotated[IntegrationCategory | None, Query()] = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[
+        int, Query(ge=1, le=ADDABLE_APPS_MAX_PAGE_SIZE)
+    ] = ADDABLE_APPS_DEFAULT_PAGE_SIZE,
+) -> AddableAppsResponse:
+    """Search the apps beyond the built-in ones that the user can still add."""
+    log.set(
+        operation="list_addable_apps",
+        user={"id": user_id},
+        addable_apps={"query_length": len(q), "category": category, "offset": offset},
+    )
+    page = await addable_apps(user_id, q, category, offset, limit)
+    log.set(result_count=page.total, outcome="success")
+    return page
+
+
+@router.get("/apps/categories")
+@limiter.route("60/minute")
+async def list_addable_app_categories(
+    request: Request,  # noqa: ARG001 -- slowapi's limit requires request in the handler signature
+    user_id: Annotated[str, Depends(get_user_id)],
+) -> AddableAppCategoriesResponse:
+    """Count the apps the user can still add in each category, with the first few of each."""
+    log.set(operation="list_addable_app_categories", user={"id": user_id})
+    summary = await addable_app_categories(user_id)
+    log.set(result_count=len(summary.categories), outcome="success")
+    return summary
+
+
+@router.post(
+    "/apps/{slug}/connect",
+    responses=error_responses({404: "Not Found", 422: "The app cannot be added"}),
+)
+@limiter.route("20/minute")
+async def connect_addable_app(
+    request: Request,
+    slug: str,
+    body: ConnectIntegrationRequest,
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+) -> ConnectIntegrationResponse:
+    """Add an app to the user's account and start its sign-in."""
+    log.set(operation="connect_addable_app", user={"id": user.user_id}, toolkit=slug)
+    added = await add_toolkit_for_user(user.user_id, slug.lower())
+    resolved = await IntegrationResolver.resolve_for_user(added.integration_id, user.user_id)
+    if resolved is None:
+        raise AppError(
+            message=f"{added.name} was added but could not be opened",
+            why=f"Toolkit {added.integration_id!r} is stored but not in this pod's catalog",
+            fix="Reload the page and connect it from your apps",
+            status_code=500,
+            code="composio_toolkit_not_loaded",
+        )
+    return await _connect_resolved(user.user_id, resolved, body, request)
+
+
+async def _connect_resolved(
+    user_id: str,
+    resolved: ResolvedIntegration,
+    request: ConnectIntegrationRequest,
+    http_request: Request,
+) -> ConnectIntegrationResponse:
+    """Start a resolved integration's sign-in for one of the connect routes."""
+    integration_id = resolved.integration_id
     auth_type: str | None = None
     if resolved.mcp_config:
         auth_type = "oauth2" if resolved.mcp_config.requires_auth else "none"

@@ -40,6 +40,10 @@ const CATEGORY_LABELS: Record<IntegrationCategory, string> = {
   education: "Education",
   news: "News",
   places: "Places & shopping",
+  travel: "Travel",
+  health: "Health & fitness",
+  hr: "Hiring & HR",
+  legal: "Legal",
   personal: "Personal",
   capabilities: "GAIA's abilities",
   other: "Other",
@@ -50,6 +54,13 @@ const CATEGORY_ORDER = [CREATED_BY_YOU, ...Object.keys(CATEGORY_LABELS)];
 export function getCategoryLabel(category: string): string {
   const labels: Partial<Record<string, string>> = CATEGORY_LABELS;
   return labels[category] ?? toTitleCase(category.replaceAll("_", " "));
+}
+
+/** Whether the server files apps under this one; "all" and "created_by_you" are only filters. */
+export function isIntegrationCategory(
+  category: string,
+): category is IntegrationCategory {
+  return Object.hasOwn(CATEGORY_LABELS, category);
 }
 
 /** Every category there is, for a list the server pages and so cannot be counted here. */
