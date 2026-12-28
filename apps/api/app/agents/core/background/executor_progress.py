@@ -72,11 +72,15 @@ class _ProgressFrame(BaseModel):
 
 
 class RecordedCall(BaseModel):
+    """One tool call as a person reads it: its card's title, and the call with its inputs cut short."""
+
     title: str
     call: str
 
 
 class RunProgress(BaseModel):
+    """What a run planned and called, never what a call returned."""
+
     #: The latest plan per source (the executor, or the subagent that planned).
     plans: dict[str, list[PlanItem]] = {}
     #: Newest last.
@@ -84,6 +88,7 @@ class RunProgress(BaseModel):
 
 
 def progress_key(conversation_id: str, lock_value: str) -> str:
+    """Name a run's record by the busy-lock holder it is, so the next run never reads it."""
     return f"{EXECUTOR_PROGRESS_PREFIX}{conversation_id}:{lock_value}"
 
 
@@ -149,6 +154,8 @@ class ProgressRecorder:
         return self._progress
 
     def wrap(self, writer: StreamWriter) -> StreamWriter:
+        """Return a writer that streams each frame and then records it."""
+
         def recording(frame: dict[str, object]) -> None:
             writer(frame)
             try:
@@ -187,6 +194,7 @@ class ProgressRecorder:
 
 
 async def read_progress(conversation_id: str, lock_value: str) -> RunProgress:
+    """Return a running holder's record; an empty one when it has done nothing yet or is gone."""
     if not redis_cache.client:
         return RunProgress()
     raw = await redis_cache.client.get(progress_key(conversation_id, lock_value))

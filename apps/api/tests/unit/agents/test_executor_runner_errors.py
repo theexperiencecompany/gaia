@@ -13,9 +13,11 @@ from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import fakeredis.aioredis
 import pytest
 
 from app.agents.core.background import executor_runner as er
+from app.agents.core.background.executor_progress import read_progress
 from app.agents.core.background.session import (
     ExecutorRun,
     RunKind,
@@ -43,6 +45,7 @@ async def _run_with(
     conversation_id: str = "conv-1",
     prepared: tuple[object, str | None] | None = None,
     streamed: Sequence[dict[str, object]] = (),
+    task_id: str | None = "task-1",
 ) -> er._ExecutorResult:
     """Run _execute_executor with the graph execution raising side_effect, or returning it.
 
@@ -55,7 +58,7 @@ async def _run_with(
         conversation_id=conversation_id,
         user=AuthenticatedUser(user_id="u1"),
         kind=RunKind.LIVE,
-        task_id="task-1",
+        task_id=task_id,
         user_message_id=None,
         bot_message_id=None,
     )
@@ -102,6 +105,17 @@ class TestExecutorCrashText:
         assert result.text.startswith(executor_constants.EXECUTOR_CRASH_MESSAGE)
         first, last = (result.text.index(s) for s in ("Opened the Goa results", "Sorted by rating"))
         assert first < last
+
+    @pytest.mark.parametrize(
+        ("task_id", "holder"), [("task-1", "stream-1:task-1"), (None, "stream-1:")]
+    )
+    async def test_a_run_s_steps_are_kept_where_its_status_is_read(
+        self, fake_redis: fakeredis.aioredis.FakeRedis, task_id: str | None, holder: str
+    ) -> None:
+        await _run_with(RuntimeError("boom"), streamed=[_step("Opened the page")], task_id=task_id)
+
+        kept = await read_progress("conv-1", holder)
+        assert [call.title for call in kept.calls] == ["Python"]
 
     async def test_a_crash_tells_comms_not_to_offer_a_re_run(self) -> None:
         result = await _run_with(RuntimeError("boom"))
