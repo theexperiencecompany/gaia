@@ -49,6 +49,7 @@ from app.browser_host.gate_records import (
     code_hash,
     dialog_permit,
 )
+from app.browser_host.held_sends import HeldSends, Press
 from app.browser_host.irreversible import (
     Gesture,
     accepted_terms,
@@ -69,6 +70,7 @@ from app.browser_host.sandbox_wire import (
 from app.browser_host.shared_clipboard import MIDDLE_BUTTON, pastes
 from app.browser_host.user_only import typed_by_gaia_only, user_only_step
 from app.constants.browser import CHANGING_PAGE_JS, SECRET_PAGE_READ, IrreversibleKind
+from app.utils.background_tasks import spawn_background_task
 
 #: Held page JavaScript on a page with a password or one-time-code field: the user approves it.
 JS_ON_TYPED_ONLY_PAGE = "Run page JavaScript on a page with a password or one-time-code field"
@@ -169,6 +171,7 @@ class CdpGate:
         secret_documents: set[SecretDocument],
         files: SessionFiles,
         send: Send,
+        sends: HeldSends | None = None,
     ) -> None:
         self._inspect = PageInspector(mux)
         self._send = send
@@ -181,6 +184,9 @@ class CdpGate:
         self._dialog_waiters: list[asyncio.Future[OpenDialog]] = []
         self._parts = FileParts()
         self._files = files
+        self._sends = sends
+        # The WebSockets open on each CDP session: what goes over one cannot be held.
+        self._sockets: dict[str, set[str]] = {}
 
     async def close(self) -> None:
         """Release what the gate attached to read the page."""
@@ -193,6 +199,12 @@ class CdpGate:
             attached = AttachedEvent.model_validate(frame).params
             if attached.session_id is not None and attached.target_info is not None:
                 self._pages[attached.session_id] = attached.target_info.target_id
+                if self._sends is not None:
+                    spawn_background_task(self._show_every_request(attached.session_id))
+        elif head.method == "Network.webSocketCreated":
+            self._sockets.setdefault(head.session_id, set()).add(frame["params"]["requestId"])
+        elif head.method == "Network.webSocketClosed":
+            self._sockets.get(head.session_id, set()).discard(frame["params"]["requestId"])
         elif head.method == DIALOG_OPENING:
             opened = DialogOpeningEvent.model_validate(frame).params
             self._dialogs[head.session_id] = opened
@@ -202,6 +214,18 @@ class CdpGate:
                     waiter.set_result(opened)
         elif head.method == DIALOG_CLOSED:
             self._dialogs.pop(head.session_id, None)
+
+    async def _show_every_request(self, session: str) -> None:
+        """Have a page's requests skip its service worker, which would send them unseen."""
+        for method, params in (
+            ("Network.enable", {}),
+            ("Network.setBypassServiceWorker", {"bypass": True}),
+        ):
+            await self._send({"method": method, "sessionId": session, "params": params})
+
+    def _holds_sends(self, session: str) -> HeldSends | None:
+        """Return what holds this page's requests; None when it can send past it."""
+        return None if self._sockets.get(session) else self._sends
 
     def _page(self, session: str) -> str:
         """Return the page a session drives; one attached before this connection keys by itself."""
@@ -232,6 +256,9 @@ class CdpGate:
                     return await self._evaluate(command, message)
                 case CdpRule.FILE:
                     return await self._file(command)
+                case CdpRule.SENDS:
+                    held = await self._sends.settle() if self._sends is not None else None
+                    return held if held is not None else {"result": {}}
                 case _:
                     refusal = await self._check_input(command)
         except _UNREADABLE as exc:
@@ -275,6 +302,8 @@ class CdpGate:
             return held
         key = PermitKey(self._page(session), PermitAction.CODE, code_hash(code))
         if self._record.take(key):
+            if self._sends is not None:
+                self._sends.commits_nothing()
             return await self._send(message)
         params = command.params.model_dump(by_alias=True, exclude_unset=True)
         reply = await self._send({**message, "params": {**params, "throwOnSideEffect": True}})
@@ -381,6 +410,8 @@ class CdpGate:
         return self._typing_refusal(located) if located is not None else None
 
     def _typing_refusal(self, located: Located) -> Refusal | None:
+        if self._sends is not None:
+            self._sends.commits_nothing()
         step = typed_by_gaia_only(located.element)
         if step is None:
             return None
@@ -411,6 +442,16 @@ class CdpGate:
                 url=element.document_url,
                 step=only_users,
             )
+        sends = self._holds_sends(session)
+        if sends is not None:
+            if terms := accepted_terms(element):
+                summary = f"{summary}, accepting {'; '.join(terms)}"
+            described = json.loads(await self._described(located, verb))
+            suspect = final_kind(element, *gestures) is not None
+            sends.pressed(
+                Press(self._page(session), element.document_url, described, summary, suspect)
+            )
+            return None
         kind = final_kind(element, *gestures)
         if kind is None and plainly_harmless(element, *gestures):
             return None
@@ -464,6 +505,10 @@ class CdpGate:
         session = command.session_id
         opened = self._dialogs.get(session)
         if opened is None or opened.type not in _COMMITTING_DIALOGS:
+            return None
+        sends = self._holds_sends(session)
+        if sends is not None:
+            sends.answered(self._page(session), opened.url, opened.message)
             return None
         key = dialog_permit(self._page(session))
         if self._record.take(key):

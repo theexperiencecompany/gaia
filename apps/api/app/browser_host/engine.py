@@ -33,6 +33,7 @@ from app.browser_host.process import (
     stop_process,
     until_published,
 )
+from app.browser_host.request_router import RequestRouter
 from app.config.browser_host_settings import browser_host_settings
 from app.constants.browser import (
     BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS,
@@ -227,6 +228,8 @@ class Engine:
     base_rss_mb: float
     #: Whether the engine is Fortress, which fingerprints itself.
     fortress: bool
+    #: Routes every request it makes to the session that made it; None when none is held.
+    requests: RequestRouter | None = None
 
     @classmethod
     async def launch(
@@ -277,6 +280,9 @@ class Engine:
             base_rss_mb=0.0,
             fortress=chromium is not None and chromium.fortress,
         )
+        if kind is BrowserEngine.CHROMIUM and browser_host_settings.BROWSER_HOST_HOLD_SENDS:
+            engine.requests = RequestRouter(root_mux)
+            await engine.requests.start()
         engine.base_rss_mb = engine.rss_mb() or 0.0
         return engine
 

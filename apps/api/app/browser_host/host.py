@@ -45,6 +45,7 @@ from app.browser_host.engine import (
     resolve_chromium_binary,
 )
 from app.browser_host.gate_records import GateRecord, SecretDocument
+from app.browser_host.held_sends import HeldSends
 from app.browser_host.memory import memory_usage_mb
 from app.browser_host.metrics import SessionMetrics
 from app.browser_host.page_fit import PageFit
@@ -134,6 +135,8 @@ class HostSession:
     typed_secrets: set[str] = field(default_factory=set)
     # The documents it typed them into: page JavaScript there, reads included, is checked (proxy_gate.py).
     secret_documents: set[SecretDocument] = field(default_factory=set)
+    # What its presses send, held until judged; None on an engine that cannot hold it.
+    sends: HeldSends | None = None
 
     def __post_init__(self) -> None:
         self.fit = PageFit(self.mux)
@@ -346,7 +349,7 @@ class BrowserHost:
         page_session = await questions.watch(target_id)
         if storage_state:
             await seed_storage_state(mux, context_id, page_session, storage_state)
-        return HostSession(
+        session = HostSession(
             session_id=uuid.uuid4().hex,
             context_id=context_id,
             target_id=target_id,
@@ -360,6 +363,10 @@ class BrowserHost:
             downloads=downloads,
             metrics=SessionMetrics(page_count=1),
         )
+        if engine.requests is not None:
+            session.sends = HeldSends(engine.root_mux, session.gate, session.typed_secrets)
+            engine.requests.register(context_id, session.sends)
+        return session
 
     async def dispose_context(self, session_id: str) -> StorageState:
         """Dump the context's storage_state, then dispose it. Returns the dump."""
@@ -556,6 +563,8 @@ class BrowserHost:
             del self._sessions[session.session_id]
             self._slot_freed.notify_all()
         self._cancel_lease(session)
+        if session.engine.requests is not None:
+            session.engine.requests.unregister(session.context_id)
         await self._close_session_connection(session)
         log.set(browser={"session_id": session.session_id, "operation": how.value})
         log.set_ns("browser", metrics=session.metrics.snapshot())

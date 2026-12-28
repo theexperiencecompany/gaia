@@ -8,6 +8,9 @@ images it showed; a step card with the page's photo follows in the background.
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager, suppress
 from functools import partial
 import hashlib
 import json
@@ -40,9 +43,10 @@ from app.constants.browser import (
     USER_ONLY_REFUSED,
     UserOnlyStep,
 )
+from app.constants.log_tags import LogTag
 from app.services.browser import host_client
 from app.services.browser.cards import show_step
-from app.services.browser.exceptions import BrowserHostConflict
+from app.services.browser.exceptions import BrowserHostConflict, BrowserUnavailableError
 from app.services.browser.live import LiveBrowser
 from app.services.browser.page_check import check_held_step
 from app.services.browser.sandbox_runner import CellResult, run_cell
@@ -82,6 +86,44 @@ async def _check(browser: LiveBrowser, refusal_id: str) -> CheckAnswer:
     summary = browser.secrets.mask(verdict.summary)
     await host_client.judge_refusal(host, refusal_id, verdict.final, summary)
     return {"permitted": False}
+
+
+async def _judge_send(browser: LiveBrowser, refusal_id: str) -> None:
+    """Judge one held request; one that cannot be judged stays held, and the press is refused as unchecked."""
+    try:
+        await _check(browser, refusal_id)
+    except (BrowserHostConflict, BrowserUnavailableError) as exc:
+        log.warning(
+            f"{LogTag.BROWSER} a held request was not judged",
+            error=str(exc),
+            error_type=type(exc).__name__,
+        )
+
+
+async def judge_sends(browser: LiveBrowser) -> None:
+    """Judge each request the running cell's presses cause as the host holds it, until cancelled."""
+    place = 0
+    async with asyncio.TaskGroup() as judging:
+        while True:
+            held = await host_client.next_sends(browser.host, place)
+            if not held.holds:
+                return
+            place = held.place
+            for refusal_id in held.refusal_ids:
+                judging.create_task(_judge_send(browser, refusal_id))
+
+
+@asynccontextmanager
+async def _judging_sends(browser: LiveBrowser) -> AsyncGenerator[None]:
+    """Judge what the page sends while a cell runs, and let it send freely after."""
+    judging = asyncio.create_task(judge_sends(browser))
+    try:
+        yield
+    finally:
+        judging.cancel()
+        with suppress(asyncio.CancelledError):
+            await judging
+        await host_client.end_sends(browser.host)
 
 
 async def _type_secret(browser: LiveBrowser, name: str) -> TypedAnswer | AnswerError:
@@ -167,9 +209,10 @@ async def run_python(browser: LiveBrowser, code: str, goal: str) -> str | list[C
     """Run code as one cell on the live browser and show its step; return what the executor reads."""
     owner = browser.owner
     await host_client.give_browser(browser.host, BrowserHolder.AGENT)
-    result = await run_cell(
-        owner.user_id, owner.conversation_id, browser.host, code, partial(_answer, browser)
-    )
+    async with _judging_sends(browser):
+        result = await run_cell(
+            owner.user_id, owner.conversation_id, browser.host, code, partial(_answer, browser)
+        )
     stopped_before = browser.record.stopped
     said = await _said(browser, result)
     stopped = browser.record.stopped

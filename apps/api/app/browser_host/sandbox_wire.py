@@ -185,6 +185,8 @@ ATTACH_FILE_METHOD = "Gaia.attachFile"
 #: GAIA's own CDP methods for the files pages download: the session's list, and one file in parts.
 DOWNLOADS_METHOD = "Gaia.downloads"
 DOWNLOAD_PART_METHOD = "Gaia.downloadPart"
+#: Waits for what the last press sends: answered at once when it sent nothing that could commit.
+SENDS_METHOD = "Gaia.sends"
 #: The commands the sandbox's helpers send, which the gate inspects before they reach the page.
 MOUSE_METHOD = "Input.dispatchMouseEvent"
 #: The mouse event type that begins a click: the one the gate checks and the live view counts.

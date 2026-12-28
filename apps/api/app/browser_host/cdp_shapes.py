@@ -8,6 +8,8 @@ the gate refuses what it cannot read.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from pydantic.alias_generators import to_camel
 
@@ -93,6 +95,13 @@ class _Frame(CdpModel):
 
 class _FrameTreeRoot(CdpModel):
     frame: _Frame
+    child_frames: list[_FrameTreeRoot] = Field(default_factory=list)
+
+    def frame_ids(self) -> Iterator[str]:
+        """Yield the id of this frame and of every frame inside it."""
+        yield self.frame.id
+        for child in self.child_frames:
+            yield from child.frame_ids()
 
 
 class FrameTree(CdpModel):

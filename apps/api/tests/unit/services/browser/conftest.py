@@ -12,6 +12,7 @@ from app.browser_host.wire import (
     ConflictReason,
     CreatedSession,
     FieldValue,
+    HeldRefusals,
     PageLoad,
     RefusalInfo,
     SessionInfo,
@@ -30,6 +31,7 @@ from app.services.browser.live import BrowserOwner, LiveBrowser
 from app.services.browser.secrets import RunSecrets
 from app.services.browser.session import BrowserHostSession
 from app.services.browser.store import BrowserRecord
+from tests._harness.waits import never
 
 if TYPE_CHECKING:
     from app.browser_host.wire import BrowserHolder
@@ -58,6 +60,9 @@ class FakeHostClient:
         #: The gate's refusals by id; a permit of one not permittable is a conflict.
         self.refusals: dict[str, RefusalInfo] = {}
         self.permitted: list[str] = []
+        #: The requests the host holds, handed out one look at a time; None on an engine that holds none.
+        self.held_sends: list[list[str]] | None = None
+        self.sends_ended = 0
         #: Secrets the host typed, with the site each was bound to; a typing_refused reason refuses.
         self.typed: list[tuple[str, str]] = []
         self.typing_refused: ConflictReason | None = None
@@ -75,6 +80,18 @@ class FakeHostClient:
         self.probes: list[tuple[str, str, float]] = []
         #: Who each session was given to, in turn.
         self.holders: list[tuple[str, BrowserHolder]] = []
+
+    async def next_sends(self, host: HostAddress, after: int) -> HeldRefusals:
+        self._alive(host)
+        if self.held_sends is None:
+            return HeldRefusals(holds=False, refusal_ids=[], place=0)
+        if not self.held_sends:
+            await never()
+        return HeldRefusals(holds=True, refusal_ids=self.held_sends.pop(0), place=after + 1)
+
+    async def end_sends(self, host: HostAddress) -> None:
+        self._alive(host)
+        self.sends_ended += 1
 
     def _alive(self, host: HostAddress) -> None:
         session_id, host_url = host.session_id, host.host_url

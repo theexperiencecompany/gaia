@@ -50,6 +50,7 @@ from app.browser_host.wire import (
     CreateSessionRequest,
     FieldValues,
     HealthResponse,
+    HeldRefusals,
     HolderRequest,
     LeaseRequest,
     PageLoad,
@@ -168,6 +169,8 @@ async def _lifespan(_app: FastAPI) -> AsyncGenerator[None]:
 
 app = FastAPI(lifespan=_lifespan)
 #: Every HTTP route: the API's calls, each carrying the host key.
+#: How long a watcher waits for a held request before it asks again.
+_NEXT_SENDS_SECONDS = 5.0
 router = APIRouter(dependencies=[Depends(_require_host_key)])
 
 
@@ -305,6 +308,22 @@ async def read_refusal(session: LiveSession, refusal_id: str) -> RefusalInfo:
     return refusal.info()
 
 
+@router.get("/sessions/{session_id}/sends")
+async def next_sends(session: LiveSession, after: int = 0) -> HeldRefusals:
+    """Return the requests held past place after, waiting for one; holds is false where none ever is."""
+    if session.sends is None:
+        return HeldRefusals(holds=False, refusal_ids=[], place=0)
+    waiting, place = await session.sends.after(after, _NEXT_SENDS_SECONDS)
+    return HeldRefusals(holds=True, refusal_ids=waiting, place=place)
+
+
+@router.delete("/sessions/{session_id}/sends", status_code=204)
+async def end_sends(session: LiveSession) -> None:
+    """End a cell's watch: the page's requests are its own again."""
+    if session.sends is not None:
+        session.sends.end()
+
+
 @router.post(
     "/sessions/{session_id}/refusals/{refusal_id}/permit",
     status_code=204,
@@ -315,6 +334,8 @@ async def permit_refusal(session: LiveSession, refusal_id: str) -> None:
     log.set(browser={"session_id": session.session_id, "operation": "permit"})
     try:
         session.gate.permit(refusal_id)
+        if session.sends is not None:
+            session.sends.permitted(refusal_id)
     except KeyError as exc:
         raise HTTPException(
             status.HTTP_409_CONFLICT, detail=ConflictReason.NOT_PERMITTABLE
@@ -330,7 +351,9 @@ async def judge_refusal(session: LiveSession, refusal_id: str, payload: RefusalV
     """Record that held page JavaScript takes a final step: it waits on the user's approval from now."""
     log.set(browser={"session_id": session.session_id, "operation": "judge"})
     try:
-        session.gate.judge(refusal_id, payload.final, payload.summary)
+        judged = session.gate.judge(refusal_id, payload.final, payload.summary)
+        if session.sends is not None:
+            session.sends.judged_final(judged)
     except KeyError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, detail=ConflictReason.NOT_JUDGEABLE) from exc
 

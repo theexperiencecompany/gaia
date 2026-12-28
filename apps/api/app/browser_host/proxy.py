@@ -84,7 +84,12 @@ class _Bridge:
         self.session = session
         self.client_ws = client_ws
         self.gate = CdpGate(
-            session.mux, session.gate, session.secret_documents, session.files, self._send
+            session.mux,
+            session.gate,
+            session.secret_documents,
+            session.files,
+            self._send,
+            session.sends,
         )
         self.gettargets_ids: set[int] = set()
         self.downstream: asyncio.Queue[dict[str, Any]] = asyncio.Queue(

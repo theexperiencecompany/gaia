@@ -60,6 +60,9 @@ _SETUP_CELL = (
 )
 #: Prints what the cell did to the page.
 _AFTER_CELL = "_gaia_after_cell()"
+#: Judges what the cell's last press sent.
+_SETTLE_SENDS = "gaia_settle_sends()"
+_SETTLE_SENDS_SECONDS = 30.0
 #: How long listing the page after a cell may take.
 _AFTER_CELL_SECONDS = 8.0
 _STREAM_LIMIT = 64 * 1024 * 1024
@@ -114,6 +117,7 @@ class _Runner:
         self.last_used = time.monotonic()
         try:
             result = await self._run(request["code"], self.last_used + request["timeout"])
+            await self._settle_sends(result)
         finally:
             self.client = None
             self.last_used = time.monotonic()
@@ -138,6 +142,14 @@ class _Runner:
             "dict[str, object]",
             await self.repl.call("exec", code, max(deadline - time.monotonic(), _MIN_CELL_SECONDS)),
         )
+
+    async def _settle_sends(self, result: dict[str, object]) -> None:
+        """Have GAIA judge what the cell's last press still sends, unless the cell already ended at a stop."""
+        if self.refusal is not None or self.repl.proc is None:
+            return
+        settled = await self.repl.call("exec", _SETTLE_SENDS, _SETTLE_SENDS_SECONDS)
+        if settled.get("error") and not result.get("error"):
+            result["error"] = settled["error"]
 
     async def _list_page(self, result: dict[str, object]) -> None:
         """Add to a cell's output what it did to the page, unless its worker is gone."""

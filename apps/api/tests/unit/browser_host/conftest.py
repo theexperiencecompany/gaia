@@ -495,6 +495,7 @@ class StubEngine:
     ):
         self.kind = kind
         self.fortress = fortress
+        self.requests = None
         self.root_ws_url = FAKE_ROOT_WS_URL
         self.base_rss_mb = 0.0
         self.sampler = MagicMock(sample=MagicMock(return_value=(512.0, 10.0)))

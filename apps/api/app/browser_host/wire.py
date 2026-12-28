@@ -100,6 +100,16 @@ class RefusalInfo(BaseModel):
     permittable: bool
 
 
+class HeldRefusals(BaseModel):
+    """The requests held since the last look, by the refusal each is judged under."""
+
+    #: False on an engine that holds none: there is nothing to watch.
+    holds: bool
+    refusal_ids: list[str]
+    #: How far this look has read: the next one asks for what came after.
+    place: int
+
+
 class RefusalVerdict(BaseModel):
     """The judge's verdict on a held step: the final step it takes, in the user's words."""
 

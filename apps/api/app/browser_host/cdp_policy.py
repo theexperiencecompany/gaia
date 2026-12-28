@@ -23,6 +23,7 @@ from app.browser_host.sandbox_wire import (
     INSERT_TEXT_METHOD,
     KEY_METHOD,
     MOUSE_METHOD,
+    SENDS_METHOD,
 )
 
 
@@ -51,6 +52,8 @@ class CdpRule(StrEnum):
     FILE = "file"
     #: The session's downloads, answered from the host's own directory.
     DOWNLOADS = "downloads"
+    #: Waits for what the last press sends, and holds it for GAIA to judge.
+    SENDS = "sends"
     #: Never reaches the engine.
     REFUSE = "refuse"
 
@@ -148,6 +151,7 @@ _RULES: dict[str, CdpRule] = {
     ATTACH_FILE_METHOD: CdpRule.FILE,
     DOWNLOADS_METHOD: CdpRule.DOWNLOADS,
     DOWNLOAD_PART_METHOD: CdpRule.DOWNLOADS,
+    SENDS_METHOD: CdpRule.SENDS,
 }
 
 #: A download starting and moving on: Chrome sends every session's to every connection.
@@ -159,6 +163,7 @@ WITHHELD_EVENTS = frozenset(
     {
         DOWNLOAD_BEGINS,
         DOWNLOAD_PROGRESS,
+        "Fetch.requestPaused",
         "Network.requestWillBeSentExtraInfo",
         "Network.responseReceivedExtraInfo",
     }

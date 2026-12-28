@@ -206,6 +206,21 @@ def _batch(commands: list[dict[str, object]]) -> None:
             raise _stop(*refused)
         _let_through(*refused)
         checked = done
+    if any(_presses(command) for command in commands):
+        gaia_settle_sends()
+
+
+def _presses(command: dict[str, object]) -> bool:
+    """Whether a command ends a press: the mouse let go, or a key that can commit."""
+    params = cast("dict[str, object]", command["params"])
+    if command["method"] == _wire.MOUSE_METHOD:
+        return params["type"] == "mouseReleased"
+    return command["method"] == _wire.KEY_METHOD and params.get("key") in ("Enter", " ")
+
+
+def gaia_settle_sends() -> None:
+    """Have GAIA judge what the last press sent; end the cell when it is a final step."""
+    _checked(lambda: _harness.cdp(_wire.SENDS_METHOD))
 
 
 def _key(key: str, modifiers: int = 0) -> list[dict[str, object]]:

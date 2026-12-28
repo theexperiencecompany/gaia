@@ -61,6 +61,8 @@ class BrowserHostSettings(BaseSettings):
     # server) or Chromium (headless-shell). Browsers open on Chromium, at
     # BROWSER_CHROME_HOST_URL when this host runs Obscura.
     BROWSER_ENGINE: BrowserEngine = BrowserEngine.OBSCURA
+    # Judge a press by the requests it causes (held_sends.py), not by its control alone.
+    BROWSER_HOST_HOLD_SENDS: bool = False
     # Path to the Obscura binary; required when BROWSER_ENGINE=obscura (the gaia
     # image sets it via ENV). Missing it fails the host launch loud, no fallback.
     OBSCURA_BIN: str | None = None

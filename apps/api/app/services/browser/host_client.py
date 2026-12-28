@@ -24,6 +24,7 @@ from app.browser_host.wire import (
     CreateSessionRequest,
     FieldValue,
     FieldValues,
+    HeldRefusals,
     HolderRequest,
     HostConflict,
     LeaseRequest,
@@ -38,6 +39,7 @@ from app.browser_host.wire import (
 )
 from app.config.settings import settings
 from app.constants.browser import (
+    BROWSER_HOST_CLIENT_IDLE_SECONDS,
     BROWSER_HOST_DEADLINE_HEADER,
     BROWSER_HOST_KEY_HEADER,
     IrreversibleKind,
@@ -51,7 +53,7 @@ from app.services.browser.exceptions import (
 
 # Context creation opens a page and may seed a saved login; give it real headroom.
 #: One pool of keep-alive connections for every host: a cell makes several calls, each a new TLS handshake otherwise.
-_http = httpx.AsyncClient()
+_http = httpx.AsyncClient(limits=httpx.Limits(keepalive_expiry=BROWSER_HOST_CLIENT_IDLE_SECONDS))
 _CREATE_TIMEOUT_SECONDS = 30.0
 _DEFAULT_TIMEOUT_SECONDS = 15.0
 
@@ -167,6 +169,19 @@ async def read_refusal(host: HostAddress, refusal_id: str) -> RefusalInfo:
         HTTPMethod.GET, f"/sessions/{host.session_id}/refusals/{refusal_id}", host.host_url
     )
     return RefusalInfo.model_validate(response.json())
+
+
+async def next_sends(host: HostAddress, after: int) -> HeldRefusals:
+    """Return the requests the host holds past place after, waiting some seconds for one."""
+    response = await _request(
+        HTTPMethod.GET, f"/sessions/{host.session_id}/sends?after={after}", host.host_url
+    )
+    return HeldRefusals.model_validate(response.json())
+
+
+async def end_sends(host: HostAddress) -> None:
+    """Tell the host the cell is over: what its page sends from now on is not held."""
+    await _request(HTTPMethod.DELETE, f"/sessions/{host.session_id}/sends", host.host_url)
 
 
 async def permit_refusal(host: HostAddress, refusal_id: str) -> None:

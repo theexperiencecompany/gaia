@@ -20,7 +20,7 @@ from app.browser_host.wire import RefusalInfo
 from app.constants.browser import BROWSER_REFUSAL_SUMMARY_MAX_CHARS, IrreversibleKind, UserOnlyStep
 
 #: Refusals a session keeps; the oldest goes first. A cell stops at its first refusal.
-_REFUSALS_KEPT = 32
+_REFUSALS_KEPT = 256
 #: How long a permit stays usable: the stopped cell is rerun right after the approval.
 PERMIT_TTL_SECONDS = 120.0
 
@@ -37,6 +37,8 @@ class PermitAction(StrEnum):
     CODE = "code"
     #: One file put in one file field.
     ATTACH = "attach"
+    #: What a press sends to a site (held_sends.py).
+    SEND = "send"
     #: Page JavaScript on a page holding a secret: it stands until it lapses.
     SECRET_READ = "secret_read"  # nosec B105 -- a permit action name, not a credential
 
