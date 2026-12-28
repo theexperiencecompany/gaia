@@ -301,6 +301,16 @@ async def test_a_held_button_s_form_is_described_by_its_fields_and_its_own_butto
     )
 
 
+async def test_a_held_button_in_no_form_is_said_to_send_none() -> None:
+    engine = _Engine()
+    _unsettled(engine, form=None)
+    gate, _ = _gate(engine)
+
+    control = json.loads((await _refused(gate, _press())).control)
+
+    assert (control["form_fields"], control["form_button"], control["form_sends"]) == ([], "", "")
+
+
 async def test_a_press_judged_harmless_goes_through_once_and_answers_no_confirm() -> None:
     """The user approved nothing, so a "Delete everything?" that press opens still asks them."""
     engine = _Engine()
