@@ -15,7 +15,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from _column_usage import Usage
+from _column_usage import usage_of
 from _common import Violation, walk
 from _schema_index import Column, app_root_of, load, response_properties, table_columns
 
@@ -71,7 +71,7 @@ def check(files: list[Path]) -> list[Violation]:
         columns = [c for c in table_columns(index) if c.path.resolve() in scanned]
         if not columns:
             continue
-        usage = Usage(index)
+        usage = usage_of(index)
         served = set().union(*response_properties(root.parent / "openapi.json").values())
         for column in columns:
             if is_cli_owned(column):

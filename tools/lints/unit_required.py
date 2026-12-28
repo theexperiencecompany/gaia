@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import ast
 from dataclasses import dataclass
+import functools
 from pathlib import Path
 import re
 
@@ -112,6 +113,8 @@ STEP_KEYWORDS = frozenset({"block", "nx"})
 REPOSITORY_ERRORS = frozenset(
     {"RepositoryError", "AlreadyExistsError", "Exception", "BaseException"}
 )
+#: The commonest nodes, and none holds a call: a third of the walk went to visiting them.
+_CALL_FREE = (ast.Name, ast.Constant, ast.expr_context, ast.operator, ast.cmpop)
 _SQL_BUILDERS = frozenset({"insert", "update", "delete", "pg_insert"})
 _WRITE_SQL = re.compile(r"\b(INSERT|UPDATE|DELETE)\b", re.IGNORECASE)
 
@@ -172,6 +175,7 @@ def _self_calls(method: ast.AST) -> set[str]:
     }
 
 
+@functools.cache
 def repository_writes(index: CallIndex) -> dict[str, frozenset[str]]:
     """Map each repository singleton's dotted name to the public methods of its class that write."""
     out: dict[str, frozenset[str]] = {}
@@ -359,7 +363,8 @@ class _Compiler:
                 out.append(effect)
             return
         for child in ast.iter_child_nodes(node):
-            self._collect(child, out, awaited=isinstance(node, ast.Await))
+            if not isinstance(child, _CALL_FREE):
+                self._collect(child, out, awaited=isinstance(node, ast.Await))
 
     def _hands_off(self, arg: ast.expr) -> bool:
         """Whether arg is a coroutine handed to a call that is not awaited: it runs later, in a task of its own."""
@@ -455,15 +460,22 @@ def _catches_repository_error(caught: ast.expr | None, module: Module) -> bool:
     return False
 
 
-def _slow_handles(index: CallIndex, module: Module, function: Function) -> set[str]:
+def _slow_names(index: CallIndex, module: Module) -> frozenset[str]:
+    """Names in module that come from a slow package: only an import can."""
+    return frozenset(
+        name
+        for name in module.imports
+        if (target := index.name_in(module, name)) is not None and _is_slow_package(target)
+    )
+
+
+def _slow_handles(function: Function, slow_names: frozenset[str]) -> set[str]:
     """Names bound to a client of a slow package: calls on them leave the process."""
+    if not slow_names:
+        return set()
 
     def slow(expr: ast.AST) -> bool:
-        for node in walk(expr):
-            if isinstance(node, ast.Name) and (target := index.name_in(module, node.id)):
-                if _is_slow_package(target):
-                    return True
-        return False
+        return any(isinstance(node, ast.Name) and node.id in slow_names for node in walk(expr))
 
     handles: set[str] = set()
     for node in walk(function.node):
@@ -525,6 +537,7 @@ def analyse(index: CallIndex) -> Analysis:
     bodies: dict[str, Seq] = {}
     functions: dict[str, Function] = {}
     callers: dict[str, set[str]] = {}
+    slow_names = {name: _slow_names(index, module) for name, module in index.modules.items()}
     for function in index.functions():
         if function.module.startswith("app.db.repositories."):
             continue
@@ -534,7 +547,7 @@ def analyse(index: CallIndex) -> Analysis:
             writes,
             function,
             module,
-            _slow_handles(index, module, function),
+            _slow_handles(function, slow_names[module.name]),
             set(),
             _local_classes(index, module, function),
         )
@@ -585,11 +598,12 @@ def check(files: list[Path]) -> list[Violation]:
         return []
     index = CallIndex.read(app_root)
     analysis = analyse(index)
+    scanned = {name for name, module in index.modules.items() if module.path.resolve() in wanted}
     violations: list[Violation] = []
     for key, function in analysis.functions.items():
-        path = index.modules[function.module].path
-        if path.resolve() not in wanted:
+        if function.module not in scanned:
             continue
+        path = index.modules[function.module].path
         worst = max((p.worst for p in analysis.summary(key).values()), key=len)
         if len(worst) < 2:
             continue

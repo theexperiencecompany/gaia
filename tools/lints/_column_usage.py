@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import ast
+import functools
 import re
 
-from _common import parse_module, walk
+from _common import nodes_of, parse_module, walk
 from _schema_index import Column, SchemaIndex, string_constants
 
 _TABLES_DIR = "db/tables/"
@@ -37,12 +38,10 @@ class Usage:
             for path in sorted((index.root.parent / source).rglob("*.py")):
                 self._collect(parse_module(path), strings=False)
 
-    def _collect(self, tree: ast.AST, *, strings: bool = True) -> None:
-        for node in walk(tree):
-            if isinstance(node, ast.Attribute):
-                (self.writes if isinstance(node.ctx, ast.Store) else self.reads).add(node.attr)
-            elif isinstance(node, ast.keyword) and node.arg:
-                self.writes.add(node.arg)
+    def _collect(self, tree: ast.Module, *, strings: bool = True) -> None:
+        for node in nodes_of(tree, ast.Attribute):
+            (self.writes if isinstance(node.ctx, ast.Store) else self.reads).add(node.attr)
+        self.writes |= {k.arg for k in nodes_of(tree, ast.keyword) if k.arg}
         if strings:
             constants = string_constants(tree)
             self.reads |= constants
@@ -59,6 +58,12 @@ class Usage:
     def reaches(self, column: Column, names: set[str]) -> bool:
         """Whether the column's name, or a prefix family spelling it from a model field, is in names."""
         return column.attr in names or column.name in names or self.in_family(column)
+
+
+@functools.cache
+def usage_of(index: SchemaIndex) -> Usage:
+    """Collect the app's names once per process; both column rules ask for them."""
+    return Usage(index)
 
 
 def _prefix_of(node: ast.expr, constants: dict[str, str]) -> str | None:
@@ -82,8 +87,8 @@ def _families(tree: ast.Module, index: SchemaIndex) -> set[tuple[str, str]]:
         if isinstance(target, ast.Name)
     }
     families: set[tuple[str, str]] = set()
-    for node in walk(tree):
-        if isinstance(node, ast.DictComp | ast.ListComp | ast.SetComp | ast.GeneratorExp):
+    for kind in (ast.DictComp, ast.ListComp, ast.SetComp, ast.GeneratorExp):
+        for node in nodes_of(tree, kind):
             models = [
                 g.iter.value.id
                 for g in node.generators
@@ -91,6 +96,8 @@ def _families(tree: ast.Module, index: SchemaIndex) -> set[tuple[str, str]]:
                 and g.iter.attr == "model_fields"
                 and isinstance(g.iter.value, ast.Name)
             ]
+            if not models:
+                continue
             heads = [
                 n.values[0]
                 for n in walk(node)
@@ -104,15 +111,14 @@ def _families(tree: ast.Module, index: SchemaIndex) -> set[tuple[str, str]]:
                 for head in heads
                 if (prefix := _prefix_of(head, constants)) is not None
             }
-        elif isinstance(node, ast.Call):
-            models = [
-                a.id for a in node.args if isinstance(a, ast.Name) and index.is_pydantic(a.id)
-            ]
+    for call in nodes_of(tree, ast.Call):
+        prefixes = [p for arg in call.args if (p := _prefix_of(arg, constants)) is not None]
+        if prefixes:
             families |= {
-                (prefix, model)
-                for model in models
-                for arg in node.args
-                if (prefix := _prefix_of(arg, constants)) is not None
+                (prefix, arg.id)
+                for arg in call.args
+                if isinstance(arg, ast.Name) and index.is_pydantic(arg.id)
+                for prefix in prefixes
             }
     return families
 
@@ -120,14 +126,14 @@ def _families(tree: ast.Module, index: SchemaIndex) -> set[tuple[str, str]]:
 def _fields_a_dump_hands_over(tree: ast.Module, index: SchemaIndex) -> set[str]:
     """Return the fields of a parameter's model splatted whole into a call: Note(**draft.model_dump())."""
     written: set[str] = set()
-    for function in walk(tree):
-        if not isinstance(function, ast.FunctionDef | ast.AsyncFunctionDef):
-            continue
+    for function in [*nodes_of(tree, ast.FunctionDef), *nodes_of(tree, ast.AsyncFunctionDef)]:
         models = {
             arg.arg: arg.annotation.id
             for arg in [*function.args.args, *function.args.kwonlyargs]
             if isinstance(arg.annotation, ast.Name) and index.is_pydantic(arg.annotation.id)
         }
+        if not models:
+            continue
         for node in walk(function):
             if (
                 isinstance(node, ast.keyword)

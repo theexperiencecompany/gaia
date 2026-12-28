@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from _call_index import CallIndex, Function, Module
-from _common import Violation, app_relative, walk
+from _common import Violation, app_relative, nodes_of, walk
 from unit_required import ENQUEUE_METHODS, REPOSITORIES, _app_root, repository_writes
 
 RULE = "after-commit-effects"
@@ -169,11 +169,17 @@ def check(files: list[Path]) -> list[Violation]:
         return []
     index = CallIndex.read(app_root)
     reach = _Reach(index, repository_writes(index))
+    scanned = {
+        name
+        for name, module in index.modules.items()
+        if any(node.attr == AFTER_COMMIT for node in nodes_of(module.tree, ast.Attribute))
+        and module.path.resolve() in wanted
+    }
     violations: list[Violation] = []
     for function in index.functions():
-        module = index.modules[function.module]
-        if module.path.resolve() not in wanted:
+        if function.module not in scanned:
             continue
+        module = index.modules[function.module]
         for call in _callbacks(function):
             hit = reach.body(call.args[0], module, function)
             if hit is None:

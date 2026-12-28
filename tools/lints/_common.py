@@ -18,7 +18,7 @@ from pathlib import Path
 import re
 import sys
 import tomllib
-from typing import cast
+from typing import TypeVar, cast
 
 # Directory/segment names that never contain enforceable app code.
 _SKIP_SEGMENTS = ("__pycache__", "/tests/", "/migrations/", "/alembic/", "/.venv/")
@@ -95,6 +95,24 @@ def walk(root: ast.AST) -> Iterator[ast.AST]:
         if isinstance(root, _REWALKED):
             vars(root)["_under"] = kept
     return chain((root,), kept)
+
+
+NodeT = TypeVar("NodeT", bound=ast.AST)
+
+
+def nodes_of(tree: ast.Module, kind: type[NodeT]) -> list[NodeT]:
+    """Return a file's nodes of exactly one type, in walk's order, sorted by type once per tree.
+
+    Six rules read the whole app for a few node types each, and testing every node's type
+    again for each of them was most of their time.
+    """
+    kept = cast("dict[type[ast.AST], list[ast.AST]] | None", getattr(tree, "_by_type", None))
+    if kept is None:
+        kept = {}
+        for node in walk(tree):
+            kept.setdefault(type(node), []).append(node)
+        vars(tree)["_by_type"] = kept
+    return cast("list[NodeT]", kept.get(kind, []))
 
 
 def find_repo_root(files: Sequence[Path]) -> Path | None:
