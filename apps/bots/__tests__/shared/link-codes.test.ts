@@ -161,6 +161,19 @@ describe("consumeInboundLinkCode", () => {
     expect(sent).toEqual([]);
   });
 
+  // Backtracking over the spaces froze the whole bot for seconds.
+  it("reads a very long run of spaces without stalling the bot", async () => {
+    const { sender } = setup();
+    const message = `no${" ".repeat(65_536)}x`;
+    const started = performance.now();
+
+    await expect(consumeInboundLinkCode(sender, message)).resolves.toBe(
+      message,
+    );
+
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
   it("links on the yes that follows, leaving no turn to run", async () => {
     const { sender, sent, redeemLinkCode } = setup();
 

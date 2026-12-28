@@ -48,19 +48,17 @@ const LINK_CONFLICT_ACCOUNT_HAS_OTHER = "account_has_other_platform_account";
  * real hashtag never matches: `#launch` is 6 characters, and the alphabet is
  * the urlsafe-base64 one the API mints from.
  */
-const TRAILING_LINK_CODE = new RegExp(
-  `\\s*#([A-Za-z0-9_-]{${LINK_CODE_LENGTH}})\\s*$`,
-);
+const TRAILING_LINK_CODE = new RegExp(`#([A-Za-z0-9_-]{${LINK_CODE_LENGTH}})$`);
 
 /** Splits a trailing ` #<code>` off a message, or null when there isn't one. */
 export function parseTrailingLinkCode(message: string): ParsedLinkCode | null {
-  const match = TRAILING_LINK_CODE.exec(message);
+  const match = TRAILING_LINK_CODE.exec(message.trimEnd());
   if (!match) return null;
   return { code: match[1], text: message.slice(0, match.index).trim() };
 }
 
 /** A whole message that answers the question, and nothing else: "yes, and book it" is chat. */
-const PLAIN_ANSWER = /^\s*(?:(yes|y)|no|n|cancel)\s*[.!]*\s*$/i;
+const PLAIN_ANSWER = /^(?:(yes|y)|no|n|cancel)\s*[.!]*$/i;
 
 /**
  * The WhatsApp/iMessage half of one-tap linking: the user's own first message carries the
@@ -114,7 +112,7 @@ export async function answerLinkOffer(
   sender: LinkCodeSender,
   text: string,
 ): Promise<boolean> {
-  const answer = PLAIN_ANSWER.exec(text);
+  const answer = PLAIN_ANSWER.exec(text.trim());
   if (!answer || !sender.target.isDm || sender.knownLinked()) return false;
   if ((await sender.linkState()) !== "unlinked") return false;
   return answer[1] ? redeemLinkOffer(sender) : declineLinkOffer(sender);
