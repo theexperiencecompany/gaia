@@ -4,7 +4,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.constants.integrations import WEBHOOK_TASK_TIMEOUT
 from app.constants.timeline import Result, Why
+from app.models.timeline_models import Outcome, failed
 from app.models.webhook_models import ComposioWebhookEvent
 from app.workers.tasks.composio_webhook_tasks import dispatch_trigger_event
 
@@ -53,3 +55,34 @@ async def test_an_event_says_what_it_set_off_or_why_nothing(
     ):
         outcome = await dispatch_trigger_event({}, EVENT)
     assert (outcome.result, outcome.why, dict(outcome.about)) == (result, why, about)
+
+
+@pytest.mark.parametrize(
+    ("error", "ended"),
+    [
+        (
+            TimeoutError(),
+            failed(Why.TIMED_OUT, f"not sorted within {WEBHOOK_TASK_TIMEOUT} seconds"),
+        ),
+        (KeyError("x"), failed(Why.OUR_ERROR, "KeyError: 'x'")),
+    ],
+)
+async def test_an_event_that_could_not_be_sorted_says_why(error: Exception, ended: Outcome) -> None:
+    handler = MagicMock(process_event=AsyncMock(side_effect=error))
+    with (
+        patch(f"{MODULE}.get_handler_by_event", return_value=handler),
+        patch(f"{MODULE}.event_account", AsyncMock(return_value=None)),
+    ):
+        assert await dispatch_trigger_event({}, EVENT) == ended
+
+
+async def test_an_event_the_todos_were_never_asked_about_is_our_fault() -> None:
+    result = {"status": "success", "message": "", "matched": 1, "queued": 1, "todos_asked": False}
+    handler = MagicMock(process_event=AsyncMock(return_value=result))
+    with (
+        patch(f"{MODULE}.get_handler_by_event", return_value=handler),
+        patch(f"{MODULE}.event_account", AsyncMock(return_value=None)),
+    ):
+        assert await dispatch_trigger_event({}, EVENT) == failed(
+            Why.OUR_ERROR, "the todos watching for this were never asked"
+        )

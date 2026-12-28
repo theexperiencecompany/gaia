@@ -271,8 +271,12 @@ def _mapped(**declared: object) -> type[DeclarativeBase]:
 
 def test_a_table_that_never_says_what_it_tells_the_timeline_does_not_load() -> None:
     silent = _mapped()
-    with pytest.raises(TypeError, match="Thing declares no timeline"):
+    with pytest.raises(TypeError) as refused:
         apply_schema_rules(silent, silent.metadata)
+    assert str(refused.value) == (
+        "Thing declares no timeline: say what a change to things means to the user with Records or"
+        " RecordsWork, or why it is no news with NotRecorded (app/db/timeline_rules.py)"
+    )
 
 
 def test_a_timeline_that_names_a_column_the_table_lacks_does_not_load() -> None:

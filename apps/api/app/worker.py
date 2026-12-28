@@ -45,7 +45,7 @@ from app.constants.waits import RESUME_WAITER_MAX_TRIES, RESUME_WAITER_TASK
 from app.constants.workflows import RESUME_PAUSED_WORK_TASK
 from app.db.tables.automation import WorkflowRow
 from app.db.tables.productivity import ReminderRow
-from app.db.timeline_rules import NotRecorded
+from app.db.timeline_rules import UPKEEP, NotRecorded
 from app.services.timeline.job import NoProof, Work
 from app.workers.config.worker_settings import WorkerFunction, WorkerSettings
 from app.workers.task_envelope import arq_task
@@ -142,11 +142,11 @@ _process_reminder = arq_task(
 )
 _cleanup_expired_reminders = arq_task(
     cleanup_expired_reminders,
-    timeline=NotRecorded("upkeep; what it changes for a user is recorded where it changes"),
+    timeline=UPKEEP,
 )
 _sweep_step_conversations = arq_task(
     sweep_step_conversations,
-    timeline=NotRecorded("upkeep; what it changes for a user is recorded where it changes"),
+    timeline=UPKEEP,
 )
 _check_inactive_users = arq_task(
     check_inactive_users, timeline=NotRecorded("each thing it switches off is recorded")
@@ -196,19 +196,19 @@ _process_onboarding_intelligence_task = func(
 )
 _cleanup_stuck_personalization = arq_task(
     cleanup_stuck_personalization,
-    timeline=NotRecorded("upkeep; what it changes for a user is recorded where it changes"),
+    timeline=UPKEEP,
 )
 _reconcile_integrations = arq_task(
     reconcile_integrations,
-    timeline=NotRecorded("upkeep; what it changes for a user is recorded where it changes"),
+    timeline=UPKEEP,
 )
 _backfill_active_users = arq_task(
     backfill_active_users,
-    timeline=NotRecorded("upkeep; what it changes for a user is recorded where it changes"),
+    timeline=UPKEEP,
 )
 _backfill_user_memories = arq_task(
     backfill_user_memories,
-    timeline=NotRecorded("upkeep; what it changes for a user is recorded where it changes"),
+    timeline=UPKEEP,
 )
 # keep_result: the settings page reads how the import ended from ARQ's own result.
 _import_memories = func(
@@ -223,19 +223,19 @@ _import_memories = func(
 )
 _sweep_idle_sandboxes = arq_task(
     sweep_idle_sandboxes,
-    timeline=NotRecorded("upkeep; what it changes for a user is recorded where it changes"),
+    timeline=UPKEEP,
 )
 _refresh_lab_sandboxes = arq_task(
     refresh_lab_sandboxes,
-    timeline=NotRecorded("upkeep; what it changes for a user is recorded where it changes"),
+    timeline=UPKEEP,
 )
 _prune_inactive_sessions = arq_task(
     prune_inactive_sessions,
-    timeline=NotRecorded("upkeep; what it changes for a user is recorded where it changes"),
+    timeline=UPKEEP,
 )
 _renew_mcp_grants = arq_task(
     renew_mcp_grants,
-    timeline=NotRecorded("upkeep; what it changes for a user is recorded where it changes"),
+    timeline=UPKEEP,
 )
 # max_tries=1: the hourly job queues it again, and a repeat would spend a rotating refresh token twice.
 # keep_result=0: the per-grant job id would otherwise block that next hour's re-queue.
@@ -249,7 +249,7 @@ _renew_mcp_grant = func(
 )
 _prune_checkpoint_versions = arq_task(
     prune_checkpoint_versions,
-    timeline=NotRecorded("upkeep; what it changes for a user is recorded where it changes"),
+    timeline=UPKEEP,
 )
 # Named from the constant its per-occurrence job ids are built from.
 _execute_tracked_todo = func(
@@ -327,15 +327,15 @@ _expire_trigger_subscription = func(
 )
 _safety_net_expire_trigger_subscriptions = arq_task(
     safety_net_expire_trigger_subscriptions,
-    timeline=NotRecorded("upkeep; what it changes for a user is recorded where it changes"),
+    timeline=UPKEEP,
 )
 _safety_net_check_orphaned_todos = arq_task(
     safety_net_check_orphaned_todos,
-    timeline=NotRecorded("upkeep; what it changes for a user is recorded where it changes"),
+    timeline=UPKEEP,
 )
 _maintenance_sweep_tracked_todos = arq_task(
     maintenance_sweep_tracked_todos,
-    timeline=NotRecorded("upkeep; what it changes for a user is recorded where it changes"),
+    timeline=UPKEEP,
 )
 _rescan_pending_scheduled_tasks = arq_task(
     rescan_pending_scheduled_tasks,
@@ -346,39 +346,39 @@ _run_nurture_sequence_task = arq_task(
 )
 _promote_usage_badges = arq_task(
     promote_usage_badges,
-    timeline=NotRecorded("upkeep; what it changes for a user is recorded where it changes"),
+    timeline=UPKEEP,
 )
 _sweep_abandoned_imessage_registrations = arq_task(
     sweep_abandoned_imessage_registrations,
-    timeline=NotRecorded("upkeep; what it changes for a user is recorded where it changes"),
+    timeline=UPKEEP,
 )
 _sweep_expired_memories = arq_task(
     sweep_expired_memories,
-    timeline=NotRecorded("upkeep; what it changes for a user is recorded where it changes"),
+    timeline=UPKEEP,
 )
 _learn_memory_patterns = arq_task(
     learn_memory_patterns,
-    timeline=NotRecorded("upkeep; what it changes for a user is recorded where it changes"),
+    timeline=UPKEEP,
 )
 _fill_missing_vectors = arq_task(
     fill_missing_vectors,
-    timeline=NotRecorded("upkeep; what it changes for a user is recorded where it changes"),
+    timeline=UPKEEP,
 )
 _sweep_expired_briefings = arq_task(
     sweep_expired_briefings,
-    timeline=NotRecorded("upkeep; what it changes for a user is recorded where it changes"),
+    timeline=UPKEEP,
 )
 _replay_missed_apple_notifications = arq_task(
     replay_missed_apple_notifications,
-    timeline=NotRecorded("upkeep; what it changes for a user is recorded where it changes"),
+    timeline=UPKEEP,
 )
 _purge_expired_rows = arq_task(
     purge_expired_rows,
-    timeline=NotRecorded("upkeep; what it changes for a user is recorded where it changes"),
+    timeline=UPKEEP,
 )
 _drop_expired_tool_outputs = arq_task(
     drop_expired_tool_outputs,
-    timeline=NotRecorded("upkeep; what it changes for a user is recorded where it changes"),
+    timeline=UPKEEP,
 )
 # Named from the constant platform linking enqueues it by, so the two cannot drift.
 _send_day_zero_hello = func(
@@ -395,12 +395,12 @@ _deliver_signup_emails = func(
 )
 _sweep_undelivered_signup_emails = arq_task(
     sweep_undelivered_signup_emails,
-    timeline=NotRecorded("upkeep; what it changes for a user is recorded where it changes"),
+    timeline=UPKEEP,
 )
 # Named from the constants the support service enqueues by; each retries itself, bounded by max_tries.
 _warm_device_servers = arq_task(
     warm_device_servers,
-    timeline=NotRecorded("upkeep; what it changes for a user is recorded where it changes"),
+    timeline=UPKEEP,
 )
 # Named from the constant delivery enqueues by; finish_tracked_todo_run bounds its own tries.
 _finish_tracked_todo_run = func(

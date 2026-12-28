@@ -21,7 +21,7 @@ _BY_STATUS: Mapping[int, Why] = {
 #: What a log or an error message must never carry on: a bearer token, a key in a URL, a long opaque string.
 _LABELLED_SECRET = re.compile(
     r"(?i)(bearer\s+)\S+"
-    r"|((?:api[_-]?key|token|secret|password|signature|authorization)[\"']?\s*[=:]\s*[\"']?)[^\s\"'&,}]+"
+    r"|((?:api[_-]?key|token|secret|password|signature|authorization)[\"']?\s*[=:]\s*[\"']?)(?:(?:bearer|basic)\s+)?[^\s\"'&,}]+"
     r"|\b(?:sk|pk|rk|re|ghp|gho|xox[abps])_?[-_][A-Za-z0-9_\-]{8,}"
 )
 _LONG_OPAQUE = re.compile(r"\b[A-Za-z0-9_\-]{40,}\b")

@@ -13,6 +13,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
+from arq import Retry
 from arq.connections import ArqRedis
 import arq.worker
 import fakeredis.aioredis
@@ -20,13 +21,14 @@ import pytest
 from sentry_sdk.types import Event
 import time_machine
 
-from app.constants.timeline import Kind, Why
+from app.constants.timeline import Kind, Result, Why
+from app.db.timeline_context import caused_by, current_cause
 from app.db.timeline_rules import NotRecorded
-from app.models.timeline_models import Outcome, done, nothing
-from app.services.timeline.job import NoProof, Work
+from app.models.timeline_models import Outcome, done, nothing, refused
+from app.services.timeline.job import NoProof, OpenJob, Work
 from app.workers.config.worker_settings import ARQ_BACKSTOP_GRACE_SECONDS
-from app.workers.queue import TRACE_ID_KWARG, enqueue_worker_job
-from app.workers.task_envelope import arq_function, arq_task
+from app.workers.queue import TIMELINE_CAUSE_KWARG, TRACE_ID_KWARG, enqueue_worker_job
+from app.workers.task_envelope import TIMELINE_ATTRIBUTE, arq_function, arq_task
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.context import (
     AnalyticsContext,
@@ -35,6 +37,7 @@ from shared.py.analytics.context import (
     worker_context,
 )
 from shared.py.logging import env_context
+from shared.py.wide_events import log
 from tests._harness.timeline import RecordedTimeline
 from tests._harness.waits import never
 from tests.helpers import WideEventRecorder, arq_over
@@ -405,6 +408,10 @@ async def test_an_overdue_job_keeps_the_expiry_its_caller_set() -> None:
     assert pool.enqueue_job.await_args.kwargs["_expires"] == timedelta(hours=1)
 
 
+WORK = Work(Kind.INBOX_SCANNED, proof=NoProof("a test job"))
+ARQ_CTX = {"job_id": "j1", "enqueue_time": datetime(2026, 12, 28, tzinfo=UTC)}
+
+
 async def _reports(ctx: Mapping[str, object], user_id: str) -> Outcome:
     return replace(done(added=2), returned={"added": 2})
 
@@ -431,3 +438,81 @@ async def test_a_job_whose_result_is_read_keeps_it_and_the_timeline_keeps_the_ou
     assert kept.outcome is not None and plain.outcome is not None
     assert (kept.user_id, kept.outcome.details) == (USER_ID, {"about": {"added": 2}})
     assert plain.outcome.why is Why.NOTHING_NEW
+
+
+async def test_a_queued_job_carries_what_caused_it_and_runs_caused_by_its_own_entry(
+    timeline: RecordedTimeline,
+) -> None:
+    pool = AsyncMock()
+    with caused_by("log:m1"):
+        await enqueue_worker_job(pool, "job")
+    await enqueue_worker_job(pool, "job")
+    carried, bare = (call.kwargs for call in pool.enqueue_job.await_args_list)
+    assert carried[TIMELINE_CAUSE_KWARG] == "log:m1"
+    assert TIMELINE_CAUSE_KWARG not in bare
+
+    causes: list[str | None] = []
+
+    async def _notes_its_cause(ctx: Mapping[str, object], user_id: str) -> Outcome:
+        causes.append(current_cause())
+        return done()
+
+    await arq_task(_notes_its_cause, timeline=WORK)(
+        ARQ_CTX, USER_ID, **{TIMELINE_CAUSE_KWARG: "log:m1"}
+    )
+    assert timeline.told[0].attempt.cause == "log:m1"
+    assert causes == [timeline.told[0].attempt.key]
+
+
+async def test_a_job_that_logged_an_error_and_carried_on_is_told_with_it(
+    timeline: RecordedTimeline,
+) -> None:
+    async def _shrugs(ctx: Mapping[str, object], user_id: str) -> Outcome:
+        log.error("half of it failed", error="disk full")
+        return done()
+
+    await arq_task(_shrugs, timeline=WORK)(ARQ_CTX, USER_ID)
+    assert timeline.told[0].outcome == Outcome(Result.DONE, message="half of it failed: disk full")
+
+
+async def test_a_job_not_run_for_someone_leaving_says_so(timeline: RecordedTimeline) -> None:
+    leaving = AsyncMock(return_value=True)
+    with patch("app.workers.task_envelope.is_being_deleted", leaving):
+        skipped = await arq_task(_reports, timeline=WORK)(ARQ_CTX, USER_ID)
+    leaving.assert_awaited_once_with(USER_ID)
+    assert skipped == "skipped: the owner's account is being deleted"
+    assert timeline.told[0].outcome == refused(Why.ACCOUNT_LEAVING)
+
+
+@pytest.mark.parametrize(
+    ("raised", "words", "wait"),
+    [
+        (Retry(defer=30), None, timedelta(seconds=30)),
+        (Retry(), None, timedelta()),
+    ],
+)
+async def test_a_job_that_asks_to_run_again_stays_open_until_then(
+    raised: Retry, words: str | None, wait: timedelta
+) -> None:
+    async def _again(ctx: Mapping[str, object], user_id: str) -> Outcome:
+        raise raised from TimeoutError("slow")
+
+    retry = AsyncMock()
+    with patch.object(OpenJob, "retry", retry), pytest.raises(Retry):
+        await arq_task(_again, timeline=WORK)(ARQ_CTX, USER_ID)
+    [(cause, after)] = [call.args for call in retry.await_args_list]
+    assert (type(cause), str(cause), after) == (TimeoutError, "slow", wait)
+
+
+async def test_a_job_that_asks_again_with_no_reason_is_its_own_reason() -> None:
+    async def _again(ctx: Mapping[str, object], user_id: str) -> Outcome:
+        raise Retry(defer=1)
+
+    retry = AsyncMock()
+    with patch.object(OpenJob, "retry", retry), pytest.raises(Retry):
+        await arq_task(_again, timeline=WORK)(ARQ_CTX, USER_ID)
+    assert isinstance(retry.await_args_list[0].args[0], Retry)
+
+
+def test_a_wrapped_job_keeps_what_it_declared() -> None:
+    assert getattr(arq_task(_reports, timeline=WORK), TIMELINE_ATTRIBUTE) is WORK

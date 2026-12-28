@@ -1,7 +1,7 @@
 """The code-written entries of a tracked todo's activity.md timeline: facts, never sentences."""
 
 from datetime import UTC, datetime, timedelta
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, call, patch
 
 import pytest
 import time_machine
@@ -145,13 +145,19 @@ class TestActivityEntries:
 class TestRecordActivity:
     async def test_the_entry_is_appended_to_that_todos_activity(self) -> None:
         with patch(f"{_MOD}.append_activity", AsyncMock(return_value=True)) as append:
-            recorded = await record_todo_activity(
-                "t1", "u1", TodoActivityEvent.COMPLETED, {"by": "user"}
-            )
+            with patch(f"{_MOD}.record_run_event", AsyncMock()) as told:
+                recorded = await record_todo_activity(
+                    "t1", "u1", TodoActivityEvent.COMPLETED, {"by": "user"}
+                )
+                await record_todo_activity("t1", "u1", TodoActivityEvent.CREATED)
 
-        todo_id, user_id, line = last_await(append).args
+        todo_id, user_id, line = append.await_args_list[0].args
         assert (recorded, todo_id, user_id) == (True, "t1", "u1")
         assert line.endswith(" [completed] by=user")
+        assert told.await_args_list == [
+            call("t1", "u1", TodoActivityEvent.COMPLETED, {"by": "user"}),
+            call("t1", "u1", TodoActivityEvent.CREATED, {}),
+        ]
 
     async def test_a_failed_append_costs_the_entry_not_the_caller(self) -> None:
         with (

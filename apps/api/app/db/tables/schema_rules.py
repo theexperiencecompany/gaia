@@ -16,7 +16,7 @@ from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.types import TypeEngine
 
 from app.db.tables.columns import not_blank
-from app.db.timeline_rules import NotRecorded, Records, RecordsWork, check_rule
+from app.db.timeline_rules import NotRecorded, Records, RecordsWork, register_rule
 
 _T = TypeVar("_T")
 
@@ -108,7 +108,7 @@ def _check_timeline(table: Table, row: type[DeclarativeBase]) -> None:
             " user with Records or RecordsWork, or why it is no news with NotRecorded"
             " (app/db/timeline_rules.py)"
         )
-    check_rule(table, rule)
+    register_rule(table, rule)
 
 
 def apply_schema_rules(base: type[DeclarativeBase], metadata: MetaData) -> None:

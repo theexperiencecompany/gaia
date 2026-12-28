@@ -29,7 +29,6 @@ from app.agents.middleware import (
 from app.agents.middleware.subagent import SubagentMiddleware
 from app.agents.tools import memory_tools
 from app.agents.tools.ask_user_tool import ask_user, asks_user
-from app.agents.tools.chat_tool import read_chat
 from app.agents.tools.comms_turn_tools import answered, react, stay_silent, turn_ending
 from app.agents.tools.core.registry import DynamicToolDict, ToolRegistry, get_tool_registry
 from app.agents.tools.core.retrieval import get_retrieve_tools_function
@@ -248,7 +247,6 @@ COMMS_LOOKUPS: tuple[BaseTool, ...] = (
     fetch_webpages,
     get_weather,
     timeline,
-    read_chat,
 )
 
 

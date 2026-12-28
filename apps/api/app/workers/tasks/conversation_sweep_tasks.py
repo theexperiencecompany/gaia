@@ -6,7 +6,7 @@ from arq import cron
 from arq.cron import CronJob
 
 from app.constants.conversation import SWEEP_SECONDS
-from app.db.timeline_rules import NotRecorded
+from app.db.timeline_rules import UPKEEP
 from app.services.conversation.sweeper import sweep_conversations
 from app.workers.task_envelope import arq_task
 
@@ -22,7 +22,7 @@ def conversation_sweep_cron() -> CronJob:
     return cron(
         arq_task(
             sweep_step_conversations,
-            timeline=NotRecorded("upkeep; what it changes for a user is recorded where it changes"),
+            timeline=UPKEEP,
         ),
         second=set(SWEEP_SECONDS),
     )

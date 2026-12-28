@@ -13,6 +13,7 @@ import re
 from pydantic import JsonValue
 
 from app.constants.timeline import (
+    KIND_MEANINGS,
     PROBLEM_RESULTS,
     SET_OFF_NOTHING,
     TIMELINE_BATCH,
@@ -27,12 +28,14 @@ from app.constants.timeline import (
     Result,
     Why,
 )
+from app.db.postgresql import Base
 from app.db.repositories.timeline_entries import (
     TimelineCount,
     TimelineFilter,
     UsualGap,
     timeline_entries_repository,
 )
+from app.db.timeline_rules import Records
 from app.memory.user_time import resolve_user_timezone
 from app.models.timeline_models import EntryDetails, TimelineEntry, ValueMoved
 from app.services.timeline.failure import without_secrets
@@ -50,6 +53,30 @@ _LATE_AFTER = timedelta(minutes=5)
 
 class UnreadableTimeError(ValueError):
     """The caller named a time nothing here can read."""
+
+
+def _all_kinds() -> dict[str, str]:
+    """Return every kind an entry can be, with what it means; a change to a thing says so itself."""
+    rules = (mapper.class_.timeline for mapper in Base.registry.mappers)
+    changes = {kind for rule in rules if isinstance(rule, Records) for kind in rule.kinds}
+    return dict.fromkeys(sorted(changes), "") | {
+        kind.value: meaning for kind, meaning in KIND_MEANINGS.items()
+    }
+
+
+def unknown_kinds(asked: Sequence[str]) -> str | None:
+    """Return the kinds there are when one asked for is not among them; None when each is."""
+    kinds = _all_kinds()
+    wrong = [
+        what
+        for what in asked
+        if what not in kinds
+        and not (what.endswith(".*") and any(kind.startswith(what[:-1]) for kind in kinds))
+    ]
+    if not wrong:
+        return None
+    lines = [f"{kind}: {meaning}" if meaning else kind for kind, meaning in kinds.items()]
+    return "\n".join([f"No kind is called {', '.join(wrong)}. They are:", *lines])
 
 
 def since_when(asked: str | None, zone: Timezone, now: datetime) -> datetime:

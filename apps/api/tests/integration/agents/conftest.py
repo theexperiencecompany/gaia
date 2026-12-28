@@ -17,6 +17,7 @@ import pytest
 from app.agents.llm import client as llm_client
 from app.agents.llm.client import _build_default_llm, _sim_llm, with_llm_retry
 from app.config.settings import settings
+from tests._harness.timeline import RecordedTimeline
 from tests.helpers import create_fake_llm, create_fake_llm_with_tool_calls
 from tests.integration.conftest import SimpleState
 
@@ -160,3 +161,8 @@ def real_agent_config() -> dict:
 def fake_llm() -> FakeMessagesListChatModel:
     """Build a FakeMessagesListChatModel pre-loaded with a single plain-text response."""
     return create_fake_llm(["Fake response"])
+
+
+@pytest.fixture(autouse=True)
+def _timeline_in_memory(timeline: RecordedTimeline) -> None:
+    """Keep what a failed or refused call tells the timeline: most of these runs have no Postgres."""

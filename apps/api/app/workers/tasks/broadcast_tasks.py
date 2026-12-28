@@ -3,7 +3,7 @@
 from arq import cron
 from arq.cron import CronJob
 
-from app.db.timeline_rules import NotRecorded
+from app.db.timeline_rules import UPKEEP
 from app.services.broadcasts.sending import run_broadcasts
 from app.workers.task_envelope import ArqJobContext, arq_task
 
@@ -18,7 +18,7 @@ def broadcasts_cron() -> CronJob:
     return cron(
         arq_task(
             run_broadcasts_task,
-            timeline=NotRecorded("upkeep; what it changes for a user is recorded where it changes"),
+            timeline=UPKEEP,
         ),
         second=30,
     )

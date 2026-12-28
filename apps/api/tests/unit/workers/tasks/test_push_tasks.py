@@ -272,7 +272,9 @@ async def test_the_last_failed_send_is_given_up_on_loudly(world: World) -> None:
     world.expo.post(SEND_URL).mock(return_value=httpx.Response(503))
 
     async with captured_wide_event() as live:
-        assert (await send_push({"job_try": 5}, MESSAGE)).why is Why.SERVICE_DOWN
+        assert await send_push({"job_try": 5}, MESSAGE) == failed(
+            Why.SERVICE_DOWN, "Expo answered 503"
+        )
         event = dict(live)
 
     assert (event["outcome"], event["reason"]) == ("failed", "expo_unavailable")
@@ -383,9 +385,9 @@ async def test_receipts_are_asked_for_again_while_expo_is_away_then_given_up_on(
     assert retried.value.defer_score == 15 * 60 * 1000
 
     async with captured_wide_event() as live:
-        assert (
-            await check_push_receipts({"job_try": 4}, _sent(t1=PHONE))
-        ).result is Result.UNCONFIRMED
+        assert await check_push_receipts({"job_try": 4}, _sent(t1=PHONE)) == unconfirmed(
+            Why.SERVICE_DOWN, "Expo answered 503"
+        )
         event = dict(live)
     assert (event["outcome"], event["reason"]) == ("failed", "expo_unavailable")
 

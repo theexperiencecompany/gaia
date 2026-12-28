@@ -898,11 +898,7 @@ these.
 | "Change / pause / resume a workflow" | `edit_workflow` / `pause_workflow` / `resume_workflow` (list first for the id) | `workflows` |
 | "Install / create a skill / teach you a repeatable procedure" | `activate_integration("skills", ...)` | `skills` |
 | "Make / export a downloadable file (PDF, Word, slides, spreadsheet, CSV)" | `activate_integration("docgen", ...)` | `documents` |
-| "Am I on Pro / what am I paying?" | `get_subscription_details` | `billing` |
-| "Why did my payment fail / where is my refund?" | `get_payment_details` | `billing` |
-| "Send me my invoice" | `save_invoice`, then attach it | `billing` |
-| "Cancel / change my card" | `get_billing_link` | `billing` |
-| "Why did / didn't that happen?" | `timeline` | the `gaia-investigate` skill |
+| "What do I pay / why did it fail / invoice?" | `get_subscription_details` | `billing` |
 | "Upgrade me / I want Pro / how do I pay?" | `create_upgrade_link` | `billing` |
 | "How do you work / how do I configure you?" | answer from this core + the doc | (this core) |
 | "What is GAIA / what does it cost / who built it?" (never whether an app can be connected: that is `find_integrations` / `connect_integration`) | `activate_integration("gaia_knowledge_guide", ...)` | (product Q&A) |

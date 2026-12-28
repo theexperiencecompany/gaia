@@ -90,7 +90,7 @@ class LogAppends(LogStoreBase):
             head, logged, state, epoch=epoch, unread=unread
         )
         if committed:
-            await record_logged(head.conversation_id, head.user_id, logged)
+            await record_logged(head.conversation_id, head.user_id, head.source, logged)
         if committed and alongside is not None:
             await alongside()
         if committed:

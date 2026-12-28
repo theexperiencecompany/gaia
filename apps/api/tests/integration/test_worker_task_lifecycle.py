@@ -664,7 +664,7 @@ class TestOnboardingTask:
     """Verify onboarding task delegates correctly."""
 
     async def test_onboarding_intelligence_task_success(self):
-        """Successful run should call the Gmail personalization pipeline and return a message naming the user."""
+        """Successful run should call the Gmail personalization pipeline and say it was done."""
 
         with patch(
             "app.services.onboarding.intelligence_service.process_onboarding_intelligence",
@@ -673,7 +673,7 @@ class TestOnboardingTask:
             result = await process_onboarding_intelligence_task(ARQ_CTX, FAKE_USER_ID)
 
             mock_service.assert_awaited_once_with(FAKE_USER_ID)
-            assert result == f"Gmail personalization completed for user {FAKE_USER_ID}"
+            assert result == done()
 
 
 # ---------------------------------------------------------------------------

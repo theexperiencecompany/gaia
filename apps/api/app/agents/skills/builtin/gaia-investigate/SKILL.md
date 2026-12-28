@@ -1,6 +1,6 @@
 ---
 name: gaia-investigate
-description: How to find out why something did or did not happen with GAIA. Read this when the user says something broke, never came, came twice, stopped, was slow, or asks why GAIA did or did not do something.
+description: Find out why something broke, never came, came twice or stopped in GAIA.
 target: executor
 ---
 

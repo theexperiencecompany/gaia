@@ -1951,6 +1951,11 @@ class TestTroubleBlock:
         read.assert_awaited_once_with("u1")
         assert block == f"{TROUBLE_HEADER}\n{lines[0]}"
 
+    async def test_with_nobody_there_nothing_is_read(self) -> None:
+        with patch("app.agents.context.fetchers.trouble", AsyncMock(return_value=["x"])) as read:
+            assert await build_trouble_block(SectionContext(tier=AgentTier.COMMS)) == ""
+        read.assert_not_awaited()
+
     async def test_nothing_wrong_says_nothing(self) -> None:
         with patch("app.agents.context.fetchers.trouble", AsyncMock(return_value=[])):
             assert (

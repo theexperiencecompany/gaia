@@ -8,7 +8,7 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import StructuredTool
 import pytest
 
-from app.agents.tools.support_tool import create_support_ticket, send_support_request
+from app.agents.tools.support_tool import _shows_a_card, create_support_ticket, send_support_request
 from app.models.agent_models import RunUserMissingError
 from app.models.user_models import UserDocument
 from app.services.support_service import SUPPORT_REQUESTS_PER_DAY
@@ -245,3 +245,26 @@ class TestSendingFromAChatApp:
             )
         created.assert_not_awaited()
         assert said.startswith("Error: 10 requests were already sent today")
+
+    async def test_it_is_sent_as_the_one_who_asked_and_says_where_the_answer_comes(self) -> None:
+        user = UserDocument(id=FAKE_USER_ID, email="ilnar@example.com", name="Ilnar")
+        read = AsyncMock(side_effect=[user, None])
+        config: RunnableConfig = {"configurable": {"user_id": FAKE_USER_ID}}
+        with (
+            patch(f"{MODULE}.user_service.get_user_by_id", read),
+            patch(
+                f"{MODULE}.submit_from_chat",
+                AsyncMock(return_value=SimpleNamespace(ticket_id="GAIA-1")),
+            ),
+        ):
+            assert await send_support_request.ainvoke(self.ASKED, config) == (
+                "Sent to GAIA's team as GAIA-1. They were emailed a copy at ilnar@example.com, and "
+                "the team answers there."
+            )
+            gone = await send_support_request.ainvoke(self.ASKED, config)
+        assert [call.args for call in read.await_args_list] == [(FAKE_USER_ID,), (FAKE_USER_ID,)]
+        assert gone == "Error: user not found. Please ensure you are logged in."
+
+    @pytest.mark.parametrize("source", [None, "web", "desktop", "mobile"])
+    def test_gaias_own_apps_show_the_draft(self, source: str | None) -> None:
+        assert _shows_a_card({"configurable": {"conversation_source": source}})

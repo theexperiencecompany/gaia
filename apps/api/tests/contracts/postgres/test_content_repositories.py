@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 import uuid
 
 import pytest
@@ -254,6 +254,14 @@ class TestSupportRequests:
     @pytest.fixture
     def repo(self) -> SupportRequestsRepository:
         return SupportRequestsRepository()
+
+    async def test_a_days_requests_are_counted_from_its_first_moment_and_only_theirs(
+        self, repo: SupportRequestsRepository
+    ) -> None:
+        for sent in (NOW, NOW + timedelta(hours=1), NOW - timedelta(microseconds=1)):
+            await repo.create(_request(created_at=sent))
+        await repo.create(_request(user_id=None))
+        assert await repo.count_since(USER, NOW) == 2
 
     async def test_a_request_reads_back_under_its_uuid_with_its_attachments(self, repo):
         attachment = SupportAttachment(

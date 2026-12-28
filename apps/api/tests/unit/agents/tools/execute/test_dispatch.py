@@ -1936,3 +1936,23 @@ class TestDispatchConfigTimezone:
         with patch("app.memory.user_time.user_repository.get", new=lookup):
             with pytest.raises(ConnectionError, match="mongo down"):
                 await dispatch_config_for(USER_ID)
+
+
+async def test_a_call_turned_down_is_told_under_the_tools_real_name() -> None:
+    error = DispatchError(kind=DispatchErrorKind.READ_ONLY, detail="no", hint="")
+    refused = ToolExecutionResult(ok=False, resolved_name="GMAIL_SEND_EMAIL", error=error)
+    told = AsyncMock()
+    with (
+        patch(f"{MODULE}._dispatch", AsyncMock(return_value=refused)),
+        patch(f"{MODULE}.record_refused_call", told),
+    ):
+        for user_id in (USER_ID, None):
+            result = await dispatch_tool(
+                user_id=user_id,
+                tool_name="gmail_send_email",
+                data={},
+                config=CONFIG,
+                space=MagicMock(),
+            )
+            assert result is refused
+    told.assert_awaited_once_with(USER_ID, "GMAIL_SEND_EMAIL", error)

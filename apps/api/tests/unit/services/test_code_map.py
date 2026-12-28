@@ -9,7 +9,9 @@ import respx
 from app.agents.tools.code_tool import read_own_code
 from app.agents.tools.core.registry import ToolRegistry
 from app.config.settings import settings
-from app.constants.code_map import CODE_MAP_MAX_CHARS
+from app.constants.code_map import CODE_MAP_MAX_CHARS, CODE_MAP_TIMEOUT_SECONDS
+from app.models.execute_models import ToolEffect
+from tests.helpers import captured_wide_event
 
 URL = "http://code-map:8940"
 
@@ -61,3 +63,53 @@ def test_the_tool_exists_only_where_the_service_does(
     registry = ToolRegistry()
     registry._initialize_categories()
     assert ("read_own_code" in registry.get_tool_names()) is offered
+
+
+async def test_without_a_service_it_says_so_plainly(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "CODE_MAP_URL", None)
+    assert await _read() == "Error: GAIA's code cannot be read on this server."
+
+
+async def test_an_answer_of_exactly_the_limit_is_whole(code_map: respx.Router) -> None:
+    whole = "x" * CODE_MAP_MAX_CHARS
+    code_map.post(f"{URL}/explore").respond(json={"release": "r", "text": whole})
+    assert await _read() == f"GAIA's code at release r:\n{whole}"
+
+
+async def test_a_slash_at_the_end_of_the_address_is_no_trouble_and_the_wait_is_long_enough(
+    code_map: respx.Router, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "CODE_MAP_URL", f"{URL}//")
+    route = code_map.post(f"{URL}/explore").respond(json={"release": "r", "text": "t"})
+    await _read()
+    assert route.calls.last.request.extensions["timeout"]["read"] == CODE_MAP_TIMEOUT_SECONDS
+
+
+async def test_what_went_wrong_is_logged_by_its_own_name(code_map: respx.Router) -> None:
+    code_map.post(f"{URL}/explore").mock(side_effect=httpx.ReadTimeout("slow"))
+    async with captured_wide_event() as event:
+        await _read()
+    [warned] = event["warnings"]
+    assert (warned["error"], warned["error_type"]) == ("slow", "ReadTimeout")
+
+
+async def test_with_no_service_the_refusal_itself_is_logged(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "CODE_MAP_URL", None)
+    async with captured_wide_event() as event:
+        await _read()
+    assert event["warnings"][0]["error_type"] == "CodeMapUnavailableError"
+
+
+def test_an_outside_app_can_never_read_gaias_code(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "CODE_MAP_URL", URL)
+    registry = ToolRegistry()
+    registry._initialize_categories()
+    category = registry.get_category("own_code")
+    assert category is not None
+    assert category.internal
+    assert [tool.name for tool in category.tools] == ["read_own_code"]
+    assert [(tool.name, tool.destructive, tool.effect) for tool in category.tools] == [
+        ("read_own_code", False, ToolEffect.READ)
+    ]

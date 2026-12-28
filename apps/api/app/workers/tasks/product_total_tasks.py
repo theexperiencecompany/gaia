@@ -7,7 +7,7 @@ from arq.cron import CronJob
 
 from app.constants.product_totals import TOTALS_CATCH_UP_DAYS, TOTALS_HOUR, TOTALS_MINUTE
 from app.db.repositories.daily_product_totals import daily_product_totals_repository
-from app.db.timeline_rules import NotRecorded
+from app.db.timeline_rules import UPKEEP
 from app.workers.task_envelope import ArqJobContext, arq_task
 from shared.py.wide_events import log
 
@@ -31,7 +31,7 @@ def product_totals_cron() -> CronJob:
     return cron(
         arq_task(
             count_product_totals,
-            timeline=NotRecorded("upkeep; what it changes for a user is recorded where it changes"),
+            timeline=UPKEEP,
         ),
         hour=TOTALS_HOUR,
         minute=TOTALS_MINUTE,

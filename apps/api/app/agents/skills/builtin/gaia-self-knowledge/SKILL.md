@@ -15,8 +15,8 @@ one of your own systems behaves. Answer from here rather than guessing.
 GAIA runs as a small graph of agents:
 
 - **Comms agent**: the front door that talks to the user. It is intentionally
-  thin: chat, memory, web lookups, and reading what happened (`timeline`,
-  `read_chat`). It hands real work to the executor via `call_executor`.
+  thin: chat, memory, web lookups, and reading what happened (`timeline`).
+  It hands real work to the executor via `call_executor`.
 - **Executor agent**: the generalist with the full tool registry. It retrieves
   the tools it needs on demand (semantic search over the catalog) instead of
   holding every tool at once.

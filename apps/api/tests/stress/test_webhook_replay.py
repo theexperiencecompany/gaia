@@ -31,6 +31,7 @@ from app.db.redis import redis_cache
 from app.models.payment_models import ProcessedWebhookUpdate, Seller, SubscriptionDocument
 from app.models.webhook_models import DodoWebhookPayload
 from app.services.payments.payment_webhook_service import payment_webhook_service
+from app.services.triggers.base import TriggerEventResult
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.composio_webhook_worker import build_composio_webhook_worker
 from app.workers.tasks import composio_webhook_tasks
@@ -38,7 +39,8 @@ from tests._harness.waits import quiet
 from tests.composio_webhook_queue import webhook_queue
 from tests.helpers import composio_webhook_headers
 
-pytestmark = pytest.mark.stress
+# The events tell the timeline, and there is no Postgres here to tell.
+pytestmark = [pytest.mark.stress, pytest.mark.usefixtures("timeline")]
 
 WEBHOOK_URL = "/api/v1/webhook/composio"
 WEBHOOK_SECRET = "stress-test-secret"
@@ -93,9 +95,14 @@ def _signed_delivery(
     return body, composio_webhook_headers(body, webhook_id, WEBHOOK_SECRET)
 
 
+NOTHING_MATCHED = TriggerEventResult(
+    status="success", message="", matched=0, queued=0, todos_asked=True
+)
+
+
 def _webhook_handler() -> MagicMock:
     handler = MagicMock()
-    handler.process_event = AsyncMock(return_value=None)
+    handler.process_event = AsyncMock(return_value=NOTHING_MATCHED)
     return handler
 
 
@@ -198,13 +205,14 @@ class TestComposioWebhookBurst:
         redis = fakeredis.FakeAsyncRedis()
         running, busiest, handled = 0, 0, asyncio.Semaphore(0)
 
-        async def process_event(**_event: object) -> None:
+        async def process_event(**_event: object) -> TriggerEventResult:
             nonlocal running, busiest
             running += 1
             busiest = max(busiest, running)
             await quiet()
             running -= 1
             handled.release()
+            return NOTHING_MATCHED
 
         handler = MagicMock(process_event=process_event)
         monkeypatch.setattr(settings, "COMPOSIO_WEBHOOK_SECRET", WEBHOOK_SECRET)

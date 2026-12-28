@@ -18,6 +18,7 @@ from app.services.timeline.reader import (
     listed,
     overview,
     since_when,
+    unknown_kinds,
 )
 from app.templates.docstrings.timeline_tool_docs import TIMELINE
 from shared.py.wide_events import log
@@ -30,19 +31,19 @@ _PROBLEMS = "problems"
 async def timeline(
     config: RunnableConfig,
     since: Annotated[
-        str | None, "How far back: 2h, 3d, 1w, or a local date or time. Default 1d; kept 90 days"
+        str | None, "2h, 3d, 1w, or a local date or time; default 1d, kept 90d"
     ] = None,
     what: Annotated[
-        list[str] | None, "Kinds to keep: workflow.ran, message.sent, app.changed, or workflow.*"
+        list[str] | None, "Kinds as shown (workflow.ran), or workflow.*; a wrong one lists them"
     ] = None,
-    on: Annotated[str | None, "The thing's id, or part of its name"] = None,
+    on: Annotated[str | None, "Its id or part of its name"] = None,
     result: Annotated[
         Result | Literal["problems"] | None,
-        "Keep one result; problems is every one that let them down",
+        "problems: every one that let them down",
     ] = None,
-    why: Annotated[Why | None, "Keep one reason"] = None,
-    entry: Annotated[int | None, "Show this entry (e512 is 512) with everything around it"] = None,
-    count: Annotated[bool, "Count instead of listing"] = False,
+    why: Annotated[str | None, "A reason as shown"] = None,
+    entry: Annotated[int | None, "Open one (e512 is 512) with its chain"] = None,
+    count: Annotated[bool, "How many, not which"] = False,
 ) -> str:
     # The reader is always the user the run is for: there is no argument to ask for anyone else.
     user_id = read_agent_configurable(config).user_id
@@ -54,9 +55,14 @@ async def timeline(
         return await chain(user_id, entry, zone)
     try:
         moment = since_when(since, zone, datetime.now(UTC))
+        reason = Why(why) if why else None
     except UnreadableTimeError as error:
         return str(error)
-    if not (what or on or result or why or count):
+    except ValueError:
+        return f"No reason is called {why}. They are: {', '.join(Why)}."
+    if (unknown := unknown_kinds(what or ())) is not None:
+        return unknown
+    if not (what or on or result or reason or count):
         return await overview(user_id, moment, zone)
     results = (
         tuple(sorted(PROBLEM_RESULTS))
@@ -65,7 +71,7 @@ async def timeline(
         if result
         else ()
     )
-    asked = TimelineFilter(since=moment, what=tuple(what or ()), on=on, results=results, why=why)
+    asked = TimelineFilter(since=moment, what=tuple(what or ()), on=on, results=results, why=reason)
     return await (counted if count else listed)(user_id, asked, zone)
 
 

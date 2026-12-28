@@ -14,6 +14,7 @@ from dataclasses import dataclass
 
 from sqlalchemy import ColumnElement, func, insert, inspect, select, update as sql_update
 
+from app.constants.chat import ConversationSource
 from app.db.repositories.conversation_entries import ENTRIES, current_state, entry_values
 from app.db.repositories.conversations import ConversationRepository, entries_of, head_is
 from app.db.tables.conversations import ConversationEntryRow, ConversationRow
@@ -27,6 +28,7 @@ from app.models.conversation_log_models import (
 
 _Head = ConversationRow
 _HEAD_COLUMNS = inspect(_Head).columns
+_KNOWN_SEQ = "known_seq"
 
 
 @dataclass(frozen=True)
@@ -35,6 +37,7 @@ class LogHead:
 
     conversation_id: str
     user_id: str
+    source: ConversationSource
     log_head: int
     state: ConversationState
     # The comms phase the head stored; None while it stores no state yet.
@@ -52,28 +55,35 @@ class LogAppendRepository(ConversationRepository):
         self, conversation_id: str, *, user_id: str, entry_id: str | None = None
     ) -> LogHead | None:
         """Read the head, and entry_id's seq when it is already committed; None for a missing conversation."""
+        # One trip for both: an append reads this first, several times a turn.
+        known_seq = (
+            select(ENTRIES.seq)
+            .where(*entries_of(conversation_id, user_id), ENTRIES.entry_id == entry_id)
+            .scalar_subquery()
+            .label(_KNOWN_SEQ)
+        )
         rows = await self._rows(
-            select(_Head.log_head, _Head.state, _Head.runner_held_epoch, _Head.runner_epoch).where(
-                *head_is(conversation_id, user_id)
-            )
+            select(
+                _Head.log_head,
+                _Head.state,
+                _Head.runner_held_epoch,
+                _Head.runner_epoch,
+                _Head.source,
+                *([] if entry_id is None else [known_seq]),
+            ).where(*head_is(conversation_id, user_id))
         )
         if not rows:
             return None
-        known: dict[str, int] = {}
-        if entry_id is not None:
-            seqs = await self._scalars(
-                select(ENTRIES.seq).where(
-                    *entries_of(conversation_id, user_id), ENTRIES.entry_id == entry_id
-                )
-            )
-            known = {entry_id: int(str(seqs[0]))} if seqs else {}
         row = rows[0]
+        seq = None if entry_id is None else row[_KNOWN_SEQ]
+        known = {} if entry_id is None or seq is None else {entry_id: int(str(seq))}
         log_head = int(row[_HEAD_COLUMNS.log_head] or 0)
         stored_state = row[_HEAD_COLUMNS.state]
         stored = None if stored_state is None else ConversationState.model_validate(stored_state)
         return LogHead(
             conversation_id=conversation_id,
             user_id=user_id,
+            source=ConversationSource(str(row[_HEAD_COLUMNS.source])),
             log_head=log_head,
             state=current_state(stored, log_head),
             stored_comms=None if stored is None else stored.comms,

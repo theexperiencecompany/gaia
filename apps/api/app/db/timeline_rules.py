@@ -11,16 +11,31 @@ holds its function), and scripts/schema_db.py fails when a live trigger and its 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import Enum, StrEnum
+from functools import cache
 import json
+import re
 
-from sqlalchemy import Table
+from sqlalchemy import (
+    ColumnClause,
+    Delete,
+    Executable,
+    Insert,
+    Table,
+    TextClause,
+    Update,
+    UpdateBase,
+)
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.sql import visitors
 
 from app.constants.timeline import Kind, Result, Why
 
 TIMELINE_TRIGGER = "timeline"
 #: The results key for a state column that says one thing by being set at all, like a timestamp.
 ANY_VALUE = "*"
+#: The words a hand-written statement that changes rows holds.
+_WRITE_WORDS = frozenset({"insert", "update", "delete", "merge"})
+_WORD = re.compile(r"\w+")
 _quote = postgresql.dialect().identifier_preparer.quote
 
 
@@ -39,6 +54,10 @@ class NotRecorded:
     """The table writes no entries, and why that loses the user nothing."""
 
     reason: str
+
+
+#: What most crons say.
+UPKEEP = NotRecorded("upkeep; what it changes for a user is recorded where it changes")
 
 
 @dataclass(frozen=True)
@@ -184,13 +203,64 @@ def _source_columns(rule: Records | RecordsWork) -> set[str]:
     return columns | {*rule.key, *(c for c in optional if c)}
 
 
-def check_rule(table: Table, rule: TimelineRule) -> None:
-    """Raise when rule names a column table does not have."""
+#: Each table whose writes are recorded, with the columns an update must set for its trigger to fire.
+_RECORDED: dict[str, frozenset[str]] = {}
+
+
+def register_rule(table: Table, rule: TimelineRule) -> None:
+    """Keep what table declares; raise when it names a column table does not have."""
     if isinstance(rule, NotRecorded):
         return
     unknown = _source_columns(rule) - set(table.columns.keys())
     if unknown:
         raise TypeError(f"{table.name}.timeline names no such column: {', '.join(sorted(unknown))}")
+    _RECORDED[table.name] = frozenset(_watched(rule))
+
+
+@cache
+def _emptied_with(table: Table) -> frozenset[str]:
+    """Return table and every table whose rows a delete from it also deletes or unlinks."""
+    reached = {table}
+    frontier = [table]
+    while frontier:
+        parent = frontier.pop()
+        for child in parent.metadata.tables.values():
+            if child not in reached and any(
+                key.referred_table is parent for key in child.foreign_key_constraints
+            ):
+                reached.add(child)
+                frontier.append(child)
+    return frozenset(found.name for found in reached)
+
+
+def reaches_timeline(statement: Executable) -> bool:
+    """Whether statement can fire a timeline trigger, so must be preceded by who acts and why.
+
+    A chat turn writes a dozen rows nobody records; telling Postgres who acts before each of them
+    was a third more round trips.
+    """
+    if isinstance(statement, TextClause):
+        words = set(_WORD.findall(statement.text.lower()))
+        return not _WRITE_WORDS.isdisjoint(words) and not _RECORDED.keys().isdisjoint(words)
+    if not isinstance(statement, Insert | Update | Delete):
+        return False
+    # A CTE of its own may write too; a table it only reads fires nothing.
+    writes = [part for part in visitors.iterate(statement) if isinstance(part, UpdateBase)]
+    written = {
+        name
+        for write in writes
+        if isinstance(write.table, Table)
+        for name in (
+            _emptied_with(write.table) if isinstance(write, Delete) else [write.table.name]
+        )
+    }
+    recorded = written & _RECORDED.keys()
+    target = statement.table
+    if isinstance(statement, Update) and isinstance(target, Table) and recorded == {target.name}:
+        # Its children are the columns it sets and what it sets them to.
+        sets = {part.name for part in statement.get_children() if isinstance(part, ColumnClause)}
+        return not sets.isdisjoint(_RECORDED[target.name])
+    return bool(recorded)
 
 
 def timeline_ddl(table: str, rule: TimelineRule) -> str | None:

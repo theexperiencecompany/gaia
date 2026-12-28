@@ -403,11 +403,28 @@ class TestChats:
         (answered,) = await _told(Kind.MESSAGE_ANSWERED)
         (sent,) = await _told(Kind.MESSAGE_SENT)
         assert (answered.result, sent.result) == (Result.DONE, Result.OPEN)
+        assert sent.cause == log_key("m1")
 
         await record_delivered(CHAT, seq - 1)
         assert (await _told(Kind.MESSAGE_SENT))[0].result is Result.OPEN
         await record_delivered(CHAT, seq)
         assert (await _told(Kind.MESSAGE_SENT))[0].result is Result.DONE
+
+    async def test_a_reply_on_gaias_own_screen_is_told_only_when_a_job_waits_on_it(
+        self, chat: ConversationLogStore, pg_engine: AsyncEngine
+    ) -> None:
+        async with pg_engine.begin() as connection:
+            await connection.execute(text("UPDATE conversations SET source = 'web'"))
+        await chat.append(CHAT, USER, _message("m1"))
+        await _answer(chat, "m1")
+        assert await _told(Kind.MESSAGE_SENT) == []
+        assert (await _told(Kind.MESSAGE_ANSWERED))[0].result is Result.DONE
+
+        await chat.append(CHAT, USER, _message("m2"))
+        with caused_by("result.told:job"):
+            await _answer(chat, "m2")
+        (sent,) = await _told(Kind.MESSAGE_SENT)
+        assert (sent.result, sent.cause) == (Result.DONE, "result.told:job")
 
     async def test_a_reply_that_failed_says_so(self, chat: ConversationLogStore) -> None:
         await chat.append(CHAT, USER, _message("m1"))

@@ -34,6 +34,7 @@ from app.db.redis import AsyncRedisCommands
 from app.db.repositories.short_links import short_link_repository
 from app.db.repositories.workflow_executions import workflow_executions_repository
 from app.db.repositories.workflows import workflow_repository
+from app.db.timeline_context import caused_by, current_cause
 from app.db.timeline_rules import NotRecorded
 from app.models.chat_models import ConversationSource
 from app.models.conversation_log_models import (
@@ -60,7 +61,7 @@ from app.models.playbook_models import PlaybookRunOutcome, PlaybookRunStatus
 from app.models.scheduler_models import DeactivationReason
 from app.models.short_link_models import RecordTarget, ShortLink, ShortLinkTargetType
 from app.models.tell_models import RunAfter, RunBlock, RunNotDone, RunSubject, TellLink
-from app.models.timeline_models import done, nothing
+from app.models.timeline_models import done, failed, nothing
 from app.models.trigger_gate_models import QuietHoursBypass
 from app.models.user_models import AuthenticatedUser, UserDocument
 from app.models.workflow_execution_models import RecordedCall, RunEndReason, RunMode
@@ -103,6 +104,7 @@ from app.workers.tasks.workflow_tasks import (
     _blocked_run,
     _notify_run_finished,
     _notify_workflow_failed,
+    _open_execution,
     continue_workflow_fire,
     execute_workflow_as_chat,
     execute_workflow_by_id,
@@ -933,7 +935,16 @@ class TestGenerateWorkflowSteps:
 
             result = await generate_workflow_steps(ctx, workflow_id, user_id)
 
-        assert result.result is Result.DONE
+        assert result == done(steps=len(workflow.steps))
+
+    async def test_steps_that_could_not_be_written_are_a_failure_with_the_models_words(self, ctx):
+        workflow = _make_workflow(is_todo_workflow=False)
+        workflow.error_message = "no plan fits"
+        with patch("app.services.workflow.service.WorkflowService") as mock_wf_svc:
+            mock_wf_svc._generate_workflow_steps = AsyncMock()
+            mock_wf_svc.get_workflow = AsyncMock(return_value=workflow)
+            result = await generate_workflow_steps(ctx, workflow.id, USER_ID)
+        assert result == failed(Why.MODEL_FAILED, "no plan fits")
 
     async def test_todo_workflow_sends_websocket_event(self, ctx):
         workflow_id = str(uuid4())
@@ -3354,3 +3365,23 @@ class TestADeadTriesOpenRunsAreClosedAndFailTheirShortcut:
         )
 
         assert _opened_id(first) != _opened_id(second)
+
+
+async def test_a_runs_own_entry_causes_all_it_does() -> None:
+    workflow = _make_workflow()
+    made = AsyncMock(return_value=SimpleNamespace(execution_id="ex-1"))
+    module = "app.workers.tasks.workflow_tasks"
+    with (
+        patch(f"{module}.take_question_of", AsyncMock()),
+        patch(f"{module}.create_execution", made),
+        caused_by("event.received:1"),
+    ):
+        await _open_execution(
+            workflow,
+            workflow.id,
+            "schedule",
+            execution_id=None,
+            scheduled_for=None,
+            answered_by_event=False,
+        )
+        assert current_cause() == "workflow.ran:ex-1"

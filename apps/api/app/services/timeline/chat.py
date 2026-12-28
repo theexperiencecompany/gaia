@@ -6,7 +6,7 @@ history the timeline lacks. Message text stays in the log; an entry names the co
 
 from datetime import UTC, datetime, timedelta
 
-from app.constants.chat import BOT_CONVERSATION_SOURCES
+from app.constants.chat import BOT_CONVERSATION_SOURCES, ConversationSource
 from app.constants.timeline import (
     MESSAGE_MAY_TAKE_SECONDS,
     REPLY_MAY_TAKE_SECONDS,
@@ -16,9 +16,8 @@ from app.constants.timeline import (
     Who,
     Why,
 )
-from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.timeline_entries import timeline_entries_repository
-from app.db.timeline_context import current_cause, who_started
+from app.db.timeline_context import caused_by, current_cause, who_started
 from app.db.unit_of_work import unit_of_work
 from app.models.conversation_log_models import (
     Entry,
@@ -88,7 +87,9 @@ def cause_of(entry: Entry) -> str | None:
             return None
 
 
-async def record_logged(conversation_id: str, user_id: str, logged: LoggedEntry) -> None:
+async def record_logged(
+    conversation_id: str, user_id: str, source: ConversationSource, logged: LoggedEntry
+) -> None:
     """Tell the timeline what a stored log entry started or ended."""
     match logged.entry:
         case UserMessage(imported=False, first_contact=False) as message:
@@ -106,9 +107,9 @@ async def record_logged(conversation_id: str, user_id: str, logged: LoggedEntry)
                 ),
             )
         case ReplySettled(imported=False) as settled:
-            await _settled(conversation_id, user_id, logged, settled)
+            await _settled(conversation_id, user_id, source, logged, settled)
         case Notice() as notice:
-            await _sent(conversation_id, user_id, logged.seq, notice.id, notice.origin)
+            await _sent(conversation_id, user_id, source, logged.seq, notice)
         case WorkStarted() as work:
             asked = work.answers[0] if work.answers else None
             await start(
@@ -140,8 +141,8 @@ async def record_logged(conversation_id: str, user_id: str, logged: LoggedEntry)
                     about={"conversation_id": conversation_id, "woken_by": run.wake.kind.value},
                 ),
             )
-        case _:
-            pass
+        case _:  # pragma: no mutate
+            pass  # pragma: no mutate
 
 
 def _in(seconds: int) -> datetime:
@@ -150,7 +151,11 @@ def _in(seconds: int) -> datetime:
 
 @unit_of_work
 async def _settled(
-    conversation_id: str, user_id: str, logged: LoggedEntry, settled: ReplySettled
+    conversation_id: str,
+    user_id: str,
+    source: ConversationSource,
+    logged: LoggedEntry,
+    settled: ReplySettled,
 ) -> None:
     """End each message the reply answered, and open the sending of a reply a chat app has to show."""
     match settled.outcome:
@@ -167,25 +172,36 @@ async def _settled(
             outcome = failed(_REPLY_FAILURES[reason], code=reason.value)
     for answered in settled.answers:
         await end(user_id, Kind.MESSAGE_ANSWERED, log_key(answered), outcome)
-    if settled.outcome is ReplyOutcome.ANSWERED:
-        await _sent(conversation_id, user_id, logged.seq, settled.id, "reply")
+    # In GAIA's own apps a reply to the chat is on the screen, and its message already says it was
+    # answered; one a job is waiting on is still told, because it is that job's proof.
+    answers = [log_key(answered) for answered in settled.answers]
+    cause = current_cause() or (answers[-1] if answers else None)
+    in_plain_sight = source not in BOT_CONVERSATION_SOURCES and cause in answers
+    if settled.outcome is ReplyOutcome.ANSWERED and not in_plain_sight:
+        with caused_by(cause):
+            await _sent(conversation_id, user_id, source, logged.seq, settled)
 
 
-async def _sent(conversation_id: str, user_id: str, seq: int, entry_id: str, origin: str) -> None:
+async def _sent(
+    conversation_id: str,
+    user_id: str,
+    source: ConversationSource,
+    seq: int,
+    message: Notice | ReplySettled,
+) -> None:
     """Open the sending of a message: a chat app says when it shows, GAIA's own apps show it at once."""
-    source = await conversation_repository.get_source(conversation_id, user_id=user_id)
-    waits_on_app = source in BOT_CONVERSATION_SOURCES
+    origin = message.origin if isinstance(message, Notice) else "reply"
     attempt = Attempt(
         what=Kind.MESSAGE_SENT,
-        key=f"{Kind.MESSAGE_SENT}:{conversation_id}:{entry_id}",
+        key=f"{Kind.MESSAGE_SENT}:{conversation_id}:{message.id}",
         who=Who.GAIA,
         on_id=conversation_id,
-        on_name=source.value if source else None,
+        on_name=source.value,
         cause=current_cause(),
         ends_by=_in(REPLY_MAY_TAKE_SECONDS),
         about={"seq": seq, "origin": origin},
     )
-    if waits_on_app:
+    if source in BOT_CONVERSATION_SOURCES:
         await start(user_id, attempt)
     else:
         await tell(user_id, attempt, done())

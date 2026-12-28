@@ -126,14 +126,14 @@ class TimelineEntriesRepository(UserScopedPostgresRepository[TimelineEntry, Time
             "user_id": UserRow.id,
             "what": literal(attempt.what),
             "who": literal(attempt.who.value),
-            "on_id": literal(attempt.on_id, Text),
-            "on_name": literal(attempt.on_name, Text),
+            "on_id": literal(attempt.on_id),
+            "on_name": literal(attempt.on_name),
             "result": literal((outcome.result if outcome else Result.OPEN).value),
-            "why": literal((outcome.why if outcome else attempt.why), Text),
+            "why": literal(outcome.why if outcome else attempt.why),
             "key": literal(attempt.key),
-            "cause": literal(attempt.cause, Text),
-            "due_at": literal(attempt.due_at, _Row.due_at.type),
-            "ends_by": null() if outcome else literal(attempt.ends_by, _Row.ends_by.type),
+            "cause": literal(attempt.cause),
+            "due_at": literal(attempt.due_at),
+            "ends_by": null() if outcome else literal(attempt.ends_by),
             "ended_at": func.now() if outcome else null(),
             "details": literal(details, JSONB),
         }
@@ -164,7 +164,7 @@ class TimelineEntriesRepository(UserScopedPostgresRepository[TimelineEntry, Time
         return await self._rowcount(
             sql_update(_Row)
             .where(_Row.user_id == user_id, _Row.key == key, _OPEN)
-            .values(ends_by=ends_by, details=_Row.details.op("||")(literal(last.details, JSONB)))
+            .values(ends_by=ends_by, details=_Row.details.op("||")(last.details))
         )
 
     async def end_open(self, user_id: str, what: Kind, on_id: str, outcome: Outcome) -> int:
@@ -216,7 +216,7 @@ class TimelineEntriesRepository(UserScopedPostgresRepository[TimelineEntry, Time
                 why=outcome.why.value if outcome.why else None,
                 ended_at=func.now(),
                 ends_by=None,
-                details=_Row.details.op("||")(literal(outcome.details, JSONB)),
+                details=_Row.details.op("||")(outcome.details),
             )
             .returning(*self._document_columns())
         )
@@ -295,7 +295,7 @@ class TimelineEntriesRepository(UserScopedPostgresRepository[TimelineEntry, Time
             _Row.result,
             _Row.why,
             func.max(_Row.ended_at),
-            func.concat("folded:", func.gen_random_uuid()),
+            literal("folded:").concat(cast(func.gen_random_uuid(), Text)),
             func.jsonb_build_object("folded", func.count()),
         ).where(*unmatched)
         await self._rowcount(

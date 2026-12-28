@@ -4,7 +4,7 @@ from arq import cron
 from arq.cron import CronJob
 
 from app.constants.account_deletion import ERASE_MINUTE
-from app.db.timeline_rules import NotRecorded
+from app.db.timeline_rules import UPKEEP
 from app.services.account_deletion.job import erase_due_accounts
 from app.services.account_deletion.metrics import ErasureOutcome
 from app.workers.task_envelope import ArqJobContext, arq_task
@@ -24,7 +24,7 @@ def account_erasure_cron() -> CronJob:
     return cron(
         arq_task(
             erase_deleted_accounts,
-            timeline=NotRecorded("upkeep; what it changes for a user is recorded where it changes"),
+            timeline=UPKEEP,
         ),
         minute=ERASE_MINUTE,
     )

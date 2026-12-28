@@ -353,7 +353,6 @@ class TestBuildGraphChatLlmPassThrough:
             "fetch_webpages",
             "get_weather",
             "timeline",
-            "read_chat",
         }
 
 

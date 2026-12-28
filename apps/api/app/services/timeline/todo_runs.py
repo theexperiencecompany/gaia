@@ -80,8 +80,8 @@ async def record_run_event(
                 ),
                 _SKIPS[_SkipFacts.model_validate(dict(facts)).reason],
             )
-        case _:
-            pass
+        case _:  # pragma: no mutate
+            pass  # pragma: no mutate
 
 
 async def record_run_result(todo_id: str, user_id: str, outcome: TodoRunDeliveryOutcome) -> None:

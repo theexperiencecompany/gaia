@@ -629,3 +629,60 @@ async def test_nothing_about_paying_on_the_web_is_read_out_in_the_phone_app(
 ) -> None:
     asked = _asked(conversation_source="mobile")
     assert await billing_tool.ainvoke(arguments, asked) == PHONE_RULE
+
+
+@pytest.mark.parametrize(
+    ("changes", "said"),
+    [
+        ({"status": None}, "25.00 USD on 2026-03-14: unknown"),
+        (
+            {"status": "failed", "error_message": "Do not honour"},
+            "25.00 USD on 2026-03-14: failed\nThe bank said: Do not honour",
+        ),
+        (
+            {"status": "failed", "error_code": "DECLINED"},
+            "25.00 USD on 2026-03-14: failed\nThe bank said: DECLINED",
+        ),
+        (
+            {
+                "status": "succeeded",
+                "refunds": [PaymentRefund(status="review", amount=None, created_at=NOW)],
+            },
+            "25.00 USD on 2026-03-14: succeeded\nRefund of unknown on 2026-03-14: review",
+        ),
+    ],
+)
+async def test_a_charge_says_what_is_known_of_it_and_no_more(
+    changes: dict[str, object], said: str
+) -> None:
+    payment = PaymentDetail.model_validate(
+        {"payment_id": "p", "amount": 2500, "currency": "USD", "created_at": NOW, **changes}
+    )
+    read = AsyncMock(return_value=payment)
+    with patch(f"{MODULE}.payment_service.get_payment", read):
+        assert await get_payment_details.ainvoke({"payment_id": "p"}, _asked()) == said
+    read.assert_awaited_once_with(FAKE_USER_ID, "p")
+
+
+async def test_an_invoice_is_the_users_own_and_needs_a_chat_to_land_in() -> None:
+    read = AsyncMock(return_value=b"%PDF")
+    with (
+        patch(f"{MODULE}.payment_service.get_invoice_pdf_bytes", read),
+        patch(f"{MODULE}.write_session_file", AsyncMock(return_value=(None, "/w/i.pdf"))),
+    ):
+        await save_invoice.ainvoke({"payment_id": "pay_1"}, _asked())
+        with patch(f"{MODULE}.get_session_id", return_value=None):
+            nowhere = await save_invoice.ainvoke({"payment_id": "pay_1"}, _asked())
+    read.assert_awaited_once_with(FAKE_USER_ID, "pay_1")
+    assert nowhere == "Error: an invoice is saved into a chat's files, and this run has no chat"
+
+
+async def test_the_billing_link_comes_with_what_it_does_and_how_to_treat_it() -> None:
+    link = AsyncMock(return_value=CustomerPortalLink(url="https://billing.test/s/1"))
+    with patch(f"{MODULE}.payment_service.get_customer_portal_url", link):
+        said = await get_billing_link.ainvoke({}, _asked())
+    assert said == (
+        "https://billing.test/s/1\nTheir own billing page: past invoices, the card on file, "
+        "cancelling and starting again. It signs them in, so give it to nobody else, and it stops "
+        "working soon."
+    )

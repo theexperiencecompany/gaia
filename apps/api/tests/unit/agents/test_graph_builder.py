@@ -466,7 +466,6 @@ class TestBuildCommsGraph:
                 fetch_webpages.name,
                 get_weather.name,
                 "timeline",
-                "read_chat",
                 "answered",
                 "react",
                 "stay_silent",
