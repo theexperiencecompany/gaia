@@ -18297,6 +18297,11 @@ export interface components {
             origin?: ("code" | "instance" | "user" | "directory") | null;
             /** Publishedat */
             publishedAt?: string | null;
+            /**
+             * Similar
+             * @default []
+             */
+            similar?: components["schemas"]["SimilarApp"][];
             /** Slug */
             slug: string;
             /** Source */
@@ -20380,6 +20385,24 @@ export interface components {
             name?: string | null;
             /** Password */
             password: string;
+        };
+        /**
+         * SimilarApp
+         * @description An app that does a similar job, as its card on another app's page shows it.
+         */
+        SimilarApp: {
+            /** Category */
+            category: string;
+            /** Description */
+            description: string;
+            /** Iconurl */
+            iconUrl?: string | null;
+            /** Integrationid */
+            integrationId: string;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
         };
         /**
          * Skill
@@ -25367,6 +25390,7 @@ export type ShortLinkShareState = components['schemas']['ShortLinkShareState'];
 export type ShortLinkTargetRequest = components['schemas']['ShortLinkTargetRequest'];
 export type ShortLinkTargetType = components['schemas']['ShortLinkTargetType'];
 export type SignupRequest = components['schemas']['SignupRequest'];
+export type SimilarApp = components['schemas']['SimilarApp'];
 export type Skill = components['schemas']['Skill'];
 export type SkillInlineCreateRequest = components['schemas']['SkillInlineCreateRequest'];
 export type SkillListResponse = components['schemas']['SkillListResponse'];

@@ -21,6 +21,7 @@ from app.models.mcp_config import ComposioConfig, MCPConfig
 from app.models.oauth_models import IntegrationContent
 from app.models.workflow_models import PublicWorkflowRow
 from app.schemas.integrations.responses import ConnectIntegrationResponse
+from app.services.integrations import addable_apps
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import IntegrationConnected
 from tests.conftest import FAKE_USER
@@ -116,6 +117,21 @@ class TestGetPublicIntegration:
         assert log.set.call_args_list[-1] == call(integration_name=server.name, outcome="success")
         get_tools.assert_awaited_once_with(server.id)
         repo.page_content.assert_awaited_once_with(server.id)
+
+    @pytest.mark.parametrize("app_id", ["gmail", MCP_DIRECTORY[0].id])
+    async def test_a_page_links_the_apps_that_do_a_similar_job_to_its_own(
+        self, client: AsyncClient, monkeypatch: pytest.MonkeyPatch, app_id: str
+    ) -> None:
+        monkeypatch.setattr(addable_apps, "similar_app_ids", lambda: {app_id: ("slack",)})
+        with (
+            patch(f"{_PUBLIC}.get_integration_tools", AsyncMock(return_value=[])),
+            patch.object(
+                integration_repository, "get_public_by_slug", AsyncMock(return_value=None)
+            ),
+        ):
+            page = (await client.get(f"{BASE}/public/{app_id}")).json()
+
+        assert [(app["slug"], app["name"]) for app in page["similar"]] == [("slack", "Slack")]
 
     @pytest.mark.parametrize("own", [None, IntegrationContent(headline="Own", intro="Its own.")])
     async def test_a_built_in_app_shows_its_own_page_else_the_written_one(
