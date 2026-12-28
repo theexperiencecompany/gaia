@@ -63,17 +63,17 @@ async def invalidate_mcp_tools_cache() -> None:
 
 
 async def store_mcp_tools(integration_id: str, tools: Sequence[RawToolMetadata]) -> None:
-    """Store tools for one MCP integration globally, then refresh the roll-up cache."""
+    """Store tools for one MCP integration globally; a changed list refreshes the roll-up cache."""
     formatted = _format_tools(tools)
     if not formatted:
         return
     try:
-        published = await integration_repository.get_public(integration_id)
-        await integration_repository.store_tools(integration_id, formatted)
+        if not await integration_repository.store_tools(integration_id, formatted):
+            return
         await invalidate_mcp_tools_cache()
         _schedule_refresh()
         # A published integration's marketplace page lists its tools.
-        if published is not None and published.tools != formatted:
+        if await integration_repository.get_public(integration_id) is not None:
             await invalidate_public_pages(PublicPageDomain.INTEGRATIONS)
     except Exception as e:
         log.error(
@@ -86,7 +86,7 @@ async def store_mcp_tools(integration_id: str, tools: Sequence[RawToolMetadata])
 
 
 async def store_mcp_tools_batch(items: Sequence[tuple[str, Sequence[RawToolMetadata]]]) -> None:
-    """Store tools for several integrations in one pass, then refresh the roll-up cache."""
+    """Store tools for several integrations in one pass; a changed list refreshes the roll-up cache."""
     formatted_items = [
         (integration_id, formatted)
         for integration_id, tools in items
@@ -95,7 +95,8 @@ async def store_mcp_tools_batch(items: Sequence[tuple[str, Sequence[RawToolMetad
     if not formatted_items:
         return
     try:
-        await integration_repository.store_tools_batch(formatted_items)
+        if not await integration_repository.store_tools_batch(formatted_items):
+            return
         await invalidate_mcp_tools_cache()
         _schedule_refresh()
     except Exception as e:
