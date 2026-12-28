@@ -55,6 +55,7 @@ def _bearer(user_id: str = USER_ID, run_id: str = "run-1") -> str:
     token = mint_execute_token(
         ExecuteGrant(
             effect=AllowedEffect.READ_WRITE,
+            apps_read_only=False,
             user_id=user_id,
             run_id=run_id,
             scoped_tool_names=[],
@@ -480,6 +481,7 @@ class TestLabTokenTtl:
         (grant,) = mint.call_args.args
         assert grant == ExecuteGrant(
             effect=AllowedEffect.READ_ONLY,
+            apps_read_only=True,
             user_id=USER_ID,
             run_id="lab-1",
             scoped_tool_names=[],

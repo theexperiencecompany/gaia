@@ -1,6 +1,7 @@
 """MCP proxy schemas."""
 
 from app.schemas.mcp.requests import (
+    McpOAuthRedirect,
     MCPProxyPromptsListRequest,
     MCPProxyResourceReadRequest,
     MCPProxyResourcesListRequest,
@@ -17,6 +18,7 @@ from app.schemas.mcp.responses import (
 )
 
 __all__ = [
+    "McpOAuthRedirect",
     "MCPConnectionTestResponse",
     "MCPProxyToolCallRequest",
     "MCPProxyResourcesListRequest",

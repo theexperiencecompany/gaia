@@ -27,11 +27,7 @@ import pytest
 from scripts.sync_composio_tools import PinnedToolkit, pinned_toolkit
 
 from app.agents import prompts
-from app.agents.tools.execute.effect import (
-    declared_effect,
-    voices_write_intent,
-    writes_to_an_app,
-)
+from app.agents.tools.execute.effect import voices_write_intent, writes_to_an_app
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.config.oauth_config import OAUTH_INTEGRATIONS
 from app.constants.hil import COMPOSIO_CUSTOM_READ_TOOLS
@@ -40,6 +36,7 @@ from app.models.execute_models import ToolEffect
 from app.models.mcp_config import ComposioConfig
 from app.services.composio.custom_tools.registry import CustomToolsRegistry
 from app.services.composio.langchain_composio_service import ComposioClient, LangchainProvider
+from app.services.hil.declared_effect import declared_effect
 
 # Imported for its side effect: app.patches installs the custom-tool schema
 # patches at import time, and the contracts asserted below depend on them.

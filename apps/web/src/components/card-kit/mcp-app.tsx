@@ -4,9 +4,9 @@ import type { McpProxyRoutes } from "@shared/cards/mcp-app-host.types";
 import dynamic from "next/dynamic";
 import { useMemo } from "react";
 import { MCPAppLoading } from "@/features/chat/components/tools/MCPAppLoading";
-import { sendMessage } from "@/features/chat/live/sendMessage";
 import { api } from "@/lib/api/typed";
 import { sanitizeRedirectUrl } from "@/lib/url-safety";
+import { useComposerTextActions } from "@/stores/composerStore";
 import { openUrl } from "./notifications";
 
 // @mcp-ui/client ships its own zod, whose eval probe the CSP reports; load it only when an MCP app renders.
@@ -35,6 +35,7 @@ const routes: McpProxyRoutes = {
 /** A tool's own interface, running sandboxed in the chat. */
 export function McpApp({ data }: Readonly<{ data: McpAppData }>) {
   const { server_url } = data;
+  const { appendToInputText } = useComposerTextActions();
   const host = useMemo(
     () =>
       createMcpAppHost({ server_url }, routes, {
@@ -43,10 +44,10 @@ export function McpApp({ data }: Readonly<{ data: McpAppData }>) {
           if (safeUrl) openUrl(safeUrl, { newTab: true });
         },
         sendMessage: async (text) => {
-          await sendMessage(text);
+          appendToInputText(text);
         },
       }),
-    [server_url],
+    [server_url, appendToInputText],
   );
   return (
     <MCPAppRenderer
