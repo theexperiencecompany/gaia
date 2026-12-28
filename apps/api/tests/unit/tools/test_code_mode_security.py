@@ -348,6 +348,65 @@ class TestBatchReadTool:
             )
         assert len(msg.content) <= BATCH_READ_MAX_OUTPUT_CHARS
         assert "batch_read output truncated" in msg.content
+        parsed = json.loads(msg.content)
+        assert parsed["truncated"] is True
+        assert parsed["results"][0]["truncated"] is True
+
+        # Small sibling result (e.g. Calendar) MUST survive intact when an earlier
+        # result (e.g. 100 Gmail messages) exceeds BATCH_READ_MAX_OUTPUT_CHARS.
+        big_gmail = _fake_tool(
+            "GMAIL_FETCH_MESSAGES",
+            {
+                "data": {
+                    "messages": [
+                        {"id": f"m{i}", "subject": f"Message {i}", "snippet": "s" * 500}
+                        for i in range(100)
+                    ]
+                }
+            },
+        )
+        small_cal = _fake_tool(
+            "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS",
+            {"data": {"events": [{"id": "e1", "summary": "Test Event 1"}]}},
+        )
+
+        async def _resolve_pair(
+            _user_id: str | None, tool_name: str, **_kwargs: object
+        ) -> ResolvedTool:
+            target = big_gmail if tool_name == "GMAIL_FETCH_MESSAGES" else small_cal
+            return ResolvedTool(
+                tool_name, target, is_integration=True, declared_effect=ToolEffect.READ
+            )
+
+        with (
+            patch(f"{DISPATCH_MOD}.resolve_tool", side_effect=_resolve_pair),
+            patch(f"{DISPATCH_MOD}.choose_account", new=AsyncMock(return_value=None)),
+            patch(f"{DISPATCH_MOD}.record_observed_shape", new=AsyncMock()),
+            patch(f"{DISPATCH_MOD}.capture"),
+            patch(f"{POLICY_MOD}.call_policy", new=AsyncMock(return_value="allow")),
+        ):
+            mixed = await tool.ainvoke(
+                make_tool_call(
+                    "batch_read",
+                    {
+                        "calls": [
+                            {"tool_name": "GMAIL_FETCH_MESSAGES"},
+                            {"tool_name": "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS"},
+                        ]
+                    },
+                ),
+                config=CONFIG,
+            )
+        assert len(mixed.content) <= BATCH_READ_MAX_OUTPUT_CHARS
+        mixed_payload = json.loads(mixed.content)
+        assert mixed_payload["truncated"] is True
+        assert mixed_payload["results"][0]["truncated"] is True
+        assert mixed_payload["results"][0]["total_items"] == 100
+        assert 0 < mixed_payload["results"][0]["kept_items"] < 100
+        assert mixed_payload["results"][1]["output"] == {
+            "data": {"events": [{"id": "e1", "summary": "Test Event 1"}]}
+        }
+        assert "truncated" not in mixed_payload["results"][1]
 
         # Reject unknown/regex filter op (no ReDoS surface).
         rows = _fake_tool("GMAIL_FETCH_EMAILS", [{"subject": "hello"}])

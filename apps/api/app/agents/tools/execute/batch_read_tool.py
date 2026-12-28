@@ -9,7 +9,7 @@ and counting powered by ``query_json_tool.apply_in_memory_query``.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 import json
 from typing import Annotated, Literal, cast
 
@@ -33,7 +33,7 @@ from shared.py.analytics.catalog.properties import Identifier
 
 BATCH_READ_TOOL_NAME = "batch_read"
 BATCH_READ_MAX_CALLS = 8
-BATCH_READ_MAX_OUTPUT_CHARS = 12_000
+BATCH_READ_MAX_OUTPUT_CHARS = 24_000
 
 _ENVELOPE_LIST_KEYS: tuple[str, ...] = (
     "messages",
@@ -160,15 +160,119 @@ def _error_json(error: DispatchError) -> str:
     )
 
 
+def _trim_record_list(
+    items: Sequence[object],
+    budget: int,
+) -> tuple[list[object], int] | None:
+    """Greedily pack complete items from a list to fit within ``budget`` JSON chars."""
+    kept: list[object] = []
+    used = 2  # "[]"
+    for item in items:
+        piece_len = len(json.dumps(item, default=str)) + (2 if kept else 0)
+        if used + piece_len > budget:
+            break
+        kept.append(item)
+        used += piece_len
+    if not kept:
+        return None
+    return kept, len(items)
+
+
+def _truncate_item_output(output: object, budget: int) -> tuple[object, dict[str, object]]:
+    """Shrink one batch item's output to fit ``budget`` while keeping valid JSON structure."""
+    if isinstance(output, list):
+        trimmed = _trim_record_list(output, budget)
+        if trimmed is not None:
+            kept, total = trimmed
+            return kept, {"truncated": True, "kept_items": len(kept), "total_items": total}
+    if isinstance(output, dict):
+        for key in _ENVELOPE_LIST_KEYS:
+            value = output.get(key)
+            if isinstance(value, list):
+                shell = {k: v for k, v in output.items() if k != key}
+                shell_len = len(json.dumps(shell, default=str)) + len(key) + 8
+                trimmed = _trim_record_list(value, max(64, budget - shell_len))
+                if trimmed is not None:
+                    kept, total = trimmed
+                    return (
+                        {**shell, key: kept},
+                        {"truncated": True, "kept_items": len(kept), "total_items": total},
+                    )
+            elif key == "data" and isinstance(value, dict):
+                nested_data = cast("dict[str, object]", value)
+                outer_shell = {k: v for k, v in output.items() if k != "data"}
+                outer_len = len(json.dumps(outer_shell, default=str)) + 16
+                inner_out, meta = _truncate_item_output(nested_data, max(128, budget - outer_len))
+                if meta.get("kept_items") is not None:
+                    return {**outer_shell, "data": inner_out}, meta
+
+    raw = json.dumps(output, default=str)
+    preview_cap = max(64, budget - 48)
+    if len(raw) <= preview_cap:
+        return output, {}
+    return raw[:preview_cap] + "...[truncated]", {"truncated": True}
+
+
+def _allocate_item_budgets(sizes: list[int], total_budget: int) -> list[int]:
+    """Water-filling budget split so small sibling items keep 100% of their output."""
+    n = len(sizes)
+    budgets = [0] * n
+    remaining = total_budget
+    unassigned = sorted(range(n), key=lambda idx: sizes[idx])
+    for pos, idx in enumerate(unassigned):
+        share = remaining // (n - pos)
+        if sizes[idx] <= share:
+            budgets[idx] = sizes[idx]
+            remaining -= sizes[idx]
+        else:
+            for rest_idx in unassigned[pos:]:
+                budgets[rest_idx] = share
+            break
+    return budgets
+
+
 def _truncate_output(payload: dict[str, object]) -> str:
     rendered = json.dumps(payload, default=str)
     if len(rendered) <= BATCH_READ_MAX_OUTPUT_CHARS:
         return rendered
+
     notice = (
-        f"\n\n[batch_read output truncated at {BATCH_READ_MAX_OUTPUT_CHARS} chars: "
-        "narrow with fields/where/limit]"
+        f"batch_read output truncated at {BATCH_READ_MAX_OUTPUT_CHARS} chars: "
+        "narrow with fields/where/limit"
     )
-    return rendered[: BATCH_READ_MAX_OUTPUT_CHARS - len(notice)] + notice
+    raw_results = payload.get("results")
+    if isinstance(raw_results, list) and raw_results:
+        entries = [cast("dict[str, object]", r) for r in raw_results if isinstance(r, dict)]
+        envelope_overhead = len(notice) + 128 + 4 * len(entries)
+        total_budget = max(512, BATCH_READ_MAX_OUTPUT_CHARS - envelope_overhead)
+        sizes = [len(json.dumps(entry, default=str)) for entry in entries]
+        budgets = _allocate_item_budgets(sizes, total_budget)
+
+        trimmed_results: list[dict[str, object]] = []
+        for entry, size, budget in zip(entries, sizes, budgets, strict=True):
+            if size <= budget or "output" not in entry:
+                trimmed_results.append(entry)
+                continue
+            shell = {k: v for k, v in entry.items() if k != "output"}
+            meta_overhead = len(json.dumps(shell, default=str)) + 96
+            shrunk_output, meta = _truncate_item_output(
+                entry["output"],
+                max(128, budget - meta_overhead),
+            )
+            trimmed_results.append({**shell, "output": shrunk_output, **meta})
+
+        trimmed_payload = {
+            "ok": payload.get("ok", False),
+            "truncated": True,
+            "notice": notice,
+            "results": trimmed_results,
+        }
+        final = json.dumps(trimmed_payload, default=str)
+        if len(final) <= BATCH_READ_MAX_OUTPUT_CHARS:
+            return final
+
+    fallback_notice = f"\n\n[{notice}]"
+    return rendered[: BATCH_READ_MAX_OUTPUT_CHARS - len(fallback_notice)] + fallback_notice
 
 
 async def _run_batch_item(

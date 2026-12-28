@@ -188,24 +188,14 @@ class ComposioService:
         log.set(composio_toolkit=tool_kit)
         log.info(f"{LogTag.COMPOSIO} Loading toolkit...", tool_kit=tool_kit)
 
-        tools = await asyncio.to_thread(
-            lambda: self.composio.tools.get(
-                user_id="",
-                toolkits=[tool_kit],
-                limit=1000,
-            )
-        )
-
         exclude_tools = exclude_tools or []
-        tool_names = [t.name for t in tools]
-
         custom_tool_names = custom_tools_registry.get_tool_names(tool_kit)
-        for custom_tool_name in custom_tool_names:
-            if custom_tool_name not in tool_names:
-                tool_names.append(custom_tool_name)
-        master_before_modifier = before_execute(tools=tool_names)(master_before_execute_hook)
-        master_after_modifier = after_execute(tools=tool_names)(master_after_execute_hook)
-        master_schema_mod = schema_modifier(tools=tool_names)(master_schema_modifier)
+
+        # Unscoped modifiers apply to every tool returned by this get() call,
+        # avoiding a redundant first HTTP fetch just to enumerate tool names.
+        master_before_modifier = before_execute(master_before_execute_hook)
+        master_after_modifier = after_execute(master_after_execute_hook)
+        master_schema_mod = schema_modifier(master_schema_modifier)
 
         tools = await asyncio.to_thread(
             lambda: self.composio.tools.get(

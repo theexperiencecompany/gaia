@@ -258,22 +258,21 @@ class TestGetTools:
         tool2.name = "TOOL_B"
         tool2.description = "desc B"
 
-        # First call returns tool names, second call returns tools with modifiers
-        svc.composio.tools.get = MagicMock(side_effect=[[tool1, tool2], [tool1, tool2]])
+        svc.composio.tools.get = MagicMock(return_value=[tool1, tool2])
 
         with (
             patch("app.services.composio.composio_service.custom_tools_registry") as mock_reg,
             patch(
                 "app.services.composio.composio_service.before_execute",
-                return_value=lambda f: f,
+                side_effect=lambda fn: ("before", fn),
             ),
             patch(
                 "app.services.composio.composio_service.after_execute",
-                return_value=lambda f: f,
+                side_effect=lambda fn: ("after", fn),
             ),
             patch(
                 "app.services.composio.composio_service.schema_modifier",
-                return_value=lambda f: f,
+                side_effect=lambda fn: ("schema", fn),
             ),
         ):
             mock_reg.get_tool_names.return_value = []
@@ -283,6 +282,7 @@ class TestGetTools:
 
         assert len(result) == 1
         assert result[0].name == "TOOL_A"
+        svc.composio.tools.get.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_get_tools_appends_custom_tools(self):
@@ -294,21 +294,21 @@ class TestGetTools:
         custom_tool.name = "CUSTOM_TOOL"
         custom_tool.description = "custom"
 
-        svc.composio.tools.get = MagicMock(side_effect=[[tool1], [tool1]])
+        svc.composio.tools.get = MagicMock(return_value=[tool1])
 
         with (
             patch("app.services.composio.composio_service.custom_tools_registry") as mock_reg,
             patch(
                 "app.services.composio.composio_service.before_execute",
-                return_value=lambda f: f,
+                side_effect=lambda fn: ("before", fn),
             ),
             patch(
                 "app.services.composio.composio_service.after_execute",
-                return_value=lambda f: f,
+                side_effect=lambda fn: ("after", fn),
             ),
             patch(
                 "app.services.composio.composio_service.schema_modifier",
-                return_value=lambda f: f,
+                side_effect=lambda fn: ("schema", fn),
             ),
         ):
             mock_reg.get_tool_names.return_value = ["CUSTOM_TOOL"]
@@ -321,6 +321,7 @@ class TestGetTools:
         names = [t.name for t in result]
         assert "TOOL_A" in names
         assert "CUSTOM_TOOL" in names
+        svc.composio.tools.get.assert_called_once()
 
 
 class TestStoreToolMetadata:
