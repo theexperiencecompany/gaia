@@ -22,7 +22,7 @@ from app.embeddings.model_process import ModelProcess, ModelProcessError
 from app.utils.concurrency import ContextThreadPoolExecutor
 from tests.unit.embeddings import scripted_model
 
-API_DIR = Path(__file__).resolve().parents[3]
+API_DIR = Path(__file__).parents[3]
 MODEL = [sys.executable, scripted_model.__file__]
 
 
@@ -33,8 +33,9 @@ def model(monkeypatch: pytest.MonkeyPatch) -> Iterator[ModelProcess]:
     process = ModelProcess("test", lambda: MODEL)
     yield process
     running = process._running
-    if running is not None and not running.ended:
-        running._process.kill()
+    if running is not None and running._process.stdin is not None:
+        running._process.stdin.close()
+        running._process.wait(8)
 
 
 def _call(model: ModelProcess, payload: object) -> Future[object]:
@@ -79,7 +80,7 @@ class TestAModelProcess:
     ) -> None:
         monkeypatch.chdir(tmp_path)
 
-        assert model.call("folder") == str(API_DIR)
+        assert model.call("folder") == str(API_DIR.resolve())
 
     def test_a_call_that_reaches_a_process_already_gone_fails(self, model: ModelProcess) -> None:
         model.call("pid")
@@ -91,6 +92,22 @@ class TestAModelProcess:
 
         with pytest.raises(ModelProcessError, match="^the test process ended before it"):
             running.send("too late").result(8)
+
+    def test_a_call_written_as_the_process_dies_fails(self, model: ModelProcess) -> None:
+        """The pipe breaks before the reader has noticed the end."""
+        model.call("pid")
+        running = model._running
+        assert running is not None
+        pipe, broken = running._process.stdin, MagicMock()
+        broken.write.side_effect = BrokenPipeError
+        running._process.stdin = broken
+
+        too_late = running.send("too late")
+        assert pipe is not None
+        pipe.close()
+
+        with pytest.raises(ModelProcessError):
+            too_late.result(8)
 
     def test_the_api_can_exit_while_a_model_waits(self, tmp_path: Path) -> None:
         api = tmp_path / "api.py"

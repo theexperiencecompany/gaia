@@ -16,7 +16,7 @@ def _answer(payload: object) -> object:
         case "refuse":
             raise ValueError("too long")
         case "wait":
-            return "waited" if _released.wait(20) else "gave up"
+            return "waited" if _released.wait(5) else "gave up"
         case "release":
             _released.set()
             return "released"
