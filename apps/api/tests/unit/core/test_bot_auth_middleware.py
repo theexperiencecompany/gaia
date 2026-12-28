@@ -1,7 +1,7 @@
 """Tests for BotAuthMiddleware — bot platform authentication.
 
 Covers: JWT bearer auth (valid, invalid, missing fields), API key + platform
-headers auth (cached, uncached, missing user), excluded paths, already-
+headers auth (cached, uncached, missing user), the routes covered, already-
 authenticated requests, and edge cases around missing settings.
 """
 
@@ -41,18 +41,16 @@ FAKE_JWT_PAYLOAD = BotSessionClaims(
 )
 
 
-def _build_app(
-    exclude_paths: list[str] | None = None,
-) -> FastAPI:
+#: One of the routes the bots call.
+BOT_PATH = "/api/v1/bot/test"
+
+
+def _build_app(path: str = BOT_PATH) -> FastAPI:
     """Create a minimal FastAPI app with BotAuthMiddleware installed."""
     app = FastAPI()
-    app.add_middleware(BotAuthMiddleware, exclude_paths=exclude_paths)
+    app.add_middleware(BotAuthMiddleware)
 
-    @app.get("/health")
-    async def health() -> dict[str, str]:
-        return {"status": "ok"}
-
-    @app.get("/api/test")
+    @app.get(path)
     async def api_test(request: Request) -> dict[str, Any]:
         return {
             "authenticated": getattr(request.state, "authenticated", False),
@@ -66,42 +64,82 @@ def _build_app(
 
 
 # ---------------------------------------------------------------------------
-# Excluded paths
+# Routes the bot credentials authenticate
 # ---------------------------------------------------------------------------
 
+BOT_ROUTES = (
+    "/api/v1/bot/messages",
+    "/api/v1/bot/settings/telegram/42",
+    "/api/v1/workflows",
+    "/api/v1/workflows/wf1",
+    "/api/v1/workflows/wf1/execute",
+    "/api/v1/todos",
+    "/api/v1/todos/t1",
+    "/api/v1/conversations",
+    "/api/v1/conversations/c1/events",
+    "/api/v1/upload",
+    "/api/v1/sessions/c1/artifacts/reports/q3.pdf",
+)
+OTHER_ROUTES = (
+    "/api/v1/user/me",
+    "/api/v1/memory",
+    "/api/v1/integrations/config",
+    "/api/v1/payments/subscription-status",
+    "/api/v1/bot",
+    "/api/v1/bots/messages",
+    "/api/v1/workflows/wf1/executions",
+    "/api/v1/todos/t1/subtasks",
+    "/api/v1/conversations/c1",
+    "/api/v1/conversations/c1/messages",
+    "/api/v1/upload/anything",
+    "/api/v1/sessions/c1/artifacts",
+    "/other/api/v1/bot/messages",
+)
 
-class TestExcludedPaths:
-    @pytest.fixture
-    def app(self) -> FastAPI:
-        return _build_app()
 
-    async def test_health_endpoint_bypasses_middleware(self, app: FastAPI) -> None:
-        transport = ASGITransport(app=app)
-        async with AsyncClient(transport=transport, base_url="https://test") as client:
-            resp = await client.get("/health")
-        assert resp.status_code == 200
+@pytest.mark.parametrize(
+    "credential",
+    [
+        {
+            "X-Bot-API-Key": "correct-key",
+            "X-Bot-Platform": "discord",
+            "X-Bot-Platform-User-Id": "disc_999",
+        },
+        {"Authorization": "Bearer valid.jwt.token"},
+    ],
+    ids=["api_key", "session_token"],
+)
+@pytest.mark.parametrize(
+    ("path", "admitted"),
+    [
+        *(pytest.param(path, True) for path in BOT_ROUTES),
+        *(pytest.param(path, False, marks=pytest.mark.regression) for path in OTHER_ROUTES),
+    ],
+)
+@patch("app.core.bot_auth_middleware.get_cache", new_callable=AsyncMock)
+@patch("app.core.bot_auth_middleware.verify_bot_session_token", return_value=FAKE_JWT_PAYLOAD)
+@patch("app.core.bot_auth_middleware.settings")
+async def test_bot_credentials_authenticate_only_on_the_routes_the_bots_call(
+    mock_settings: MagicMock,
+    mock_verify: MagicMock,
+    mock_get_cache: AsyncMock,
+    path: str,
+    admitted: bool,
+    credential: dict[str, str],
+) -> None:
+    """Regression: the bot key signed in as any linked user on every route of the API."""
+    mock_settings.GAIA_BOT_API_KEY = "correct-key"
+    mock_get_cache.return_value = AuthenticatedUser(user_id=FAKE_USER_DATA.id)
 
-    async def test_docs_excluded_by_default(self) -> None:
-        app = _build_app()
-        # /docs should be excluded
-        transport = ASGITransport(app=app)
-        async with AsyncClient(transport=transport, base_url="https://test") as client:
-            resp = await client.get("/docs")
-        # FastAPI returns 404 for /docs when no OpenAPI UI is set up, but the
-        # middleware should NOT block it — we just check it's not a 500/403
-        assert resp.status_code in (200, 404)
+    async with AsyncClient(
+        transport=ASGITransport(app=_build_app(path)), base_url="https://test"
+    ) as client:
+        body: dict[str, Any] = (await client.get(path, headers=credential)).json()
 
-    async def test_custom_exclude_paths(self) -> None:
-        app = _build_app(exclude_paths=["/custom-path"])
-
-        @app.get("/custom-path")
-        async def custom() -> dict[str, str]:
-            return {"ok": "true"}
-
-        transport = ASGITransport(app=app)
-        async with AsyncClient(transport=transport, base_url="https://test") as client:
-            resp = await client.get("/custom-path")
-        assert resp.status_code == 200
+    assert body["authenticated"] is admitted
+    assert (body["user"] is not None) is admitted
+    # The rate limiter exempts a request this marks valid, so it stays unset elsewhere.
+    assert body["bot_api_key_valid"] is (admitted and "X-Bot-API-Key" in credential)
 
 
 # ---------------------------------------------------------------------------
@@ -127,7 +165,7 @@ class TestAlreadyAuthenticated:
         app.add_middleware(BotAuthMiddleware)
         app.add_middleware(PreAuthMiddleware)
 
-        @app.get("/api/test")
+        @app.get(BOT_PATH)
         async def endpoint(request: Request) -> dict[str, Any]:
             return {
                 "authenticated": request.state.authenticated,
@@ -136,7 +174,7 @@ class TestAlreadyAuthenticated:
 
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="https://test") as client:
-            resp = await client.get("/api/test")
+            resp = await client.get(BOT_PATH)
 
         assert resp.status_code == 200
         data = resp.json()
@@ -175,7 +213,7 @@ class TestAlreadyAuthenticated:
         app.add_middleware(BotAuthMiddleware)
         app.add_middleware(PreAuthMiddleware)
 
-        @app.get("/api/test")
+        @app.get(BOT_PATH)
         async def endpoint(request: Request) -> dict[str, Any]:
             return {
                 "authenticated": request.state.authenticated,
@@ -185,7 +223,7 @@ class TestAlreadyAuthenticated:
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="https://test") as client:
             resp = await client.get(
-                "/api/test",
+                BOT_PATH,
                 headers={"Authorization": "Bearer someone-elses-valid-jwt"},
             )
 
@@ -228,7 +266,7 @@ class TestJWTAuth:
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="https://test") as client:
             resp = await client.get(
-                "/api/test",
+                BOT_PATH,
                 headers={"Authorization": "Bearer abcdef123456"},
             )
 
@@ -257,7 +295,7 @@ class TestJWTAuth:
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="https://test") as client:
             resp = await client.get(
-                "/api/test",
+                BOT_PATH,
                 headers={"Authorization": "Bearer valid-jwt-token"},
             )
 
@@ -304,7 +342,7 @@ class TestJWTAuth:
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="https://test") as client:
             resp = await client.get(
-                "/api/test",
+                BOT_PATH,
                 headers={"Authorization": "Bearer cached-jwt"},
             )
 
@@ -327,7 +365,7 @@ class TestJWTAuth:
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="https://test") as client:
             resp = await client.get(
-                "/api/test",
+                BOT_PATH,
                 headers={"Authorization": "Bearer bad-jwt"},
             )
 
@@ -352,7 +390,7 @@ class TestJWTAuth:
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="https://test") as client:
             resp = await client.get(
-                "/api/test",
+                BOT_PATH,
                 headers={"Authorization": "Bearer incomplete-jwt"},
             )
 
@@ -387,7 +425,7 @@ class TestJWTAuth:
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="https://test") as client:
             resp = await client.get(
-                "/api/test",
+                BOT_PATH,
                 headers={"Authorization": "Bearer mismatch-jwt"},
             )
 
@@ -415,7 +453,7 @@ class TestJWTAuth:
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="https://test") as client:
             resp = await client.get(
-                "/api/test",
+                BOT_PATH,
                 headers={"Authorization": "Bearer unlinked-jwt"},
             )
 
@@ -456,7 +494,7 @@ class TestAPIKeyAuth:
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="https://test") as client:
             resp = await client.get(
-                "/api/test",
+                BOT_PATH,
                 headers={
                     "X-Bot-API-Key": "secret-bot-key",
                     "X-Bot-Platform": "telegram",
@@ -511,7 +549,7 @@ class TestAPIKeyAuth:
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="https://test") as client:
             resp = await client.get(
-                "/api/test",
+                BOT_PATH,
                 headers={
                     "X-Bot-API-Key": "secret-bot-key",
                     "X-Bot-Platform": "telegram",
@@ -543,7 +581,7 @@ class TestAPIKeyAuth:
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="https://test") as client:
             resp = await client.get(
-                "/api/test",
+                BOT_PATH,
                 headers={
                     "X-Bot-API-Key": "secret-bot-key",
                     "X-Bot-Platform": "slack",
@@ -566,7 +604,7 @@ class TestAPIKeyAuth:
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="https://test") as client:
             resp = await client.get(
-                "/api/test",
+                BOT_PATH,
                 headers={
                     "X-Bot-API-Key": "wrong-key",
                     "X-Bot-Platform": "discord",
@@ -591,7 +629,7 @@ class TestAPIKeyAuth:
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="https://test") as client:
             resp = await client.get(
-                "/api/test",
+                BOT_PATH,
                 headers={
                     "X-Bot-API-Key": "any-key",
                     "X-Bot-Platform": "discord",
@@ -622,7 +660,7 @@ class TestAPIKeyAuth:
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="https://test") as client:
             resp = await client.get(
-                "/api/test",
+                BOT_PATH,
                 headers={"X-Bot-API-Key": "secret-bot-key"},
             )
 
@@ -653,7 +691,7 @@ class TestAPIKeyAuth:
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="https://test") as client:
             resp = await client.get(
-                "/api/test",
+                BOT_PATH,
                 headers={
                     "X-Bot-API-Key": "secret-bot-key",
                     "X-Bot-Platform": "discord",
@@ -679,7 +717,7 @@ class TestNoAuthHeaders:
         app = _build_app()
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="https://test") as client:
-            resp = await client.get("/api/test")
+            resp = await client.get(BOT_PATH)
 
         assert resp.status_code == 200
         data = resp.json()
@@ -719,7 +757,7 @@ class TestAuthPrecedence:
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="https://test") as client:
             resp = await client.get(
-                "/api/test",
+                BOT_PATH,
                 headers={
                     "Authorization": "Bearer jwt-token",
                     "X-Bot-API-Key": "secret-bot-key",
@@ -760,7 +798,7 @@ class TestAuthPrecedence:
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="https://test") as client:
             resp = await client.get(
-                "/api/test",
+                BOT_PATH,
                 headers={
                     "Authorization": "Bearer jwt-token",
                     "X-Bot-API-Key": "secret-bot-key",
@@ -790,7 +828,7 @@ class TestAuthPrecedence:
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="https://test") as client:
             resp = await client.get(
-                "/api/test",
+                BOT_PATH,
                 headers={
                     "Authorization": "Bearer jwt-token",
                     "X-Bot-API-Key": "wrong-key",
@@ -817,7 +855,7 @@ class TestVerifyApiKeyEdge:
             transport = ASGITransport(app=app)
             async with AsyncClient(transport=transport, base_url="https://test") as client:
                 resp = await client.get(
-                    "/api/test",
+                    BOT_PATH,
                     headers={"X-Bot-API-Key": "any-key"},
                 )
 
@@ -841,7 +879,7 @@ _KEY_HEADERS = {
 
 async def _get(headers: dict[str, str]) -> dict[str, Any]:
     async with AsyncClient(transport=ASGITransport(app=_build_app()), base_url="https://test") as c:
-        body: dict[str, Any] = (await c.get("/api/test", headers=headers)).json()
+        body: dict[str, Any] = (await c.get(BOT_PATH, headers=headers)).json()
     return body
 
 

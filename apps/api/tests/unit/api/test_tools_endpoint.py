@@ -2,6 +2,7 @@
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from httpx import AsyncClient
 import pytest
 from starlette.requests import Request
 
@@ -37,3 +38,12 @@ async def test_desktop_tools_are_listed_only_for_the_desktop_app(
         await list_available_tools(_request(headers), AuthenticatedUser(user_id="u1"))
 
     assert filter_tools.call_args.kwargs == {"include_desktop": include_desktop}
+
+
+@pytest.mark.regression
+async def test_a_failing_catalog_answers_500_without_its_cause(client: AsyncClient) -> None:
+    with patch(f"{MODULE}.get_available_tools", AsyncMock(side_effect=RuntimeError("pg 10.0.0.4"))):
+        response = await client.get("/api/v1/tools")
+
+    assert response.status_code == 500
+    assert response.json()["message"] == "Failed to retrieve tools"

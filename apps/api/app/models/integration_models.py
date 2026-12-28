@@ -412,7 +412,8 @@ class IntegrationResponse(BaseModel):
 
     # Custom integration fields
     is_public: bool | None = None
-    created_by: str | None = None
+    # excluded: this model is the public marketplace body, and a user id is not public
+    created_by: str | None = Field(default=None, exclude=True)
 
     # Publishing metadata (for public integrations)
     published_at: datetime | None = None
