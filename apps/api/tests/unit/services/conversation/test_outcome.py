@@ -393,8 +393,23 @@ async def test_an_outcome_already_final_is_returned_by_a_stopping_process_too(
     await log.append_fenced(claim, _reply("o1", "r1", "hello"))
     await log.append_fenced(claim, settled("s1", ["u1"], 1))
 
-    outcome = await await_outcome_here(log, CONVERSATION, USER, first.logged, timeout=5)
-    assert outcome.text == "hello"
+    waiting = asyncio.create_task(
+        await_outcome_here(log, CONVERSATION, USER, first.logged, timeout=5)
+    )
+    await quiet()
+    stopping.set()
+    assert (await waiting).text == "hello"
+
+
+async def test_a_jobs_wait_ends_at_its_own_limit(stream: _Stream) -> None:
+    log = InMemoryConversationLog(FakeClock())
+    first = await log.append(CONVERSATION, USER, user("u1"))
+    waiting = asyncio.create_task(
+        await_outcome_here(log, CONVERSATION, USER, first.logged, timeout=0.05)
+    )
+    done, _ = await asyncio.wait({waiting}, timeout=5)
+    assert done == {waiting}
+    assert type(waiting.exception()) is TimeoutError
 
 
 async def test_a_block_of_replayed_frames_keeps_the_wait_at_its_cursor(

@@ -12,6 +12,7 @@ import pytest
 from app.utils.background_tasks import drain_background_tasks
 from app.workers import queue_workers
 from app.workers.config.worker_settings import WorkerSettings
+from tests._harness.waits import quiet
 
 # arq closes its pool through redis-py's old name.
 pytestmark = pytest.mark.filterwarnings("ignore:Call to deprecated close:DeprecationWarning")
@@ -83,7 +84,7 @@ async def test_the_old_server_finishes_its_job_while_the_new_one_takes_the_rest(
     await pool.enqueue_job("job", "long", _queue_name=name)
     await journal.until("old starts long")
     stopping = asyncio.create_task(old.stop(grace=10))
-    await asyncio.sleep(0.05)
+    await quiet()
     new.start()
     for label in ("a", "b", "c"):
         await pool.enqueue_job("job", label, _queue_name=name)

@@ -1,5 +1,6 @@
 """Which broker dead-letters alert, and what they say."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta, timezone
 import json
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -7,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from aio_pika.abc import AbstractIncomingMessage
 from pydantic import ValidationError
 import pytest
+from tests._harness.waits import never
 from tests.helpers import WideEventRecorder, captured_wide_event
 
 from app.constants.chat import ConversationSource
@@ -17,7 +19,12 @@ from app.constants.delivery_alerts import (
 from app.constants.outbound import RABBITMQ_CONNECT_TIMEOUT_SECONDS, RABBITMQ_HEARTBEAT_SECONDS
 from app.schemas.delivery_failures import DeliveryFailure
 from app.services.delivery_alerts import dead_letter_tap
-from app.services.delivery_alerts.dead_letter_tap import dead_letter_failure
+from app.services.delivery_alerts.dead_letter_tap import (
+    dead_letter_failure,
+    start_dead_letter_tap,
+    stop_dead_letter_tap,
+)
+from app.utils.background_tasks import drain_background_tasks
 
 DIED_AT = datetime(2026, 10, 22, 15, 40, tzinfo=UTC)
 EXPIRED_FAILURE = DeliveryFailure(
@@ -265,3 +272,19 @@ class TestRun:
             }
             for wait_s in (1.0, 2.0, 3.0)
         ]
+
+
+async def test_the_tap_listens_until_it_is_stopped_and_never_holds_a_shutdown_open() -> None:
+    ctx: dict[str, object] = {}
+    with (
+        patch.object(dead_letter_tap.settings, "RABBITMQ_URL", "amqp://broker"),
+        patch.object(dead_letter_tap, "_run", never),
+    ):
+        start_dead_letter_tap(ctx)
+        names = {task.get_name() for task in asyncio.all_tasks()}
+        async with asyncio.timeout(1):
+            assert await drain_background_tasks(30) == 0
+        await stop_dead_letter_tap(ctx)
+
+    assert "dead_letter_tap" in names
+    assert "dead_letter_tap" not in {task.get_name() for task in asyncio.all_tasks()}

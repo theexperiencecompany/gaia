@@ -586,3 +586,4 @@ async def test_work_handed_over_while_the_process_stops_is_run_by_the_next_one(f
     holder = await get_lock_holder(CONVERSATION)
     assert holder is not None
     assert holder.startswith(f"{item['paused_stream_id']}:")
+    assert get_session(str(item["paused_stream_id"])) is None

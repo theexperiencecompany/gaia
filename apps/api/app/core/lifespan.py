@@ -72,6 +72,9 @@ async def _start_background_jobs(
 ) -> None:
     """Once the required services are up, start the dead-letter tap and a queue worker per ARQ queue."""
     await services_ready.wait()
+    if shutdown_requested().is_set():
+        # Asked to stop before it was ready: its jobs are the next process's.
+        return
     start_dead_letter_tap(background_jobs)
     start_queue_workers(
         background_jobs,
