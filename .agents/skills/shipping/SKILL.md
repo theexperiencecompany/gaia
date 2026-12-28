@@ -12,7 +12,7 @@ description: >
 
 1. Branch off `origin/master`. Keep it to one change and under 50 files.
 2. Before you push, run what your change can break (next section). This is the step that
-   saves time: a push runs no tests, so a broken one shows up only in the queue.
+   saves time: a push runs no product tests, so a broken one shows up only in the queue.
 3. Push and open the PR (`writing-pull-requests` skill).
 4. Comment `@coderabbitai review`. Fix or answer each comment and resolve its thread.
 5. `mise pr:ship <PR>`. Do it right away: it doesn't need the push checks to be finished.
@@ -26,11 +26,13 @@ One heavy command at a time. Run only the rows your change reaches.
 
 | You changed | Run |
 |---|---|
-| any Python | `mise run lint:py`, `mise ci:local`, `mise test:one <test files>` |
-| `apps/api/app/**` | also `mise mutation:one` (every changed module; the pre-push hook runs it too): a surviving mutant ejects the PR |
-| code that integration, contract or e2e tests call (search for callers, not only files you edited) | `mise test:one:services <files>` |
-| any TypeScript | `mise run lint`, `mise run type-check`, the project's tests |
+| any code | the tests it reaches: `mise test:one <files>`; `mise test:one:services <files>` when integration, contract or e2e tests call it (search for callers, not only files you edited); `pnpm nx test <project>` for TypeScript |
 | chat, web or bot behaviour | `mise dev --sim`, then `mise e2e:web:screen` and `pnpm nx run bot-harness:e2e`, then `mise sim:down` |
+
+Then `git push`. Its hook (`mise run pre-commit:install`, once per clone) runs the CI checks the change reaches
+and mutation on the changed API modules, and skips what already passed. The queue alone runs
+semgrep, trivy, the builds and the web tests. Run no lint or type command by hand first: each repeats
+part of it. A surviving mutant stops the push; in the queue it would eject the PR.
 
 Can't run the services here? Push, then `mise test:remote <files>` runs them on GitHub in
 about 5 minutes. `mise ci:local --list` has the local command for every other CI job.

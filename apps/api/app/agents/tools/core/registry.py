@@ -833,10 +833,8 @@ class ToolRegistry:
         only limits the run to those integrations (one the admin just enabled);
         None indexes the whole catalog.
 
-        Replaces an eager warmup that wrapped every one of the ~1.6k catalog
-        tools into a StructuredTool (a Pydantic args-model + closure per tool,
-        ~100KB each) and kept them resident for the whole process lifetime —
-        the single largest contributor to backend RSS. Here we only:
+        Fetching every toolkit as tools would hold each definition for the whole
+        process lifetime. Here we only:
 
           1. fetch raw tool metadata (name + description) per toolkit,
           2. index name+description into the catalog so retrieval works, and
@@ -844,7 +842,7 @@ class ToolRegistry:
 
         Executable tools are built lazily, per provider, when that provider's
         subagent is first created (``register_provider_tools``), so a process
-        only ever holds the working set of tools it actually uses.
+        only holds the definitions of the apps it uses, and builds a tool when it is called.
         """
         # index_tools_to_store lives in tool_catalog, which imports
         # get_tool_registry from this module — keep this one local to break the
