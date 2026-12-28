@@ -61,11 +61,14 @@ function categoryLabel(category: string | undefined): string {
     .join(" ");
 }
 
-/** How a bash call ended badly: the exit code the server recorded, when there is one, and the server's one-line summary. */
-export interface BashFailure {
+/** How a tool call ended badly: optional exit code (for bash) and the server's one-line summary. */
+export interface ToolFailure {
   exitCode: number | null;
   summary: string;
 }
+
+/** Backwards-compatible alias for bash tool failure display. */
+export type BashFailure = ToolFailure;
 
 /** A bash call as its row shows it; the server describes the command, the web only draws it. */
 export interface BashCallDisplay {
@@ -73,11 +76,12 @@ export interface BashCallDisplay {
   program: string | null;
   iconProgram: string | null;
   http: HttpRequestDescription | null;
-  failure: BashFailure | null;
+  failure: ToolFailure | null;
 }
 
 export interface ToolCallDisplay {
   bash: BashCallDisplay | null;
+  failure: ToolFailure | null;
   skillLabel: string | null;
   primaryLabel: string;
   secondaryLabel: string;
@@ -87,8 +91,17 @@ export interface ToolCallDisplay {
   hasDetails: boolean;
 }
 
+function deriveToolFailure(call: ToolCallsDataEntryData): ToolFailure | null {
+  if (!call.failed) return null;
+  return {
+    exitCode: call.exit_code ?? null,
+    summary: call.failure_summary ?? "",
+  };
+}
+
 function deriveBashDisplay(
   call: ToolCallsDataEntryData,
+  failure: ToolFailure | null,
 ): BashCallDisplay | null {
   const command = call.inputs?.[COMMAND_INPUT];
   if (call.tool_name !== BASH_TOOL_NAME || typeof command !== "string") {
@@ -99,12 +112,7 @@ function deriveBashDisplay(
     program: call.program ?? null,
     iconProgram: call.icon_program ?? null,
     http: call.http ?? null,
-    failure: call.failed
-      ? {
-          exitCode: call.exit_code ?? null,
-          summary: call.failure_summary ?? "",
-        }
-      : null,
+    failure,
   };
 }
 
@@ -113,7 +121,8 @@ export function deriveToolCallDisplay(
 ): ToolCallDisplay {
   // The skill label wins over any backend-provided custom message.
   const skillLabel = skillToolLabel(call);
-  const bash = deriveBashDisplay(call);
+  const failure = deriveToolFailure(call);
+  const bash = deriveBashDisplay(call, failure);
   // A finished call has its output; the server words it in the past tense when it has such a label.
   const finishedLabel = call.output == null ? null : call.finished_message;
   const primaryLabel =
@@ -143,6 +152,7 @@ export function deriveToolCallDisplay(
   const hasDuration = call.duration_ms != null;
   return {
     bash,
+    failure,
     skillLabel,
     primaryLabel,
     secondaryLabel,

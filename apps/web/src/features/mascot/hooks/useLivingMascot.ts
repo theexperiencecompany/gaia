@@ -55,6 +55,8 @@ export function useLivingMascot(
   /** Where it looks; left out, it follows the pointer. */
   gaze?: Gaze,
   onFeeling?: (mood: string) => void,
+  /** Incremented when the portal host moves to a new DOM parent so IntersectionObserver re-observes. */
+  reattachKey?: number,
 ): { isReady: boolean; mascot: MascotHandle | null } {
   const [living, setLiving] = useState<Living | null>(null);
   const [isReady, setIsReady] = useState(false);
@@ -130,8 +132,11 @@ export function useLivingMascot(
   useEffect(() => {
     const ball = ballRef.current;
     if (!mascot || !ball) return;
+    // Re-attaching a detached portal host can leave Chromium's IntersectionObserver
+    // stuck at isIntersecting=false; re-observing on reattachKey wakes it cleanly.
+    if (reattachKey !== undefined && ball.isConnected) mascot.run(true);
     return runWhileVisible(mascot, ball);
-  }, [mascot, ballRef]);
+  }, [mascot, ballRef, reattachKey]);
 
   // Keyed by the look's identity: the object itself is new on every render.
   const key = lookKey(look);

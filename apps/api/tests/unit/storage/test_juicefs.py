@@ -819,3 +819,24 @@ async def test_without_a_mount_a_skill_uninstall_touches_nothing(mount_root: Pat
     (d / "SKILL.md").write_text("body")
     await delete_user_skill(USER, "my-skill")
     assert (d / "SKILL.md").read_text() == "body"
+
+
+async def test_local_fallback_dir_enables_spills_only_in_development(
+    mount_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    local_dir = tmp_path / "local_ws"
+    monkeypatch.setattr(settings, "JUICEFS_LOCAL_FALLBACK_DIR", str(local_dir))
+    monkeypatch.setattr(settings, "ENV", "development")
+
+    host_path, sandbox_path = await write_session_file(
+        USER, CONV, "tool_outputs/gh.jsonl", '{"n":1}\n'
+    )
+    assert host_path.is_file()
+    assert sandbox_path == f"/workspace/sessions/{CONV}/tool_outputs/gh.jsonl"
+    resolved = await resolve_user_file(USER, f"sessions/{CONV}/tool_outputs/gh.jsonl")
+    assert resolved == host_path
+
+    # Production ignores JUICEFS_LOCAL_FALLBACK_DIR and still requires a real FUSE mount.
+    monkeypatch.setattr(settings, "ENV", "production")
+    with pytest.raises(JuiceFSUnavailable):
+        await write_session_file(USER, CONV, "tool_outputs/prod.jsonl", "{}\n")

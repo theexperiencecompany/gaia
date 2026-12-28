@@ -583,6 +583,9 @@ class Settings(BrowserHostSettings):
     # encryption still applies).
     JFS_ENCRYPTION_KEY: str | None = None
     JUICEFS_HOST_MOUNT_PATH: str = "/mnt/jfs"  # API container's sidecar mount
+    # Local development only: plain host directory used for session spills when no
+    # JuiceFS FUSE mount exists. Ignored outside ENV=development.
+    JUICEFS_LOCAL_FALLBACK_DIR: str = ""
     # JuiceFS bootstrap supervisor (tune per env without a code change):
     JUICEFS_MOUNT_READY_TIMEOUT: int = 90  # secs to wait for mount readiness
     JUICEFS_BOOTSTRAP_MAX_ATTEMPTS: int = 20  # retries on transient meta errors

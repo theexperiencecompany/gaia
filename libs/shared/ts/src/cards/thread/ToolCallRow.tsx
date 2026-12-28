@@ -20,10 +20,10 @@ import { OutputTruncatedNote } from "./OutputTruncatedNote";
 import { STEP_ICON_PX } from "./step-icon";
 import type { ApprovalReceipt } from "./thread.types";
 import {
-  type BashFailure,
   deriveToolCallDisplay,
   displayToolOutput,
   type ToolCallDisplay,
+  type ToolFailure,
 } from "./tool-call-display";
 
 function ToolCallIcon({
@@ -65,7 +65,7 @@ function ToolCallIcon({
   );
 }
 
-function BashFailureLine({ failure }: Readonly<{ failure: BashFailure }>) {
+function ToolFailureLine({ failure }: Readonly<{ failure: ToolFailure }>) {
   return (
     <Box className="flex min-w-0 items-center gap-1.5 text-2xs leading-tight text-danger">
       <Text className="shrink-0 font-medium">Failed</Text>
@@ -90,8 +90,7 @@ function ToolCallHeader({
   awaitingApproval: boolean;
   approvalOutcome?: ApprovalReceipt;
 }>) {
-  const { hasCategoryText, hasDetails, bash } = display;
-  const failure = bash?.failure ?? null;
+  const { hasCategoryText, hasDetails, bash, failure } = display;
   return (
     <Press
       className={`w-full text-left group/parent ${hasCategoryText || failure ? "min-h-8 flex flex-col justify-center" : "flex items-center min-h-8"} ${hasDetails ? "cursor-pointer" : "cursor-default"}`}
@@ -120,7 +119,7 @@ function ToolCallHeader({
         )}
         {approvalOutcome && <ApprovalOutcomeChip outcome={approvalOutcome} />}
       </Box>
-      {failure && <BashFailureLine failure={failure} />}
+      {failure && <ToolFailureLine failure={failure} />}
       {hasCategoryText && (
         <Paragraph className="text-2xs text-ink-ghost leading-tight">
           {display.secondaryLabel}

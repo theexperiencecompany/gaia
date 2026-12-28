@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from app.agents.core.agent_utils import NodeMessagesUpdate, ToolCallView, format_tool_call_entry
 from app.agents.core.background.session import claim_tool_output
 from app.agents.core.held_replies import HeldReplies, last_ai_message
+from app.agents.core.subagents.call_record import tool_call_failed
 from app.agents.llm.multimodal import MessageContent, extract_text_content, has_media_blocks
 from app.agents.llm.reasoning import extract_reasoning_delta
 from app.constants.chat import TOOL_CALLS_CARD
@@ -314,6 +315,7 @@ async def _tool_message_payloads(
                 extract_text_content(chunk.content),
                 chunk.artifact,
                 duration_ms=duration_ms,
+                failed=tool_call_failed(chunk),
             )
         )
     app_meta = pending_mcp_apps.pop(chunk.tool_call_id, None)

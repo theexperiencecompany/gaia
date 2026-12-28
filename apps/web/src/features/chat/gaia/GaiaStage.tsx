@@ -29,7 +29,7 @@ function useStage() {
   const [last, setLast] = useState<Slot>();
   const slot = chosenSlot(slots) ?? last;
   if (slot !== last) setLast(slot);
-  const { host, remember } = useMovingHost(slot?.element);
+  const { host, moveCount, remember } = useMovingHost(slot?.element);
   const places = useMemo<Slots>(
     () => ({
       open: (opened) => {
@@ -50,7 +50,7 @@ function useStage() {
     }),
     [remember],
   );
-  return { slot, host, places };
+  return { slot, host, moveCount, places };
 }
 
 const EMPTY_HANDED: MascotActivity = { state: "idle" };
@@ -65,7 +65,7 @@ export function GaiaStage({ children }: Readonly<{ children: ReactNode }>) {
     view,
     withoutFinishedCall(sendingLoadingRow(view, sends), view),
   );
-  const { slot, host, places } = useStage();
+  const { slot, host, moveCount, places } = useStage();
   // Put away until the page is loaded again.
   const [putAway, setPutAway] = useState<ReadonlySet<MascotState>>(new Set());
   const own = slot?.act?.activity;
@@ -95,6 +95,8 @@ export function GaiaStage({ children }: Readonly<{ children: ReactNode }>) {
                 look={look}
                 size={slot.size}
                 isAlive
+                isFirst
+                reattachKey={moveCount}
                 activity={isPutAway ? EMPTY_HANDED : (own ?? activity)}
                 gaze={slot.act?.gaze}
                 // Beside a line it works, and is not to be played with.

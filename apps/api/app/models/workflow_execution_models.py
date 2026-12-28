@@ -174,12 +174,18 @@ class ToolResultEnvelope(BaseModel):
 
     success: object = None
     successful: object = None
+    ok: object = None
     error: object = None
 
     @property
     def failed(self) -> bool:
-        """Whether either flag is False or the error is non-empty."""
-        return self.success is False or self.successful is False or bool(self.error)
+        """Whether any failure flag is False or the error is non-empty."""
+        return (
+            self.success is False
+            or self.successful is False
+            or self.ok is False
+            or bool(self.error)
+        )
 
 
 def parse_result(text: str) -> object:

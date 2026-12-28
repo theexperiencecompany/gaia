@@ -10,6 +10,8 @@ const FLIGHT = { type: "spring", stiffness: 170, damping: 19 } as const;
  */
 export function useMovingHost(place: HTMLElement | undefined): {
   host: HTMLElement | null;
+  /** Increments every time host is appended to a new connected slot so observers/canvas refresh. */
+  moveCount: number;
   /** Remember where it is now; call it just before its place leaves the page. */
   remember: () => void;
 } {
@@ -20,6 +22,7 @@ export function useMovingHost(place: HTMLElement | undefined): {
     element.className = "absolute inset-0 z-20 origin-top-left";
     return element;
   });
+  const [moveCount, setMoveCount] = useState(0);
   const left = useRef<DOMRect | null>(null);
 
   const remember = useCallback(() => {
@@ -27,11 +30,12 @@ export function useMovingHost(place: HTMLElement | undefined): {
   }, [host]);
 
   useLayoutEffect(() => {
-    if (!host || !place) return;
+    if (!host || !place?.isConnected) return;
     remember();
     const from = left.current;
     place.append(host);
     host.style.transform = "";
+    setMoveCount((n) => n + 1);
     const to = host.getBoundingClientRect();
     if (!from?.width || !to.width || isCalm) return;
     const flight = animate(
@@ -43,8 +47,11 @@ export function useMovingHost(place: HTMLElement | undefined): {
       },
       FLIGHT,
     );
-    return () => flight.stop();
+    return () => {
+      flight.stop();
+      host.style.transform = "";
+    };
   }, [host, place, isCalm, remember]);
 
-  return { host, remember };
+  return { host, moveCount, remember };
 }

@@ -29,22 +29,44 @@ def ensure_safe_path_id(value: str, *, label: str = "id") -> None:
         raise ValueError(f"unsafe {label}: must match {SAFE_PATH_ID_PATTERN}")
 
 
-def _mount_root() -> Path:
+def _configured_mount_root() -> Path:
     return Path(settings.JUICEFS_HOST_MOUNT_PATH)
 
 
-def _is_mounted() -> bool:
-    """Whether the JuiceFS sidecar is actually mounted at the configured root.
+def _local_fallback_root() -> Path | None:
+    """Return a local host directory for development spills when no FUSE mount exists."""
+    if settings.ENV != "development":
+        return None
+    raw = settings.JUICEFS_LOCAL_FALLBACK_DIR.strip()
+    return Path(raw) if raw else None
 
-    Checks for a real mountpoint, not merely an existing directory — the
-    Dockerfile pre-creates an empty /mnt/jfs, so an is_dir() check would
-    wrongly pass if the mount never converges, and every storage helper
-    would silently write to the container's local disk instead.
+
+def _mount_root() -> Path:
+    configured = _configured_mount_root()
+    try:
+        if configured.is_mount():
+            return configured
+    except OSError:
+        pass
+    fallback = _local_fallback_root()
+    if fallback is not None:
+        fallback.mkdir(parents=True, exist_ok=True)
+        return fallback
+    return configured
+
+
+def _is_mounted() -> bool:
+    """Whether workspace storage is ready: a real FUSE mount, or the dev-only local fallback.
+
+    Checks is_mount() (not is_dir()) so an empty container /mnt/jfs never writes to local disk
+    outside ENV=development with an explicit JUICEFS_LOCAL_FALLBACK_DIR.
     """
     try:
-        return _mount_root().is_mount()
+        if _configured_mount_root().is_mount():
+            return True
     except OSError:
-        return False
+        pass
+    return _local_fallback_root() is not None
 
 
 def _require_mount() -> Path:

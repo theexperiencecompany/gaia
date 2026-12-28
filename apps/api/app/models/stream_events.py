@@ -168,6 +168,7 @@ class ToolOutputPayload(BaseModel):
         artifact: object,
         subagent_id: str | None = None,
         duration_ms: int | None = None,
+        failed: bool = False,
     ) -> Self:
         """Build the payload, taking the run outcome from a ToolMessage artifact that carries one."""
         outcome = artifact if isinstance(artifact, ToolRunOutcome) else ToolRunOutcome()
@@ -176,7 +177,7 @@ class ToolOutputPayload(BaseModel):
             output=output,
             subagent_id=subagent_id,
             exit_code=outcome.exit_code,
-            failed=outcome.failed,
+            failed=outcome.failed or failed,
             duration_ms=duration_ms,
         )
 

@@ -41,6 +41,8 @@ interface MascotCanvasProps {
   canThrow?: boolean;
   /** Where it is while it is carried or flying. */
   onMove?: ((place: BallPlace) => void) | undefined;
+  /** Incremented when the portal host moves to a new DOM parent so observers/canvas refresh. */
+  reattachKey?: number | undefined;
 }
 
 /** GAIA alive: it moves, follows the pointer, answers a click and likes being stroked. */
@@ -58,6 +60,7 @@ export function MascotCanvas({
   size,
   canThrow = false,
   onMove,
+  reattachKey,
 }: Readonly<MascotCanvasProps>) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const { isReady, mascot } = useLivingMascot(
@@ -67,6 +70,7 @@ export function MascotCanvas({
     activity,
     gaze,
     onFeeling,
+    reattachKey,
   );
   useThrow(ballRef, mascot, size, canThrow, onMove);
 
@@ -86,11 +90,12 @@ export function MascotCanvas({
     };
     const observer = new ResizeObserver(measure);
     observer.observe(canvas);
+    if (reattachKey) frame = requestAnimationFrame(measure);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [mascot]);
+  }, [mascot, reattachKey]);
 
   const onShownRef = useRef(onShown);
   useEffect(() => {

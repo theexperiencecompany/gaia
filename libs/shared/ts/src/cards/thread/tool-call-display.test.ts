@@ -46,4 +46,22 @@ describe("deriveToolCallDisplay", () => {
     expect(display.secondaryLabel).toBe("Gmail");
     expect(display.hasCategoryText).toBe(true);
   });
+
+  it("surfaces failure details on non-bash tool calls so the row renders in red", () => {
+    const display = deriveToolCallDisplay(
+      entry({
+        tool_name: "GMAIL_FETCH_MESSAGES",
+        tool_category: "gmail",
+        message: "Fetch messages",
+        integration_name: "Gmail",
+        failed: true,
+        failure_summary: "AppError: GMAIL API error (403)",
+      }),
+    );
+
+    expect(display.failure).toEqual({
+      exitCode: null,
+      summary: "AppError: GMAIL API error (403)",
+    });
+  });
 });

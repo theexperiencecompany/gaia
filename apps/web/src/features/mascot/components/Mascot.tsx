@@ -48,6 +48,8 @@ interface MascotProps {
   canThrow?: boolean;
   /** Where it is while it is carried or flying, for what goes along with it. */
   onMove?: (place: BallPlace) => void;
+  /** Incremented when the mascot's portal host moves to a new DOM parent, refreshing visibility/canvas. */
+  reattachKey?: number | undefined;
   /** Over the ball, inside what is picked up. */
   children?: ReactNode;
 }
@@ -70,6 +72,7 @@ export function Mascot({
   onPoke,
   canThrow = false,
   onMove,
+  reattachKey,
   children,
 }: Readonly<MascotProps>) {
   const isCalm = useMediaQuery("(prefers-reduced-motion: reduce)");
@@ -111,6 +114,7 @@ export function Mascot({
             size={size}
             canThrow={canThrow}
             onMove={onMove}
+            reattachKey={reattachKey}
           />
         )}
       </Suspense>

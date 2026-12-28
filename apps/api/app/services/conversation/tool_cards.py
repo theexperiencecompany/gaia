@@ -15,6 +15,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import partial
+import json
 from typing import TypeVar, cast
 
 from pydantic import BaseModel, ConfigDict
@@ -365,6 +366,47 @@ def _with_output(call: object, output: ToolOutputPayload) -> object:
     return call
 
 
+_MAX_FAILURE_SUMMARY_CHARS = 160
+
+
+def _first_line(value: str) -> str:
+    return value.strip().splitlines()[0][:_MAX_FAILURE_SUMMARY_CHARS]
+
+
+def _extract_json_failure(stripped: str) -> str | None:
+    try:
+        parsed: object = json.loads(stripped)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(parsed, dict):
+        return None
+    for key in ("detail", "error", "message"):
+        val: object = parsed.get(key)
+        if isinstance(val, str) and val.strip():
+            return _first_line(val)
+    results: object = parsed.get("results")
+    if isinstance(results, list):
+        for item in results:
+            if isinstance(item, dict) and item.get("ok") is False:
+                detail: object = item.get("detail") or item.get("error")
+                if isinstance(detail, str) and detail.strip():
+                    return _first_line(detail)
+    return None
+
+
+def _summarize_tool_failure(output: str) -> str:
+    """Return a concise one-line error summary for any failed tool call."""
+    stripped = output.strip()
+    if stripped.startswith("{"):
+        extracted = _extract_json_failure(stripped)
+        if extracted is not None:
+            return extracted
+    summary = summarize_bash_failure(output)
+    if summary.startswith("Error: "):
+        summary = summary.removeprefix("Error: ")
+    return summary[:_MAX_FAILURE_SUMMARY_CHARS]
+
+
 def _run_outcome(output: ToolOutputPayload) -> _Json:
     """Return timing, exit code, and failure metadata a tool output carries."""
     outcome: _Json = {}
@@ -374,7 +416,7 @@ def _run_outcome(output: ToolOutputPayload) -> _Json:
         outcome["exit_code"] = output.exit_code
     if output.failed:
         outcome["failed"] = True
-        outcome["failure_summary"] = summarize_bash_failure(output.output)
+        outcome["failure_summary"] = _summarize_tool_failure(output.output)
     return outcome
 
 

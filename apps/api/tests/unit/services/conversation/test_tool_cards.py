@@ -186,6 +186,35 @@ def test_a_subagents_output_fills_only_its_own_call() -> None:
     )
 
 
+def test_failed_non_bash_tool_calls_carry_concise_failure_summary() -> None:
+    gmail_call = {"tool_call_id": "c1", "tool_name": "GMAIL_FETCH_MESSAGES"}
+    batch_call = {"tool_call_id": "c2", "tool_name": "batch_read"}
+    folded = fold_cards(
+        [
+            ToolDataEvent(tool_data=card(TOOL_CALLS_CARD, gmail_call)),
+            ToolOutputEvent(
+                tool_output=ToolOutputPayload(
+                    tool_call_id="c1",
+                    output="Error: AppError: GMAIL API error (403)",
+                    failed=True,
+                )
+            ),
+            ToolDataEvent(tool_data=card(TOOL_CALLS_CARD, batch_call)),
+            ToolOutputEvent(
+                tool_output=ToolOutputPayload(
+                    tool_call_id="c2",
+                    output='{"ok": false, "results": [{"ok": false, "detail": "bad filter"}]}',
+                    failed=True,
+                )
+            ),
+        ]
+    )
+    assert folded.tool_data[0]["data"]["failed"] is True
+    assert folded.tool_data[0]["data"]["failure_summary"] == "AppError: GMAIL API error (403)"
+    assert folded.tool_data[1]["data"]["failed"] is True
+    assert folded.tool_data[1]["data"]["failure_summary"] == "bad filter"
+
+
 def test_thinking_merges_into_one_step_until_a_tool_call_follows_it() -> None:
     folded = fold_cards([reasoning("let me "), reasoning(""), reasoning("think")])
     assert folded.tool_data == (
