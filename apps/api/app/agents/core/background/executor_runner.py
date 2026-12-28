@@ -29,7 +29,11 @@ from app.agents.core.background.executor_channel import (
     continues_unread,
     decide_drain,
 )
-from app.agents.core.background.executor_progress import ProgressRecorder, StreamWriter
+from app.agents.core.background.executor_progress import (
+    ProgressRecorder,
+    StreamWriter,
+    describe_progress,
+)
 from app.agents.core.background.executor_queue import (
     PreparedQueuedTask,
     break_holder_lock,
@@ -86,6 +90,7 @@ from app.constants.executor import (
     CONTINUE_EXECUTOR_RUN_TASK,
     EXECUTOR_CARRY_TASK,
     EXECUTOR_CRASH_MESSAGE,
+    EXECUTOR_CRASH_PROGRESS,
     EXECUTOR_ERROR_NO_ANSWER,
     EXECUTOR_ERROR_PREP_FAILED,
 )
@@ -521,6 +526,14 @@ def _cut_of(result: _ExecutorResult) -> RunCut | None:
     return RunCut.STOPPED if result.stopped else None
 
 
+def _crash_text(progress: ProgressRecorder) -> str:
+    """Say a run died, and how far it got when it had begun."""
+    steps = describe_progress(progress.so_far)
+    if not steps:
+        return EXECUTOR_CRASH_MESSAGE
+    return EXECUTOR_CRASH_MESSAGE + EXECUTOR_CRASH_PROGRESS.format(steps=steps)
+
+
 async def _execute_executor(
     task: str,
     configurable: AgentConfigurable,
@@ -534,6 +547,7 @@ async def _execute_executor(
     """
     ctx: SubagentExecutionContext | None = None
     stream_id = run.stream_id
+    progress = ProgressRecorder(run.conversation_id, build_lock_value(stream_id, run.task_id or ""))
     try:
         with span() as elapsed_prep:
             ctx, error = await prepare_executor_execution(
@@ -560,9 +574,6 @@ async def _execute_executor(
             run_configurable["executor_task_id"] = run.task_id
         if run.resumes and await thread_took_task(ctx, run.task_id):
             ctx = resume_subagent(ctx)
-        progress = ProgressRecorder(
-            run.conversation_id, build_lock_value(stream_id, run.task_id or "")
-        )
         writer, drain_deltas = _stream_writer(run)
         try:
             outcome = await execute_subagent_stream(ctx=ctx, stream_writer=progress.wrap(writer))
@@ -575,7 +586,7 @@ async def _execute_executor(
             # Nothing reported means nothing confirmed: the worst case, never "done".
             log.error(f"{LogTag.AGENT} Executor ended without an answer", stream_id=stream_id)
             return _ExecutorResult(
-                EXECUTOR_CRASH_MESSAGE, "error", ctx=ctx, error_type=EXECUTOR_ERROR_NO_ANSWER
+                _crash_text(progress), "error", ctx=ctx, error_type=EXECUTOR_ERROR_NO_ANSWER
             )
         return _ExecutorResult(
             outcome.text,
@@ -594,9 +605,7 @@ async def _execute_executor(
         # empty) is not a story, so comms invented one and offered to re-run work
         # that may have half-landed. Say what happened and ask instead.
         log.error(f"{LogTag.AGENT} Executor run failed", stream_id=stream_id, error=str(e))
-        return _ExecutorResult(
-            EXECUTOR_CRASH_MESSAGE, "error", ctx=ctx, error_type=type(e).__name__
-        )
+        return _ExecutorResult(_crash_text(progress), "error", ctx=ctx, error_type=type(e).__name__)
 
 
 async def _nothing_to_drain() -> None:
