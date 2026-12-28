@@ -12,9 +12,10 @@ commit, since only the queue would find out. Then:
   - a PR on master is labelled as it is: nothing is merged, squashed or pushed, so the checks
     its last push already passed still hold and it enters a batch at once. It is refused when
     GitHub reports it CONFLICTING with master: merge origin/master into the branch, push, rerun;
-  - a PR in a gh stack is synced with `gh stack rebase` and pushed, in the worktree that has
-    its branch checked out, and only the top PR of the stack is labelled (the push re-runs its
-    checks, so the label goes on after it).
+  - a stack is queued as it is too when every pushed branch contains the one below it and the
+    top merges cleanly with master. Otherwise it is synced with `gh stack rebase` and pushed, in
+    the worktree that has its branch checked out (the push re-runs its checks, so the label
+    goes on after it). Only the top PR of the stack is labelled.
 
 This command never waits.
 
@@ -26,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass, replace
+from itertools import pairwise
 import json
 from pathlib import Path
 import re
@@ -38,7 +40,7 @@ from gaia_gh import eprint, exit_code, parse_repo
 from lib.github import GitHub, GitHubError, Json, field_of, records, text_of
 from mutation import is_mutation_target
 from pr_comments import fetch_threads
-from pr_conflicts import BASE_BRANCH, git
+from pr_conflicts import BASE_BRANCH, git, merge_onto
 
 DEFAULT_TIMEOUT_S = 45
 MAX_FILES = 50
@@ -207,8 +209,8 @@ def worktree_of(branch: str, cwd: str | None = None) -> str:
     raise ShipError(f"no worktree has {branch} checked out; check it out first")
 
 
-def sync_stack(pr: PrState, tree: str) -> None:
-    """Rebase the stack onto master locally; refuse a PR that is not the stack's top."""
+def stack_branches(pr: PrState, tree: str) -> list[str]:
+    """Return the stack's open branches, bottom first; refuse a PR that is not the stack's top."""
     view = checked(gh_stack(["view", "--json"], tree), "gh stack view --json")
     branches = field_of(json.loads(view), "branches", list)
     if not branches:
@@ -220,20 +222,41 @@ def sync_stack(pr: PrState, tree: str) -> None:
             f"#{pr.number} is not the top of its stack; ship the top PR "
             f"({f'#{top_pr}' if top_pr else top.get('name')}) instead"
         )
+    return [text_of(branch, "name") for branch in branches if not branch.get("isMerged")]
+
+
+def in_order(branches: list[str], tree: str) -> bool:
+    """Whether every pushed branch contains the one below it and the top merges cleanly with master.
+
+    A rebase would replay a branch that merged master in commit by commit, conflicts included.
+    """
+    checked(git(["fetch", "--quiet", REMOTE, BASE_BRANCH, *branches], tree), "git fetch")
+    pushed = [f"{REMOTE}/{branch}" for branch in branches]
+    contained = (
+        git(["merge-base", "--is-ancestor", below, above], tree).returncode == 0
+        for below, above in pairwise(pushed)
+    )
+    return all(contained) and not merge_onto(f"{REMOTE}/{BASE_BRANCH}", pushed[-1], tree).conflicts
+
+
+def rebase_stack(pr: PrState, tree: str) -> None:
+    """Rebase the stack onto master in its worktree and push it."""
     rebase = gh_stack(["rebase", "--remote", REMOTE], tree)
     if rebase.returncode == GH_STACK_REBASE_CONFLICT:
         raise ShipError(
             f"#{pr.number}'s stack conflicts with {BASE_BRANCH}: resolve it in {tree} "
-            f"(`gh stack rebase --continue`), then rerun"
+            f"(`gh stack rebase --continue`), or abort and merge {REMOTE}/{BASE_BRANCH} into the "
+            f"bottom branch and each branch into the one above, push, then rerun"
         )
     checked(rebase, "gh stack rebase")
+    checked(gh_stack(["push", "--remote", REMOTE], tree), "gh stack push")
 
 
 def ship_one(repo: Repo, pr: PrState, cwd: str | None = None) -> None:
     if pr.stacked:
         tree = worktree_of(pr.head, cwd)
-        sync_stack(pr, tree)
-        checked(gh_stack(["push", "--remote", REMOTE], tree), "gh stack push")
+        if not in_order(stack_branches(pr, tree), tree):
+            rebase_stack(pr, tree)
     repo.github.post(repo.labels_path(pr.number), {"labels": [QUEUE_LABEL]})
 
 
@@ -290,7 +313,7 @@ def positive_int(raw: str) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Label PRs for gitea-mq (a stack is rebased and pushed first), then exit."
+        description="Label PRs for gitea-mq (a stack out of order is rebased and pushed first), then exit."
     )
     parser.add_argument("prs", nargs="+", type=positive_int, metavar="PR", help="PR numbers")
     parser.add_argument(

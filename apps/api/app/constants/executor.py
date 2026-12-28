@@ -17,6 +17,11 @@ EXECUTOR_CRASH_MESSAGE = (
     "something that was never set up). Then ask how they would like to proceed. "
     "Never offer to re-run it yourself, and never claim a result."
 )
+# Follows EXECUTOR_CRASH_MESSAGE when the run had begun: what it did, for the user to hear how far it got.
+EXECUTOR_CRASH_PROGRESS = (
+    "\nSay in a few plain words how far it got, from the steps it took below. They say what it "
+    "set out to do, not that it worked, and the last one may not have finished:\n{steps}"
+)
 
 # agent:run_failed reasons for executor failures that are not a raised exception.
 EXECUTOR_ERROR_PREP_FAILED = "executor_prep_failed"

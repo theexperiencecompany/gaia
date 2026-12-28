@@ -272,11 +272,10 @@ async def sweep_stale_spawn_threads(
     """
     cutoff = datetime.now(UTC) - timedelta(days=CHECKPOINT_SPAWN_THREAD_RETENTION_DAYS)
     async with pool.connection() as conn, conn.cursor() as cur:
-        # `_` is a LIKE wildcard, so the prefix is escaped to match it literally.
         await cur.execute(
             "SELECT thread_id, MAX(checkpoint_id) FROM checkpoints "
-            "WHERE thread_id LIKE %s ESCAPE '!' GROUP BY thread_id",
-            (f"{SPAWN_THREAD_PREFIX.replace('_', '!_')}%",),
+            "WHERE starts_with(thread_id, %s) GROUP BY thread_id",
+            (SPAWN_THREAD_PREFIX,),
         )
         newest_per_thread = await cur.fetchall()
 
