@@ -213,6 +213,9 @@ EVERY_SERVICE = "all"
         ("apps/api/tests/integration", ["real"], EVERY_SERVICE),
         (".", [f"apps/api/tests/contracts/../integration/real/{Path(BROKER).name}"], EVERY_SERVICE),
         (".", ["-k", "outbound_queue"], EVERY_SERVICE),
+        ("apps/api", ["--ignore", "tests/contracts"], EVERY_SERVICE),
+        ("apps/api", ["--tb=short", CONTRACT], "postgres,redis"),
+        ("apps/api", ["tests/contracts/test_link.py"], EVERY_SERVICE),
         (".", ["apps/api/tests/contracts/test_gone.py"], EVERY_SERVICE),
         (".", [], EVERY_SERVICE),
     ],
@@ -226,6 +229,7 @@ def test_rabbitmq_is_left_out_only_when_every_path_is_a_contract_test(
         path = tmp_path / "apps/api" / test
         path.parent.mkdir(parents=True)
         path.write_text("")
+    (tmp_path / "apps/api/tests/contracts/test_link.py").symlink_to(tmp_path / "apps/api" / BROKER)
     shutil.copy(SCRIPT.with_name("test-one-services.sh"), tmp_path / "scripts/dev")
     (tmp_path / "scripts/ci/test-services.sh").write_text(
         'echo "${GAIA_TEST_SERVICES_ONLY:-all}"; printf "%s\\n" "$@"\n'
