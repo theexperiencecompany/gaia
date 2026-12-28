@@ -13,9 +13,9 @@ from mcp.shared.auth import OAuthClientInformationFull, OAuthClientMetadata
 from pydantic import ValidationError
 
 from app.constants.connected_apps import (
+    CIMD_DOCUMENT_MAX_BYTES,
     CIMD_DOCUMENT_TTL,
     CIMD_FETCH_TIMEOUT_SECONDS,
-    CLIENT_METADATA_MAX_BYTES,
     PUBLIC_CLIENT_AUTH_METHOD,
     REFUSED_REDIRECT_SCHEMES,
     UNUSED_CLIENT_RETENTION,
@@ -107,7 +107,7 @@ async def register_dcr_client(client: OAuthClientInformationFull) -> None:
             "a redirect URI must be https, loopback http, or an app's own scheme"
         )
     metadata = _as_metadata(client)
-    if len(metadata.model_dump_json().encode()) > CLIENT_METADATA_MAX_BYTES:
+    if len(metadata.model_dump_json().encode()) > CIMD_DOCUMENT_MAX_BYTES:
         raise ClientNotRegistrable("registration metadata is too large")
     await _store(
         client.client_id,
@@ -209,7 +209,7 @@ async def _fetch_document(url: str) -> OAuthClientMetadata | None:
     """GET a client metadata document; None when it is not a valid public client for this id.
 
     No redirects (the document lives at its client_id or nowhere), CIMD_FETCH_TIMEOUT_SECONDS in all,
-    at most CLIENT_METADATA_MAX_BYTES, public addresses only.
+    at most CIMD_DOCUMENT_MAX_BYTES, public addresses only.
     """
     try:
         with anyio.fail_after(CIMD_FETCH_TIMEOUT_SECONDS):
@@ -247,7 +247,7 @@ async def _read_document(url: str) -> bytes | None:
             body = bytearray()
             async for chunk in response.aiter_bytes():
                 body.extend(chunk)
-                if len(body) > CLIENT_METADATA_MAX_BYTES:
+                if len(body) > CIMD_DOCUMENT_MAX_BYTES:
                     log.warning(
                         "[connected_apps] client metadata document too large",
                         document_host=urlparse(url).hostname,

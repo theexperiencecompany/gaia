@@ -14,8 +14,8 @@ import pytest
 
 from app.config.settings import settings
 from app.constants.connected_apps import (
+    CIMD_DOCUMENT_MAX_BYTES,
     CIMD_DOCUMENT_TTL,
-    CLIENT_METADATA_MAX_BYTES,
     UNUSED_CLIENT_RETENTION,
 )
 from app.models.connected_app_models import ConnectedAppClientDocument
@@ -201,7 +201,7 @@ class TestRegisterDcrClient:
         unnamed = OAuthClientMetadata.model_validate(
             _registration(client_name="").model_dump()
         ).model_dump_json()
-        room = CLIENT_METADATA_MAX_BYTES - len(unnamed)
+        room = CIMD_DOCUMENT_MAX_BYTES - len(unnamed)
 
         with pytest.raises(ClientNotRegistrable, match="^registration metadata is too large$"):
             # Two bytes a letter: the limit counts bytes, not characters.
@@ -405,7 +405,7 @@ class TestDocumentFetch:
 
     async def test_a_document_of_exactly_the_size_limit_is_read(self) -> None:
         body = _document_bytes()
-        body += b" " * (CLIENT_METADATA_MAX_BYTES - len(body))
+        body += b" " * (CIMD_DOCUMENT_MAX_BYTES - len(body))
 
         with _answering(200, body):
             fetched = await clients.get_client(DOCUMENT)
@@ -414,7 +414,7 @@ class TestDocumentFetch:
 
     async def test_a_document_one_byte_over_the_size_limit_is_refused(self) -> None:
         body = _document_bytes()
-        body += b" " * (CLIENT_METADATA_MAX_BYTES + 1 - len(body))
+        body += b" " * (CIMD_DOCUMENT_MAX_BYTES + 1 - len(body))
 
         with _answering(200, body):
             assert await clients.get_client(DOCUMENT) is None

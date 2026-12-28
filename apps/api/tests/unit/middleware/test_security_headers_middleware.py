@@ -120,7 +120,6 @@ def test_a_websocket_passes_through(client: TestClient) -> None:
         assert socket.receive_text() == "hello"
 
 
-@pytest.mark.regression
 def test_a_preflight_answered_by_cors_carries_the_headers() -> None:
     app = _app()
     configure_middleware(app)
