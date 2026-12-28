@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import re
 import subprocess
+
+import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = REPO_ROOT / "scripts" / "ci" / "sim-stack.sh"
@@ -64,3 +67,34 @@ def test_up_fails_when_a_process_exits_while_starting(tmp_path: Path) -> None:
     assert result.returncode != 0
     assert "llm-stub exited while starting" in result.stdout + result.stderr
     assert not (tmp_path / "github_env").exists()
+
+
+@pytest.mark.parametrize(
+    ("used", "percent", "full"), [("6000", "98%", True), ("2100", "35%", False)]
+)
+def test_space_names_a_full_build_folder(
+    tmp_path: Path, used: str, percent: str, full: bool
+) -> None:
+    """Regression for #2987: a full folder made the web server answer 500, and only the specs said so."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    row = f"tmpfs 6144 {used} 44 {percent} /x"
+    _stub(bin_dir, "df", f"echo Filesystem; echo '{row}'")
+    result = subprocess.run(
+        ["bash", str(SCRIPT), "space", str(tmp_path)],
+        env={**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert ("::error::" in result.stdout) is full
+    assert f"{used} of 6144 MB" in result.stdout
+
+
+def test_the_dev_servers_build_output_has_room_for_a_whole_run() -> None:
+    """Regression for #2987: 2 GB filled up part-way through the suite."""
+    workflows = REPO_ROOT / ".github" / "workflows"
+    text = "".join((workflows / name).read_text() for name in ("ci.yml", "e2e-agentic.yml"))
+    sizes = re.findall(r"mount -t tmpfs -o \"?size=(\d+)[gG]\S*.* \S*apps/web/\.next", text)
+    assert len(sizes) == 2
+    assert min(map(int, sizes)) >= 4
