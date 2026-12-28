@@ -40,6 +40,9 @@ SPAWN_THREAD_PREFIX = "spawn_"
 # Shared because prepare_executor_execution mints these and the workflow thread
 # reset selects on them — a drift would replay a workflow's whole history.
 EXECUTOR_THREAD_PREFIX = "executor_"
+
+# Thread-id prefix for the workflow builder's checkpoint thread (`workflow_<calling thread>`).
+WORKFLOW_THREAD_PREFIX = "workflow_"
 # SubagentExecutionContext.integration_id of an executor run — the one run the
 # executor tier drives with the worker driver without being a delegated worker.
 EXECUTOR_INTEGRATION_ID = "executor"

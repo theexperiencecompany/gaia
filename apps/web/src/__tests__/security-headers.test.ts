@@ -24,6 +24,7 @@ const PATHS = [
   "/login",
   "/marketplace/airtable",
   "/robots.txt",
+  "/connect",
   "/images/logo.png",
   "/_next/static/chunks/main.js",
   "/mcp-sandbox-proxy.html",
@@ -174,6 +175,20 @@ describe("security headers", () => {
       }
     },
   );
+
+  it("enforces the directives no page needs an exception from", () => {
+    expect(workerHeaders(workerRules, "/").get("content-security-policy")).toBe(
+      `object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'`,
+    );
+  });
+
+  it("lets the connect page's form follow the API to any provider's sign-in", () => {
+    const csp = workerHeaders(workerRules, "/connect").get(
+      "content-security-policy",
+    );
+    expect(csp).toContain("base-uri 'self'");
+    expect(csp).not.toContain("form-action");
+  });
 
   it("lets the app frame its own MCP sandbox proxy and nothing else", () => {
     for (const headers of [

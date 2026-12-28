@@ -46,7 +46,7 @@ from app.memory.locks import memory_lock
 from app.memory.metrics import MemoryJob, count_memory_job
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.override.langgraph_bigtool.utils import State
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from shared.py.wide_events import UserContext, log, wide_task
 
 MAX_TOOL_OUTPUT_SIZE = 500
@@ -367,7 +367,9 @@ async def memory_node(
     # Ahead of the learning gate: the next turn needs its memories whether or
     # not this one taught anything new.
     if user_id and conversation_id:
-        spawn_background_task(_precompute_next_turn_background(user_id, conversation_id, messages))
+        spawn_background_task(
+            _precompute_next_turn_background(user_id, conversation_id, messages), if_cut=IfCut.LOST
+        )
 
     should_learn, reason = _check_worth_learning(messages)
     if not should_learn:
@@ -401,6 +403,7 @@ async def memory_node(
             ),
         ),
         name="user_memory",
+        if_cut=IfCut.LOST,
     )
     log.debug(
         f"{LogTag.AGENT} Memory learning spawned",

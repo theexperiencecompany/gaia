@@ -227,6 +227,12 @@ def test_a_target_nx_does_more_for_still_goes_through_nx(task: str) -> None:
     assert argv[:5] == ["pnpm", "exec", "nx", "run", task]
 
 
+def test_nx_reads_a_file_list_twice_the_repos_size() -> None:
+    """Regression: as arguments, pnpm overflows its call stack past about 14,000 of them."""
+    files = ["scripts/ci/baselines.py", *(f"docs/no-page-{n}.mdx" for n in range(30_000))]
+    assert nx_affected.explain(["plr-complexity"], ["--stdin"], "\n".join(files))
+
+
 def test_a_failing_nx_command_raises_with_what_nx_said() -> None:
     with pytest.raises(
         nx_affected.NxFailedError, match=r"`nx show project no-such-project` exited [1-9]"

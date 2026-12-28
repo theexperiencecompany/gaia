@@ -169,6 +169,11 @@ RUN_RECORD_TTL = ONE_DAY_TTL * 2
 RUN_BLOCKED_INTEGRATIONS_PREFIX = "run_blocked_integrations:"
 
 EXECUTOR_BUSY_PREFIX = "executor:busy:"
+#: How to continue a run whose process died (see run_recovery), kept as long as its calls' claims.
+EXECUTOR_RECOVERY_PREFIX = "executor:recovery:"
+EXECUTOR_RECOVERY_TTL = 2 * ONE_DAY_TTL
+#: Past this many dead processes the run itself is taken to be what kills them, and its work ends.
+MAX_EXECUTOR_RECOVERIES = 2
 # A workflow fire's admission to its conversation: taken before the fire spends quota, given back
 # when it ends. Short on purpose: the conversation log keeps the fire's run apart from other work.
 WORKFLOW_FIRE_ADMISSION_PREFIX = "workflow:fire_admission:"

@@ -41,7 +41,7 @@ from app.db.postgresql import (
     without_nul,
 )
 from app.db.schema_migrations import upgrade_to_head
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from tests._harness.waits import quiet
 
 #: PlanetScale PgBouncer's server connections per role and database (pscale branch parameters).
@@ -679,7 +679,7 @@ class TestRunWithPostgres:
             order.append("row written")
 
         async def work() -> str:
-            spawn_background_task(insert())
+            spawn_background_task(insert(), if_cut=IfCut.LOST)
             if fails:
                 raise ValueError("the work failed")
             return "result"
@@ -704,7 +704,7 @@ class TestRunWithPostgres:
         monkeypatch.setattr(postgresql, "_SCRIPT_TAIL_SECONDS", 0.05)
 
         async def work() -> asyncio.Task[bool]:
-            return spawn_background_task(asyncio.Event().wait())
+            return spawn_background_task(asyncio.Event().wait(), if_cut=IfCut.LOST)
 
         async with asyncio.timeout(5):
             stuck = await run_with_postgres(work())
