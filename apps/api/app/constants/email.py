@@ -143,6 +143,7 @@ GAIA_GITHUB_ISSUES_URL = "https://github.com/theexperiencecompany/gaia/issues"
 FOUNDER_NAME = "Aryan from GAIA"
 FOUNDER_SENDER = f"{FOUNDER_NAME} <{CONTACT_EMAIL}>"
 SUPPORT_SENDER = f"GAIA Support <{SUPPORT_EMAIL}>"
+SUPPORT_RESPONSE_TIME = "24 hours"
 # Notification and brief email; a self-host sends it from this mailbox at its own web domain.
 BRIEF_SENDER_NAME = "GAIA"
 BRIEF_SENDER_MAILBOX = "brief"

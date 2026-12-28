@@ -275,6 +275,12 @@
                             target="_blank"
                             >{{user_email}}</a
                           >
+                          {% if not is_account_email %}
+                          <strong style="color: rgb(185, 28, 28)"
+                            >Unverified address: typed into the contact form, so
+                            it may not be theirs.</strong
+                          >
+                          {% endif %}
                         </p>
                       </div>
                       {% if attachments and attachments|length > 0 %}
