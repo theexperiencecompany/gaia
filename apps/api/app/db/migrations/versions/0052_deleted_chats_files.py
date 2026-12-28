@@ -1,7 +1,7 @@
 """Let the outbox delete what deleted chats leave, and the files table hold the images GAIA makes.
 
-Revision ID: 0051_deleted_chats_files
-Revises: 0050_connectors
+Revision ID: 0052_deleted_chats_files
+Revises: 0051_temporary_chats
 Create Date: 2026-12-28
 """
 
@@ -10,8 +10,8 @@ from collections.abc import Sequence
 from alembic import op
 import sqlalchemy as sa
 
-revision: str = "0051_deleted_chats_files"
-down_revision: str | Sequence[str] | None = "0050_connectors"
+revision: str = "0052_deleted_chats_files"
+down_revision: str | Sequence[str] | None = "0051_temporary_chats"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -49,6 +49,7 @@ from app.services.browser import screenshots
 from app.services.browser.screenshots import publish_step_screenshot
 from app.services.browser.sinks import card_entry
 from app.services.conversation.log_store import ConversationLogStore
+from app.services.conversation.temporary import delete_over_temporary_chats
 from app.services.conversation_service import (
     delete_all_conversations,
     delete_conversation,
@@ -357,6 +358,26 @@ async def test_starting_onboarding_over_deletes_the_files_of_the_chats_it_delete
         "app.services.onboarding.onboarding_service.abort_active_intelligence_job", AsyncMock()
     ):
         await reset_onboarding(owner, keep_connections=True)
+    await _run_what_is_owed()
+
+    assert stores.left() == set()
+
+
+async def test_a_temporary_chat_that_is_over_leaves_no_files(
+    stores: Stores, owner: str, open_chat: OpenChat, pg_engine: AsyncEngine
+) -> None:
+    chat = await open_chat(owner)
+    await chat.every_kind()
+    async with pg_engine.begin() as connection:
+        await connection.execute(
+            text(
+                "UPDATE conversations SET temporary = 'without_memory', temporary_ended_at = now()"
+                " WHERE conversation_id = :id"
+            ),
+            {"id": chat.id},
+        )
+
+    assert await delete_over_temporary_chats(datetime.now(UTC)) == 1
     await _run_what_is_owed()
 
     assert stores.left() == set()

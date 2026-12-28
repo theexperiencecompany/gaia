@@ -85,6 +85,7 @@ WITHOUT_A_USER_ID = {
     "sweep_expired_briefings": CLEANS,
     "fill_missing_vectors": CLEANS,
     "purge_expired_rows": CLEANS,
+    "delete_temporary_chats": CLEANS,
     "drop_expired_tool_outputs": CLEANS,
     "prune_inactive_sessions": CLEANS,
     "prune_checkpoint_versions": CLEANS,

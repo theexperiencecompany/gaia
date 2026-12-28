@@ -62,7 +62,7 @@ from app.services.email import (
 from app.services.email.providers import get_email_provider
 from app.services.outbox.drain import drain_outbox
 from app.services.payments.payment_service import payment_service
-from app.services.sandbox.local_sandbox import LocalDockerSandbox
+from app.services.sandbox.local_sandbox import LocalDockerSandbox, container_name_for
 from shared.py.ids import new_object_id
 
 AT = datetime(2026, 6, 1, tzinfo=UTC)
@@ -360,10 +360,14 @@ async def test_a_member_of_a_self_hosted_gaia_with_no_outside_service_is_erased_
     before = await rows_to_delete(member.id)
 
     # The router knows no address, so any call to an outside service fails the test.
-    with self_hosted, patch.object(LocalDockerSandbox, "kill", AsyncMock()) as container:
+    with self_hosted, patch.object(LocalDockerSandbox, "kill", autospec=True) as kill:
         await erase_account(user)
 
-    container.assert_awaited_once_with()
+    ordinary = container_name_for(user.id)
+    assert [call.args[0].container_name for call in kill.await_args_list] == [
+        ordinary,
+        f"{ordinary}-no-memories",
+    ]
     assert [(tree / user.id).exists() for tree in trees] == [False] * 3
     assert [(tree / member.id).exists() for tree in trees] == [True] * 3
     assert await rows_to_delete(user.id) == {}

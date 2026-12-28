@@ -42,6 +42,7 @@ from app.constants.chat import (
     CONVERSATION_READ_LIMIT,
     SEARCH_RESULT_LIMIT,
     SYNC_PAGE_READ_CONCURRENCY,
+    TemporaryChat,
 )
 from app.constants.conversation import CONVERSATION_LIST_CHANGED_EVENT
 from app.constants.outbox import DELETED_CHATS_PART
@@ -306,9 +307,12 @@ class ConversationRepository(
         return sorted({url for url in rows if isinstance(url, str)})
 
     async def chat_ids_for_user(self, user_id: str) -> list[str]:
-        """Every conversation id the user owns that is not a tracked todo's own chat."""
+        """Every conversation id the user owns but a tracked todo's own chat and the temporary ones."""
         return await self._distinct(
-            "conversation_id", _Head.user_id == user_id, _Head.todo_id.is_(None)
+            "conversation_id",
+            _Head.user_id == user_id,
+            _Head.todo_id.is_(None),
+            _Head.temporary.is_(None),
         )
 
     async def exists(self, conversation_id: str, *, user_id: str) -> bool:
@@ -448,6 +452,13 @@ class ConversationRepository(
         )
         return None if not found or found[0] is None else str(found[0])
 
+    async def temporary_kind(self, conversation_id: str, *, user_id: str) -> TemporaryChat | None:
+        """Return which kind of temporary chat this is; None for an ordinary one or none at all."""
+        found = await self._scalars(
+            select(_Head.temporary).where(*head_is(conversation_id, user_id))
+        )
+        return None if not found or found[0] is None else TemporaryChat(str(found[0]))
+
     async def list_bot_replies_since(
         self, user_id: str, since: datetime, *, limit: int
     ) -> list[BotReplyRow]:
@@ -458,6 +469,7 @@ class ConversationRepository(
             ENTRIES.kind == EntryKind.USER_MESSAGE.value,
             ENTRIES.surface.in_(_BOT_SOURCE_VALUES),
             ENTRIES.at > since,
+            counted=_Head.temporary.is_(None),
             newest_first=True,
             limit=limit,
         )
@@ -574,7 +586,9 @@ class ConversationRepository(
 
     async def recent_for_user(self, user_id: str, *, limit: int) -> list[StoredConversation]:
         """Return the user's most recent conversations, each with its newest page of entries."""
-        heads = await self._read_heads(_Head.user_id == user_id, newest_first=True, limit=limit)
+        heads = await self._read_heads(
+            _Head.user_id == user_id, _Head.temporary.is_(None), newest_first=True, limit=limit
+        )
         return await self._with_pages(heads)
 
     async def find_todo_conversation_id(self, user_id: str, todo_id: str) -> str | None:
@@ -696,7 +710,10 @@ class ConversationRepository(
     async def list_pinned_messages(self, user_id: str) -> list[ConversationMessageHit]:
         """Every pinned message across the user's conversations."""
         pinned = await self._find_entries(
-            user_id, ENTRIES.pinned, ENTRIES.kind.in_(sorted(PINNABLE_KINDS))
+            user_id,
+            ENTRIES.pinned,
+            ENTRIES.kind.in_(sorted(PINNABLE_KINDS)),
+            counted=_Head.temporary.is_(None),
         )
         return await self._hits(user_id, pinned)
 
@@ -712,7 +729,7 @@ class ConversationRepository(
             user_id,
             ENTRIES.kind.in_(sorted(TEXT_KINDS)),
             ENTRIES.text.regexp_match(pattern, flags="i"),
-            counted=_Head.todo_id.is_(None),
+            counted=and_(_Head.todo_id.is_(None), _Head.temporary.is_(None)),
             newest_first=True,
             limit=limit,
         )
@@ -721,6 +738,7 @@ class ConversationRepository(
             .where(
                 _Head.user_id == user_id,
                 _Head.todo_id.is_(None),
+                _Head.temporary.is_(None),
                 _Head.description.regexp_match(pattern, flags="i"),
             )
             .order_by(_Head.activity_at.desc().nulls_last(), _Head.conversation_id)
@@ -738,8 +756,10 @@ class ConversationRepository(
         return await self._delete_conversations(user_id)
 
     async def delete_all_chats_for_user(self, user_id: str) -> list[str]:
-        """Delete the user's chats, keeping each tracked todo's, which goes only with its todo."""
-        return await self._delete_conversations(user_id, _Head.todo_id.is_(None))
+        """Delete the user's chats but each tracked todo's, which goes with its todo, and temporary ones, which end."""
+        return await self._delete_conversations(
+            user_id, _Head.todo_id.is_(None), _Head.temporary.is_(None)
+        )
 
     async def delete_onboarding_demos(self, user_id: str) -> int:
         """Delete the user's onboarding-demo conversations."""
@@ -890,8 +910,12 @@ class ConversationRepository(
         ]
 
     def _listed(self) -> tuple[ColumnElement[bool], ...]:
-        # Bot conversations live on their platform and a tracked todo's chat on its todo.
-        return _Head.source.not_in(_BOT_SOURCE_VALUES), _Head.todo_id.is_(None)
+        # Bot conversations live on their platform, a tracked todo's chat on its todo, a temporary one nowhere.
+        return (
+            _Head.source.not_in(_BOT_SOURCE_VALUES),
+            _Head.todo_id.is_(None),
+            _Head.temporary.is_(None),
+        )
 
     def _active(self, user_id: str) -> tuple[ColumnElement[bool], ...]:
         return (

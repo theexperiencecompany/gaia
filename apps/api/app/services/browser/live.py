@@ -123,6 +123,8 @@ class BrowserOwner:
     said_by_user: tuple[str, ...] = ()
     #: A workflow's, trigger's or scheduled todo's run: nobody is there to take a user-only step.
     unattended: bool = False
+    #: A temporary chat with memories off: its Python may not open the user's memory folders.
+    memories_off: bool = False
 
 
 @dataclass
@@ -397,6 +399,7 @@ async def _reopen(browser: LiveBrowser, paused: PausedBrowser) -> None:
         host,
         navigation_cell(paused.url),
         _asks_nothing,
+        hide_memories=owner.memories_off,
     )
     # The page, not the cell, says how it went: the gate may refuse the cell's load wait.
     load = await host_client.read_load(host)

@@ -9,6 +9,7 @@ import pytest
 from tests.e2e._harness.fake_sandbox import FakeAsyncSandbox
 
 from app.agents.tools.coding import bash_tool
+from app.agents.workspace.paths import runs_log_dir
 
 
 @pytest.mark.unit
@@ -25,6 +26,8 @@ async def test_background_launch_returns_while_a_long_command_keeps_running() ->
         session_id=None,
         config={"configurable": {}},
         scoped_tools=None,
+        hide_memories=False,
+        logs_dir=runs_log_dir(),
     )
 
     out = (await bash_tool._run_background(fake.as_sandbox(), run)).text

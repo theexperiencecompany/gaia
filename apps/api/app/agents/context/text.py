@@ -4,8 +4,11 @@ Separated from the sections that place it so a wording change is a diff a
 reviewer can read without also reading the fetch logic around it.
 """
 
+from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Final, NamedTuple
 
+from app.constants.chat import TemporaryChat
 from app.constants.execute import RAN_AS_ACCOUNT_KEY
 from app.constants.integrations import (
     CONNECT_INTEGRATION_TOOL,
@@ -210,3 +213,20 @@ APPROVAL_GATE_RULE: Final[str] = (
 #: ceiling in ``assemble``. Fixed text, so the notice does not itself grow with
 #: the content it stands in for.
 SECTION_CLIPPED_MARKER = "\n…[cut to bound prompt size]"
+
+_TEMPORARY_CHAT = (
+    "This is a temporary chat: it is deleted when it ends, and nothing said here is remembered. "
+    "Never save anything from it to memory, and never promise to remember it. Keep every file you "
+    "make in this chat's folder, so it is deleted too. What you do in their "
+    "apps is real and stays. "
+)
+#: How GAIA behaves in a temporary chat, by whether the user let it read their memories.
+TEMPORARY_CHAT_NOTES: Mapping[TemporaryChat, str] = MappingProxyType(
+    {
+        TemporaryChat.WITH_MEMORY: _TEMPORARY_CHAT + "You may use what you know about them.",
+        TemporaryChat.WITHOUT_MEMORY: _TEMPORARY_CHAT
+        + "They turned memories off for it: you know nothing about them beyond their name, their "
+        "instructions and this chat. The memory and gaia-tasks folders are closed to you, so do not "
+        "look for them, for memories or for past chats. Look in their apps only for what they ask.",
+    }
+)

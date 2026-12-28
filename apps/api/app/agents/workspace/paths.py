@@ -97,6 +97,10 @@ SESSIONS_DIRNAME = "sessions"
 SKILLS_DIRNAME = "skills"
 SETTINGS_DIRNAME = "settings"
 PINNED_DIRNAME = "pinned"
+MEMORY_DIRNAME = "memory"
+GAIA_TASKS_DIRNAME = "gaia-tasks"
+# What GAIA remembers of the user, as files: closed to a chat they turned memories off for.
+REMEMBERED_DIRNAMES = (MEMORY_DIRNAME, GAIA_TASKS_DIRNAME)
 
 
 class MountRole(StrEnum):
@@ -148,6 +152,11 @@ def session_download_relpath(filename: str) -> str:
 def runs_log_dir() -> str:
     """Absolute workspace path of the shared agent run-log directory."""
     return f"{WORKSPACE_ROOT}/{GAIA_RUNTIME_DIRNAME}/{RUNS_DIRNAME}"
+
+
+def session_runs_log_dir(conv_id: str) -> str:
+    """Absolute workspace path of a session's own run logs, deleted with the session."""
+    return f"{session_dir(conv_id)}/{GAIA_RUNTIME_DIRNAME}/{RUNS_DIRNAME}"
 
 
 def is_under_workspace(abs_path: str) -> bool:

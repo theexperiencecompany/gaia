@@ -26,7 +26,7 @@ import importlib.util
 from pathlib import Path
 from types import ModuleType
 
-from facts import repo_relative
+from facts import collect_file_facts, repo_relative
 import pytest
 from routers import collect_router_mounts
 from scan import MapResult, RouteEntry, collect_worker_registry, iter_python_files, scan
@@ -616,3 +616,37 @@ def test_a_model_check_probe_is_not_a_product_entry_point(tmp_path: Path) -> Non
     )
     product = _write(tmp_path, "api/v1/endpoints/ok.py", "x = 1\n")
     assert iter_python_files([tmp_path]) == [product.resolve()]
+
+
+@pytest.mark.parametrize(
+    "registration",
+    [
+        '@router.get("/x")\nasync def handler(): ...\n',
+        '@  router . websocket ("/x")\nasync def handler(ws): ...\n',
+        "@(router.post)\nasync def handler(): ...\n",
+        "async def handler(): ...\nrouter.add_api_route('/x', handler)\n",
+        "async def handler(ws): ...\nrouter.add_api_websocket_route('/x', handler)\n",
+    ],
+)
+def test_no_spelling_of_a_route_is_skipped_unread(registration: str) -> None:
+    """collect_file_facts reads on only in a file whose text can hold a route."""
+    facts = collect_file_facts(Path("x.py"), registration, is_worker_module=False)
+    assert facts is not None
+    assert [handler.name for handler in facts.handlers] == ["handler"]
+
+
+def test_a_file_with_no_route_that_does_not_parse_is_still_reported() -> None:
+    assert collect_file_facts(Path("x.py"), "def broken(:\n", is_worker_module=False) is None
+
+
+@pytest.mark.parametrize(
+    "decorator", ['@(router).get("/x")', '@router \\\n    .get("/x")', '@( router . get )("/x")']
+)
+def test_a_route_is_found_however_its_decorator_is_written(tmp_path: Path, decorator: str) -> None:
+    path = _write(
+        tmp_path,
+        "api/v1/endpoints/x.py",
+        f"from fastapi import APIRouter\n\nrouter = APIRouter()\n\n\n{decorator}\n"
+        "async def read_x():\n    return {}\n",
+    )
+    assert "read_x" in _by_name(_scan([path]))

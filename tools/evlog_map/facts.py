@@ -11,6 +11,7 @@ from __future__ import annotations
 import ast
 from dataclasses import dataclass, field
 from pathlib import Path
+import re
 
 HTTP_METHODS = frozenset({"get", "post", "put", "patch", "delete", "head", "options"})
 # FastAPI's imperative registration — the exact equivalent of the decorators.
@@ -142,6 +143,13 @@ def _route_decorators(func: ast.FunctionDef | ast.AsyncFunctionDef) -> list[tupl
                     path = call.args[0].value
             routes.append((target.attr, path))
     return routes
+
+
+# A decorator or registrar any route needs. Most files spell neither, and only their syntax is read.
+_MAY_ROUTE = re.compile(
+    rf"@[\s(\\]*\w+[\s)\\]*\.[\s\\]*(?:{'|'.join(sorted(HTTP_METHODS))}|websocket)\b"
+    rf"|{'|'.join(sorted(ROUTE_REGISTRARS))}"
+)
 
 
 def _registered_routes(tree: ast.Module) -> dict[str, list[tuple[str, str]]]:
@@ -430,6 +438,8 @@ def collect_file_facts(
         return None
 
     facts = FileFacts(path=path)
+    if not (is_worker_module or voice_entries or _MAY_ROUTE.search(source)):
+        return facts
     facts.router_prefix = mount_prefix + _own_router_prefix(tree)
     log_aliases = _wide_event_log_aliases(tree)
     imperative_routes = _registered_routes(tree)

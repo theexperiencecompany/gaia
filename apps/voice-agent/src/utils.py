@@ -31,6 +31,8 @@ class ParticipantMeta(NamedTuple):
     conversation_id: str | None = None
     voice_id: str | None = None
     backend_url: str | None = None
+    #: What the call's turns say of a temporary chat; None in an ordinary one.
+    temporary: str | None = None
 
 
 def _clean_str(value: object) -> str | None:
@@ -54,6 +56,7 @@ def extract_meta_data(md: str | None) -> ParticipantMeta:
             conversation_id=_clean_str(obj.get("conversationId")),
             voice_id=_clean_str(obj.get("voiceId")),
             backend_url=_clean_str(obj.get("backendUrl")),
+            temporary=_clean_str(obj.get("temporary")),
         )
     except (json.JSONDecodeError, AttributeError, TypeError) as e:
         log.debug(

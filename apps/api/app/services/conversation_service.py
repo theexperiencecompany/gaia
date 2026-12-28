@@ -8,7 +8,7 @@ from fastapi import HTTPException, status
 from psycopg_pool import AsyncConnectionPool
 
 from app.agents.core.graph_builder.checkpointer_manager import get_checkpointer_manager
-from app.constants.chat import ConversationSource
+from app.constants.chat import TEMPORARY_CHAT_TITLE, ConversationSource, TemporaryChat
 from app.constants.error_codes import CONVERSATION_NOT_FOUND
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
@@ -101,6 +101,7 @@ async def create_conversation_service(
     *,
     artifacts_unseeded: bool = False,
     connected_app_grant_id: str | None = None,
+    temporary: TemporaryChat | None = None,
 ) -> CreateConversationResponse:
     if not is_conversation_id(conversation.conversation_id):
         raise InvalidConversationIdError(message="A conversation id must be a uuid")
@@ -110,7 +111,7 @@ async def create_conversation_service(
     document = ConversationDocument(
         user_id=user_id,
         conversation_id=conversation.conversation_id,
-        description=conversation.description,
+        description=TEMPORARY_CHAT_TITLE if temporary else conversation.description,
         system_purpose=conversation.system_purpose,
         is_unread=conversation.is_unread,
         is_onboarding_demo=conversation.is_onboarding_demo,
@@ -118,6 +119,7 @@ async def create_conversation_service(
         createdAt=created_at,
         artifacts_unseeded=artifacts_unseeded,
         connected_app_grant_id=connected_app_grant_id,
+        temporary=temporary,
     )
 
     async def captured() -> None:
@@ -126,6 +128,8 @@ async def create_conversation_service(
             ChatConversationCreated(
                 is_system_generated=document.is_system_generated,
                 is_onboarding_demo=document.is_onboarding_demo,
+                is_temporary=temporary is not None,
+                uses_memory=temporary is TemporaryChat.WITH_MEMORY if temporary else None,
             ),
         )
 

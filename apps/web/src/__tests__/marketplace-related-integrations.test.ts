@@ -7,8 +7,12 @@ import { describe, expect, it } from "vitest";
 import {
   RELATED_INTEGRATIONS_LIMIT,
   relatedIntegrations,
+  similarApps,
 } from "@/features/integrations/lib/relatedIntegrations";
-import type { CommunityIntegration } from "@/features/integrations/types";
+import type {
+  CommunityIntegration,
+  PublicIntegrationResponse,
+} from "@/features/integrations/types";
 
 import MARKETPLACE_CONFIG from "./fixtures/integrations-config.json";
 
@@ -100,4 +104,40 @@ describe("relatedIntegrations", () => {
       RELATED_INTEGRATIONS_LIMIT,
     );
   });
+});
+
+describe("similarApps", () => {
+  const copper: PublicIntegrationResponse = {
+    integrationId: "copper",
+    slug: "copper",
+    name: "Copper",
+    description: "Manage leads.",
+    category: "sales",
+    toolCount: 0,
+    tools: [],
+    connectMethods: [],
+  };
+
+  it("links the API's matches in their order", () => {
+    const similar = ["attio", "pipedrive"].map((id) => ({
+      integrationId: id,
+      slug: id,
+      name: id,
+      description: "",
+      category: "sales",
+    }));
+
+    expect(similarApps({ ...copper, similar }, NATIVE, COMMUNITY)).toEqual(
+      similar,
+    );
+  });
+
+  it.each([{}, { similar: [] }])(
+    "links neighbours when the API has no matches: %j",
+    (answer) => {
+      expect(similarApps({ ...copper, ...answer }, NATIVE, [])).toEqual(
+        relatedIntegrations(copper, NATIVE, []),
+      );
+    },
+  );
 });

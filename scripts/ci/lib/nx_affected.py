@@ -12,8 +12,10 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
+import contextlib
 from dataclasses import dataclass
 import functools
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -64,6 +66,23 @@ DEPLOY_BRANCH = "master"
 # and usercontent-worker:build opens deploy-usercontent-worker.
 SHIPPING_JOBS = frozenset({"web-build"})
 SHIPPED_TASKS = frozenset({"web:build", "usercontent-worker:build"})
+# What the graph's projects and targets are made of; a graph of the same files is read, not rebuilt.
+GRAPH_SOURCES = (
+    "nx.json",
+    ".gitignore",
+    ".nxignore",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "*project.json",
+    "*package.json",
+    "*Dockerfile*",
+    "tools/nx-ci-status/*",
+)
+# `nx reset` removes it with nx's own cache.
+GRAPH_CACHE = REPO_ROOT / ".nx" / "cache" / "gaia-graph"
+GRAPH_KEPT_SECONDS = 24 * 3600
+# Started directly: `pnpm exec` spends a second of CPU before it gets there.
+NX_BIN = REPO_ROOT / "node_modules" / ".bin" / "nx"
 # pnpm records a finished install here; the workspace's nx and its plugins are in it.
 PNPM_INSTALL_MARKER = REPO_ROOT / "node_modules" / ".modules.yaml"
 
@@ -138,7 +157,7 @@ def _nx(*args: str, stdin: str | None = None) -> str:
             "Run: pnpm install --frozen-lockfile"
         )
     done = subprocess.run(
-        ["pnpm", "exec", "nx", *args],
+        [str(NX_BIN), *args],
         input=stdin,
         cwd=REPO_ROOT,
         env={
@@ -207,21 +226,61 @@ class Node(TypedDict):
     data: NodeData
 
 
+def _graph_key() -> str:
+    listed = subprocess.run(
+        ["git", "ls-files", "-z", "-co", "--exclude-standard", "--", *GRAPH_SOURCES],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    digest = hashlib.sha256()
+    for name in sorted(set(listed.split("\0"))):
+        path = REPO_ROOT / name
+        if name and path.is_file():
+            digest.update(f"{name}\0".encode() + hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def _generate_graph(path: Path) -> str:
+    """Have nx write the graph to path, never a pipe its exit can cut, and return what it wrote."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Written beside it and moved: another run may be reading it. nx wants the .json suffix.
+    partial = path.with_name(f"{os.getpid()}.partial.json")
+    _nx("graph", f"--file={partial}")
+    text = partial.read_text()
+    partial.replace(path)
+    return text
+
+
+def _cached_graph() -> str:
+    """Return the graph of the project files as they are, generating it only when they changed."""
+    key = _graph_key()
+    path = GRAPH_CACHE / f"{key}.json"
+    with contextlib.suppress(FileNotFoundError):
+        return path.read_text()
+    text = _generate_graph(path)
+    if _graph_key() != key:
+        # Edited while nx read them: right for this run, but not what the key names.
+        path.unlink(missing_ok=True)
+        return text
+    for old in path.parent.glob("*.json"):
+        # By age, never by key: a run beside this one may be about to read its own.
+        with contextlib.suppress(FileNotFoundError):
+            if time.time() - old.stat().st_mtime > GRAPH_KEPT_SECONDS:
+                old.unlink()
+    return text
+
+
 @functools.cache
 def _graph() -> dict[str, Node]:
-    """Read the project graph's nodes from a file nx writes, never a pipe its exit can cut."""
-    cached = os.environ.get(NX_GRAPH_ENV)
-    if cached:
-        path = Path(cached)
-        if not path.is_file():
-            path.parent.mkdir(parents=True, exist_ok=True)
-            _nx("graph", f"--file={path}")
-        return cast("dict[str, Node]", json.loads(path.read_text())["graph"]["nodes"])
-    with tempfile.TemporaryDirectory() as scratch:
-        graph = Path(scratch) / "graph.json"
-        _nx("graph", f"--file={graph}")
-        nodes = cast("dict[str, Node]", json.loads(graph.read_text())["graph"]["nodes"])
-    return nodes
+    """Read the project graph's nodes: the file CI's detect handed over, else this checkout's own."""
+    handed = os.environ.get(NX_GRAPH_ENV)
+    if handed:
+        text = Path(handed).read_text() if Path(handed).is_file() else _generate_graph(Path(handed))
+    else:
+        text = _cached_graph()
+    return cast("dict[str, Node]", json.loads(text)["graph"]["nodes"])
 
 
 @functools.cache
@@ -419,7 +478,7 @@ def _launch(task: str) -> tuple[list[str], Path, dict[str, str]]:
     spec = _graph()[project]["data"]["targets"][target]
     options = spec.get("options") or {}
     if spec.get("executor") != "nx:run-commands" or not options.keys() <= DIRECT_OPTIONS:
-        argv = ["pnpm", "exec", "nx", "run", task, "--output-style=stream-without-prefixes"]
+        argv = [str(NX_BIN), "run", task, "--output-style=stream-without-prefixes"]
         return argv, REPO_ROOT, {**os.environ, "NX_NO_CLOUD": "true"}
     cwd = REPO_ROOT / options.get("cwd", "")
     above = [cwd, *cwd.parents]
@@ -463,7 +522,7 @@ def _run_many(tasks: list[str], parallel: int, report: OnDone) -> bool:
             part = Path(scratch) / f"{index}.json"
             proc = subprocess.run(
                 [
-                    "pnpm", "exec", "nx", "run-many",
+                    str(NX_BIN), "run-many",
                     "-p", ",".join(projects), "-t", ",".join(targets),
                     # stream: static replays a task's output in one write that process.exit() truncates.
                     f"--parallel={parallel}", "--output-style=stream",

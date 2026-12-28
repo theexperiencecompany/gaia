@@ -100,6 +100,9 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
         todo_id = await conversation_repository.get_todo_id(
             claim.conversation_id, user_id=claim.user_id
         )
+        temporary = await conversation_repository.temporary_kind(
+            claim.conversation_id, user_id=claim.user_id
+        )
         context = await build_turn_context(
             query,
             MessageScope(
@@ -112,6 +115,7 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
                 execution_mode=mode,
                 presence=presence,
                 opens_thread=batch.start == 1,
+                temporary=temporary,
             ),
         )
         user_preferences, writing_style = onboarding_preferences(user.onboarding)
@@ -153,6 +157,7 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
                 workflow_id=fired.workflow.id if fired else None,
                 job=booked.job,
                 presence=presence,
+                temporary=temporary,
             ),
         )
         configurable = cast(AgentConfigurable, config[CONF])

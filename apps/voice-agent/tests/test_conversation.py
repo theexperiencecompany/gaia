@@ -293,6 +293,21 @@ def test_a_spoken_turn_is_sent_as_voice_and_its_reply_is_followed() -> None:
     asyncio.run(scenario())
 
 
+def test_only_the_first_turn_of_a_temporary_call_opens_its_chat() -> None:
+    async def scenario() -> None:
+        conversation = RecordingApi([])
+        conversation.temporary = "without_memory"
+        await conversation.send_turn("hello")
+        await conversation.send_turn("and again")
+        await conversation.aclose()
+        assert [body["temporary"] for _, body in conversation.posts] == [
+            "without_memory",
+            "continue",
+        ]
+
+    asyncio.run(scenario())
+
+
 def test_a_reply_is_spoken_but_shown_only_through_the_events_stream() -> None:
     """Regression: the reply was also sent on the data channel, so the web voice screen showed it twice."""
     sent: list[tuple[str, str]] = []

@@ -20,6 +20,7 @@ import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 from app.config.settings import settings
+from app.constants.chat import TemporaryChat
 from app.db.repositories.short_links import short_link_repository
 from app.models.chat_models import (
     BatchSyncRequest,
@@ -165,6 +166,34 @@ class TestCreateConversationService:
                 test_user,
             )
         assert exc_info.value.status_code == 409
+
+    @pytest.mark.parametrize(
+        ("kind", "uses_memory"),
+        [(TemporaryChat.WITH_MEMORY, True), (TemporaryChat.WITHOUT_MEMORY, False)],
+    )
+    async def test_a_temporary_chat_is_stored_and_counted_as_one(
+        self, mock_repo, test_user, kind: TemporaryChat, uses_memory: bool
+    ):
+        mock_repo.create.return_value = _document()
+        conversation = ConversationModel(
+            conversation_id=NEW_CHAT, description="My secret", source=ConversationSource.WEB
+        )
+
+        with patch("app.services.conversation_service.capture") as mock_capture:
+            await create_conversation_service(conversation, test_user, temporary=kind)
+
+        stored = mock_repo.create.await_args.args[0]
+        assert (stored.temporary, stored.description) == (kind, "Temporary chat")
+        assert stored.listed is False
+        mock_capture.assert_called_once_with(
+            UserId(USER_ID),
+            ChatConversationCreated(
+                is_system_generated=False,
+                is_onboarding_demo=False,
+                is_temporary=True,
+                uses_memory=uses_memory,
+            ),
+        )
 
     @pytest.mark.parametrize(
         "conversation_id", ["e", "conv_abc", f"executor_{NEW_CHAT}", f"spawn_{NEW_CHAT}_call"]

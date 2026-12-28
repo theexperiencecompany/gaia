@@ -8,7 +8,7 @@ class MessageFeedbackRequest(BaseModel):
 
 
 class MessageFeedbackResponse(BaseModel):
-    """`scored=False` with `reason="langfuse_disabled"` is a successful ack."""
+    """`scored=False` with a `reason` (langfuse_disabled, temporary_chat) is a successful ack."""
 
     status: str = "ok"
     scored: bool

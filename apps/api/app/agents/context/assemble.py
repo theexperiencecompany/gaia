@@ -25,6 +25,7 @@ from app.agents.context.text import (
     STABLE_SECTION_JOIN,
     VOLATILE_SECTION_JOIN,
 )
+from app.constants.chat import TemporaryChat
 from app.constants.log_tags import LogTag
 from app.services.latency_metrics import (
     observe_context_assemble,
@@ -80,14 +81,20 @@ async def _render_section(section: Section, ctx: SectionContext) -> tuple[Sectio
             observe_context_assemble(elapsed(), stage=f"section:{section.id}")
 
 
+def _sections_of(ctx: SectionContext, slot: PromptSlot) -> list[Section]:
+    """Return the run's sections in slot; a temporary chat with memories off gets none that remember the user."""
+    forgets = ctx.temporary is TemporaryChat.WITHOUT_MEMORY
+    return [s for s in sections_for(ctx.tier, slot) if not (forgets and s.remembered)]
+
+
 async def _gather_sections(ctx: SectionContext) -> AssembledContext:
     """Gather every section that applies to ctx.tier and slot the results.
 
     A section that fails returns "" rather than raising (see
     fetchers), so a degraded context never costs the user their turn.
     """
-    stable_sections = sections_for(ctx.tier, PromptSlot.DYNAMIC_STABLE)
-    volatile_sections = sections_for(ctx.tier, PromptSlot.MEMORY_RECALL)
+    stable_sections = _sections_of(ctx, PromptSlot.DYNAMIC_STABLE)
+    volatile_sections = _sections_of(ctx, PromptSlot.MEMORY_RECALL)
 
     with span() as elapsed_total:
         try:

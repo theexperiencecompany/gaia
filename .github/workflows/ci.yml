@@ -397,11 +397,13 @@ jobs:
       # Negated: `cond && '' || x` is always x, since '' is falsy in an expression.
       NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
       # gitleaks scans the pushed commits on a push (audit.sh secrets).
       PUSH_BEFORE_SHA: ${{ github.event.before }}
     timeout-minutes: 10
     permissions:
       contents: read
+      pull-requests: read # baseline-growth verifies org-member APPROVED reviews on baselines/ignores
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -822,11 +824,6 @@ jobs:
               go-version-file: tools/gaia-connect/go.mod
               cache: ${{ github.ref == 'refs/heads/master' }}
               cache-dependency-path: tools/gaia-connect/go.sum
-
-      # Needs uv on PATH from the parallel setup-python-test-env step above.
-      - name: Install vulture for dead-code
-        if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-mixed'], 'ci:dead-code')
-        run: uv tool install vulture
 
       # Every check detect picked for this job, through nx (tools/ci/project.json and
       # the code projects' targets); a failed check's status is posted as it fails.

@@ -7,7 +7,8 @@ from time import monotonic
 
 import composio_client
 
-from app.config.oauth_config import MCP_DIRECTORY, all_integrations
+from app.config.oauth_config import MCP_DIRECTORY, all_integrations, get_integration_by_id
+from app.config.similar_apps import similar_app_ids
 from app.constants.integrations import MANAGED_BY_COMPOSIO, IntegrationCategory
 from app.constants.log_tags import LogTag
 from app.constants.providers import CredentialProviderName
@@ -19,6 +20,7 @@ from app.schemas.integrations.responses import (
     AddableAppCategory,
     AddableAppsResponse,
     MyIntegrationItem,
+    SimilarApp,
 )
 from app.services.composio.toolkit_catalog import (
     addable_without_credentials,
@@ -212,3 +214,24 @@ async def app_at_page(page_slug: str) -> AddableApp | None:
     if server is not None:
         return directory_app(server)
     return next((a for a in await _composio_catalog() if _page_slug(a.slug) == page_slug), None)
+
+
+async def apps_like(integration_id: str) -> list[SimilarApp]:
+    """Return the apps that do a similar job, closest first; one this instance cannot offer is left out."""
+    ids = similar_app_ids().get(integration_id, ())
+    if not ids:
+        return []
+    composio = {app.slug: app.item for app in await _composio_apps()}
+    similar = [get_integration_by_id(app_id) or composio.get(app_id) for app_id in ids]
+    return [
+        SimilarApp(
+            integration_id=app.id,
+            slug=app.id,
+            name=app.name,
+            description=app.description,
+            category=app.category,
+            icon_url=app.icon_url,
+        )
+        for app in similar
+        if app is not None
+    ]
