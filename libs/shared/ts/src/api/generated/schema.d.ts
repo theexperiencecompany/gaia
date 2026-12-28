@@ -12936,6 +12936,7 @@ export interface components {
         };
         /**
          * FieldInput
+         * @description How the connect form asks for a credential field.
          * @enum {string}
          */
         FieldInput: "secret" | "text" | "file";

@@ -13169,6 +13169,7 @@
         "type": "object"
       },
       "FieldInput": {
+        "description": "How the connect form asks for a credential field.",
         "enum": [
           "secret",
           "text",

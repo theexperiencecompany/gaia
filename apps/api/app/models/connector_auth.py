@@ -44,11 +44,15 @@ class InvalidConnectorKeyError(ValueError):
 
 
 class AuthKind(StrEnum):
+    """How a connector signs in: with keys the user enters, or the CLI's own login."""
+
     KEY = "key"
     CLI_LOGIN = "cli_login"
 
 
 class FieldInput(StrEnum):
+    """How the connect form asks for a credential field."""
+
     # A password field, scrubbed from every call's output.
     SECRET = "secret"  # nosec B105 -- the name of a field kind, not a value
     # A plain value such as a region or an account id: shown as typed, never scrubbed.
@@ -122,7 +126,8 @@ class BasicAuth(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     username: str = Field(max_length=200)
-    password: str = Field(max_length=200)
+    # blank by default: many APIs take the key as the username alone
+    password: str = Field(default="", max_length=200)
 
 
 class KeyAuth(BaseModel):
@@ -187,6 +192,7 @@ class KeyAuth(BaseModel):
         return bool(self.headers or self.query or self.basic)
 
     def templates(self) -> list[str]:
+        """Collect every template a field's value can be written into."""
         basic = [self.basic.username, self.basic.password] if self.basic else []
         return [
             *self.env.values(),
@@ -197,6 +203,7 @@ class KeyAuth(BaseModel):
         ]
 
     def used_values(self) -> set[str]:
+        """Name the values the templates ask for."""
         return {value for template in self.templates() for value in template_values(template)}
 
     @field_validator("token_url")
@@ -222,6 +229,7 @@ class KeyAuth(BaseModel):
         return self
 
     def value_names(self) -> set[str]:
+        """Name every field the user enters."""
         return {f.name for f in self.fields}
 
     def secret_names(self) -> set[str]:
