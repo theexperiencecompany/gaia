@@ -39,7 +39,7 @@ from pathlib import Path
 import sys
 from typing import Literal
 
-from _common import iter_python_files
+from _common import iter_python_files, walk
 from _ratchet import REPO_ROOT, RatchetRule, run_ratchet
 
 RULE = "typed-boundaries"
@@ -154,7 +154,7 @@ _BASELINE_HEADER = """\
 
 def _is_loose(annotation: ast.expr) -> bool:
     """``Any`` anywhere, or a bare ``dict``/``Dict`` (``dict[str, int]`` is a shape)."""
-    for node in ast.walk(annotation):
+    for node in walk(annotation):
         if isinstance(node, ast.Name) and node.id == "Any":
             return True
         if isinstance(node, ast.Attribute) and node.attr == "Any":
@@ -164,18 +164,18 @@ def _is_loose(annotation: ast.expr) -> bool:
 
 def _has_bare_dict(annotation: ast.expr) -> bool:
     subscripted: set[int] = set()
-    for node in ast.walk(annotation):
+    for node in walk(annotation):
         if isinstance(node, ast.Subscript):
             subscripted.add(id(node.value))
     return any(
         isinstance(node, ast.Name) and node.id in ("dict", "Dict") and id(node) not in subscripted
-        for node in ast.walk(annotation)
+        for node in walk(annotation)
     )
 
 
 def _loose_annotations(tree: ast.AST) -> list[int]:
     lines: list[int] = []
-    for node in ast.walk(tree):
+    for node in walk(tree):
         if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
             continue
         args = node.args
@@ -229,7 +229,7 @@ def _decorator_ids(tree: ast.AST) -> set[int]:
     """``@router.get("/path")`` is a route registration, not a read."""
     return {
         id(decorator)
-        for node in ast.walk(tree)
+        for node in walk(tree)
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
         for decorator in node.decorator_list
     }
@@ -238,12 +238,12 @@ def _decorator_ids(tree: ast.AST) -> set[int]:
 def _annotation_ids(tree: ast.AST) -> set[int]:
     """Every node inside a type annotation: ``list["Group"]`` names a type, it reads no key."""
     annotations: list[ast.expr] = []
-    for node in ast.walk(tree):
+    for node in walk(tree):
         if isinstance(node, ast.AnnAssign | ast.arg) and node.annotation is not None:
             annotations.append(node.annotation)
         elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.returns is not None:
             annotations.append(node.returns)
-    return {id(inner) for annotation in annotations for inner in ast.walk(annotation)}
+    return {id(inner) for annotation in annotations for inner in walk(annotation)}
 
 
 def _union_arms(annotation: ast.expr) -> list[ast.expr]:
@@ -302,7 +302,7 @@ def _next_typeddicts(
 
 def typeddict_names(trees: list[ast.AST]) -> set[str]:
     """Every TypedDict class name in ``trees``, subclasses and union aliases included, plus the external ones."""
-    classes = [node for tree in trees for node in ast.walk(tree) if isinstance(node, ast.ClassDef)]
+    classes = [node for tree in trees for node in walk(tree) if isinstance(node, ast.ClassDef)]
     names: set[str] = {"TypedDict", *EXTERNAL_TYPEDDICTS, *_imported_external_typeddicts(trees)}
     while found := _next_typeddicts(trees, classes, names):
         names.update(found)
@@ -339,7 +339,7 @@ def _typeddict_bound_typevars(tree: ast.Module, typeddicts: set[str]) -> set[str
     }
     other = {
         name
-        for name, bound in _typevar_bounds(ast.walk(tree))
+        for name, bound in _typevar_bounds(walk(tree))
         if bound is None or _base_name(bound) not in typeddicts
     }
     return typed - other
@@ -350,7 +350,7 @@ def _imported_external_typeddicts(trees: list[ast.AST]) -> set[str]:
     return {
         alias.asname or alias.name
         for tree in trees
-        for node in ast.walk(tree)
+        for node in walk(tree)
         if isinstance(node, ast.ImportFrom) and node.module
         for alias in node.names
         if f"{node.module}.{alias.name}" in EXTERNAL_TYPEDDICT_PATHS
@@ -368,7 +368,7 @@ def _base_name(base: ast.AST) -> str:
 
 
 def _names_typeddict(annotation: ast.expr, typeddicts: set[str]) -> bool:
-    return any(_base_name(node) in typeddicts for node in ast.walk(annotation))
+    return any(_base_name(node) in typeddicts for node in walk(annotation))
 
 
 # Comprehensions are scopes too (Python 3): a target bound in one never rebinds a sibling's.
@@ -564,7 +564,7 @@ def _string_key_reads(tree: ast.AST, typeddicts: set[str]) -> list[int]:
     typed_receivers = _typed_receivers(tree, typeddicts, set(), {})
     return [
         node.lineno
-        for node in ast.walk(tree)
+        for node in walk(tree)
         if isinstance(node, ast.Call | ast.Subscript)
         and id(node) not in typed_receivers
         and id(node) not in annotations
@@ -616,7 +616,7 @@ def _extract_typeddict_clues(
                 ]
                 if arms and all(isinstance(arm, ast.Name | ast.Attribute) for arm in arms):
                     aliases.append((node.targets[0].id, [_base_name(arm) for arm in arms]))
-        for node in ast.walk(tree):
+        for node in walk(tree):
             if isinstance(node, ast.ClassDef):
                 classes.append((node.name, [_base_name(b) for b in node.bases]))
             elif isinstance(node, ast.ImportFrom) and node.module:

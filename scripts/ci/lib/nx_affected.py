@@ -97,6 +97,9 @@ class Check:
     # A whole CI job (no check of its own): how to run it on a developer's machine, or why not.
     local: str | None = None
     why_not_local: str | None = None
+    # A whole test suite reached by nearly every change: a push runs it only when a changed
+    # path starts with one of these (its own code); CI runs it whenever nx reaches it.
+    local_paths: tuple[str, ...] = ()
 
     def runs_on(self, event: str, branch: str | None) -> bool:
         """Say whether it runs on this event and branch."""
@@ -166,6 +169,7 @@ class CiMetadata(TypedDict, total=False):
     shares: str
     local: str
     why_not_local: str
+    local_paths: list[str]
 
 
 class TargetMetadata(TypedDict, total=False):
@@ -243,6 +247,7 @@ def checks() -> dict[str, Check]:
                 command=spec.get("executor") != "nx:noop",
                 local=ci.get("local"),
                 why_not_local=ci.get("why_not_local"),
+                local_paths=tuple(ci.get("local_paths", ())),
             )
     return found
 

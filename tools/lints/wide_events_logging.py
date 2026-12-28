@@ -34,7 +34,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from _common import Violation, parse_module
+from _common import Violation, parse_module, walk
 
 RULE = "wide-events-logging"
 WHY = (
@@ -84,7 +84,7 @@ ALLOWLIST_SUFFIXES: tuple[str, ...] = (
 
 def _banned_import_lines(tree: ast.Module) -> list[tuple[int, str]]:
     hits: list[tuple[int, str]] = []
-    for node in ast.walk(tree):
+    for node in walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 root = alias.name.split(".")[0]
@@ -103,7 +103,7 @@ def _wide_event_log_aliases(tree: ast.Module) -> frozenset[str]:
     """Names the wide-event facade is imported as (``log``, or an alias)."""
     aliases = {
         alias.asname or alias.name
-        for node in ast.walk(tree)
+        for node in walk(tree)
         if isinstance(node, ast.ImportFrom) and node.module == _WIDE_EVENTS_MODULE
         for alias in node.names
         if alias.name == "log"
@@ -116,7 +116,7 @@ def _reserved_key_calls(tree: ast.Module) -> list[tuple[int, str]]:
     if not aliases:
         return []
     hits: list[tuple[int, str]] = []
-    for node in ast.walk(tree):
+    for node in walk(tree):
         if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
             continue
         func = node.func
@@ -160,7 +160,7 @@ def _interpolated_message_calls(tree: ast.Module) -> list[tuple[int, str]]:
     if not aliases:
         return []
     hits: list[tuple[int, str]] = []
-    for node in ast.walk(tree):
+    for node in walk(tree):
         if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
             continue
         func = node.func

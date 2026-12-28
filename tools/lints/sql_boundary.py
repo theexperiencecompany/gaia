@@ -18,7 +18,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from _common import Violation, app_relative, parse_module
+from _common import Violation, app_relative, parse_module, walk
 
 RULE = "sql-boundary"
 WHY = "SQL, sessions and connections live in app/db/; services reach Postgres through repositories and a unit of work"
@@ -59,7 +59,7 @@ SQL_BOUNDARY_ALLOWLIST: frozenset[str] = frozenset(
 
 def _offending_imports(tree: ast.Module) -> list[tuple[int, str]]:
     hits: list[tuple[int, str]] = []
-    for node in ast.walk(tree):
+    for node in walk(tree):
         if isinstance(node, ast.Import):
             hits.extend(
                 (node.lineno, f"import {alias.name}")

@@ -21,7 +21,7 @@ from pathlib import Path
 import re
 
 from _call_index import CallIndex, Function, Module
-from _common import Violation, app_relative
+from _common import Violation, app_relative, walk
 from _write_paths import (
     EMPTY,
     SLOW,
@@ -118,7 +118,7 @@ _WRITE_SQL = re.compile(r"\b(INSERT|UPDATE|DELETE)\b", re.IGNORECASE)
 
 def _builds_write(method: ast.AST, module: Module, index: CallIndex, depth: int = 0) -> bool:
     """Whether method builds an INSERT, UPDATE or DELETE, itself or through a db-layer helper function."""
-    for node in ast.walk(method):
+    for node in walk(method):
         if not isinstance(node, ast.Call):
             continue
         func = node.func
@@ -164,7 +164,7 @@ def _is_sql_builder(name: str, module: Module) -> bool:
 def _self_calls(method: ast.AST) -> set[str]:
     return {
         node.func.attr
-        for node in ast.walk(method)
+        for node in walk(method)
         if isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)
         and isinstance(node.func.value, ast.Name)
@@ -459,14 +459,14 @@ def _slow_handles(index: CallIndex, module: Module, function: Function) -> set[s
     """Names bound to a client of a slow package: calls on them leave the process."""
 
     def slow(expr: ast.AST) -> bool:
-        for node in ast.walk(expr):
+        for node in walk(expr):
             if isinstance(node, ast.Name) and (target := index.name_in(module, node.id)):
                 if _is_slow_package(target):
                     return True
         return False
 
     handles: set[str] = set()
-    for node in ast.walk(function.node):
+    for node in walk(function.node):
         if isinstance(node, ast.Assign) and slow(node.value):
             handles |= {t.id for t in node.targets if isinstance(t, ast.Name)}
         elif isinstance(node, ast.With | ast.AsyncWith):
@@ -483,7 +483,7 @@ def _local_classes(index: CallIndex, module: Module, function: Function) -> dict
     for arg in [*args.posonlyargs, *args.args, *args.kwonlyargs]:
         if (cls := index.class_of(module, arg.annotation)) is not None:
             out[arg.arg] = cls
-    for node in ast.walk(function.node):
+    for node in walk(function.node):
         if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
             if (cls := index.class_of(module, node.annotation)) is not None:
                 out[node.target.id] = cls

@@ -151,3 +151,9 @@ def test_no_hook_runs_a_program_out_of_an_install_directory(
     assert not [part for part in Path(*program).parts if part in INSTALL_DIRS], (
         f"{name} runs {program[0]}: use `uv run` (Python) or `pnpm exec` (Node) instead"
     )
+
+
+@pytest.mark.parametrize(("name", "hook"), [pytest.param(*h, id=h[0]) for h in _all_hooks()])
+def test_no_hook_runs_a_check_that_gates_nothing(name: str, hook: dict[str, object]) -> None:
+    """Regression: the import-cost report took 125 s of a commit and could not fail it."""
+    assert "--report" not in shlex.split(str(hook.get("entry", ""))), name

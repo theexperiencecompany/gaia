@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from _app_tree import parse_app
+from _common import walk
 
 FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
 
@@ -57,7 +58,7 @@ def _absolute(module: Module, node: ast.ImportFrom) -> str:
 
 
 def _record_imports(module: Module) -> None:
-    for node in ast.walk(module.tree):
+    for node in walk(module.tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.asname:
@@ -75,7 +76,7 @@ def _record_function(
     module: Module, node: FunctionNode, prefix: str, cls: str | None, parent: Function | None
 ) -> Function:
     function = Function(module.name, f"{prefix}{node.name}", node, cls, parent)
-    for child in ast.walk(node):
+    for child in walk(node):
         if (
             child is not node
             and isinstance(child, FunctionNode)
@@ -93,7 +94,7 @@ def _instance_attributes(cls: ast.ClassDef) -> dict[str, ast.expr]:
         if not isinstance(method, FunctionNode):
             continue
         params = {a.arg: a.annotation for a in method.args.args if a.annotation is not None}
-        for node in ast.walk(method):
+        for node in walk(method):
             if not isinstance(node, ast.Assign | ast.AnnAssign):
                 continue
             if isinstance(node.value, ast.Call):

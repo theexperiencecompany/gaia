@@ -10,13 +10,15 @@ no third-party deps — so the checks stay fast and runnable on a bare CI runner
 from __future__ import annotations
 
 import ast
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
+from itertools import chain
 import os
 from pathlib import Path
 import re
 import sys
 import tomllib
+from typing import cast
 
 # Directory/segment names that never contain enforceable app code.
 _SKIP_SEGMENTS = ("__pycache__", "/tests/", "/migrations/", "/alembic/", "/.venv/")
@@ -67,6 +69,32 @@ def parse_module(path: Path) -> ast.Module:
 def read_module(path: Path) -> ast.Module:
     """Return a file's tree without keeping it: the test files' trees together take 1 GB."""
     return _TREES.get(path) or _parse(path)
+
+
+#: The nodes most rules walk again and again: a whole file, a function, a class.
+_REWALKED = (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+
+
+def walk(root: ast.AST) -> Iterator[ast.AST]:
+    """Yield a node and all under it in ast.walk's order; the list is kept for a file, function or class.
+
+    The rules walk one file's tree about 20 times, and ast.walk was half of their CPU.
+    """
+    kept = cast("list[ast.AST] | None", getattr(root, "_under", None))
+    if kept is None:
+        nodes = [root]
+        for node in nodes:  # grows as it is read: breadth first, as ast.walk
+            for name in node._fields:
+                value = getattr(node, name, None)
+                if isinstance(value, list):
+                    nodes.extend(item for item in value if isinstance(item, ast.AST))
+                elif isinstance(value, ast.AST):
+                    nodes.append(value)
+        # Without the root: a list that held its own owner would need the garbage collector.
+        kept = nodes[1:]
+        if isinstance(root, _REWALKED):
+            vars(root)["_under"] = kept
+    return chain((root,), kept)
 
 
 def find_repo_root(files: Sequence[Path]) -> Path | None:

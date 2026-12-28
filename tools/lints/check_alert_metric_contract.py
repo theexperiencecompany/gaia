@@ -34,7 +34,7 @@ from pathlib import Path
 import re
 import sys
 
-from _common import Violation, iter_python_files, report_rule
+from _common import Violation, iter_python_files, report_rule, walk
 import promql_parser
 
 _HERE = Path(__file__).resolve().parent
@@ -174,7 +174,7 @@ def _imports(tree: ast.Module, module: str, is_package: bool) -> dict[str, Symbo
     """Map each imported local name to (module, attribute); a module import has attribute ''."""
     package = module.split(".") if is_package else module.split(".")[:-1]
     found: dict[str, Symbol] = {}
-    for node in ast.walk(tree):
+    for node in walk(tree):
         if isinstance(node, ast.ImportFrom):
             base = package[: len(package) - node.level + 1] if node.level else []
             source = ".".join([*base, *(node.module.split(".") if node.module else [])])
@@ -260,12 +260,12 @@ class _Program:
         in_function: set[int] = set()
         for name, function in _functions(module.tree):
             scope = _Scope(references=set(), records=set())
-            for node in ast.walk(function):
+            for node in walk(function):
                 in_function.add(id(node))
                 self._visit(module, node, scope)
             module.scopes[name] = scope
         outside = _Scope(references=set(), records=set())
-        for node in ast.walk(module.tree):
+        for node in walk(module.tree):
             if id(node) not in in_function:
                 self._visit(module, node, outside)
         module.toplevel = outside.references

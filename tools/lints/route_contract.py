@@ -17,7 +17,7 @@ import ast
 from collections.abc import Iterator
 from pathlib import Path
 
-from _common import Violation, parse_module
+from _common import Violation, parse_module, walk
 
 RULE = "route-contract"
 WHY = "handlers with no log.set emit a request with no wide-event context (blind in Loki/Grafana)"
@@ -82,7 +82,7 @@ def check(files: list[Path]) -> list[Violation]:
         if "/api/v1/endpoints/" not in path.as_posix():
             continue
         tree = parse_module(path)
-        for node in ast.walk(tree):
+        for node in walk(tree):
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
             methods = _route_methods(node)

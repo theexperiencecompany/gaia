@@ -46,7 +46,7 @@ from pathlib import Path
 import re
 from typing import NamedTuple, TypedDict, TypeGuard, cast
 
-from _common import Violation, find_repo_root, parse_module, read_module, ruff_exempt_files
+from _common import Violation, find_repo_root, parse_module, read_module, ruff_exempt_files, walk
 
 Documented = ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef
 
@@ -205,7 +205,7 @@ def _scan(tree: ast.Module) -> _Module:
     classes: dict[str, list[str]] = {}
     imports: dict[str, tuple[str, str]] = {}
     module_aliases: dict[str, str] = {}
-    for node in ast.walk(tree):
+    for node in walk(tree):
         if isinstance(node, ast.ClassDef):
             classes[node.name] = [_base_ref(base) for base in node.bases]
         elif isinstance(node, ast.ImportFrom) and node.module:
@@ -313,7 +313,7 @@ def _module_signals_and_docs(tree: ast.AST) -> tuple[_ModuleSignals, list[Docume
     reads_own_doc = False
     refs: set[str] = set()
     documents: list[Documented] = []
-    for node in ast.walk(tree):
+    for node in walk(tree):
         if isinstance(node, Documented):
             documents.append(node)
         if isinstance(node, ast.Name) and node.id == "__doc__" and isinstance(node.ctx, ast.Load):

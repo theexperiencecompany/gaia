@@ -31,7 +31,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from _common import Violation, parse_module
+from _common import Violation, parse_module, walk
 
 RULE = "no-silent-fallback"
 WHY = (
@@ -81,7 +81,7 @@ def _is_broad(handler: ast.ExceptHandler) -> bool:
 
 def _reports_or_reraises(handler: ast.ExceptHandler) -> bool:
     """Return True when the handler makes the failure observable to someone."""
-    for node in ast.walk(handler):
+    for node in walk(handler):
         if isinstance(node, ast.Raise):
             return True
         if isinstance(node, ast.Call):
@@ -97,7 +97,7 @@ def _reports_or_reraises(handler: ast.ExceptHandler) -> bool:
 
 def _empty_substitute(handler: ast.ExceptHandler) -> str | None:
     """Describe the falsy stand-in this handler hands back, if any."""
-    for node in ast.walk(handler):
+    for node in walk(handler):
         if isinstance(node, ast.Return):
             value = node.value
             if value is None:
@@ -122,7 +122,7 @@ def check(files: list[Path]) -> list[Violation]:
     violations: list[Violation] = []
     for path in files:
         tree = parse_module(path)
-        for node in ast.walk(tree):
+        for node in walk(tree):
             if (
                 not isinstance(node, ast.ExceptHandler)
                 or not _is_broad(node)

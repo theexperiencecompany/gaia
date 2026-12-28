@@ -7,9 +7,12 @@ same nx answer CI's detect publishes and runs the same tasks the same way
 (nx_affected.run), so local and CI cannot disagree. A check whose target has no
 command (a workflow step that needs a live secret) stays CI's and is listed as such.
 
+A check that passed on these exact changes is not run again (lib/local_passes.py), and a test
+suite nearly every change reaches runs only when its own code changed (metadata.ci.local_paths).
+
 Usage:
   mise ci:local [--json] [--all] [--only a,b] [--skip a,b] [--with-heavy]
-              [--list] [--dry-run] [--base REF]
+              [--fresh] [--list] [--dry-run] [--base REF]
 
 Exit codes: 0 = every check that ran passed; 1 = a check failed;
             2 = bad usage, or nx could not run a check (not a code verdict).
@@ -27,7 +30,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
-from lib import nx_affected
+from lib import local_passes, nx_affected
 
 SCHEMA_VERSION = 2
 LOG_ROOT = "verify-logs"
@@ -128,6 +131,9 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--with-heavy", action="store_true", help=f"include {', '.join(sorted(HEAVY_JOBS))}"
     )
+    parser.add_argument(
+        "--fresh", action="store_true", help="run checks that already passed on these changes too"
+    )
     parser.add_argument("--list", action="store_true", help="print every check and exit")
     parser.add_argument("--dry-run", action="store_true", help="show the plan; run nothing")
     parser.add_argument("--base", help="git ref to diff against (default: PR base, origin/master)")
@@ -162,10 +168,15 @@ def whole_job_lanes() -> dict[str, str]:
     return dict(sorted(lanes.items()))
 
 
+def _own_code_changed(parts: list[nx_affected.Check], files: list[str]) -> bool:
+    return any(not p.local_paths or any(f.startswith(p.local_paths) for f in files) for p in parts)
+
+
 def plan(
     known: dict[str, list[nx_affected.Check]],
     affected: set[str] | None,
     args: argparse.Namespace,
+    files: list[str],
 ) -> tuple[dict[str, list[str]], dict[str, str]]:
     """Each check to run and its tasks, and each check left out with why."""
     only = _names(args.only, "--only", known)
@@ -182,9 +193,20 @@ def plan(
             left_out[name] = "heavy (--with-heavy)"
         elif not tasks:
             left_out[name] = "unchanged"
+        elif not (only or args.all or args.with_heavy or _own_code_changed(parts, files)):
+            left_out[name] = f"its own code is unchanged, CI runs it (--only {name})"
         else:
             run[name] = tasks
     return run, left_out
+
+
+def leave_out_passed(
+    to_run: dict[str, list[str]], left_out: dict[str, str], passes: local_passes.Passes
+) -> None:
+    """Move every check that already passed on exactly these changes from to_run to left_out."""
+    for name in [n for n, tasks in to_run.items() if all(map(passes.recorded, tasks))]:
+        del to_run[name]
+        left_out[name] = "already passed on these changes (--fresh runs it)"
 
 
 def select_changes(files: list[str], args: argparse.Namespace) -> nx_affected.Selection:
@@ -251,6 +273,27 @@ def print_summary(report: list[dict[str, object]], counts: dict[str, int], logs:
         print(f"NEXT: fix them, then: mise ci:local --only {','.join(failing)}")
 
 
+def hand_off(
+    selection: nx_affected.Selection, base: str, log_dir: Path, *, whole_tree: bool
+) -> None:
+    """Export what detect hands a CI job (JOB_TASKS, …, and the task-files file), from the same nx answer."""
+    detected = nx_affected.outputs(selection, LOCAL_EVENTS[0], None)
+    os.environ.update({key.upper(): value for key, value in detected.items()})
+    scoped = (
+        dict.fromkeys(nx_affected.checks(), nx_affected.FULL_SCAN)
+        if whole_tree
+        else nx_affected.task_files(selection)
+    )
+    task_files = log_dir / "task-files.json"
+    task_files.write_text(json.dumps(scoped))
+    os.environ[nx_affected.TASK_FILES_ENV] = str(task_files)
+    # changes.sh resolves its base before it reads the map, and defaults to master.
+    os.environ["GAIA_PR_BASE"] = base
+    # This run's verdicts, as a CI job's go to its own RUNNER_TEMP: never the checkout's
+    # shared verify-logs/verdicts, which a harness test running beside them watches.
+    os.environ["GAIA_VERDICT_DIR"] = str(log_dir / "verdicts")
+
+
 def main() -> int:
     args = _parse_args()
     root = Path(_git(Path.cwd(), "rev-parse", "--show-toplevel").stdout.strip() or ".")
@@ -268,7 +311,10 @@ def main() -> int:
     # --only plans without nx, so a dry run never asks it; a real run still hands each check its files.
     selection = None if args.only else select_changes(files, args)
     affected = None if args.all or selection is None else set(selection.tasks)
-    to_run, left_out = plan(known, affected, args)
+    to_run, left_out = plan(known, affected, args, files)
+    passes = local_passes.Passes.of(root, base, selection.tasks if selection else {})
+    if not (args.fresh or args.only or args.all):
+        leave_out_passed(to_run, left_out, passes)
     say(f"ci:local: base={base} changed_files={len(files)} checks={len(to_run)} of {len(known)}")
     for name, why in left_out.items():
         say(f"  - {name}: {why}")
@@ -283,28 +329,17 @@ def main() -> int:
     t0 = time.monotonic()
     log_dir = root / LOG_ROOT / (started_at.strftime("%Y%m%d-%H%M%S") + f"-{os.getpid()}")
     log_dir.mkdir(parents=True, exist_ok=True)
-    # What detect hands a CI job (JOB_TASKS, …, and the task-files file), from the same nx answer.
-    detected = nx_affected.outputs(selection, LOCAL_EVENTS[0], None)
-    os.environ.update({key.upper(): value for key, value in detected.items()})
-    scoped = (
-        dict.fromkeys(nx_affected.checks(), nx_affected.FULL_SCAN)
-        if args.all
-        else nx_affected.task_files(selection)
-    )
-    task_files = log_dir / "task-files.json"
-    task_files.write_text(json.dumps(scoped))
-    os.environ[nx_affected.TASK_FILES_ENV] = str(task_files)
-    # changes.sh resolves its base before it reads the map, and defaults to master.
-    os.environ["GAIA_PR_BASE"] = base
-    # This run's verdicts, as a CI job's go to its own RUNNER_TEMP: never the checkout's
-    # shared verify-logs/verdicts, which a harness test running beside them watches.
-    os.environ["GAIA_VERDICT_DIR"] = str(log_dir / "verdicts")
+    hand_off(selection, base, log_dir, whole_tree=args.all)
     tasks = [task for check_tasks in to_run.values() for task in check_tasks]
     results: dict[str, nx_affected.TaskResult] = {}
 
     def on_done(task: str, result: nx_affected.TaskResult) -> None:
         results[task] = result
-        say(f"  {'pass' if result['status'] in nx_affected.PASSED else 'FAIL':5} {task}")
+        if result["status"] in nx_affected.PASSED:
+            passes.record(task)
+        verdict = "pass" if result["status"] in nx_affected.PASSED else "FAIL"
+        took = f"{result['seconds']:6.1f}s" if "seconds" in result else " " * 7
+        say(f"  {verdict:5} {took} {task}")
 
     nx_affected.run(tasks, _nx_parallel(root), on_done)
 

@@ -31,6 +31,7 @@
       ],
       "metadata": {
         "ci": {
+          "local_paths": ["verification/"],
           "job": "verify-python",
           "check": "protocol-models",
           "shares": "test-services",

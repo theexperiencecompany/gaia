@@ -25,7 +25,7 @@ from pathlib import Path
 import re
 import tokenize
 
-from _common import Violation
+from _common import Violation, walk
 
 RULE = "mutation-pragmas"
 WHY = "mutmut ignores a no-mutate pragma in these places, so the mutant it names survives"
@@ -84,14 +84,11 @@ def _keyword_value_mutates_nothing(code: str) -> bool:
     except SyntaxError:
         return False
     in_fstrings = {
-        id(part)
-        for node in ast.walk(value)
-        if isinstance(node, ast.JoinedStr)
-        for part in node.values
+        id(part) for node in walk(value) if isinstance(node, ast.JoinedStr) for part in node.values
     }
     return not any(
         isinstance(node, _MUTATED) and not (isinstance(node, ast.Constant) and node.value is None)
-        for node in ast.walk(value)
+        for node in walk(value)
         if id(node) not in in_fstrings
     )
 

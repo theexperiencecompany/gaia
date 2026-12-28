@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import cast
 
 from _app_tree import parse_app
-from _common import app_relative
+from _common import app_relative, walk
 
 _TABLES_DIR = "db/tables/"
 _MODELS_DIR = "models/"
@@ -147,7 +147,7 @@ def load(root: Path) -> SchemaIndex:
     index = SchemaIndex(root=root)
     for path, tree in parse_app(root).items():
         index.trees[path] = tree
-        for node in ast.walk(tree):
+        for node in walk(tree):
             if isinstance(node, ast.ClassDef):
                 index.classes.setdefault(node.name, []).append(ClassInfo(path, node))
     return index
@@ -195,9 +195,7 @@ def _has_tablename(node: ast.ClassDef) -> bool:
 
 def string_constants(tree: ast.AST) -> set[str]:
     """Return every string literal in the tree."""
-    return {
-        n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)
-    }
+    return {n.value for n in walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
 
 
 def _refs(node: object, out: set[str]) -> None:

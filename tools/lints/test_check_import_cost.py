@@ -72,6 +72,10 @@ def package(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
             LIMIT = app.heavy.__name__
             """)
     )
+    (api / "tests").mkdir()
+    (api / "tests" / "offline_env.py").write_text('import os\n\nos.environ["ONLY_OFFLINE"] = "1"\n')
+    (constants / "needs_env.py").write_text('import os\n\nLIMIT = os.environ["ONLY_OFFLINE"]\n')
+    cost.offline_env.cache_clear()
     monkeypatch.setattr(cost, "REPO_ROOT", tmp_path)
     monkeypatch.setattr(cost, "API_ROOT", api)
     return api
@@ -115,6 +119,12 @@ def test_a_module_that_cannot_be_imported_fails_rather_than_measuring_zero(
     assert "no_such_package" in measured.error
     assert cost.over_budget([measured]) == [measured]
     assert "could not be imported" in cost.violation(measured).detail
+
+
+@pytest.mark.usefixtures("package")
+def test_a_module_that_loads_settings_is_measured_in_the_suites_offline_environment() -> None:
+    """Regression: with no POSTGRES_URL, app.main, app.worker and every settings reader reported 0 ms."""
+    assert cost.measure("app.constants.needs_env", Path(sys.executable)).error == ""
 
 
 def test_every_tracked_module_in_the_layers_is_measured_without_being_listed(

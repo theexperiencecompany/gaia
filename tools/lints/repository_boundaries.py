@@ -28,7 +28,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from _common import Violation, app_relative, parse_module
+from _common import Violation, app_relative, parse_module, walk
 
 RULE = "repository-boundaries"
 WHY = "services reach the database through typed repositories; rows and untyped dicts must not cross the boundary"
@@ -85,7 +85,7 @@ CACHE_CALL_ALLOWLIST: frozenset[str] = frozenset(
 def _cache_imports(tree: ast.Module) -> list[tuple[int, str]]:
     """Return imports of the banned entity-cache helpers from ``app.db.redis``."""
     hits: list[tuple[int, str]] = []
-    for node in ast.walk(tree):
+    for node in walk(tree):
         if isinstance(node, ast.ImportFrom) and node.module == _CACHE_MODULE:
             banned = sorted(a.name for a in node.names if a.name in _CACHE_FUNCS)
             if banned:
@@ -94,7 +94,7 @@ def _cache_imports(tree: ast.Module) -> list[tuple[int, str]]:
 
 
 def _annotation_has_any(annotation: ast.expr) -> bool:
-    for node in ast.walk(annotation):
+    for node in walk(annotation):
         if isinstance(node, ast.Name) and node.id == "Any":
             return True
         if isinstance(node, ast.Attribute) and node.attr == "Any":
@@ -158,7 +158,7 @@ def _method_issues(
 def _signature_violations(tree: ast.Module) -> list[tuple[int, str, str]]:
     """(line, detail, fix) for public repository methods that leak Any or lack annotations."""
     hits: list[tuple[int, str, str]] = []
-    for cls in ast.walk(tree):
+    for cls in walk(tree):
         if not isinstance(cls, ast.ClassDef):
             continue
         for item in cls.body:

@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 import re
 
-from _common import parse_module
+from _common import parse_module, walk
 from _schema_index import Column, SchemaIndex, string_constants
 
 _TABLES_DIR = "db/tables/"
@@ -38,7 +38,7 @@ class Usage:
                 self._collect(parse_module(path), strings=False)
 
     def _collect(self, tree: ast.AST, *, strings: bool = True) -> None:
-        for node in ast.walk(tree):
+        for node in walk(tree):
             if isinstance(node, ast.Attribute):
                 (self.writes if isinstance(node.ctx, ast.Store) else self.reads).add(node.attr)
             elif isinstance(node, ast.keyword) and node.arg:
@@ -82,7 +82,7 @@ def _families(tree: ast.Module, index: SchemaIndex) -> set[tuple[str, str]]:
         if isinstance(target, ast.Name)
     }
     families: set[tuple[str, str]] = set()
-    for node in ast.walk(tree):
+    for node in walk(tree):
         if isinstance(node, ast.DictComp | ast.ListComp | ast.SetComp | ast.GeneratorExp):
             models = [
                 g.iter.value.id
@@ -93,7 +93,7 @@ def _families(tree: ast.Module, index: SchemaIndex) -> set[tuple[str, str]]:
             ]
             heads = [
                 n.values[0]
-                for n in ast.walk(node)
+                for n in walk(node)
                 if isinstance(n, ast.JoinedStr)
                 and n.values
                 and isinstance(n.values[0], ast.Constant)
@@ -120,7 +120,7 @@ def _families(tree: ast.Module, index: SchemaIndex) -> set[tuple[str, str]]:
 def _fields_a_dump_hands_over(tree: ast.Module, index: SchemaIndex) -> set[str]:
     """Return the fields of a parameter's model splatted whole into a call: Note(**draft.model_dump())."""
     written: set[str] = set()
-    for function in ast.walk(tree):
+    for function in walk(tree):
         if not isinstance(function, ast.FunctionDef | ast.AsyncFunctionDef):
             continue
         models = {
@@ -128,7 +128,7 @@ def _fields_a_dump_hands_over(tree: ast.Module, index: SchemaIndex) -> set[str]:
             for arg in [*function.args.args, *function.args.kwonlyargs]
             if isinstance(arg.annotation, ast.Name) and index.is_pydantic(arg.annotation.id)
         }
-        for node in ast.walk(function):
+        for node in walk(function):
             if (
                 isinstance(node, ast.keyword)
                 and node.arg is None

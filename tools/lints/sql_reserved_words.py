@@ -12,7 +12,7 @@ import ast
 from pathlib import Path
 import re
 
-from _common import Violation
+from _common import Violation, walk
 from _schema_index import explicit_column_name
 
 RULE = "sql-reserved-words"
@@ -153,7 +153,7 @@ def _sql_call_names(tree: ast.Module) -> set[str]:
 def _reserved_columns(tree: ast.Module) -> set[str]:
     """Reserved-word column names the module declares, by attribute or explicit name."""
     columns: set[str] = set()
-    for node in ast.walk(tree):
+    for node in walk(tree):
         if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
             value = node.value
             if isinstance(value, ast.Call) and _call_name(value) in _COLUMN_CALLS:
@@ -215,7 +215,7 @@ def check(files: list[Path]) -> list[Violation]:
             continue
         sql_calls = _sql_call_names(tree)
         constants = _module_strings(tree)
-        for node in ast.walk(tree):
+        for node in walk(tree):
             if not (isinstance(node, ast.Call) and _call_name(node) in sql_calls and node.args):
                 continue
             for fragment in _sql_fragments(node.args[0], constants):
