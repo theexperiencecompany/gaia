@@ -5,7 +5,9 @@ Each xdist worker of each checkout gets its own database beside DATABASE_URL's
 tables, so tests may count rows freely. The engine is patched into
 app.db.postgresql.get_postgresql_engine, the seam unit_of_work dials through. Redis comes from
 the contract conftest's autouse fixture. Every statement a repository sends is EXPLAINed when
-the test ends, and a filtered read no index serves fails it (index_plans.py).
+the test ends, and a filtered read no index serves fails it (index_plans.py). Each is then replayed
+on a database where every table is full, and one that reads far more than it returns fails it
+(volume_scan.py).
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests._harness.waits import until
 from tests.contracts.postgres.index_plans import StatementRecorder, explain_unindexed
+from tests.contracts.postgres.volume_scan import judged_at_volume
 from tests.helpers import (
     create_test_engine,
     ensure_migrated_database,
@@ -170,10 +173,15 @@ async def pg_engine(
         event.remove(engine.sync_engine, "before_cursor_execute", recorder)
         event.remove(engine.sync_engine, "before_cursor_execute", _track_writes)
         _DIRTY_TABLES[url] = None if need_full_reset else written
-    unindexed = await explain_unindexed(engine, list(recorder.statements.values()), cache_key=url)
+    issued = list(recorder.statements.values())
+    unindexed = await explain_unindexed(engine, issued, cache_key=url)
     await engine.dispose()
+    costly = await judged_at_volume(issued)
     assert not unindexed, "finders whose filter no index serves:\n" + "\n".join(
         str(scan) for scan in unindexed
+    )
+    assert not costly, "finders whose cost grows with everyone's rows (volume_scan.py):\n" + (
+        "\n".join(str(read) for read in costly)
     )
 
 
