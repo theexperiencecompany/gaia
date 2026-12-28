@@ -990,7 +990,7 @@
     "harness-tests": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "NX_ISOLATE_PLUGINS=false uv run --frozen --isolated --only-group harness pytest tools/lints tools/llm-stub scripts/ci scripts/dev -q --durations=10 -n \"$(python3 -c 'import os; print(min((os.cpu_count() or 1) * 2, 10))')\" --dist worksteal"
+        "command": "NX_ISOLATE_PLUGINS=false uv run --frozen --isolated --only-group harness pytest scripts/ci -q --durations=10 -n \"$(python3 -c 'import os; print(min(os.cpu_count() or 1, 8))')\" --dist worksteal"
       },
       "inputs": [
         "{workspaceRoot}/**/*",
@@ -1005,6 +1005,28 @@
         "ci": {
           "job": "test-harness",
           "check": "harness-tests",
+          "area": "tests"
+        }
+      }
+    },
+    "harness-tests-tools": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "NX_ISOLATE_PLUGINS=false uv run --frozen --isolated --only-group harness pytest tools/lints tools/llm-stub scripts/dev -q --durations=10 -n \"$(python3 -c 'import os; print(min(os.cpu_count() or 1, 8))')\" --dist worksteal"
+      },
+      "inputs": [
+        "{workspaceRoot}/**/*",
+        "!{workspaceRoot}/**/*.md",
+        "!{workspaceRoot}/**/*.mdx",
+        "ciHarness",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "job": "test-harness-tools",
+          "check": "harness-tests-tools",
           "area": "tests"
         }
       }
