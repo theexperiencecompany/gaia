@@ -201,6 +201,10 @@ SECRET_MASK = "[hidden]"  # nosec B105 -- the placeholder shown in place of a ty
 # The host answers a liveness read inside its own budget, whatever the engine is
 # doing, and the client allows it a little more before calling it unanswered.
 BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS = 3.0
+#: How long the API keeps an idle connection to a browser host, and how long the host does. The host's is
+#: longer, so the API never sends on a connection the host is closing.
+BROWSER_HOST_CLIENT_IDLE_SECONDS = 5.0
+BROWSER_HOST_SERVER_IDLE_SECONDS = 30
 BROWSER_ENGINE_PROBE_TIMEOUT_SECONDS = 5.0
 
 
