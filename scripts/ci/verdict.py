@@ -2049,7 +2049,7 @@ def _check_tasks(event: str | None = None) -> dict[str, list[str]]:
 
 def _affected_tasks(changed: list[str]) -> dict[str, list[dict[str, str]]]:
     """Return the nx tasks a set of changed files reaches, each with why."""
-    return nx_affected.select(["--files", *changed]).tasks if changed else {}
+    return nx_affected.select(["--stdin"], "\n".join(changed)).tasks if changed else {}
 
 
 def _changed_between(anchor: str, head: str) -> list[str] | None:
