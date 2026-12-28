@@ -173,12 +173,12 @@ class DecideSetup(BaseModel):
     def card_calls(self) -> list[Call]:
         """One call for the action, plus one per recipient when there are several.
 
-        The first also asks the user's own words, in case the card lost an ask. A recipient no may-run line can reach settles it: nothing is asked about running.
+        The first also asks the user's own words when the card could not place some. A recipient no may-run line can reach settles it: nothing is asked about running.
         """
-        if not (self.card.may_run or self.card.ask_first or self.card.unclear):
-            return []
         whole, ask = _action_state(self.action, facts=True), ask_questions(self.card)
-        words = {WORDS_KEY: words_question([rule.told() for rule in self.rules])}
+        words: Questions = {}
+        if self.card.unclear:
+            words[WORDS_KEY] = words_question([rule.told() for rule in self.rules])
         recipients = self.action.recipients
         runs = [run_questions(self.card, who) for who in recipients or [""]]
         if not all(runs):
@@ -246,7 +246,7 @@ def _chances(
     return (
         min(covered, default=0.0),
         max((surest(b, ASK_PREFIX) for b in bodies), default=0.0),
-        words_ask(bodies[0]) if bodies else 0.0,
+        max((words_ask(b) for b in bodies if WORDS_KEY in b.answers), default=0.0),
     )
 
 

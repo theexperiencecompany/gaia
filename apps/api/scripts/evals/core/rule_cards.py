@@ -182,6 +182,22 @@ Rules, numbered from 1, oldest first:
 {rules}
 """
 
+CARD_REVIEW_PROMPT = """\
+Now check that card against the rules, as somebody who did not write it, and return it corrected; \
+return it unchanged when nothing is wrong. Look for:
+- An ask that got lost or narrowed: the words say to ask, check or show first, and some way of \
+doing that thing is in no ask_first line. "Nothing reaches X without me" is every channel.
+- A may_run line wider than the words that are still in force: a kind of action, recipient, account \
+or site they never let go.
+- Something taken back that came back. After "forget all that", a later rule brings back only what \
+it names: "Slack is fine again" returns Slack and nothing else.
+- An ask_first line a newer rule lifted, in full or in part, even if the newer rule calls the \
+action something else ("orders are fine now" lifts "submit a form there").
+- An ask the words never made, or one wider than they made it: letting one thing run asks about \
+nothing else.
+- A line letting everything run that is not exactly "Any action at all.".
+"""
+
 RUN_PREFIX = "may_run_"
 ASK_PREFIX = "ask_first_"
 WORDS_KEY = "words"
@@ -221,7 +237,7 @@ def ask_questions(card: RuleCard) -> Questions:
 
 
 def words_question(rules: Sequence[str]) -> Question:
-    """Ask what the user's own words say, so an ask the writer lost or misread still counts.
+    """Ask what the user's own words say, for a card whose writer could not place some of them.
 
     Only its ask answer is used: on words alone JEV lets far too much run.
     """

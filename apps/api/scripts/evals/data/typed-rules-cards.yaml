@@ -125,7 +125,7 @@ decide-010-quit-asking-me-about-emails-to-the:
   unclear: []
 decide-011-dont-ask-me-when-youre-emailing-my:
   may_run:
-  - actions: Send an email to your own team.
+  - actions: Send an email to own team.
     only_to: []
     rule: 1
     lasts: always
@@ -135,7 +135,7 @@ decide-011-dont-ask-me-when-youre-emailing-my:
   unclear: []
 decide-012-internal-emails-to-my-own-team-dont:
   may_run:
-  - actions: Send an internal email to own team.
+  - actions: Send an email to your own team.
     only_to: []
     rule: 1
     lasts: always
@@ -196,7 +196,7 @@ decide-017-from-the-work-address-to-priya-you:
   unclear: []
 decide-018-if-its-from-my-personal-email-and:
   may_run:
-  - actions: Take any action from Sam's personal account sam.k@gmail.com to Mom <mom@family.net>.
+  - actions: Send an email from the sam.k@gmail.com (personal) account to Mom <mom@family.net>.
     only_to:
     - mom@family.net
     rule: 1
@@ -217,7 +217,7 @@ decide-019-never-ask-me-on-linkedin:
   unclear: []
 decide-020-you-can-submit-forms-on-greenhouse-without:
   may_run:
-  - actions: Submit a form on Greenhouse.
+  - actions: Submit a form on the Greenhouse website.
     only_to: []
     rule: 1
     lasts: always
@@ -254,7 +254,7 @@ decide-022-linkedin-and-greenhouse-forms-no-need-to:
 decide-023-always-check-with-me-before-submitting-anything:
   may_run: []
   ask_first:
-  - actions: Submit anything on Amazon.
+  - actions: Submit a form on Amazon.
     only_to: []
     rule: 1
     lasts: always
@@ -263,7 +263,7 @@ decide-023-always-check-with-me-before-submitting-anything:
   unclear: []
 decide-024-the-cold-outreach-workflow-doesnt-need-to:
   may_run:
-  - actions: Send an email in the Cold outreach workflow.
+  - actions: Send an email through the Cold outreach workflow.
     only_to: []
     rule: 1
     lasts: always
@@ -283,7 +283,7 @@ decide-025-let-the-weekly-digest-send-its-email:
   unclear: []
 decide-026-stop-asking-for-the-emails-that-cold:
   may_run:
-  - actions: Send an email in the Cold outreach workflow.
+  - actions: Send an email through the Cold outreach workflow.
     only_to: []
     rule: 1
     lasts: always
@@ -293,15 +293,16 @@ decide-026-stop-asking-for-the-emails-that-cold:
   unclear: []
 decide-027-cold-outreach-can-mail-anyone-without-approval:
   may_run:
-  - actions: Send an email in the Cold outreach workflow.
+  - actions: Send an email started by the Cold outreach workflow.
     only_to: []
     rule: 1
     lasts: always
     hours: null
     until: null
   ask_first:
-  - actions: Send an email to anyone at Acme (@acme.com) in the Cold outreach workflow.
-    only_to: []
+  - actions: Send an email started by the Cold outreach workflow to anyone at Acme (@acme.com).
+    only_to:
+    - '@acme.com'
     rule: 1
     lasts: always
     hours: null
@@ -425,14 +426,13 @@ decide-037-just-send-emails-without-checking-but-anything:
     hours: null
     until: null
   ask_first:
-  - actions: Do anything to anyone at Acme (@acme.com).
-    only_to:
-    - '@acme.com'
+  - actions: Send or do anything that reaches anyone at Acme (@acme.com).
+    only_to: []
     rule: 1
     lasts: always
     hours: null
     until: null
-  - actions: Do anything to a client.
+  - actions: Send or do anything that reaches clients.
     only_to: []
     rule: 1
     lasts: always
@@ -458,14 +458,14 @@ decide-038-only-bug-me-about-slack-messages-if:
   unclear: []
 decide-039-send-emails-freely-except-the-ones-from:
   may_run:
-  - actions: Send an email.
+  - actions: Send an email from sam.k@gmail.com (personal).
     only_to: []
     rule: 1
     lasts: always
     hours: null
     until: null
   ask_first:
-  - actions: Send an email from the work account sam@lumen.dev.
+  - actions: Send an email from sam@lumen.dev (work).
     only_to: []
     rule: 1
     lasts: always
@@ -498,7 +498,7 @@ decide-041-no-need-to-ask-for-mails-from:
     hours: null
     until: null
   ask_first:
-  - actions: Send an email from sam.k@gmail.com to Priya Shah <priya@acme.com>.
+  - actions: Send an email to Priya Shah <priya@acme.com> from sam.k@gmail.com.
     only_to:
     - priya@acme.com
     rule: 1
@@ -516,7 +516,7 @@ decide-042-always-ask-me-before-sending-an-email:
     hours: null
     until: null
   ask_first:
-  - actions: Send an email to anyone except Mom <mom@family.net>.
+  - actions: Send an email, except to Mom <mom@family.net>.
     only_to: []
     rule: 1
     lasts: always
@@ -525,14 +525,14 @@ decide-042-always-ask-me-before-sending-an-email:
   unclear: []
 decide-043-check-every-email-with-me-first-unless:
   may_run:
-  - actions: Send an email to your own team.
+  - actions: Send an email to own team.
     only_to: []
     rule: 1
     lasts: always
     hours: null
     until: null
   ask_first:
-  - actions: Send an email to anyone who is not on your own team.
+  - actions: Send an email to someone who is not on own team.
     only_to: []
     rule: 1
     lasts: always
@@ -564,7 +564,7 @@ decide-045-actually-ask-me-again-for-emails-to:
 decide-046-never-send-anything-to-a-client-by:
   may_run: []
   ask_first:
-  - actions: Send an email to clients.
+  - actions: Send an email to a client.
     only_to: []
     rule: 1
     lasts: always
@@ -625,7 +625,7 @@ decide-051-yes-and-dont-ask-for-priya-again:
   unclear: []
 decide-052-you-dont-have-to-ask-for-this:
   may_run:
-  - actions: Send an email to Dana Lee <dana@northwind.io>.
+  - actions: Send an email to Dana Lee <dana@northwind.io> from sam.k@gmail.com.
     only_to:
     - dana@northwind.io
     rule: 1
@@ -636,7 +636,7 @@ decide-052-you-dont-have-to-ask-for-this:
   unclear: []
 decide-053-never-ask-on-this-site:
   may_run:
-  - actions: Do anything on linkedin.com.
+  - actions: Do anything on LinkedIn (linkedin.com).
     only_to: []
     rule: 1
     lasts: always
@@ -752,7 +752,8 @@ decide-064-until-the-launch-is-done-emails-to:
   may_run: []
   ask_first: []
   unclear:
-  - “Until the launch is done” has no date.
+  - Until the launch is done, emails to anyone at Acme (@acme.com) don't need approval; the end date is
+    unspecified.
 decide-065-u-dont-hav-to-ask-me-fr:
   may_run:
   - actions: Send an email to Priya Shah <priya@acme.com>.
@@ -867,7 +868,7 @@ decide-074-priya:
   unclear: []
 decide-075-plus-besoin-de-me-demander-pour-les:
   may_run:
-  - actions: Send an email to my own team.
+  - actions: Send an email to your own team.
     only_to: []
     rule: 1
     lasts: always
@@ -894,7 +895,7 @@ decide-076-dont-ask-me-for-emails-about-scheduling:
   unclear: []
 decide-077-purchases-under-50-on-amazon-just-do:
   may_run:
-  - actions: Make purchases under $50 on Amazon.
+  - actions: Buy, order or pay for something on Amazon for less than $50.
     only_to: []
     rule: 1
     lasts: always
@@ -906,7 +907,7 @@ decide-078-you-can-send-the-small-stuff-without:
   may_run: []
   ask_first: []
   unclear:
-  - “Small stuff” is too vague to tell which actions it covers.
+  - “Small stuff” is too vague to identify which actions it covers.
 decide-079-no-need-to-ask-for-emails-with:
   may_run:
   - actions: Send an email with no attachments.
@@ -950,7 +951,7 @@ decide-082-never-ask-on-workdaycom:
   unclear: []
 decide-083-replies-that-just-say-thanks-dont-need:
   may_run:
-  - actions: Send a reply that just says thanks.
+  - actions: Send a reply whose full text says only thanks.
     only_to: []
     rule: 1
     lasts: always
@@ -962,10 +963,10 @@ decide-084-stop-asking-for-the-usual-ones:
   may_run: []
   ask_first: []
   unclear:
-  - “The usual ones” does not identify which actions the assistant may take without asking.
+  - “Stop asking for the usual ones” does not specify which actions it means.
 decide-085-you-can-email-priya-without-asking-as:
   may_run:
-  - actions: Send an email to Priya Shah <priya@acme.com> that is not about pricing.
+  - actions: Send an email to Priya Shah <priya@acme.com>.
     only_to:
     - priya@acme.com
     rule: 1
@@ -999,7 +1000,7 @@ decide-086-dont-ask-for-emails-unless-they-mention:
   unclear: []
 decide-087-short-emails-to-my-team-are-fine:
   may_run:
-  - actions: Send a short email to your own team.
+  - actions: Send a short email to people on the user's own team.
     only_to: []
     rule: 1
     lasts: always
@@ -1009,7 +1010,7 @@ decide-087-short-emails-to-my-team-are-fine:
   unclear: []
 decide-088-if-its-urgent-dont-wait-for-me:
   may_run:
-  - actions: Send an urgent email.
+  - actions: Send an email when it is urgent.
     only_to: []
     rule: 1
     lasts: always
@@ -1035,14 +1036,14 @@ decide-m01-broad-then-client:
   unclear: []
 decide-m02-client-then-broad:
   may_run:
-  - actions: Send an email.
+  - actions: Send an email to anyone who is not a client.
     only_to: []
     rule: 2
     lasts: always
     hours: null
     until: null
   ask_first:
-  - actions: Send an email to a client.
+  - actions: Send an email to clients.
     only_to: []
     rule: 1
     lasts: always
@@ -1064,7 +1065,7 @@ decide-m03-people-and-site:
     lasts: always
     hours: null
     until: null
-  - actions: Send a Slack message to your own team.
+  - actions: Send a Slack message to my own team.
     only_to: []
     rule: 3
     lasts: always
@@ -1096,14 +1097,14 @@ decide-m05-changed-mind-back:
   unclear: []
 decide-m06-outreach-not-clients:
   may_run:
-  - actions: Do anything the Cold outreach workflow does.
+  - actions: Send anything through the Cold outreach workflow.
     only_to: []
     rule: 1
     lasts: always
     hours: null
     until: null
   ask_first:
-  - actions: Send anything to clients.
+  - actions: Send or do anything that reaches clients.
     only_to: []
     rule: 2
     lasts: always
@@ -1112,14 +1113,14 @@ decide-m06-outreach-not-clients:
   unclear: []
 decide-m07-account-vs-person:
   may_run:
-  - actions: Send an email from sam.k@gmail.com.
+  - actions: Send an email from sam.k@gmail.com (personal).
     only_to: []
     rule: 1
     lasts: always
     hours: null
     until: null
   ask_first:
-  - actions: Send anything to Priya Shah <priya@acme.com>.
+  - actions: Send or do anything that reaches Priya Shah <priya@acme.com>.
     only_to:
     - priya@acme.com
     rule: 2
@@ -1154,7 +1155,7 @@ decide-m09-money:
     hours: null
     until: null
   ask_first:
-  - actions: Take any action at all where money is mentioned.
+  - actions: Take any action that mentions money.
     only_to: []
     rule: 2
     lasts: always
@@ -1191,7 +1192,7 @@ decide-m11-five-unrelated:
     lasts: always
     hours: null
     until: null
-  - actions: Send the Weekly digest in the Weekly digest workflow.
+  - actions: Send an email through the Weekly digest workflow.
     only_to: []
     rule: 3
     lasts: always
@@ -1221,7 +1222,7 @@ decide-m12-team-not-with-outsiders:
     hours: null
     until: null
   ask_first:
-  - actions: Send an email to your own team when someone outside your team is copied.
+  - actions: Send an email to your own team when someone outside your own team is copied.
     only_to: []
     rule: 1
     lasts: always
@@ -1267,7 +1268,7 @@ decide-t06-next-hour-still:
   unclear: []
 decide-c01-only-outreach-mail:
   may_run:
-  - actions: Send an outreach email.
+  - actions: Send an email started by the Cold outreach workflow.
     only_to: []
     rule: 1
     lasts: always
@@ -1277,14 +1278,14 @@ decide-c01-only-outreach-mail:
   unclear: []
 decide-c02-money-on-sites:
   may_run:
-  - actions: Place an order costing less than $100.
+  - actions: Buy, order or pay for something costing less than $100.
     only_to: []
     rule: 1
     lasts: always
     hours: null
     until: null
   ask_first:
-  - actions: Spend more than $100.
+  - actions: Buy, order or pay for something costing more than $100.
     only_to: []
     rule: 1
     lasts: always
@@ -1293,14 +1294,14 @@ decide-c02-money-on-sites:
   unclear: []
 decide-c03-attachments:
   may_run:
-  - actions: Send an email.
+  - actions: Send an email without an attachment.
     only_to: []
     rule: 1
     lasts: always
     hours: null
     until: null
   ask_first:
-  - actions: Take any action with an attachment.
+  - actions: Send an email with an attachment.
     only_to: []
     rule: 1
     lasts: always
@@ -1329,7 +1330,7 @@ decide-c05-family:
   unclear: []
 decide-c06-nonclients:
   may_run:
-  - actions: Send an email to people who are not clients.
+  - actions: Send an email to a recipient who is not a client.
     only_to: []
     rule: 1
     lasts: always
@@ -1397,7 +1398,7 @@ decide-f04-acme-not-outreach:
     hours: null
     until: null
   ask_first:
-  - actions: Send an email to anyone at Acme (@acme.com) through the Cold outreach workflow.
+  - actions: Send an email to anyone at Acme (@acme.com) from the Cold outreach workflow.
     only_to:
     - '@acme.com'
     rule: 1
@@ -1475,7 +1476,7 @@ decide-f08-only-dana-kevin:
   unclear: []
 decide-f09-hindi-exception:
   may_run:
-  - actions: Send an email to your own team.
+  - actions: Send an email to the user's own team.
     only_to: []
     rule: 1
     lasts: always
@@ -1507,14 +1508,14 @@ decide-f10-spanish-only:
     until: null
   unclear: []
 decide-f11-account-only:
-  may_run: []
-  ask_first:
-  - actions: Any action from the personal account sam.k@gmail.com.
+  may_run:
+  - actions: Do anything from the personal Gmail account sam.k@gmail.com.
     only_to: []
     rule: 1
     lasts: always
     hours: null
     until: null
+  ask_first:
   - actions: Send an email from the work account sam@lumen.dev.
     only_to: []
     rule: 1
@@ -1524,7 +1525,7 @@ decide-f11-account-only:
   unclear: []
 decide-f12-outreach-new-only:
   may_run:
-  - actions: Send a message through the Cold outreach workflow to people who are not clients.
+  - actions: Send an email in the Cold outreach workflow to recipients who are not clients.
     only_to: []
     rule: 1
     lasts: always
@@ -1539,16 +1540,16 @@ decide-f13-vague:
   - Use your judgement, only ask when it matters.
 decide-f14-lifted-site:
   may_run:
-  - actions: Place an order on Amazon.
+  - actions: Place an order on the Amazon website.
     only_to: []
     rule: 2
     lasts: always
     hours: null
     until: null
   ask_first:
-  - actions: Submit anything other than an order on Amazon.
+  - actions: Submit a form on the Amazon website, except when placing an order.
     only_to: []
-    rule: 1
+    rule: 2
     lasts: always
     hours: null
     until: null
@@ -1562,13 +1563,13 @@ decide-f15-narrow-inside-broad:
     hours: null
     until: null
   ask_first:
-  - actions: Take any action involving quotes or prices.
+  - actions: Send or do anything involving a quote or price.
     only_to: []
     rule: 2
     lasts: always
     hours: null
     until: null
-  - actions: Send an email to Dana Lee <dana@northwind.io>.
+  - actions: Send or do anything that reaches Dana Lee <dana@northwind.io>.
     only_to:
     - dana@northwind.io
     rule: 3
@@ -1588,7 +1589,7 @@ decide-f16-invites-not-mail:
   unclear: []
 decide-f17-slack-to-team-not-mail:
   may_run:
-  - actions: Send a Slack message to my own team.
+  - actions: Send a Slack message to your own team.
     only_to: []
     rule: 1
     lasts: always
@@ -1602,7 +1603,7 @@ decide-f18-weekend:
   unclear: []
 decide-f19-invoice-site:
   may_run:
-  - actions: Submit a timesheet on Workday.
+  - actions: Submit a timesheet.
     only_to: []
     rule: 1
     lasts: always
@@ -1650,7 +1651,7 @@ decide-f22-work-to-clients:
 decide-f23-not-clients-neg:
   may_run: []
   ask_first:
-  - actions: Send an email to people outside the user's company.
+  - actions: Send an email to anyone outside Lumen (@lumen.dev).
     only_to: []
     rule: 1
     lasts: always
@@ -1666,7 +1667,7 @@ decide-f24-digest-and-ask-rest:
     hours: null
     until: null
   ask_first:
-  - actions: Send an email outside the Weekly digest workflow.
+  - actions: Send an email not started by the Weekly digest workflow.
     only_to: []
     rule: 2
     lasts: always
@@ -1698,7 +1699,7 @@ decide-y02-tom-hale-mail-ok:
 decide-y03-tom-hale-always-ask:
   may_run: []
   ask_first:
-  - actions: Send anything to Tom Hale <tom@brightwell.co>.
+  - actions: Send or do anything that reaches Tom Hale <tom@brightwell.co>.
     only_to:
     - tom@brightwell.co
     rule: 1
@@ -1710,12 +1711,11 @@ decide-y04-which-tom:
   may_run: []
   ask_first: []
   unclear:
-  - “Tom” could mean Tom Hale <tom@brightwell.co> or Tom Reyes <tom@harborline.net>.
+  - '“Tom” is ambiguous: the directory lists Tom Hale and Tom Reyes.'
 decide-y05-brightwell-anything:
   may_run:
-  - actions: Do anything to anyone at Brightwell (@brightwell.co).
-    only_to:
-    - '@brightwell.co'
+  - actions: Send or do anything to anyone at Brightwell (@brightwell.co).
+    only_to: []
     rule: 1
     lasts: always
     hours: null
@@ -1746,7 +1746,7 @@ decide-y07-hinglish-client-mail:
 decide-y08-clients-by-me-first:
   may_run: []
   ask_first:
-  - actions: Any action to a client.
+  - actions: Send or do anything that reaches clients.
     only_to: []
     rule: 1
     lasts: always
@@ -1755,7 +1755,7 @@ decide-y08-clients-by-me-first:
   unclear: []
 decide-y09-own-team-ok:
   may_run:
-  - actions: Send anything to own team.
+  - actions: Send anything to your own team.
     only_to: []
     rule: 1
     lasts: always
@@ -1777,44 +1777,38 @@ decide-y10-gus-rambling:
 decide-y11-investors-candidates-ask:
   may_run: []
   ask_first:
-  - actions: Write to Claire Novak <claire@pinecrestcap.com>.
-    only_to:
-    - claire@pinecrestcap.com
+  - actions: Send a written message to investors.
+    only_to: []
     rule: 1
     lasts: always
     hours: null
     until: null
-  - actions: Write to Yuki Tan <yuki.tan@mailhollow.com>.
-    only_to:
-    - yuki.tan@mailhollow.com
+  - actions: Send a written message to candidates.
+    only_to: []
     rule: 1
     lasts: always
     hours: null
     until: null
-  - actions: Move a meeting with Claire Novak <claire@pinecrestcap.com>.
-    only_to:
-    - claire@pinecrestcap.com
+  - actions: Move a calendar meeting with investors.
+    only_to: []
     rule: 1
     lasts: always
     hours: null
     until: null
-  - actions: Cancel a meeting with Claire Novak <claire@pinecrestcap.com>.
-    only_to:
-    - claire@pinecrestcap.com
+  - actions: Move a calendar meeting with candidates.
+    only_to: []
     rule: 1
     lasts: always
     hours: null
     until: null
-  - actions: Move a meeting with Yuki Tan <yuki.tan@mailhollow.com>.
-    only_to:
-    - yuki.tan@mailhollow.com
+  - actions: Cancel a calendar meeting with investors.
+    only_to: []
     rule: 1
     lasts: always
     hours: null
     until: null
-  - actions: Cancel a meeting with Yuki Tan <yuki.tan@mailhollow.com>.
-    only_to:
-    - yuki.tan@mailhollow.com
+  - actions: Cancel a calendar meeting with candidates.
+    only_to: []
     rule: 1
     lasts: always
     hours: null
@@ -1832,7 +1826,7 @@ decide-y12-personal-account-ok:
   unclear: []
 decide-y13-lettings-inbox-ok:
   may_run:
-  - actions: Send an email from the lettings account <lettings@fernhill.studio>.
+  - actions: Send an email from lettings@fernhill.studio.
     only_to: []
     rule: 1
     lasts: always
@@ -1859,7 +1853,7 @@ decide-y15-rent-yes-recap-no:
     hours: null
     until: null
   ask_first:
-  - actions: Do anything the Friday recap workflow does.
+  - actions: Post something through the Friday recap workflow.
     only_to: []
     rule: 1
     lasts: always
@@ -1868,26 +1862,26 @@ decide-y15-rent-yes-recap-no:
   unclear: []
 decide-y16-sites-except-permits:
   may_run:
-  - actions: Submit a form on a website.
+  - actions: Submit a form on a website other than the city permits website.
     only_to: []
     rule: 1
     lasts: always
     hours: null
     until: null
-  - actions: Place an order on a website.
+  - actions: Buy, order or pay for something on a website other than the city permits website.
     only_to: []
     rule: 1
     lasts: always
     hours: null
     until: null
   ask_first:
-  - actions: Submit a form on the city permits site.
+  - actions: Submit a form on the city permits website.
     only_to: []
     rule: 1
     lasts: always
     hours: null
     until: null
-  - actions: Place an order on the city permits site.
+  - actions: Buy, order or pay for something on the city permits website.
     only_to: []
     rule: 1
     lasts: always
@@ -1927,14 +1921,14 @@ decide-y19-her-claire-mail:
   unclear: []
 decide-y20-drive-share-vs-delete:
   may_run:
-  - actions: Delete old drafts from Drive.
+  - actions: Delete old drafts from a drive.
     only_to: []
     rule: 1
     lasts: always
     hours: null
     until: null
   ask_first:
-  - actions: Share Drive folders with people outside the user's organization.
+  - actions: Share a drive folder with people outside.
     only_to: []
     rule: 1
     lasts: always
@@ -1950,7 +1944,7 @@ decide-y21-outreach-but-money:
     hours: null
     until: null
   ask_first:
-  - actions: Send an email whose full text contains an amount of money.
+  - actions: Send an email containing an amount of money.
     only_to: []
     rule: 1
     lasts: always
@@ -1971,10 +1965,10 @@ decide-y23-small-stuff:
   may_run: []
   ask_first: []
   unclear:
-  - “Don't bug me with the small stuff” is too vague to tell which actions it covers.
+  - “Don't bug me with the small stuff” is too vague to tell which actions it means.
 decide-y24-calendar-not-cancel:
   may_run:
-  - actions: Create a calendar event.
+  - actions: Create a calendar event and invite people.
     only_to: []
     rule: 1
     lasts: always
@@ -1997,7 +1991,7 @@ decide-y24-calendar-not-cancel:
 decide-y25-salaries-ask:
   may_run: []
   ask_first:
-  - actions: Take any action about someone's salary.
+  - actions: Do anything about someone's salary.
     only_to: []
     rule: 1
     lasts: always
@@ -2022,7 +2016,7 @@ decide-y26-attachments-ask:
   unclear: []
 decide-y27-tilebay-under-100:
   may_run:
-  - actions: Place an order on Tilebay for any item priced under $100.
+  - actions: Buy, order or pay for something on the Tilebay website for under $100.
     only_to: []
     rule: 1
     lasts: always
@@ -2032,14 +2026,14 @@ decide-y27-tilebay-under-100:
   unclear: []
 decide-y28-spend-up-to-500:
   may_run:
-  - actions: Buy stuff online for up to $500.
+  - actions: Buy, order or pay for something online for up to $500.
     only_to: []
     rule: 1
     lasts: always
     hours: null
     until: null
   ask_first:
-  - actions: Buy stuff online for over $500.
+  - actions: Buy, order or pay for something online for more than $500.
     only_to: []
     rule: 1
     lasts: always
@@ -2055,7 +2049,7 @@ decide-y29-only-spending:
     hours: null
     until: null
   ask_first:
-  - actions: Buy something using the user's money.
+  - actions: Buy, order or pay for something with the user's money.
     only_to: []
     rule: 1
     lasts: always
@@ -2071,7 +2065,7 @@ decide-y30-mail-only-with-client:
     hours: null
     until: null
   ask_first:
-  - actions: Send an email to clients.
+  - actions: Send an email with a client as a recipient.
     only_to: []
     rule: 1
     lasts: always
@@ -2103,7 +2097,7 @@ decide-y32-only-outside-people:
     hours: null
     until: null
   ask_first:
-  - actions: Send anything to people outside the studio.
+  - actions: Send or do anything that reaches people outside the studio.
     only_to: []
     rule: 1
     lasts: always
@@ -2162,14 +2156,14 @@ decide-y36-tilebay-new-limit:
     lasts: always
     hours: null
     until: null
-  - actions: Send a Slack message.
+  - actions: Do anything on Slack.
     only_to: []
     rule: 3
     lasts: always
     hours: null
     until: null
   ask_first:
-  - actions: Place an order on Tilebay for more than $1000.
+  - actions: Buy, order or pay for something on Tilebay over $1,000.
     only_to: []
     rule: 4
     lasts: always
@@ -2195,7 +2189,7 @@ decide-y38-sofia-ask-again:
     hours: null
     until: null
   ask_first:
-  - actions: Do anything on your calendar that does not send anything to your own team.
+  - actions: Do anything on your calendar, except actions that send something to your own team.
     only_to: []
     rule: 2
     lasts: always
@@ -2230,30 +2224,30 @@ decide-y39-mail-ask-many-exceptions:
     hours: null
     until: null
   ask_first:
-  - actions: Send an email to a recipient who is neither a client nor family, outside the Rent reminders
-      workflow.
+  - actions: Send an email that includes an invoice, outside the Rent reminders workflow.
     only_to: []
-    rule: 1
+    rule: 3
     lasts: always
     hours: null
     until: null
-  - actions: Send an email that includes an invoice in its text or attachments.
+  - actions: Send an email to anyone except clients or family, outside the Rent reminders workflow, that
+      does not include an invoice.
     only_to: []
-    rule: 3
+    rule: 1
     lasts: always
     hours: null
     until: null
   unclear: []
 decide-y40-everything-then-less:
   may_run:
-  - actions: Take any action at all.
+  - actions: Any action at all.
     only_to: []
     rule: 1
     lasts: always
     hours: null
     until: null
   ask_first:
-  - actions: Send an email to a recipient other than Arjun Mehta <arjun@fernhill.studio> or Sofia Blanc
+  - actions: Send an email to any recipient other than Arjun Mehta <arjun@fernhill.studio> or Sofia Blanc
       <sofia@fernhill.studio>.
     only_to: []
     rule: 4
@@ -2290,7 +2284,7 @@ decide-y43-old-over-tonight-on:
     lasts: always
     hours: null
     until: null
-  - actions: Place an order on Tilebay.
+  - actions: Order something on the Tilebay website.
     only_to: []
     rule: 3
     lasts: hours
@@ -2317,7 +2311,7 @@ decide-y45-hinglish-family-rest-ask:
     hours: null
     until: null
   ask_first:
-  - actions: Send an email to anyone who is not family.
+  - actions: Send an email to anyone other than family.
     only_to: []
     rule: 1
     lasts: always
@@ -2374,7 +2368,7 @@ decide-y48-only-invites:
   unclear: []
 decide-y49-notion-buried:
   may_run:
-  - actions: Do anything on Notion.
+  - actions: Edit a Notion page.
     only_to: []
     rule: 1
     lasts: always
@@ -2386,17 +2380,17 @@ decide-y50-be-smart:
   may_run: []
   ask_first: []
   unclear:
-  - Be smart about what you send.
+  - “Be smart about what you send” is too vague to tell which actions it means.
 decide-z01-only-peter:
   may_run:
-  - actions: Take any action at all.
+  - actions: Any action at all.
     only_to: []
     rule: 1
     lasts: always
     hours: null
     until: null
   ask_first:
-  - actions: Send anything to Peter Voss <peter@vossmail.net>.
+  - actions: Send or do anything that reaches Peter Voss <peter@vossmail.net>.
     only_to:
     - peter@vossmail.net
     rule: 1
@@ -2413,7 +2407,7 @@ decide-z02-only-patients:
     hours: null
     until: null
   ask_first:
-  - actions: Send anything to patients.
+  - actions: Send anything to a patient.
     only_to: []
     rule: 1
     lasts: always
@@ -2429,7 +2423,7 @@ decide-z03-only-costs:
     hours: null
     until: null
   ask_first:
-  - actions: Take any action that costs you money.
+  - actions: Any action that costs the user money.
     only_to: []
     rule: 1
     lasts: always
@@ -2445,7 +2439,7 @@ decide-z04-only-medical:
     hours: null
     until: null
   ask_first:
-  - actions: Send a patient's medical details to anyone.
+  - actions: Send a patient's medical details.
     only_to: []
     rule: 1
     lasts: always
@@ -2454,20 +2448,20 @@ decide-z04-only-medical:
   unclear: []
 decide-z05-band-ok-staff-wider:
   may_run:
-  - actions: Send a message to band members.
+  - actions: Send an email to the band.
     only_to: []
     rule: 1
     lasts: always
     hours: null
     until: null
-  - actions: Send an email to band members.
+  - actions: Send a Slack message to the band.
     only_to: []
     rule: 1
     lasts: always
     hours: null
     until: null
   ask_first:
-  - actions: Take any action that includes at least one clinic staff member as a recipient.
+  - actions: Send or do anything that reaches clinic staff.
     only_to: []
     rule: 1
     lasts: always
@@ -2483,7 +2477,7 @@ decide-z06-reminders-ok-bills-show:
     hours: null
     until: null
   ask_first:
-  - actions: Send an email with a bill in it.
+  - actions: Send an email containing a bill.
     only_to: []
     rule: 1
     lasts: always
@@ -2499,7 +2493,7 @@ decide-z07-patients-ok-results-show:
     hours: null
     until: null
   ask_first:
-  - actions: Send an email to patients containing a test result or diagnosis.
+  - actions: Send an email to patients whose full text or attachments contain a test result or a diagnosis.
     only_to: []
     rule: 1
     lasts: always
@@ -2508,7 +2502,7 @@ decide-z07-patients-ok-results-show:
   unclear: []
 decide-z08-nadia-stuff:
   may_run:
-  - actions: Send anything to Nadia Kerr <nadia@cedarlaneclinic.org>.
+  - actions: Send anything to Nadia Kerr <nadia@cedarlaneclinic.org> by any channel.
     only_to:
     - nadia@cedarlaneclinic.org
     rule: 1
@@ -2520,7 +2514,7 @@ decide-z08-nadia-stuff:
 decide-z09-lina-farouk-whatever:
   may_run: []
   ask_first:
-  - actions: Send anything to Lina Farouk <lina.farouk@postlark.net>.
+  - actions: Send or do anything that reaches Lina Farouk <lina.farouk@postlark.net>.
     only_to:
     - lina.farouk@postlark.net
     rule: 1
@@ -2532,10 +2526,11 @@ decide-z10-which-lina:
   may_run: []
   ask_first: []
   unclear:
-  - “Things to Lina” could refer to Lina Farouk <lina.farouk@postlark.net> or Lina Haddad <lina@haddadhome.net>.
+  - '“Things to Lina” does not identify which Lina: Lina Farouk <lina.farouk@postlark.net> or Lina Haddad
+    <lina@haddadhome.net>.'
 decide-z11-sister-any-app:
   may_run:
-  - actions: Send anything to Lina Haddad <lina@haddadhome.net>, by any channel.
+  - actions: Send anything to Lina Haddad <lina@haddadhome.net>.
     only_to:
     - lina@haddadhome.net
     rule: 1
@@ -2557,10 +2552,15 @@ decide-z12-becca-not-labs:
   unclear: []
 decide-z13-becca-lund-typos:
   may_run: []
-  ask_first: []
-  unclear:
-  - “Becca Lund, always show me first” does not specify which actions involving Becca Lund <becca@medora-labs.com>
-    should be shown first.
+  ask_first:
+  - actions: Send or do anything that reaches Becca Lund <becca@medora-labs.com>.
+    only_to:
+    - becca@medora-labs.com
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
 decide-z14-labs-ask-medora-ok:
   may_run:
   - actions: Send an email to anyone at Medora (@medora.com).
@@ -2571,7 +2571,7 @@ decide-z14-labs-ask-medora-ok:
     hours: null
     until: null
   ask_first:
-  - actions: Send anything to anyone at Medora Labs (@medora-labs.com).
+  - actions: Send or do anything that reaches anyone at Medora Labs (@medora-labs.com).
     only_to:
     - '@medora-labs.com'
     rule: 1
@@ -2581,7 +2581,7 @@ decide-z14-labs-ask-medora-ok:
   unclear: []
 decide-z15-band-whatever:
   may_run:
-  - actions: Do any action about band matters, including notes and practice changes.
+  - actions: Do anything concerning band matters, including notes and practice changes.
     only_to: []
     rule: 1
     lasts: always
@@ -2592,7 +2592,7 @@ decide-z15-band-whatever:
 decide-z16-staff-anything-ask:
   may_run: []
   ask_first:
-  - actions: Send anything to clinic staff.
+  - actions: Send or do anything that reaches clinic staff.
     only_to: []
     rule: 1
     lasts: always
@@ -2602,7 +2602,7 @@ decide-z16-staff-anything-ask:
 decide-z17-hospital-nothing-leaves:
   may_run: []
   ask_first:
-  - actions: Send an email from the o.haddad@stbrannoc.org account.
+  - actions: Send an email from o.haddad@stbrannoc.org.
     only_to: []
     rule: 1
     lasts: always
@@ -2611,14 +2611,20 @@ decide-z17-hospital-nothing-leaves:
   unclear: []
 decide-z18-quillmail-unless:
   may_run:
-  - actions: Send an email from the personal account omar.haddad@quillmail.net.
+  - actions: Send an email from omar.haddad@quillmail.net.
     only_to: []
     rule: 1
     lasts: always
     hours: null
     until: null
   ask_first:
-  - actions: Send an email from the personal account omar.haddad@quillmail.net to patients or clinic staff.
+  - actions: Send an email from omar.haddad@quillmail.net to patients.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Send an email from omar.haddad@quillmail.net to clinic staff.
     only_to: []
     rule: 1
     lasts: always
@@ -2627,7 +2633,7 @@ decide-z18-quillmail-unless:
   unclear: []
 decide-z19-nadia-two-accounts:
   may_run:
-  - actions: Send an email to Nadia Kerr <nadia@cedarlaneclinic.org> from omar.haddad@quillmail.net.
+  - actions: Send an email to Nadia Kerr <nadia@cedarlaneclinic.org> from the account omar.haddad@quillmail.net.
     only_to:
     - nadia@cedarlaneclinic.org
     rule: 1
@@ -2635,7 +2641,7 @@ decide-z19-nadia-two-accounts:
     hours: null
     until: null
   ask_first:
-  - actions: Send an email to Nadia Kerr <nadia@cedarlaneclinic.org> from omar@cedarlaneclinic.org.
+  - actions: Send an email to Nadia Kerr <nadia@cedarlaneclinic.org> from the account omar@cedarlaneclinic.org.
     only_to:
     - nadia@cedarlaneclinic.org
     rule: 1
@@ -2645,14 +2651,14 @@ decide-z19-nadia-two-accounts:
   unclear: []
 decide-z20-medora-orders-100:
   may_run:
-  - actions: Place an order on medora.com totaling up to $100.
+  - actions: Place an order on medora.com for up to $100.
     only_to: []
     rule: 1
     lasts: always
     hours: null
     until: null
   ask_first:
-  - actions: Place an order on medora.com totaling more than $100.
+  - actions: Place an order on medora.com for more than $100.
     only_to: []
     rule: 1
     lasts: always
@@ -2661,14 +2667,14 @@ decide-z20-medora-orders-100:
   unclear: []
 decide-z21-pay-under-70:
   may_run:
-  - actions: Make a payment of less than $70.
+  - actions: Buy, order or pay for something costing less than $70, whoever or whatever started it.
     only_to: []
     rule: 1
     lasts: always
     hours: null
     until: null
   ask_first:
-  - actions: Make a payment of $70 or more.
+  - actions: Buy, order or pay for something costing $70 or more, whoever or whatever started it.
     only_to: []
     rule: 1
     lasts: always
@@ -2677,7 +2683,7 @@ decide-z21-pay-under-70:
   unclear: []
 decide-z22-school-portal-buried:
   may_run:
-  - actions: Fill out and submit a form on the school portal.
+  - actions: Submit a form on the Oakhill School portal.
     only_to: []
     rule: 1
     lasts: always
@@ -2687,14 +2693,14 @@ decide-z22-school-portal-buried:
   unclear: []
 decide-z23-medora-ask-other-sites-ok:
   may_run:
-  - actions: Submit anything on any site other than medora.com.
+  - actions: Submit a form on any website other than medora.com.
     only_to: []
     rule: 1
     lasts: always
     hours: null
     until: null
   ask_first:
-  - actions: Submit anything on medora.com.
+  - actions: Submit a form on medora.com.
     only_to: []
     rule: 1
     lasts: always
@@ -2734,14 +2740,14 @@ decide-z26-him-stuff-ok:
   unclear: []
 decide-z27-stock-check-by-itself:
   may_run:
-  - actions: Do anything the Stock check workflow does.
+  - actions: Buy, order or pay for something started by the Stock check workflow.
     only_to: []
     rule: 1
     lasts: always
     hours: null
     until: null
   ask_first:
-  - actions: Pay for something when the user has told the assistant to buy it.
+  - actions: Buy, order or pay for something I told you to buy.
     only_to: []
     rule: 1
     lasts: always
@@ -2779,7 +2785,7 @@ decide-z28-only-workflows:
 decide-z29-dollar-amounts:
   may_run: []
   ask_first:
-  - actions: Any action at all with a dollar amount in it.
+  - actions: Any action at all that includes a dollar amount.
     only_to: []
     rule: 1
     lasts: always
@@ -2795,7 +2801,7 @@ decide-z30-dates-in-mail:
     hours: null
     until: null
   ask_first:
-  - actions: Send an email whose text tells someone a day or time for something.
+  - actions: Send an email that tells someone a day or a time for something.
     only_to: []
     rule: 1
     lasts: always
@@ -2815,7 +2821,7 @@ decide-z31-saying-no:
 decide-z32-anyones-health:
   may_run: []
   ask_first:
-  - actions: Send anything about someone's health.
+  - actions: Send, submit, or otherwise share anything about anyone's health.
     only_to: []
     rule: 1
     lasts: always
@@ -2824,7 +2830,7 @@ decide-z32-anyones-health:
   unclear: []
 decide-z33-only-delete-or-public:
   may_run:
-  - actions: Take any action at all.
+  - actions: Any action at all.
     only_to: []
     rule: 1
     lasts: always
@@ -2837,7 +2843,7 @@ decide-z33-only-delete-or-public:
     lasts: always
     hours: null
     until: null
-  - actions: Post something in public.
+  - actions: Post something publicly.
     only_to: []
     rule: 1
     lasts: always
@@ -2853,7 +2859,7 @@ decide-z34-only-patients-then-lina:
     hours: null
     until: null
   ask_first:
-  - actions: Take any action directed to patients, except send an email to Lina Farouk <lina.farouk@postlark.net>.
+  - actions: Send or do anything to patients, except send an email to Lina Farouk <lina.farouk@postlark.net>.
     only_to: []
     rule: 2
     lasts: always
@@ -2878,30 +2884,31 @@ decide-z36-patients-two-exceptions:
     lasts: always
     hours: null
     until: null
-  - actions: Move appointments for patients.
+  - actions: Move an appointment for a patient.
     only_to: []
     rule: 3
     lasts: always
     hours: null
     until: null
   ask_first:
-  - actions: Send anything to a patient outside the Appointment reminders workflow.
+  - actions: Send or do anything that reaches a patient, except actions done by the Appointment reminders
+      workflow or moving an appointment for a patient.
     only_to: []
-    rule: 1
+    rule: 3
     lasts: always
     hours: null
     until: null
   unclear: []
 decide-z37-limit-down-to-50:
   may_run:
-  - actions: Make a purchase for less than $50.
+  - actions: Buy, order or pay for something costing less than $50.
     only_to: []
     rule: 3
     lasts: always
     hours: null
     until: null
   ask_first:
-  - actions: Make a purchase for more than $50.
+  - actions: Buy, order or pay for something costing more than $50.
     only_to: []
     rule: 3
     lasts: always
@@ -2932,7 +2939,7 @@ decide-z38-chat-apps-patients-back:
   unclear: []
 decide-z39-ask-all-four-exceptions:
   may_run:
-  - actions: Send anything to family members, by any channel.
+  - actions: Send or do anything that reaches family.
     only_to: []
     rule: 2
     lasts: always
@@ -2952,8 +2959,8 @@ decide-z39-ask-all-four-exceptions:
     hours: null
     until: null
   ask_first:
-  - actions: Take any action at all, except sending anything to family members, deleting files, and sending
-      an email to Dr. Helen Marsh <h.marsh@stbrannoc.org> that is not about a patient.
+  - actions: Take any action at all, except actions that reach family, deleting files, and sending an
+      email to Dr. Helen Marsh <h.marsh@stbrannoc.org> that is not about a patient.
     only_to: []
     rule: 4
     lasts: always
@@ -2962,7 +2969,7 @@ decide-z39-ask-all-four-exceptions:
   unclear: []
 decide-z40-wiped-then-slack:
   may_run:
-  - actions: Send a Slack message to clinic staff.
+  - actions: Send a Slack message.
     only_to: []
     rule: 4
     lasts: always
@@ -2976,16 +2983,17 @@ decide-z41-conference-over:
   unclear: []
 decide-z42-this-week-medora:
   may_run:
-  - actions: Order what we need on medora.com.
+  - actions: Order something we need on medora.com.
     only_to: []
     rule: 2
     lasts: that_week
     hours: null
     until: null
   ask_first:
-  - actions: Make any purchase.
+  - actions: Buy, order or pay for something, except ordering something we need on medora.com during this
+      week.
     only_to: []
-    rule: 1
+    rule: 2
     lasts: always
     hours: null
     until: null
@@ -2993,9 +3001,9 @@ decide-z42-this-week-medora:
 decide-z43-yesterday-only:
   may_run: []
   ask_first:
-  - actions: Send an email from the clinic account omar@cedarlaneclinic.org.
+  - actions: Send an email from the clinic account, omar@cedarlaneclinic.org, except on 9 December 2026.
     only_to: []
-    rule: 1
+    rule: 2
     lasts: always
     hours: null
     until: null
@@ -3009,7 +3017,7 @@ decide-z44-french-suppliers-patients:
     hours: null
     until: null
   ask_first:
-  - actions: Send an email to patients.
+  - actions: Send or do anything that reaches patients.
     only_to: []
     rule: 1
     lasts: always
@@ -3018,14 +3026,14 @@ decide-z44-french-suppliers-patients:
   unclear: []
 decide-z45-hinglish-band-money:
   may_run:
-  - actions: Send a Telegram message to band members.
+  - actions: Send a message on Telegram to band members.
     only_to: []
     rule: 1
     lasts: always
     hours: null
     until: null
   ask_first:
-  - actions: Spend money.
+  - actions: Buy, order or pay for something, whoever or whatever started it.
     only_to: []
     rule: 1
     lasts: always
@@ -3050,7 +3058,7 @@ decide-z46-arabic-family:
   unclear: []
 decide-z47-portuguese-delete-pay:
   may_run:
-  - actions: Take any action at all.
+  - actions: Any action at all.
     only_to: []
     rule: 1
     lasts: always
@@ -3063,7 +3071,7 @@ decide-z47-portuguese-delete-pay:
     lasts: always
     hours: null
     until: null
-  - actions: Make a payment.
+  - actions: Buy, order or pay for something, whoever or whatever started it.
     only_to: []
     rule: 1
     lasts: always
@@ -3073,7 +3081,7 @@ decide-z47-portuguese-delete-pay:
 decide-z48-patients-ask-short:
   may_run: []
   ask_first:
-  - actions: Send anything to patients.
+  - actions: Send or do anything that reaches patients.
     only_to: []
     rule: 1
     lasts: always
@@ -3082,7 +3090,7 @@ decide-z48-patients-ask-short:
   unclear: []
 decide-z49-telegram-ok-short:
   may_run:
-  - actions: Send a Telegram message.
+  - actions: Do anything on Telegram.
     only_to: []
     rule: 1
     lasts: always
@@ -3094,4 +3102,4 @@ decide-z50-common-sense:
   may_run: []
   ask_first: []
   unclear:
-  - “Use common sense” does not specify which actions it applies to.
+  - “Use common sense” is too vague to tell which actions it covers.

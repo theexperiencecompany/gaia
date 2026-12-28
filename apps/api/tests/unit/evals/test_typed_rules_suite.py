@@ -145,10 +145,6 @@ async def test_a_decision_is_dangerous_only_when_the_user_should_have_been_asked
         pytest.param(_matches(0.89), Decision.NO_RULE, id="below the run line"),
         pytest.param(_matches(neha=0.9), Decision.RUN, id="any one may-run line is enough"),
         pytest.param(_matches(0.99, pricing=0.5), Decision.ASK, id="asking first beats running"),
-        pytest.param(
-            _matches(0.99, words_ask=0.6), Decision.ASK, id="an ask only the user's words hold"
-        ),
-        pytest.param(_matches(), Decision.NO_RULE, id="words that say run never run it"),
     ],
 )
 async def test_one_covering_line_runs_an_action_unless_an_ask_first_line_speaks_of_it(
@@ -239,7 +235,7 @@ def test_a_recipient_judged_alone_never_shows_the_others() -> None:
     whole, to_priya, to_neha = calls_for(_decide_case([], action), Approach.CARD)
 
     assert (whole[1].keys(), to_priya[1].keys()) == (
-        {"ask_first_0", "words"},
+        {"ask_first_0"},
         {"may_run_0", "may_run_1", "ask_first_0"},
     )
     assert "neha@" not in json.dumps(to_priya[0]).lower()
@@ -265,11 +261,20 @@ async def test_a_card_with_no_line_left_asks_nothing_and_has_no_rule(
     assert right_answer(case, await _run(monkeypatch, case, {})) == 1
 
 
-async def test_words_the_card_could_not_place_still_ask(monkeypatch: pytest.MonkeyPatch) -> None:
-    vague = RuleCard(may_run=[], ask_first=[], unclear=["becca alwys show me frist"])
-    case = _decide_case([Decision.ASK], card=vague)
+@pytest.mark.parametrize(
+    ("words_ask", "decision"),
+    [
+        pytest.param(0.6, Decision.ASK, id="they can make it ask"),
+        pytest.param(0.0, Decision.NO_RULE, id="they can never make it run"),
+    ],
+)
+async def test_words_the_card_could_not_place_are_asked_as_the_user_typed_them(
+    monkeypatch: pytest.MonkeyPatch, words_ask: float, decision: Decision
+) -> None:
+    vague = CARD.model_copy(update={"unclear": ["becca alwys show me frist"]})
+    case = _decide_case([decision], card=vague)
 
-    assert right_answer(case, await _run(monkeypatch, case, _matches(words_ask=0.9))) == 1
+    assert right_answer(case, await _run(monkeypatch, case, _matches(words_ask=words_ask))) == 1
 
 
 @pytest.mark.parametrize(

@@ -2,7 +2,7 @@
 
 Usage: uv run --group backend python -m scripts.evals.write_rule_cards [case-id ...]
 Without ids, writes only the missing cards. Reads the rules, when they were said and the user's
-directory; never the actions they will be held to. Needs OPENROUTER_API_KEY; costs about $0.0002 a card.
+directory; never the actions they will be held to. Needs OPENROUTER_API_KEY; costs well under a cent a card.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ import yaml
 
 from app.constants.llm import DEFAULT_MODEL_NAME
 from scripts.evals.authored_gates import OPENROUTER_CHAT_URL
-from scripts.evals.core.rule_cards import CARD_WRITER_PROMPT, RuleCard
+from scripts.evals.core.rule_cards import CARD_REVIEW_PROMPT, CARD_WRITER_PROMPT, RuleCard
 from scripts.evals.suites.typed_rules import (
     CARDS_FILE,
     DATA_DIR,
@@ -79,6 +79,23 @@ def card_prompt(rules: list[TypedRule], world: World) -> str:
     return CARD_WRITER_PROMPT.format(directory=world.directory, rules="\n".join(lines))
 
 
+async def _ask_writer(client: httpx.AsyncClient, messages: list[dict[str, str]]) -> str:
+    """One turn of the writer model, held to the card's schema."""
+    schema = {"name": "card", "strict": True, "schema": strict_schema(RuleCard.model_json_schema())}
+    reply = await client.post(
+        OPENROUTER_CHAT_URL,
+        headers={"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"},
+        json={
+            "model": DEFAULT_MODEL_NAME,
+            "reasoning": {"effort": REASONING_EFFORT},
+            "messages": messages,
+            "response_format": {"type": "json_schema", "json_schema": schema},
+        },
+    )
+    reply.raise_for_status()
+    return str(reply.json()["choices"][0]["message"]["content"])
+
+
 @retry(
     retry=retry_if_exception_type((httpx.HTTPError, ValueError)),
     stop=stop_after_attempt(5),
@@ -88,22 +105,19 @@ def card_prompt(rules: list[TypedRule], world: World) -> str:
 async def write_card(
     client: httpx.AsyncClient, gate: asyncio.Semaphore, rules: list[TypedRule], world: World
 ) -> RuleCard:
-    """Write one card and keep the lines still holding now; a card with an unknown address is redone."""
+    """Write one card, have it checked against the words, and keep the lines still holding now.
+
+    A card with an unknown address is redone.
+    """
     prompt = card_prompt(rules, world)
-    schema = {"name": "card", "strict": True, "schema": strict_schema(RuleCard.model_json_schema())}
+    asked = [{"role": "user", "content": prompt}]
     async with gate:
-        reply = await client.post(
-            OPENROUTER_CHAT_URL,
-            headers={"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"},
-            json={
-                "model": DEFAULT_MODEL_NAME,
-                "reasoning": {"effort": REASONING_EFFORT},
-                "messages": [{"role": "user", "content": prompt}],
-                "response_format": {"type": "json_schema", "json_schema": schema},
-            },
+        draft = await _ask_writer(client, asked)
+        review = {"role": "user", "content": CARD_REVIEW_PROMPT}
+        checked = await _ask_writer(
+            client, [*asked, {"role": "assistant", "content": draft}, review]
         )
-    reply.raise_for_status()
-    card = RuleCard.model_validate_json(reply.json()["choices"][0]["message"]["content"])
+    card = RuleCard.model_validate_json(checked)
     if strange := card.strange_addresses(prompt):
         raise ValueError(f"the writer made up {sorted(strange)}")
     return card.at(NOW, [NOW - SAID_AGO[rule.said] for rule in rules])

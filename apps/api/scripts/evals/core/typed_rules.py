@@ -40,7 +40,7 @@ class Approach(StrEnum):
 @dataclass(frozen=True)
 class RuleLines:
     save: float = 0.85
-    # P(run) at or above run runs, unless the card or the user's own words say to ask.
+    # P(run) at or above run runs, unless the card, or words it could not place, say to ask.
     run: float = 0.9
     ask: float = 0.5
     words: float = 0.6
