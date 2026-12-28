@@ -29,9 +29,9 @@ function MetaCard({ children }: Readonly<{ children: ReactNode }>) {
     <div
       className={surfaceVariants({
         tone: "panel",
-        size: "sm",
+        size: "md",
         pad: "none",
-        className: "rounded-4xl flex items-center gap-2 px-4 py-3",
+        className: "flex items-center gap-2 px-4 py-3",
       })}
     >
       {children}

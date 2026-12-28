@@ -91,6 +91,7 @@ from app.agents.prompts.subagent_prompts import (
     ZOOM_AGENT_SYSTEM_PROMPT,
     mcp_server_system_prompt,
 )
+from app.config.app_logos import own_logo
 from app.config.composio_auth_configs import (
     check_auth_config_ids,
     check_mcp_server_ids,
@@ -220,7 +221,8 @@ def _mcp_server_integration(
         provider=server.id,
         provider_domain=server.domain,
         managed_by=MANAGED_BY_MCP,
-        icon_url=GOOGLE_FAVICON_URL.format(domain=server.domain, size=GOOGLE_FAVICON_DEFAULT_SIZE),
+        icon_url=own_logo(server.id)
+        or GOOGLE_FAVICON_URL.format(domain=server.domain, size=GOOGLE_FAVICON_DEFAULT_SIZE),
         origin=origin,
         mcp_config=MCPConfig(server_url=server.url, requires_auth=requires_auth),
         subagent_config=SubAgentConfig(

@@ -1,5 +1,6 @@
 """Public integration routes (no auth required for SEO/sharing)."""
 
+import asyncio
 import contextlib
 from typing import Annotated
 
@@ -34,6 +35,7 @@ from app.schemas.integrations.responses import (
     PublicIntegrationDetailResponse,
     SearchIntegrationItem,
     SearchIntegrationsResponse,
+    WrittenPagesResponse,
 )
 from app.services.analytics_service import capture
 from app.services.integrations.addable_apps import AddableApp, app_at_page
@@ -96,7 +98,7 @@ async def get_public_integration(
                 connector=ConnectorCardInfo.from_spec(native.connector_config, from_catalog=True)
                 if native.connector_config
                 else None,
-                content=native.content,
+                content=native.content or await integration_repository.page_content(native.id),
             )
 
         # 2. Try direct slug match first (new format without hash)
@@ -133,10 +135,21 @@ async def get_public_integration(
         raise HTTPException(status_code=500, detail="Failed to fetch integration") from e
 
 
+@router.get("/public-pages")
+async def list_written_pages() -> WrittenPagesResponse:
+    """List every app with a page of its own, for the sitemap and the A to Z."""
+    log.set(operation="list_written_pages")
+    pages = await integration_repository.written_pages()
+    log.set(result_count=len(pages), outcome="success")
+    return WrittenPagesResponse(pages=pages)
+
+
 async def _app_page(app: AddableApp) -> PublicIntegrationDetailResponse:
     """Return the page of an app beyond the catalog; its tools are known once someone has connected it."""
     item = app.item
-    stored_tools = await get_integration_tools(item.id)
+    stored_tools, content = await asyncio.gather(
+        get_integration_tools(item.id), integration_repository.page_content(item.id)
+    )
     log.set(integration_name=item.name, outcome="success")
     return PublicIntegrationDetailResponse(
         integration_id=item.id,
@@ -150,6 +163,7 @@ async def _app_page(app: AddableApp) -> PublicIntegrationDetailResponse:
         source="platform",
         origin=item.origin,
         auth_type=item.auth_type,
+        content=content,
     )
 
 

@@ -10,6 +10,7 @@ from typing import Protocol, TypeVar
 import composio_client
 from composio_client.types.toolkit_list_response import Item as ToolkitListItem
 
+from app.config.app_logos import own_logo
 from app.config.oauth_config import OAUTH_INTEGRATIONS
 from app.constants.cache import COMPOSIO_TOOLKIT_CATALOG_KEY, COMPOSIO_TOOLKIT_CATALOG_TTL
 from app.constants.composio_categories import COMPOSIO_CATEGORIES
@@ -41,7 +42,7 @@ def _summary(item: ToolkitListItem) -> ComposioToolkit:
         slug=slug,
         name=details.name if details else item.name,
         description=details.description if details else item.meta.description,
-        logo=item.meta.logo or None,
+        logo=own_logo(slug) or item.meta.logo or None,
         categories=[c.name for c in item.meta.categories],
         auth_schemes=list(item.auth_schemes or []),
         composio_managed=bool(item.composio_managed_auth_schemes),

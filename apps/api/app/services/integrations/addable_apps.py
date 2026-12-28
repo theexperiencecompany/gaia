@@ -118,17 +118,18 @@ def _composio_app(toolkit: ComposioToolkit) -> AddableApp:
     return AddableApp(item, toolkit.categories, takes_key=takes_users_key(toolkit))
 
 
-async def _composio_apps() -> list[AddableApp]:
-    """Return Composio's apps that need no credential of GAIA's.
-
-    None without a Composio key, and none while Composio refuses it or cannot be reached:
-    the companies' own servers are still there to add.
-    """
+async def _composio_catalog() -> list[AddableApp]:
+    """Return Composio's apps that need no credential of GAIA's; none without a Composio key."""
     if await resolve_provider_config(CredentialProviderName.COMPOSIO) is None:
         log.set_ns("addable_apps", composio=False)
         return []
+    return [_composio_app(t) for t in await cached_toolkits() if addable_without_credentials(t)]
+
+
+async def _composio_apps() -> list[AddableApp]:
+    """Return Composio's apps, or none while it cannot be reached: the companies' own servers are still there to add."""
     try:
-        toolkits = await cached_toolkits()
+        return await _composio_catalog()
     except (AppError, composio_client.APIError) as e:
         log.error(
             f"{LogTag.COMPOSIO} Listing the marketplace without Composio's apps",
@@ -136,7 +137,6 @@ async def _composio_apps() -> list[AddableApp]:
             error=str(e),
         )
         return []
-    return [_composio_app(t) for t in toolkits if addable_without_credentials(t)]
 
 
 async def _addable(user_id: str | None) -> list[AddableApp]:
@@ -189,7 +189,16 @@ async def addable_app_categories(user_id: str | None) -> AddableAppCategoriesRes
     )
 
 
+def _page_slug(app_id: str) -> str:
+    return app_id.replace("_", "-")
+
+
 async def app_at_page(page_slug: str) -> AddableApp | None:
-    """Return the app beyond the catalog whose marketplace page this is; pages spell an id with hyphens."""
-    apps = (*map(directory_app, MCP_DIRECTORY), *await _composio_apps())
-    return next((app for app in apps if app.slug.replace("_", "-") == page_slug), None)
+    """Return the app beyond the catalog whose marketplace page this is; pages spell an id with hyphens.
+
+    Raises while Composio cannot be reached: a page that is only out of reach must not read as gone.
+    """
+    server = next((s for s in MCP_DIRECTORY if _page_slug(s.id) == page_slug), None)
+    if server is not None:
+        return directory_app(server)
+    return next((a for a in await _composio_catalog() if _page_slug(a.slug) == page_slug), None)

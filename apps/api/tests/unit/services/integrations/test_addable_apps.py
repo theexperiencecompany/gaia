@@ -254,3 +254,17 @@ async def test_a_page_address_finds_its_app_in_either_catalog(
     found = [await service.app_at_page(slug) for slug in (server.id, "zoho-bigin", "nothing")]
 
     assert [app and app.slug for app in found] == [server.id, "zoho_bigin", None]
+
+
+async def test_an_outage_never_reports_a_composio_apps_page_as_gone(
+    cached: AsyncMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    server = MCP_DIRECTORY[0]
+    monkeypatch.setattr(service, "MCP_DIRECTORY", (server,))
+    cached.side_effect = AppError(message="Composio is unreachable")
+
+    found = await service.app_at_page(server.id)
+
+    assert found is not None and found.slug == server.id
+    with pytest.raises(AppError):
+        await service.app_at_page("zoho-bigin")

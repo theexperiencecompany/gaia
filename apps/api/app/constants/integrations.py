@@ -78,6 +78,7 @@ COMPOSIO_CATALOG_DEFAULT_PAGE_SIZE: Final = 50
 COMPOSIO_SELF_SERVE_SCHEMES: Final = ("DCR_OAUTH", "API_KEY", "BEARER_TOKEN", "BASIC")
 
 # The marketplace's page of Composio apps a user can add.
+COMPOSIO_LOGO_URL: Final = "https://logos.composio.dev/api/{slug}"
 ADDABLE_APPS_DEFAULT_PAGE_SIZE: Final = 24
 ADDABLE_APPS_MAX_PAGE_SIZE: Final = 100
 # Label for an account whose provider exposes no identity (no metadata_config).

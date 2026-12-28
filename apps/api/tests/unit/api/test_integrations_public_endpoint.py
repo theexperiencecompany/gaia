@@ -8,6 +8,7 @@ import pytest
 from app.config.oauth_config import MCP_DIRECTORY
 from app.constants.auth import MOBILE_CONNECT_RETURN_PATH
 from app.constants.integrations import IntegrationStatus
+from app.db.repositories.integrations import integration_repository
 from app.helpers.integration_helpers import ParsedIntegrationSlug
 from app.models.integration_models import (
     Integration,
@@ -17,6 +18,7 @@ from app.models.integration_models import (
     UserIntegrationDocument,
 )
 from app.models.mcp_config import ComposioConfig, MCPConfig
+from app.models.oauth_models import IntegrationContent
 from app.models.workflow_models import PublicWorkflowRow
 from app.schemas.integrations.responses import ConnectIntegrationResponse
 from shared.py.analytics import UserId
@@ -56,6 +58,16 @@ def _with_creator(integration_id: str, name: str, **overrides: object) -> Integr
 # ---------------------------------------------------------------------------
 
 
+PAGE = IntegrationContent(headline="Flights found for you", intro="It finds flights.")
+
+
+@pytest.fixture
+def written_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every platform app has a page written for it."""
+    monkeypatch.setattr(integration_repository, "page_content", AsyncMock(return_value=PAGE))
+
+
+@pytest.mark.usefixtures("written_page")
 class TestGetPublicIntegration:
     """Tests for GET /integrations/public/{identifier}."""
 
@@ -69,6 +81,7 @@ class TestGetPublicIntegration:
         ):
             repo.get_public_by_slug = AsyncMock(return_value=None)
             repo.get_public_by_id_prefix = AsyncMock(return_value=None)
+            repo.page_content = AsyncMock(return_value=PAGE)
             resp = await client.get(f"{BASE}/public/{server.id}")
 
         page = resp.json()
@@ -78,6 +91,7 @@ class TestGetPublicIntegration:
             server.icon_url,
             "directory",
         )
+        assert page["content"]["headline"] == PAGE.headline
         repo.get_public_by_slug.assert_awaited_once_with(server.id)
 
     @pytest.mark.asyncio

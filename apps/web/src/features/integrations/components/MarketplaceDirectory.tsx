@@ -1,20 +1,22 @@
 import Link from "next/link";
 
 import { HubPagination } from "@/components/seo/HubPageNav";
-import { MARKETPLACE_PATH } from "@/features/integrations/lib/marketplaceDirectoryPages";
+import {
+  type DirectoryEntry,
+  MARKETPLACE_PATH,
+} from "@/features/integrations/lib/marketplaceDirectoryPages";
 import { marketplacePath } from "@/features/integrations/lib/marketplaceSlug";
-import type { CommunityIntegration } from "@/features/integrations/types";
 import type { HubPage, HubSection } from "@/lib/hubPagination";
 
 interface MarketplaceDirectoryProps {
-  readonly hubPage: HubPage<CommunityIntegration>;
+  readonly hubPage: HubPage<DirectoryEntry>;
   readonly totalPages: number;
 }
 
 function DirectoryColumn({
   section,
 }: {
-  readonly section: HubSection<CommunityIntegration>;
+  readonly section: HubSection<DirectoryEntry>;
 }) {
   return (
     <div id={section.id}>

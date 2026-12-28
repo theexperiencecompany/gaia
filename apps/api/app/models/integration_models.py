@@ -656,6 +656,29 @@ IntegrationFindSource = Literal["platform", "custom", "public", "composio"]
 IntegrationFindStatus = IntegrationStatus | Literal["not_connected", "not_added", "needs_setup"]
 
 
+class CatalogueApp(BaseModel):
+    """What one app of GAIA's own catalogues says in the integrations table."""
+
+    integration_id: NonBlankStr
+    name: str
+    description: str
+    category: str
+    managed_by: ManagedBy
+    icon_url: str | None = None
+    content: IntegrationContent | None = None
+
+
+class WrittenPage(BaseModel):
+    """An app with a marketplace page of its own."""
+
+    model_config = ConfigDict(populate_by_name=True, alias_generator=to_camel)
+
+    integration_id: str
+    name: str
+    description: str
+    updated_at: datetime
+
+
 class FoundIntegration(TypedDict):
     """One `find_integrations` hit. `not_added` marks public/Composio hits the
     user does not have yet; for `composio` hits `id` is the toolkit slug."""
