@@ -1,5 +1,6 @@
 "use client";
 
+import { Spinner } from "@heroui/react";
 import { InformationCircleIcon } from "@icons";
 import type {
   ButtonHTMLAttributes,
@@ -213,9 +214,13 @@ export const toast = {
       icon: opts?.icon ?? <InformationCircleIcon size={16} />,
     }),
 
-  /** Sticky info toast. Pass the returned id to success/error to replace it. */
+  /** Sticky toast with a spinner. Pass the returned id to success/error to replace it. */
   loading: (message: string, opts?: ToastOptions): string => {
-    const out: SileoOptions = { ...translate(message, opts), duration: null };
+    const out: SileoOptions = {
+      icon: <Spinner size="sm" color="current" />,
+      ...translate(message, opts),
+      duration: null,
+    };
     const bindId = attachControls(out, "loading", opts);
     const id = sileo.info(out);
     bindId(id);

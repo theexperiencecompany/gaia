@@ -26,7 +26,8 @@ import { MemoryDocsBanner } from "@/features/memory/components/MemoryDocsBanner"
 import { MemoryList } from "@/features/memory/components/MemoryList";
 import { MemoryTimeline } from "@/features/memory/components/MemoryTimeline";
 import { MemoryTree } from "@/features/memory/components/MemoryTree";
-import { useMemoryImport } from "@/features/memory/hooks/useMemoryImport";
+import { useOnMemoriesImported } from "@/features/memory/hooks/useOnMemoriesImported";
+import { useMemoryImport } from "@/features/memory/stores/memoryImportStore";
 
 // The graph view pulls @supermemory/memory-graph + d3 + dagre (~1 MB), but is
 // only shown when the "graph" tab is selected. Lazy-load it so the memory page
@@ -76,20 +77,9 @@ export default function MemoryManagement({
     if (autoFetch) fetchOverview();
   }, [autoFetch, fetchOverview]);
 
-  // The open tab reads its own memories, so it is told when an import changed them.
-  const [importsRead, setImportsRead] = useState(0);
-  const [importsDone, setImportsDone] = useState(0);
+  useOnMemoriesImported(fetchOverview);
+  const importsDone = useMemoryImport((state) => state.importsDone);
   const [isImportOpen, setIsImportOpen] = useState(false);
-  const memoryImport = useMemoryImport({
-    onSaved: () => {
-      setImportsRead((count) => count + 1);
-      void fetchOverview();
-    },
-    onImported: () => {
-      setIsImportOpen(false);
-      setImportsDone((count) => count + 1);
-    },
-  });
 
   const stats: OverviewStat[] = [
     {
@@ -187,23 +177,18 @@ export default function MemoryManagement({
       </Tabs>
 
       <div className="min-h-0 flex-1">
-        {selectedTab === "folders" && (
-          <MemoryTree onChanged={fetchOverview} importsRead={importsRead} />
-        )}
+        {selectedTab === "folders" && <MemoryTree onChanged={fetchOverview} />}
         {selectedTab === "graph" && <MemoryGraphView />}
         {selectedTab === "journal" && <MemoryTimeline />}
         {selectedTab === "documents" && <CoreDocuments />}
-        {selectedTab === "all" && (
-          <MemoryList onChanged={fetchOverview} importsRead={importsRead} />
-        )}
+        {selectedTab === "all" && <MemoryList onChanged={fetchOverview} />}
       </div>
 
+      {/* A new key clears the pasted list once it is in. */}
       <ImportMemoriesModal
         key={importsDone}
         isOpen={isImportOpen}
         onClose={() => setIsImportOpen(false)}
-        isImporting={memoryImport.isImporting}
-        onImport={memoryImport.start}
       />
     </div>
   );
