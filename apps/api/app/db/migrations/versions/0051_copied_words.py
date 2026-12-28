@@ -4,7 +4,7 @@ titled_by_gaia now says whether the title is the user's whoever worded the descr
 row GAIA worded gets it too, and the public texts are indexed to find what a new row repeats.
 
 Revision ID: 0051_copied_words
-Revises: 0050_connectors
+Revises: 9d41c7e2a6f8
 Create Date: 2026-12-28
 """
 
@@ -16,7 +16,7 @@ import sqlalchemy as sa
 from app.db.tables.touch import SUSPEND_ROW_TRIGGERS
 
 revision: str = "0051_copied_words"
-down_revision: str | Sequence[str] | None = "0050_connectors"
+down_revision: str | Sequence[str] | None = "9d41c7e2a6f8"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
