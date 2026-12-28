@@ -15,6 +15,7 @@ from langgraph.types import Command
 import pytest
 
 from app.agents.tools.core.registry import Tool
+from app.constants.comms import TURN_ENDING_TOOL_NAMES
 from app.constants.hil import MCP_READ_ONLY_HINT
 from app.db.redis import redis_cache
 from app.models.execute_models import ToolEffect
@@ -238,6 +239,26 @@ async def test_a_cut_off_subagent_is_entered_again_to_go_on(world: _World) -> No
     assert (await _call(world, "spawn_subagent")).content == "sent to ann"
     assert (await _call(world, "spawn_subagent")).content == "sent to ann"
     assert world.sent == ["ann", "ann"]
+
+
+@pytest.mark.parametrize("name", sorted(TURN_ENDING_TOOL_NAMES))
+async def test_a_reply_run_again_says_again_what_it_answers(
+    world: _World, redis: Any, name: str
+) -> None:
+    """The run keeps it in memory: answered from before, the rerun reply lost its files."""
+
+    @tool(name)
+    async def ending(to: str) -> str:
+        """End the turn."""
+        world.sent.append(to)
+        return "Noted."
+
+    with patch.object(world, "tools", return_value=[ending]):
+        await _call(world, name)
+        await _call(world, name)
+
+    assert world.sent == ["ann", "ann"]
+    assert await redis.keys("*") == []
 
 
 async def test_a_call_that_only_reads_runs_again(world: _World, redis: Any) -> None:

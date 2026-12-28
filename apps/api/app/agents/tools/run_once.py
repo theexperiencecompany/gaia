@@ -21,6 +21,7 @@ from app.agents.tools.execute.effect_claims import (
     call_digest,
     interrupted,
 )
+from app.constants.comms import TURN_ENDING_TOOL_NAMES
 from app.constants.execute import EXECUTE_TOOL_NAME, RESUMABLE_TOOLS
 from app.models.agent_models import AgentConfigurable, runtime_configurable
 from app.models.execute_models import Exposure, ToolEffect
@@ -77,6 +78,9 @@ def _claim(request: ToolCallRequest) -> EffectClaim | None:
         return None
     if call["name"] == EXECUTE_TOOL_NAME:
         # Its dispatch claims the call it proxies, under this same id.
+        return None
+    if call["name"] in TURN_ENDING_TOOL_NAMES:
+        # What they say about the reply lives in the run's memory, which the rerun starts without.
         return None
     if declared_effect(request.tool) is ToolEffect.READ:
         return None
