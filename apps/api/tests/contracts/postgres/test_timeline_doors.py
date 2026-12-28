@@ -8,7 +8,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable, Coroutine
 from datetime import UTC, datetime, timedelta
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 from arq import Retry
 import httpx
@@ -19,8 +19,10 @@ from tests.contracts.postgres.conftest import MakeUser
 
 from app.constants.chat import ConversationSource
 from app.constants.delivery_alerts import DeliveryFailureKind
+from app.constants.notifications import NotificationChannel
 from app.constants.outbox import OutboxEffect
 from app.constants.timeline import TIMELINE_SWEEP_GRACE, Kind, Result, Who, Why
+from app.core.websocket_manager import websocket_manager
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.outbox import outbox_repository
@@ -40,11 +42,19 @@ from app.models.conversation_log_models import (
 )
 from app.models.email_models import EmailMessage
 from app.models.execute_models import DispatchError, DispatchErrorKind
+from app.models.notification.notification_models import (
+    ChannelConfig,
+    NotificationContent,
+    NotificationRequest,
+    NotificationSourceEnum,
+    NotificationType,
+)
 from app.models.outbox_models import InboxDeskProvision, OutboundEmail, Owed
 from app.models.reminder_models import ReminderDocument, StaticReminderPayload
 from app.models.timeline_models import Attempt, Outcome, TimelineEntry, done, nothing
 from app.schemas.delivery_failures import DeliveryFailure
 from app.services.conversation.log_store import ConversationLogStore
+from app.services.notification.orchestrator import NotificationOrchestrator
 from app.services.outbox.drain import drain_outbox
 from app.services.outbox.effects import EFFECTS, Effect
 from app.services.outbox.errors import EffectGivenUpError
@@ -545,3 +555,24 @@ class TestPrivacy:
         assert found is not None
         assert found.user_id == OTHER
         assert await timeline_entries_repository.list_caused(USER, "same-key", limit=10) == []
+
+
+async def test_a_notification_asked_for_twice_says_why_the_second_was_silent() -> None:
+    request = NotificationRequest(
+        id="notif-twice",
+        user_id=USER,
+        source=NotificationSourceEnum.AI_TODO_ADDED,
+        type=NotificationType.INFO,
+        channels=[ChannelConfig(channel_type=NotificationChannel.INAPP)],
+        content=NotificationContent(title="Rent is due", body="Today"),
+    )
+    orchestrator = NotificationOrchestrator(email_renderers={})
+    with patch.object(websocket_manager, "broadcast_to_user", AsyncMock()) as shown:
+        await orchestrator.notify(request)
+        assert [entry.why for entry in await _told(Kind.NOTIFICATION_SENT)].count(
+            Why.DUPLICATE
+        ) == 0
+        await orchestrator.notify(request)
+    assert shown.await_count == 1
+    [repeat] = [e for e in await _told(Kind.NOTIFICATION_SENT) if e.why is Why.DUPLICATE]
+    assert (repeat.result, repeat.on_id) == (Result.NOTHING, "notif-twice")

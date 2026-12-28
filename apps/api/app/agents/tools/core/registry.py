@@ -8,6 +8,7 @@ from langchain_core.tools import BaseTool
 from app.config.oauth_config import all_integrations
 from app.config.settings import settings
 from app.constants.browser import BROWSER_TOOL_CATEGORY, BrowserTool
+from app.constants.catalog import CATALOG_WARMUP_CONCURRENCY
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
 from app.models.execute_models import ToolEffect
@@ -873,6 +874,7 @@ class ToolRegistry:
 
         catalog_batch: list[tuple[str, list[RawToolMetadata]]] = []
         total = 0
+        warmup_slots = asyncio.Semaphore(CATALOG_WARMUP_CONCURRENCY)
 
         async def load_metadata(
             integration: OAuthIntegration,
@@ -885,46 +887,47 @@ class ToolRegistry:
             space = subagent_config.tool_space
             specific = subagent_config.specific_tools
             exclude = set(subagent_config.exclude_tools or [])
-            try:
-                raw_tools = await composio_service.get_raw_tools_metadata(
-                    tool_kit=toolkit, specific_tools=specific
-                )
-            except Exception as e:
-                log.error(
-                    f"{LogTag.TOOL} Failed to load catalog metadata",
-                    toolkit=toolkit,
-                    error_type=type(e).__name__,
-                )
-                return
+            async with warmup_slots:
+                try:
+                    raw_tools = await composio_service.get_raw_tools_metadata(
+                        tool_kit=toolkit, specific_tools=specific
+                    )
+                except Exception as e:
+                    log.error(
+                        f"{LogTag.TOOL} Failed to load catalog metadata",
+                        toolkit=toolkit,
+                        error_type=type(e).__name__,
+                    )
+                    return
 
-            metas = [
-                _CatalogToolMeta(name=t.slug, description=getattr(t, "description", "") or "")
-                for t in raw_tools
-                if t.slug not in exclude
-            ]
-            if not metas:
-                return
+                metas = [
+                    _CatalogToolMeta(name=t.slug, description=t.description)
+                    for t in raw_tools
+                    if t.slug not in exclude
+                ]
+                if not metas:
+                    return
 
-            # Reuse the existing indexing path; it only reads .name/.description
-            # and is idempotent via the content-hash diff, so the
-            # later per-provider register_provider_tools re-index is a no-op.
-            try:
-                await index_tools_to_store([(m, space) for m in metas])
-            except Exception as e:
-                log.error(
-                    f"{LogTag.TOOL} Failed to index catalog metadata",
-                    toolkit=toolkit,
-                    error_type=type(e).__name__,
-                )
-                return
+                # Reuse the existing indexing path; it only reads .name/.description
+                # and is idempotent via the content-hash diff, so the
+                # later per-provider register_provider_tools re-index is a no-op.
+                try:
+                    await index_tools_to_store([(m, space) for m in metas])
+                except Exception as e:
+                    log.error(
+                        f"{LogTag.TOOL} Failed to index catalog metadata",
+                        toolkit=toolkit,
+                        error_type=type(e).__name__,
+                    )
+                    return
 
-            catalog_batch.append(
-                (
-                    integration.id,
-                    [{"name": m.name, "description": m.description} for m in metas],
+                catalog_batch.append(
+                    (
+                        integration.id,
+                        [{"name": m.name, "description": m.description} for m in metas],
+                    )
                 )
-            )
-            total += len(metas)
+                total += len(metas)
 
         # return_exceptions so one toolkit's failure can't abort the whole
         # population run and leave the catalog half-indexed.

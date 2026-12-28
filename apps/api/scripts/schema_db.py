@@ -465,7 +465,11 @@ def _roles(server_url: str) -> dict[str, RoleSettings]:
 def check(server_url: str) -> list[str]:
     """Return every violation of the rules and of the role timeouts on the scratch database."""
     with psycopg.connect(_with_database(server_url, scratch_database(server_url))) as conn:
-        return violations(conn) + role_timeout_violations(conn, _roles(server_url))
+        return (
+            violations(conn)
+            + timeline_drift(conn)
+            + role_timeout_violations(conn, _roles(server_url))
+        )
 
 
 def splinter(conn: psycopg.Connection[TupleRow]) -> list[str]:
@@ -533,7 +537,6 @@ def violations(conn: psycopg.Connection[TupleRow]) -> list[str]:
         for (row,) in conn.execute(query, params if "%(" in query else None).fetchall()
     ]
     problems += pg_index_health(conn)
-    problems += timeline_drift(conn)
     tables = conn.execute(TRIGGERS_BY_TABLE).fetchall()
     problems += [
         f"{table}: exempt as native but no such table"
@@ -598,6 +601,11 @@ def main() -> int:
     parser.add_argument(
         "command", choices=("fresh", "ensure", "check", "splinter", "plpgsql-check")
     )
+    parser.add_argument(
+        "--ensure",
+        action="store_true",
+        help="ensure the scratch database is migrated to head before running the check",
+    )
     args = parser.parse_args()
     server_url = os.environ.get("POSTGRES_URL") or LOCAL_SERVER
     if args.command == "fresh":
@@ -606,6 +614,8 @@ def main() -> int:
     if args.command == "ensure":
         print(ensure(server_url))
         return 0
+    if args.ensure:
+        ensure(server_url)
     if args.command == "check":
         problems = check(server_url)
     else:

@@ -110,6 +110,7 @@ class Kind(StrEnum):
     INBOX_SCANNED = "inbox.scanned"
     PROFILE_WRITTEN = "profile.written"
     APP_LEARNED = "app.learned"
+    MEMORIES_IMPORTED = "memories.imported"
 
 
 #: Each kind in the words a reader is shown.
@@ -140,6 +141,7 @@ KIND_MEANINGS: dict[Kind, str] = {
     Kind.INBOX_SCANNED: "GAIA reading the user's email to learn about them",
     Kind.PROFILE_WRITTEN: "GAIA writing what it knows about the user from their email",
     Kind.APP_LEARNED: "GAIA working out what to watch in a newly connected app",
+    Kind.MEMORIES_IMPORTED: "GAIA reading in what another assistant remembered about the user",
 }
 
 #: The results that leave the user without what they asked for.

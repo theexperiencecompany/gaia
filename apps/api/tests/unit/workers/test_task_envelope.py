@@ -9,6 +9,7 @@ sits past it as a backstop only.
 import asyncio
 from collections.abc import Iterator, Mapping
 import contextvars
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
@@ -19,7 +20,10 @@ import pytest
 from sentry_sdk.types import Event
 import time_machine
 
+from app.constants.timeline import Kind, Why
 from app.db.timeline_rules import NotRecorded
+from app.models.timeline_models import Outcome, done, nothing
+from app.services.timeline.job import NoProof, Work
 from app.workers.config.worker_settings import ARQ_BACKSTOP_GRACE_SECONDS
 from app.workers.queue import TRACE_ID_KWARG, enqueue_worker_job
 from app.workers.task_envelope import arq_function, arq_task
@@ -31,10 +35,13 @@ from shared.py.analytics.context import (
     worker_context,
 )
 from shared.py.logging import env_context
+from tests._harness.timeline import RecordedTimeline
 from tests._harness.waits import never
 from tests.helpers import WideEventRecorder, arq_over
 
 pytestmark = pytest.mark.unit
+
+USER_ID = "507f1f77bcf86cd799439011"
 
 
 async def _outlives_its_deadline(ctx: Mapping[str, object]) -> str:
@@ -379,3 +386,31 @@ async def test_an_overdue_job_keeps_the_expiry_its_caller_set() -> None:
     )
 
     assert pool.enqueue_job.await_args.kwargs["_expires"] == timedelta(hours=1)
+
+
+async def _reports(ctx: Mapping[str, object], user_id: str) -> Outcome:
+    return replace(done(added=2), returned={"added": 2})
+
+
+async def _reports_plainly(ctx: Mapping[str, object], user_id: str) -> Outcome:
+    return nothing(Why.NOTHING_NEW)
+
+
+async def test_a_job_whose_result_is_read_keeps_it_and_the_timeline_keeps_the_outcome(
+    timeline: RecordedTimeline,
+) -> None:
+    work = Work(Kind.MEMORIES_IMPORTED, proof=NoProof("a test job"))
+    queued = {"enqueue_time": datetime(2026, 12, 28, tzinfo=UTC)}
+
+    assert await arq_task(_reports, timeline=work)({"job_id": "a", **queued}, USER_ID) == {
+        "added": 2
+    }
+    assert (
+        await arq_task(_reports_plainly, timeline=work)({"job_id": "b", **queued}, USER_ID)
+        == "nothing:nothing_new"
+    )
+
+    kept, plain = timeline.of(Kind.MEMORIES_IMPORTED)
+    assert kept.outcome is not None and plain.outcome is not None
+    assert (kept.user_id, kept.outcome.details) == (USER_ID, {"about": {"added": 2}})
+    assert plain.outcome.why is Why.NOTHING_NEW

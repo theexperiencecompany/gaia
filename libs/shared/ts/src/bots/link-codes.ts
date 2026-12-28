@@ -92,7 +92,8 @@ export async function consumeInboundLinkCode(
   return parsed.text || null;
 }
 
-/** Sent when the code is stale, already used, the handle belongs elsewhere, or
+/** The settings page is the way back for everyone: someone still in onboarding is sent there from it.
+ * Sent when the code is stale, already used, the handle belongs elsewhere, or
  * the redemption broke on our side. */
 export function buildLinkCodeFailureMessage(
   reason: LinkCodeFailure,
@@ -102,7 +103,7 @@ export function buildLinkCodeFailureMessage(
     return (
       "**Something went wrong on our end**\n\n" +
       "Nothing to fix on your side. Tap the link again in a moment.\n" +
-      `${frontendUrl}/onboarding`
+      `${frontendUrl}${LINKED_ACCOUNTS_SETTINGS_PATH}`
     );
   }
   if (reason === "plan") {
@@ -129,7 +130,7 @@ export function buildLinkCodeFailureMessage(
   return (
     "**That link has expired**\n\n" +
     "Head back to GAIA and pick your platform again. It only takes a tap.\n" +
-    `${frontendUrl}/onboarding`
+    `${frontendUrl}${LINKED_ACCOUNTS_SETTINGS_PATH}`
   );
 }
 

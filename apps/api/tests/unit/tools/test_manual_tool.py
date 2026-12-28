@@ -138,7 +138,7 @@ class TestBillingTopic:
 
         result = await _read("billing")
 
-        assert "Send them to Settings, or open a support\n  ticket." in result
+        assert "Give them their own billing page\n  (`get_billing_link`)" in result
 
     async def test_it_says_there_is_no_free_plan(self) -> None:
         result = await _read("billing")

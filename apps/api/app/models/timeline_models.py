@@ -41,6 +41,8 @@ class Outcome:
     #: The error's own code and words, for a reason of our own to be checked against.
     code: str | None = None
     message: str | None = None
+    #: The job's own result, where something reads it from the queue; the timeline does not keep it.
+    returned: object = None
 
     @property
     def details(self) -> dict[str, JsonValue]:

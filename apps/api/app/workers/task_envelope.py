@@ -138,7 +138,7 @@ def _envelope(
                 raise
 
     @functools.wraps(func)
-    async def wrapper(ctx: Mapping[str, object], *args: object, **kwargs: object) -> T | str:
+    async def wrapper(ctx: Mapping[str, object], *args: object, **kwargs: object) -> object:
         # Absent only when a caller (a test) invokes the task with a bare ctx;
         # omitting the keys beats emitting nulls the dashboards would have to skip.
         job_context = {key: ctx[key] for key in ("job_id", "job_try") if key in ctx}
@@ -168,7 +168,7 @@ def _envelope(
     return wrapper
 
 
-async def _told(opened: OpenJob | None, running: Awaitable[T | str]) -> T | str:
+async def _told(opened: OpenJob | None, running: Awaitable[object]) -> object:
     """Await the task and end its timeline entry however it ended.
 
     A worker shutting down cancels the task and ARQ runs it again, so a cancel leaves it open.
@@ -190,9 +190,11 @@ async def _told(opened: OpenJob | None, running: Awaitable[T | str]) -> T | str:
     return _as_result(returned)
 
 
-def _as_result(returned: T | str) -> T | str:
-    """Return what ARQ keeps of a job: an outcome as its words, anything else as it is."""
+def _as_result(returned: object) -> object:
+    """Return what ARQ keeps of a job: an outcome's own result or its words, anything else as it is."""
     if isinstance(returned, Outcome):
+        if returned.returned is not None:
+            return returned.returned
         return ":".join(word for word in (returned.result, returned.why) if word)
     return returned
 
