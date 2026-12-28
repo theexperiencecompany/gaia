@@ -54,7 +54,7 @@ from app.agents.core.outcome_review import NOT_REVIEWED, OutcomeReview
 from app.agents.core.subagents.subagent_runner import SubagentExecutionContext, SubagentOutcome
 from app.agents.prompts.comms_prompts import outcome_delivery_note
 from app.constants import conversation as conversation_constants
-from app.constants.agents import OutcomeState
+from app.constants.agents import AgentTag, OutcomeState, wrap_agent_payload
 from app.constants.cache import EXECUTOR_ALIVE_TTL, EXECUTOR_BUSY_PREFIX
 from app.constants.executor import (
     CONTINUE_EXECUTOR_RUN_TASK,
@@ -178,14 +178,15 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
     """The outcome the executor declares is checked against its own thread before delivery reads it."""
 
     async def _finalize(
-        self, boundaries: _Boundaries, thread: list[AnyMessage]
+        self, boundaries: _Boundaries, thread: list[AnyMessage], run: ExecutorRun | None = None
     ) -> tuple[OutcomeReview, dict[str, Any]]:
         ctx = _executor_ctx()
         create_session("s1", RunKind.QUEUED)
         read = AsyncMock(side_effect=lambda c: State(messages=thread if c is ctx else []))
         with patch.object(er, "thread_state", read):
             async with log_context("executor_finalize_test"):
-                await er._finalize_executor_run(_run(RunKind.QUEUED), "result", "final", ctx)
+                run = run or _run(RunKind.QUEUED)
+                await er._finalize_executor_run(run, "result", "final", ctx)
                 event = dict(log.get())
         return boundaries.logged.await_args.args[1].review, event
 
@@ -439,20 +440,32 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
             (f"{LogTag.AGENT} Executor outcome review failed", "ConnectionError")
         ]
 
-    async def test_a_run_that_says_it_found_nothing_for_the_user_is_delivered_as_such(
-        self, boundaries: _Boundaries
+    @pytest.mark.parametrize(
+        ("opening", "owner", "silent"),
+        [
+            (TASK, {"active_todo_id": "todo-1"}, True),
+            (TASK, {"workflow_id": "wf-1"}, True),
+            (wrap_agent_payload(AgentTag.LOOKING_BACK, TASK), {}, True),
+            # In a chat somebody asked, so a finished run always owes them a word.
+            (TASK, {}, False),
+        ],
+        ids=["todo", "workflow", "look back", "asked in a chat"],
+    )
+    async def test_only_a_run_nobody_in_the_chat_asked_for_may_have_nothing_for_them(
+        self, boundaries: _Boundaries, opening: str, owner: dict[str, str], silent: bool
     ) -> None:
         finish = {"result": "report", "outcome": "done", "nothing_for_user": True}
         work = _tool_turn("create_todo", {"title": "visa"}, "c1")
         thread = [
-            HumanMessage(content=TASK),
+            HumanMessage(content=opening),
             *work,
             *_tool_turn(FINISH_TASK_NAME, finish, "finish"),
         ]
 
-        review, _ = await self._finalize(boundaries, thread)
+        run = replace(_run(RunKind.QUEUED), **owner)
+        review, _ = await self._finalize(boundaries, thread, run)
 
-        assert review == OutcomeReview(OutcomeState.DONE, None, nothing_for_user=True)
+        assert review == OutcomeReview(OutcomeState.DONE, None, nothing_for_user=silent)
 
     async def test_a_run_with_no_thread_to_read_is_delivered_unreviewed(
         self, boundaries: _Boundaries

@@ -18,6 +18,8 @@ from app.agents.prompts.todo_prompts import (
     GMAIL_THREAD_ACCOUNT_GONE,
     GMAIL_THREAD_ACCOUNT_LINE,
     GMAIL_THREAD_RUN_GUIDANCE,
+    HIDDEN_RUN_GUIDANCE,
+    HIDDEN_WAKES_AGAIN_BRIEF,
     INBOX_DESK_QUIET_HOURS_NOTE,
     INBOX_DESK_RUN_GUIDANCE,
     INBOX_DESK_STATE_LABEL,
@@ -109,6 +111,8 @@ def inbox_desk_state(doc: TodoDocument) -> str | None:
 
 def delivery_guidance(doc: TodoDocument) -> str:
     """State where the run's final report goes; a kind whose run guidance forms the report gets no second form."""
+    if doc.hidden:
+        return HIDDEN_RUN_GUIDANCE
     if doc.delivery is WorkflowDelivery.SILENT:
         return SILENT_RUN_GUIDANCE
     if doc.external_ref is not None and doc.external_ref.source in EXTERNAL_REF_RUN_GUIDANCE:
@@ -296,6 +300,8 @@ def _wake_brief(
     Only a recurrence or a watch that cannot end silently does; a met wait is a one-off like a
     scheduled check, and a watch this run's wake ended is gone, deleted or not yet.
     """
+    if doc.hidden:
+        return HIDDEN_WAKES_AGAIN_BRIEF
     if doc.recurrence:
         return TODO_WAKES_AGAIN_BRIEF
     if origin is None:

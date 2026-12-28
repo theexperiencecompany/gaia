@@ -492,7 +492,10 @@ async def _begin_run(
     A trigger run opens its window, then meets the cost wall, so a walled run still
     counts as its window's one run. A walled scheduled run waits for the wall to lift
     and keeps its held wake-ups; one that runs answers every wake-up held for it.
+    A hidden todo spends nothing of the user's, so no wall stops it and none is told of.
     """
+    if doc.hidden:
+        return None
     if origin is not None:
         log.set(trigger_events=1 + len(coalesced))
         await open_trigger_window(trigger_window(doc))
@@ -1337,7 +1340,7 @@ async def _notify_run_failed(doc: TodoDocument, after: RunAfter) -> None:
 
     A hidden todo's failure is logged alone: the user has never seen the todo.
     """
-    if doc.external_ref is not None and doc.external_ref.source.hidden:
+    if doc.hidden:
         log.error("tracked_todo.hidden_run_failed", todo_id=doc.id, title=doc.title)
         return
     try:

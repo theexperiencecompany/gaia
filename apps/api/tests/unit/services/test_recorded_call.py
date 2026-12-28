@@ -227,6 +227,23 @@ async def test_a_helper_in_a_run_is_recorded_beside_it_and_never_charged(
     assert "model" not in log.get()
 
 
+async def test_the_day_review_is_booked_to_us_and_still_bounded(
+    llm_ledger: LedgerRecorder, budget: AsyncMock
+) -> None:
+    review: RunnableConfig = {
+        **STEP_RUN,
+        "configurable": {**STEP_RUN["configurable"], "job": "day_review"},
+    }
+    await _answered(review, ModelAnswer(usage=USAGE), shape=lambda: SHAPE)
+
+    row = await llm_ledger.row()
+    assert (row.job, row.charge_to_budget, row.user_id) == (LlmJob.DAY_REVIEW, False, USER)
+    # Nobody's budget, but the run's own token ceiling still counts it.
+    (charged, _spend, request), _ = budget.await_args_list[0]
+    assert charged is None
+    assert request == STEP_RUN["configurable"]["root_request_id"]
+
+
 async def test_background_work_from_no_surface_is_the_systems(llm_ledger: LedgerRecorder) -> None:
     await _answered(
         {"configurable": {"user_id": USER}},

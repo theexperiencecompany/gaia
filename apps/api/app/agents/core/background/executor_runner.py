@@ -51,6 +51,7 @@ from app.agents.core.background.session import (
     teardown_session,
 )
 from app.agents.core.background.session_writer import make_session_writer
+from app.agents.core.delegation_window import looks_back
 from app.agents.core.outcome_review import NOT_REVIEWED, OutcomeReview, review_state
 from app.agents.core.subagents.subagent_runner import (
     SubagentExecutionContext,
@@ -750,6 +751,10 @@ async def _review_outcome(run: ExecutorRun, ctx: SubagentExecutionContext) -> _R
     try:
         state: State = await thread_state(ctx)
         review = review_state(state)
+        in_a_chat = run.active_todo_id is None and run.workflow_id is None
+        if in_a_chat and not looks_back(state.get("messages", [])):
+            # Someone asked for it in this chat, or answered its question: they are owed a word.
+            review = replace(review, nothing_for_user=False)
         inbox = await ExecutorInbox(run.conversation_id).read()
         waits = task_id is not None and continues_unread(inbox, state.get("messages", []), task_id)
     except Exception:  # checkpointer and Redis reads; the result still delivers without them

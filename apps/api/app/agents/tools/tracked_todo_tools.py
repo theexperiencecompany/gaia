@@ -472,6 +472,8 @@ async def complete_tracked_todo(
     doc = await todo_repository.get(todo_id, user_id=user_id)
     if doc is None:
         return f"Error: could not complete tracked todo {todo_id}, not found or missing vfs_path"
+    if doc.hidden:
+        return f"Error: tracked todo {todo_id} is GAIA's own standing work and is never completed."
     if doc.recurrence and not stop_recurrence:
         return (
             f"Error: tracked todo {todo_id} still has an active recurrence "

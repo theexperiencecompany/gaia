@@ -471,33 +471,35 @@ async def test_a_turn_the_budget_wall_stopped_calls_no_model_and_counts_no_step(
     assert mw._start_ts == {}
 
 
-async def test_the_wall_is_checked_against_the_callers_user_plan_and_request_tree() -> None:
+@pytest.mark.parametrize(("job", "spends_allowance"), [("chat", True), ("day_review", False)])
+async def test_the_wall_is_checked_against_the_callers_user_plan_and_request_tree(
+    job: str, spends_allowance: bool
+) -> None:
     # Every argument comes off the run's configurable. Reading the wrong bag
     # checks a budget that belongs to nobody, and the wall silently stops
     # binding for the user who is actually spending.
     seen: list[tuple[Any, ...]] = []
 
-    async def spy(*args: Any) -> BudgetCheck:
-        seen.append(args)
+    async def spy(*args: Any, spends_allowance: bool) -> BudgetCheck:
+        seen.append((*args, spends_allowance))
         return BudgetCheck(None, None, None)
 
-    config = {
-        "configurable": {
-            "thread_id": "conv-1",
-            "user_id": USER_ID,
-            "plan_type": "pro",
-            "root_request_id": "req-9",
-        }
+    run = {
+        "thread_id": "conv-1",
+        "user_id": USER_ID,
+        "plan_type": "pro",
+        "root_request_id": "req-9",
+        "job": job,
     }
     mw = LLMAccountingMiddleware(agent_name="a")
     _captured, handler = _recording_handler()
     with (
-        patch.object(accounting, "current_run_config", lambda: config),
+        patch.object(accounting, "current_run_config", lambda: {"configurable": run}),
         patch.object(accounting, "get_budget_stop_reason", spy),
     ):
         await mw.awrap_model_call(_model_request(), handler)
 
-    assert seen == [(USER_ID, PlanType.PRO, "req-9")]
+    assert seen == [(USER_ID, PlanType.PRO, "req-9", spends_allowance)]
 
 
 async def test_a_budget_check_failure_fails_open_and_still_runs_the_model() -> None:

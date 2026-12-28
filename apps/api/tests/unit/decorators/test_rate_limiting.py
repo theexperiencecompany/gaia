@@ -246,6 +246,20 @@ class TestBlockedToolStreamsItsCard:
             )
 
 
+@pytest.mark.parametrize(("job", "counted"), [("chat", True), ("day_review", False)])
+async def test_only_work_the_user_asked_for_spends_their_tool_quota(
+    job: str, counted: bool
+) -> None:
+    decorated = rl.with_rate_limiting(feature_key="generate_image")(_limited_tool)
+    with patch.object(rl, "_enforce_feature_limit", AsyncMock()) as enforce:
+        out = await decorated(
+            config={"metadata": {"user_id": USER_ID}, "configurable": {"job": job}}
+        )
+
+    assert out["ran"] is True
+    assert enforce.await_count == counted
+
+
 class TestAllowedCallRecordsTheContext:
     """The passing path stashes the plan for the response metadata.
 

@@ -751,6 +751,9 @@ class TestTodosRepository:
         found = await repo.find_open_by_external_ref(USER_U, ref)
         assert found is not None
         assert found.id == hidden.id
+        assert await repo.count_for_user(USER_U) == 1
+        swept = await repo.list_active_tracked_all_users(limit=200)
+        assert hidden.id not in [doc.id for doc in swept]
         runs = await repo.find_due_tracked_all_users(now=datetime.now(UTC), max_retries=3, limit=10)
         assert hidden.id in [doc.id for doc in runs]
 

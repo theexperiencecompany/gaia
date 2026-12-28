@@ -16,6 +16,7 @@ _BRIEF_KEYS = frozenset({DAILY_BRIEFING_WORKFLOW_KEY, WEEKLY_DIGEST_WORKFLOW_KEY
 _JOB_BY_TODO_SOURCE: Final[dict[ExternalRefSource, LlmJob]] = {
     ExternalRefSource.GMAIL_THREAD: LlmJob.EMAIL_THREAD,
     ExternalRefSource.INBOX_DESK: LlmJob.INBOX_DESK,
+    ExternalRefSource.DAY_REVIEW: LlmJob.DAY_REVIEW,
 }
 
 

@@ -1746,6 +1746,31 @@ class TestResumePausedFor:
         assert args == (TODO_ID, missed)
         assert kwargs["defer_until"] >= before
 
+    async def test_a_hidden_todo_waits_for_its_next_run_instead_of_making_up_a_missed_one(
+        self, mock_repo
+    ):
+        review = _todo_doc(
+            pause_reason="user_dormant",
+            recurrence="0 3 * * *",
+            scheduled_at=datetime.now(UTC) - timedelta(days=40),
+            external_ref={"source": "day_review", "id": "own_day"},
+        )
+        mock_repo.find_paused_for_reason = AsyncMock(return_value=[review])
+        schedule = AsyncMock(return_value=True)
+        hours = AsyncMock(return_value=SimpleNamespace(timezone="Asia/Kolkata"))
+        with (
+            patch(f"{_MOD}.schedule_execution", schedule),
+            patch(f"{_MOD}.user_repository.get_hours", hours),
+        ):
+            await tracked_todo_service.resume_paused_for(USER_ID, DeactivationReason.USER_DORMANT)
+
+        ((_, armed),) = [c.args for c in schedule.await_args_list]
+        assert armed > datetime.now(UTC)
+        # 03:00 in Kolkata is 21:30 UTC.
+        assert (armed.astimezone(UTC).hour, armed.astimezone(UTC).minute) == (21, 30)
+        stored = mock_repo.update.await_args.kwargs["update"]
+        assert stored.scheduled_at == armed
+
     async def test_activation_replays_the_trigger_events_held_while_paused(self, mock_repo):
         paused = _todo_doc(pause_reason="subscription_lapsed")
         mock_repo.find_paused_for_reason = AsyncMock(return_value=[paused])

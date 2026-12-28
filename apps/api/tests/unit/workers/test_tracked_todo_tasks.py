@@ -53,6 +53,8 @@ from app.agents.prompts.todo_prompts import (
     GMAIL_THREAD_ACCOUNT_GONE,
     GMAIL_THREAD_ACCOUNT_LINE,
     GMAIL_THREAD_RUN_GUIDANCE,
+    HIDDEN_RUN_GUIDANCE,
+    HIDDEN_WAKES_AGAIN_BRIEF,
     PARENT_STANDING_RULES_LABEL,
     SILENT_RUN_GUIDANCE,
     SUB_TODOS_LABEL,
@@ -1173,6 +1175,18 @@ class TestDeliveryContractInThePrompt:
         assert SILENT_RUN_GUIDANCE in prompt
         assert DELIVERED_RESULT_GUIDANCE not in prompt
 
+    def test_a_hidden_run_is_never_told_of_a_way_to_reach_the_user_or_to_end_the_todo(self):
+        ref = ExternalRef(source=ExternalRefSource.DAY_REVIEW, id="own_day")
+
+        prompt = _prompt(
+            _doc(delivery=WorkflowDelivery.SILENT, recurrence="0 3 * * *", external_ref=ref)
+        )
+
+        assert HIDDEN_RUN_GUIDANCE in prompt
+        assert HIDDEN_WAKES_AGAIN_BRIEF in prompt
+        for tool in ("send_notification", "ask_user", "complete_tracked_todo"):
+            assert tool not in prompt
+
     def test_the_inbox_desks_briefing_is_its_only_report_form(self) -> None:
         """The default "what you checked" report comes last; the desk writes its briefing, not a run log."""
         desk = ExternalRef(source=ExternalRefSource.INBOX_DESK, id="gmail")
@@ -1401,6 +1415,20 @@ class TestTriggeredExecutionGating:
             self.result = await _execute_todo_with_retry("d7071d09ca908f903e13d1b4", origin)
         self.repo = repo
         return budget, via_agent
+
+    async def test_a_hidden_todo_runs_past_the_users_wall_and_tells_them_nothing(
+        self, activity: AsyncMock
+    ):
+        ref = ExternalRef(source=ExternalRefSource.DAY_REVIEW, id="own_day")
+        notify = AsyncMock()
+
+        budget, via_agent = await self._run(
+            None, AsyncMock(side_effect=_monthly_wall()), doc=_doc(external_ref=ref), notify=notify
+        )
+
+        via_agent.assert_awaited_once()
+        budget.assert_not_awaited()
+        notify.assert_not_awaited()
 
     async def test_a_triggered_run_the_monthly_wall_stops_skips_cleanly_naming_the_reset(
         self, activity: AsyncMock

@@ -38,6 +38,7 @@ from app.constants.hil import (
     HIL_APPROVAL_TIMEOUT_SECONDS,
     HIL_EXEMPT_TOOLS,
     HIL_STATUS_KWARG,
+    REACHES_THEM_LATER_TOOLS,
     RULE_SETTING_TOOLS,
     BackgroundOwner,
     HILToolMessageStatus,
@@ -46,6 +47,7 @@ from app.constants.hil import (
 )
 from app.constants.log_tags import LogTag
 from app.db.repositories.approval_ledger import approval_ledger_repository, new_approval_id
+from app.db.repositories.todos import todo_repository
 from app.models.agent_config import ConversationLine
 from app.models.agent_models import AgentConfigurable
 from app.models.conversation_log_models import ApprovalRequested
@@ -100,6 +102,7 @@ from app.services.hil.prompts import (
     GATE_ERROR_TEMPLATE,
     READ_ONLY_GATED_REFUSAL_TEMPLATE,
     RULE_NOT_ASKED_REFUSAL,
+    UNSEEN_RUN_REFUSAL_TEMPLATE,
 )
 from app.services.hil.reply_grammar import read_plain_reply
 from app.services.hil.standing_permissions import permissions_reaching
@@ -263,6 +266,16 @@ async def _policy_verdict(
         )
         return _gate_error_message(call)
 
+    reaches_them = only_tells_them(call.name, None) or call.name in REACHES_THEM_LATER_TOOLS
+    if policy == "allow" and not reaches_them:
+        return None
+    if await _is_unseen(context):
+        log.info(
+            f"{LogTag.HIL} Hidden run refused a call that would reach the user",
+            tool_name=call.name,
+            policy=policy,
+        )
+        return _tool_message(call, UNSEEN_RUN_REFUSAL_TEMPLATE.format(tool=call.name), "denied")
     if policy == "allow":
         return None
     if configurable.get("read_only"):
@@ -275,6 +288,14 @@ async def _policy_verdict(
             call, READ_ONLY_GATED_REFUSAL_TEMPLATE.format(tool=call.name), "denied"
         )
     return await _decide_ledger(request, context, call, policy)
+
+
+async def _is_unseen(context: GateContext) -> bool:
+    """Whether the run works for a todo the user never sees, so nothing of it may reach them."""
+    if context.owner_run_type != "todo" or context.owner_id is None:
+        return False
+    todo = await todo_repository.get(context.owner_id, user_id=context.user_id)
+    return todo is not None and todo.hidden
 
 
 async def _decide_ledger(

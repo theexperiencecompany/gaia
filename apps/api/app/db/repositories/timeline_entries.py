@@ -42,6 +42,7 @@ from app.constants.timeline import (
 )
 from app.db.postgresql import Base
 from app.db.repositories.postgres_base import ASCENDING, DESCENDING, UserScopedPostgresRepository
+from app.db.repositories.todo_sql import hidden_ids
 from app.db.tables.conversations import BotSessionRow, ConversationRow
 from app.db.tables.identity import UserRow
 from app.db.tables.timeline import TimelineEntryRow
@@ -59,6 +60,21 @@ def _owner_of(conversation_id: str | InstrumentedAttribute[str]) -> ColumnElemen
         ConversationRow.conversation_id == conversation_id
     )
     return owner.scalar_subquery()
+
+
+def _told_to(user_id: str) -> tuple[ColumnElement[bool], ...]:
+    """Keep the user's entries, less those about a todo they never see, its chat, or a call its run made."""
+    todos = hidden_ids(user_id)
+    chats = select(ConversationRow.conversation_id).where(
+        ConversationRow.user_id == user_id, ConversationRow.todo_id.in_(todos)
+    )
+    run = aliased(_Row)
+    runs = select(run.key).where(run.user_id == user_id, run.on_id.in_(todos))
+    return (
+        _Row.user_id == user_id,
+        or_(_Row.on_id.is_(None), _Row.on_id.not_in(todos.union_all(chats))),
+        or_(_Row.what != Kind.TOOL_CALLED, _Row.cause.is_(None), _Row.cause.not_in(runs)),
+    )
 
 
 class TimelineUpdate(BaseModel):
@@ -321,10 +337,10 @@ class TimelineEntriesRepository(UserScopedPostgresRepository[TimelineEntry, Time
         )
         return await self._rowcount(delete(_Row).where(*unmatched))
 
-    # ---- what a user's reader asks ----
+    # What a user's reader asks.
 
     def _asked(self, user_id: str, asked: TimelineFilter) -> list[ColumnElement[bool]]:
-        where: list[ColumnElement[bool]] = [_Row.user_id == user_id, _Row.at >= asked.since]
+        where: list[ColumnElement[bool]] = [*_told_to(user_id), _Row.at >= asked.since]
         if asked.until is not None:
             where.append(_Row.at < asked.until)
         if asked.what:
@@ -377,23 +393,21 @@ class TimelineEntriesRepository(UserScopedPostgresRepository[TimelineEntry, Time
 
     async def get_entry(self, user_id: str, entry_id: int) -> TimelineEntry | None:
         """Return one of the user's entries."""
-        return await self._find_one(_Row.user_id == user_id, _Row.id == entry_id)
+        return await self._find_one(*_told_to(user_id), _Row.id == entry_id)
 
     async def get_by_key(self, user_id: str, key: str) -> TimelineEntry | None:
         """Return the user's entry known by key."""
-        return await self._find_one(_Row.user_id == user_id, _Row.key == key)
+        return await self._find_one(*_told_to(user_id), _Row.key == key)
 
     async def list_caused(self, user_id: str, key: str, *, limit: int) -> list[TimelineEntry]:
         """List what the entry known by key caused, oldest first."""
         return await self._find(
-            _Row.user_id == user_id, _Row.cause == key, sort=[("id", ASCENDING)], limit=limit
+            *_told_to(user_id), _Row.cause == key, sort=[("id", ASCENDING)], limit=limit
         )
 
     async def list_open(self, user_id: str, *, limit: int) -> list[TimelineEntry]:
         """List what has started and not ended, oldest first."""
-        return await self._find(
-            _Row.user_id == user_id, _OPEN, sort=[(_AT, ASCENDING)], limit=limit
-        )
+        return await self._find(*_told_to(user_id), _OPEN, sort=[(_AT, ASCENDING)], limit=limit)
 
     async def list_problems(
         self, user_id: str, since: datetime, *, limit: int
@@ -408,7 +422,7 @@ class TimelineEntriesRepository(UserScopedPostgresRepository[TimelineEntry, Time
             later.result == Result.DONE.value,
         )
         return await self._find(
-            _Row.user_id == user_id,
+            *_told_to(user_id),
             _Row.at >= since,
             _Row.result.in_([result.value for result in PROBLEM_RESULTS]),
             ~worked_since,
@@ -436,7 +450,7 @@ class TimelineEntriesRepository(UserScopedPostgresRepository[TimelineEntry, Time
                 ).label("gap"),
             )
             .where(
-                _Row.user_id == user_id,
+                *_told_to(user_id),
                 _Row.at >= since,
                 _Row.result == Result.DONE.value,
                 _Row.on_id.is_not(None),

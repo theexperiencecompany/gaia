@@ -15,6 +15,8 @@ class LlmJob(StrEnum):
     #: A tracked todo following one email thread.
     EMAIL_THREAD = "email_thread"
     INBOX_DESK = "inbox_desk"
+    #: GAIA's nightly look back over its own work.
+    DAY_REVIEW = "day_review"
     #: The calendar's own workflows: the briefing and the reminder before a meeting.
     MEETING_PREP = "meeting_prep"
     BRIEF = "brief"
@@ -39,6 +41,9 @@ class LlmJob(StrEnum):
 OWNERLESS_JOBS: Final[frozenset[LlmJob]] = frozenset(
     {LlmJob.INDEXING, LlmJob.SEARCH, LlmJob.APP_SETUP}
 )
+
+#: Work the user never asked for and cannot see: we pay for it, and their limits never stop it.
+UNBILLED_JOBS: Final[frozenset[LlmJob]] = frozenset({LlmJob.DAY_REVIEW})
 
 
 class LlmStep(StrEnum):

@@ -4,7 +4,7 @@ Its contract is DAY_REVIEW_RUN_GUIDANCE and its notes are observations.md. This 
 sure it exists, and holds the limits on the chats it wakes, which no prompt can be trusted with.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import StrEnum
 
 from app.agents.prompts.day_review_prompts import (
@@ -74,8 +74,14 @@ async def provision_day_review(user_id: str) -> None:
     review = await todo_repository.find_open_by_external_ref(user_id, DAY_REVIEW_REF)
     if review is None:
         review = await _open_review(user_id, await _schedule(user_id))
-    elif review.scheduled_at is None:
-        review = await _updated(review, await _schedule(user_id))
+    owed = TodoUpdate()
+    if review.scheduled_at is None or review.scheduled_at < datetime.now(UTC):
+        # A night missed while the plan was over is not owed: the next one is.
+        owed = await _schedule(user_id)
+    if review.observations_content is None:
+        owed.observations_content = DAY_REVIEW_OBSERVATIONS_FILE
+    if owed.model_fields_set:
+        review = await _updated(review, owed)
     if review.scheduled_at is None:
         raise LookupError(f"Day review {review.id} has no next run after it was armed")
     # The job id dedupes an occurrence already queued; a lost job is queued again.
@@ -95,7 +101,7 @@ async def _schedule(user_id: str) -> TodoUpdate:
 
 
 async def _open_review(user_id: str, schedule: TodoUpdate) -> TodoDocument:
-    """Create the review with its notes file, or return the one a concurrent provisioning created."""
+    """Create the review, or return the one a concurrent provisioning created."""
     try:
         created = await tracked_todo_service.create_tracked_todo(
             user_id,
@@ -105,6 +111,7 @@ async def _open_review(user_id: str, schedule: TodoUpdate) -> TodoDocument:
             external_ref=DAY_REVIEW_REF,
             delivery=WorkflowDelivery.SILENT,
             schedule=schedule,
+            reads_only_from_apps=True,
         )
     except ExternalRefTakenError as taken:
         return taken.existing
@@ -112,7 +119,7 @@ async def _open_review(user_id: str, schedule: TodoUpdate) -> TodoDocument:
     review = await todo_repository.get(created.todo.id, user_id=user_id)
     if review is None:
         raise LookupError(f"Day review {created.todo.id} vanished right after it was created")
-    return await _updated(review, TodoUpdate(observations_content=DAY_REVIEW_OBSERVATIONS_FILE))
+    return review
 
 
 async def _updated(review: TodoDocument, update: TodoUpdate) -> TodoDocument:
@@ -125,11 +132,7 @@ async def _updated(review: TodoDocument, update: TodoUpdate) -> TodoDocument:
 async def is_day_review(todo_id: str | None, user_id: str) -> bool:
     """Return whether the todo is the user's day review."""
     todo = await todo_repository.get(todo_id, user_id=user_id) if todo_id else None
-    return (
-        todo is not None
-        and todo.external_ref is not None
-        and todo.external_ref.source is ExternalRefSource.DAY_REVIEW
-    )
+    return todo is not None and todo.external_ref == DAY_REVIEW_REF
 
 
 async def wake_refusal(user_id: str, conversation_id: str) -> WakeRefusal | None:
@@ -157,20 +160,24 @@ async def wake_refusal(user_id: str, conversation_id: str) -> WakeRefusal | None
 
 
 async def schedule_wake(user_id: str, conversation_id: str, message: str) -> WakeRefusal | None:
-    """Queue the chat's wake for when quiet hours end, within the night's limit; return a refusal instead."""
+    """Queue the chat's wake for the user's morning, within the night's limit; return a refusal instead."""
     if refusal := await wake_refusal(user_id, conversation_id):
         return refusal
     if refusal := await _take_tonights_place(user_id, conversation_id):
         return refusal
-    wakes_at: datetime | None = await quiet_hours_end(user_id)
-    await enqueue_worker_job(
-        await RedisPoolManager.get_pool(),
-        WAKE_REVIEWED_CHAT_TASK,
-        user_id,
-        conversation_id,
-        message,
-        _defer_until=wakes_at,
-    )
+    try:
+        await enqueue_worker_job(
+            await RedisPoolManager.get_pool(),
+            WAKE_REVIEWED_CHAT_TASK,
+            user_id,
+            conversation_id,
+            message,
+            _defer_until=await quiet_hours_end(user_id, or_default=True),
+        )
+    except Exception:
+        # Not queued, it must not hold one of the night's places against the retry.
+        await redis_cache.client.srem(DAY_REVIEW_NIGHT_KEY.format(user_id=user_id), conversation_id)
+        raise
     return None
 
 

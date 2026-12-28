@@ -61,17 +61,20 @@ async def nothing_to_report(
 async def _gaia_started(
     log: ConversationLog, conversation_id: str, user_id: str, task_ids: set[str]
 ) -> bool:
-    """Return whether every task was started here with nobody asking: it answers nothing and carries nothing on."""
+    """Return whether every task was started here with nobody asking: it answers nothing and carries nothing on.
+
+    Read off the finished work too: a message handed to it while it ran is an ask it now answers.
+    """
     state = await log.state(conversation_id, user_id)
-    causes = [item.cause_through for item in state.finished_work if item.task_id in task_ids]
-    if not causes:
+    works = [item for item in state.finished_work if item.task_id in task_ids]
+    if not works or any(item.answers for item in works):
         return False
     unasked = {
         logged.entry.task_id
-        for logged in await log.read_after(conversation_id, user_id, min(causes))
-        if isinstance(logged.entry, WorkStarted)
-        and not logged.entry.answers
-        and logged.entry.continues is None
+        for logged in await log.read_after(
+            conversation_id, user_id, min(item.cause_through for item in works)
+        )
+        if isinstance(logged.entry, WorkStarted) and logged.entry.continues is None
     }
     return task_ids <= unasked
 

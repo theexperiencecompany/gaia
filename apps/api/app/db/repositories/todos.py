@@ -440,7 +440,12 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
 
     async def count_in_project(self, user_id: str, project_id: str) -> int:
         """How many of the user's todos belong to project_id."""
-        return await self._count(Todo.user_id == user_id, Todo.project_id == project_id)
+        return await self._count(Todo.user_id == user_id, Todo.project_id == project_id, shown())
+
+    @override
+    async def count_for_user(self, user_id: str) -> int:
+        """How many todos the user has that they can see."""
+        return await self._count(Todo.user_id == user_id, shown())
 
     @cached_query(TodoPage)
     async def list_page(
@@ -645,6 +650,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             Todo.user_id == user_id,
             Todo.completed.is_(True),
             Todo.completed_at >= since,
+            shown(),
             sort=[("completed_at", -1)],
         )
 
@@ -718,11 +724,12 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         return await self._find(Todo.completed.is_(False), Todo.external_ref_source == source.value)
 
     async def list_active_tracked_all_users(self, *, limit: int) -> list[TodoDocument]:
-        """Every user's active tracked todos — the maintenance sweep's scan set."""
+        """Every user's active tracked todos they can see — the maintenance sweep's scan set."""
         # no mutate: ascending is any direction but -1, and a trailing comma
         return await self._find(  # pragma: no mutate
             Todo.completed.is_(False),
             labelled(GAIA_TRACKED_LABEL),
+            shown(),
             sort=[("activity_at", 1), ("id", 1)],
             limit=limit,
         )

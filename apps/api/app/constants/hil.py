@@ -438,6 +438,17 @@ SEPARATE_TURN_CONSENT_TOOLS: Final[frozenset[str]] = frozenset(
 )
 #: The tools that set a standing rule: a run may ask for one only when the user's own message
 #: asked for it, never on its own initiative (revoking stays open: it only makes GAIA ask again).
+#: Tools whose result reaches the user later on their own, which a run they never see may not leave behind.
+REACHES_THEM_LATER_TOOLS: Final[frozenset[str]] = frozenset(
+    {
+        "create_reminder_tool",
+        "create_tracked_todo",
+        "create_workflow",
+        "create_drafted_workflow",
+        "subscribe_todo_to_trigger",
+        "create_support_ticket",
+    }
+)
 RULE_SETTING_TOOLS: Final[frozenset[str]] = frozenset(
     {SET_APPROVAL_RULE_TOOL, GRANT_STANDING_PERMISSION_TOOL}
 )

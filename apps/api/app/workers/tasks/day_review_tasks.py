@@ -3,6 +3,7 @@
 from app.agents.core.background.executor_runner import deliver_to_executor
 from app.agents.prompts.day_review_prompts import LOOKING_BACK_TASK
 from app.constants.agents import AgentTag
+from app.decorators.entitlements import is_paid
 from app.services.analytics_service import capture
 from app.services.todos.day_review import mark_woken, provision_day_review, wake_refusal
 from app.utils.auth_utils import require_owner
@@ -26,6 +27,9 @@ async def wake_reviewed_chat(
     The chat is marked before the hand over: a job run again finds it woken and does nothing,
     since a wake lost to a crash costs less than the same work done twice.
     """
+    if not await is_paid(user_id):
+        log.set_ns("day_review", operation="wake", outcome="skipped_unpaid")
+        return f"not_woken:{conversation_id} (unpaid)"
     if refusal := await wake_refusal(user_id, conversation_id):
         log.set_ns("day_review", operation="wake", outcome=refusal.name.lower())
         return f"not_woken:{conversation_id} ({refusal.name.lower()})"
@@ -33,7 +37,7 @@ async def wake_reviewed_chat(
     await deliver_to_executor(
         conversation_id,
         await require_owner(user_id),
-        LOOKING_BACK_TASK.format(message=message),
+        LOOKING_BACK_TASK.format(message=message, conversation_id=conversation_id),
         tag=AgentTag.LOOKING_BACK,
     )
     capture(UserId(user_id), TodosDayReviewChatWoken())

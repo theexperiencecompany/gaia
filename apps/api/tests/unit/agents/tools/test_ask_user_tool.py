@@ -14,6 +14,7 @@ from app.agents.tools import ask_user_tool
 from app.agents.tools.ask_user_tool import AskUserArgs, ask_user, asks_user
 from app.constants.waits import WaitCondition, WaiterKind
 from app.db.repositories.approval_ledger import approval_ledger_repository
+from app.db.repositories.todos import todo_repository
 from app.models.agent_config import AgentConfigurableView
 from app.models.wait_models import WaitDocument
 
@@ -54,8 +55,11 @@ def seams() -> Iterator[SimpleNamespace]:
             # create=True: the regression lane runs this suite against a base without the read.
             create=True,
         ) as waiting,
+        patch.object(
+            todo_repository, "get", AsyncMock(return_value=SimpleNamespace(hidden=False))
+        ) as todo,
     ):
-        yield SimpleNamespace(ask=ask, wait=wait, notify=notify, waiting=waiting)
+        yield SimpleNamespace(ask=ask, wait=wait, notify=notify, waiting=waiting, todo=todo)
 
 
 async def _ask(**args: object) -> ToolMessage:
@@ -68,6 +72,18 @@ async def _ask(**args: object) -> ToolMessage:
 
 
 class TestAskUser:
+    async def test_a_run_the_user_never_sees_asks_them_nothing(
+        self, seams: SimpleNamespace
+    ) -> None:
+        seams.todo.return_value = SimpleNamespace(hidden=True)
+
+        asked = await _ask(question="Which database?", about="Notion")
+
+        assert asked.status == "error"
+        assert "nobody to ask" in str(asked.content)
+        seams.ask.assert_not_awaited()
+        seams.notify.assert_not_awaited()
+
     @pytest.mark.parametrize("missing", ["conversation_id", "stream_id"])
     async def test_a_run_it_cannot_place_is_not_looked_up_for_approvals(
         self, seams: SimpleNamespace, missing: str

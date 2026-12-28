@@ -39,6 +39,7 @@ from app.constants.llm import (
     STOP_ANSWER_METADATA_KEY,
     UNKNOWN_MODEL_NAME,
 )
+from app.constants.llm_ledger import UNBILLED_JOBS
 from app.constants.log_tags import LogTag
 from app.decorators.rate_limiting import build_rate_limit_card
 from app.models.agent_models import (
@@ -256,6 +257,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
                 str(user_id) if user_id else None,
                 plan_type,
                 str(root_request_id) if root_request_id else None,
+                spends_allowance=configurable.get("job") not in UNBILLED_JOBS,
             )
         except Exception as e:
             log.warning(

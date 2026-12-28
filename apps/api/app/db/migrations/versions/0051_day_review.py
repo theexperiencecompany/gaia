@@ -1,4 +1,4 @@
-"""Let a todo be the user's day review: a new kind of external_ref_source.
+"""Let a todo be the user's day review, and a model call be made for it.
 
 Revision ID: 0051_day_review
 Revises: 0050_timeline
@@ -14,22 +14,31 @@ down_revision: str | Sequence[str] | None = "0050_timeline"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-_CHECK = "todos_external_ref_source_check"
-_BEFORE = "'app_learner', 'gmail_thread', 'inbox_desk'"
-_AFTER = "'app_learner', 'day_review', 'gmail_thread', 'inbox_desk'"
+_SOURCES_BEFORE = "'app_learner', 'gmail_thread', 'inbox_desk'"
+_SOURCES_AFTER = "'app_learner', 'day_review', 'gmail_thread', 'inbox_desk'"
+_JOBS_BEFORE = (
+    "'app_setup', 'brief', 'chat', 'email_thread', 'event_gate', 'inbox_desk', 'indexing', "
+    "'meeting_prep', 'memory', 'onboarding', 'search', 'todo', 'unattributed', 'workflow'"
+)
+_JOBS_AFTER = _JOBS_BEFORE.replace("'email_thread'", "'day_review', 'email_thread'")
 
 
-def _allow(sources: str) -> None:
+def _allow(table: str, column: str, values: str) -> None:
+    """Replace the column's CHECK with one over values, in the same transaction, so no write sees neither."""
+    check = f"{table}_{column}_check"
     op.execute(
-        f"-- squawk-ignore ban-drop-constraint\nALTER TABLE todos DROP CONSTRAINT {_CHECK}"
+        f"-- squawk-ignore ban-drop-constraint\nALTER TABLE {table} DROP CONSTRAINT {check}"
     )
-    op.create_check_constraint(op.f(_CHECK), "todos", f"external_ref_source IN ({sources})")
+    op.create_check_constraint(op.f(check), table, f"{column} IN ({values})")
 
 
 def upgrade() -> None:
-    _allow(_AFTER)
+    _allow("todos", "external_ref_source", _SOURCES_AFTER)
+    _allow("llm_calls", "job", _JOBS_AFTER)
 
 
 def downgrade() -> None:
+    op.execute("UPDATE llm_calls SET job = 'todo' WHERE job = 'day_review'")
+    _allow("llm_calls", "job", _JOBS_BEFORE)
     op.execute("DELETE FROM todos WHERE external_ref_source = 'day_review'")
-    _allow(_BEFORE)
+    _allow("todos", "external_ref_source", _SOURCES_BEFORE)

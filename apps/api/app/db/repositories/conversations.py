@@ -53,6 +53,7 @@ from app.db.repositories.conversation_entries import (
 )
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.postgres_base import UserScopedPostgresRepository
+from app.db.repositories.todo_sql import hidden_ids
 from app.db.tables.conversations import SWEEP_DUE, ConversationEntryRow, ConversationRow
 from app.db.unit_of_work import AfterCommit, current_unit, unit_of_work
 from app.models.artifact_models import ArtifactRegistryEntry
@@ -177,8 +178,12 @@ class ConversationRepository(
     async def list_for_reading(
         self, user_id: str, *, title: str | None, source: ConversationSource | None, limit: int
     ) -> list[ChatListed]:
-        """List the user's chats of every kind and app, the last used first, to be opened by id."""
-        where = [_Head.user_id == user_id]
+        """List the user's chats of every kind and app, the last used first, to be opened by id.
+
+        A chat where GAIA works on a todo the user never sees is left out.
+        """
+        seen = or_(_Head.todo_id.is_(None), _Head.todo_id.not_in(hidden_ids(user_id)))
+        where = [_Head.user_id == user_id, seen]
         if title:
             where.append(_Head.description.icontains(title, autoescape=True))
         if source is not None:

@@ -22,6 +22,7 @@ from app.constants.agents import (
     PLAYBOOK_CHECK_TAG,
     PLAYBOOK_DECISION_NUDGE_MESSAGE,
     REQUEST_AGENT_TAGS,
+    AgentTag,
     leading_agent_tag,
 )
 from app.override.langgraph_bigtool.utils import State
@@ -68,6 +69,14 @@ def running_turn_start(messages: Sequence[AnyMessage]) -> int | None:
             continue
         return index
     return None
+
+
+def looks_back(messages: Sequence[AnyMessage]) -> bool:
+    """Return whether the request the run last worked on is GAIA's own look back, which nobody asked for."""
+    start = running_turn_start(messages)
+    if start is None:
+        return False
+    return leading_agent_tag(extract_text_content(messages[start].content)) is AgentTag.LOOKING_BACK
 
 
 def current_delegation(state: State) -> list[AnyMessage]:

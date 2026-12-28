@@ -241,13 +241,14 @@ async def get_budget_stop_reason(
     user_id: str | None,
     plan_type: PlanType | None,
     root_request_id: str | None,
+    *,
+    spends_allowance: bool = True,
 ) -> BudgetCheck:
     """Return the budget read: wall names the limit that binds, else None.
 
-    Self-sufficient: derives plan_type from the Redis-cached tier when never
-    stamped onto the configurable. Checks a daily cost budget and a
-    per-request token ceiling, and returns the spend/plan read so callers can
-    test the wrap-up threshold for free. Fails open only when nothing can be enforced.
+    plan_type is derived from the cached tier when never stamped. The spend and plan read come
+    back too, so callers test the wrap-up threshold for free. A run that does not spend the
+    user's allowance meets only the per-request ceiling. Fails open only with nothing to enforce.
     """
     # Cost is still recorded where limits are off; only the wall stands down.
     if not settings.deployment.enforces_usage_limits:
@@ -279,6 +280,11 @@ async def get_budget_stop_reason(
             "cached lookup (upstream threading gap).",
             user={"id": user_id},
         )
+
+    if not spends_allowance:
+        tokens = await get_request_tokens(root_request_id) if root_request_id else 0
+        too_long = tokens >= get_per_request_token_ceiling(plan_type)
+        return BudgetCheck(BudgetWall.TASK_SIZE if too_long else None, None, plan_type)
 
     # One round trip for every read: this runs before every model call. Without a
     # root_request_id there is no token read, so the request ceiling cannot bind.

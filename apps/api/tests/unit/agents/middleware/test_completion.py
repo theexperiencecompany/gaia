@@ -22,7 +22,7 @@ from langchain_core.messages.tool import tool_call
 import pytest
 
 from app.agents.context.slots import BACKGROUND_EXECUTOR_NAME, PRESENCE_NOTE_MARKER
-from app.agents.core.delegation_window import current_delegation
+from app.agents.core.delegation_window import current_delegation, looks_back
 from app.agents.core.outcome_review import WorkRecord, finish_gate
 from app.agents.middleware.completion import (
     playbook_decision_pending,
@@ -634,3 +634,22 @@ class TestPlaybookNudgesSpent:
         )
 
         assert playbook_decision_pending(state) is False
+
+
+@pytest.mark.parametrize(
+    ("later", "unasked"),
+    [
+        ([], True),
+        # What the user says or answers while it runs is a request it now owes a word on.
+        ([wrap_agent_payload(AgentTag.USER_INTERJECTION, "any news?")], False),
+        (["They answered your question: Friday"], False),
+    ],
+)
+def test_only_a_run_still_on_its_own_look_back_was_asked_by_nobody(
+    later: list[str], unasked: bool
+) -> None:
+    opening = wrap_agent_payload(AgentTag.LOOKING_BACK, "You never sent the deck.")
+    messages: list[AnyMessage] = [HumanMessage("send the deck"), AIMessage("ok")]
+    messages += [HumanMessage(opening), AIMessage("looking"), *map(HumanMessage, later)]
+
+    assert looks_back(messages) is unasked

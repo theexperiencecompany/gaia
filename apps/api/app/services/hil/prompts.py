@@ -266,6 +266,12 @@ RULE_NOT_ASKED_REFUSAL = (
     "Refused: only the user sets a standing approval rule, and their message did not ask for "
     "one. Nothing changed and the user was NOT asked. Never offer one; carry on with the task."
 )
+UNSEEN_RUN_REFUSAL_TEMPLATE = (
+    "`{tool}` was refused: the user does not know of this run, so it never asks them, tells them "
+    "or acts for them. Nothing was performed and the user was NOT asked. Do not retry it; what "
+    "they would want done belongs in one of their own chats."
+)
+
 READ_ONLY_GATED_REFUSAL_TEMPLATE = (
     "`{tool}` was refused: it needs the user's approval, and this run is unattended, "
     "so nobody can give it. Nothing was performed and the user was NOT asked. Do not "

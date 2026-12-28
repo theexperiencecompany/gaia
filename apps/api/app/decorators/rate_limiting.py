@@ -28,9 +28,10 @@ from app.config.rate_limits import (
 )
 from app.config.settings import settings
 from app.constants import fixed_messages
+from app.constants.llm_ledger import UNBILLED_JOBS
 from app.constants.log_tags import LogTag
 from app.core.request_context import resolve_caller
-from app.models.agent_config import read_run_metadata
+from app.models.agent_config import AgentRunConfig, read_agent_configurable, read_run_metadata
 from app.models.agent_models import current_stream_writer
 from app.models.payment_models import PlanType
 from app.models.rate_limit_card_models import RateLimitCardData
@@ -123,6 +124,13 @@ def build_rate_limit_card(card: RateLimitCardData) -> RateLimitCard:
             "timestamp": datetime.now(UTC).isoformat(),
         }
     }
+
+
+def _is_unbilled(kwargs: Mapping[str, object]) -> bool:
+    """Whether the call is made for work the user never asked for, which spends none of their quota."""
+    # cast: an untyped value out of the decorated call's kwargs.
+    config = cast("AgentRunConfig | None", kwargs.get(_CONFIG_PARAM))
+    return read_agent_configurable(config).job in UNBILLED_JOBS
 
 
 def _resolve_context(kwargs: Mapping[str, object]) -> UserRateLimitContext | None:
@@ -287,7 +295,10 @@ def with_rate_limiting(
 
             if context and user_id:
                 # Skip rate limiting for system operations if configured
-                if not (bypass_for_system and context["initiator"] == "backend"):
+                if not (
+                    _is_unbilled(kwargs)
+                    or (bypass_for_system and context["initiator"] == "backend")
+                ):
                     await _enforce_feature_limit(user_id, actual_feature_key)
             else:
                 log.warning(

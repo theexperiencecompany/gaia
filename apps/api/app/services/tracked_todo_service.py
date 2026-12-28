@@ -88,6 +88,7 @@ from app.services.todos.errors import (
 from app.services.todos.external_ref_watch import watch_external_ref
 from app.services.todos.open_state import (
     describe_open_state,
+    next_occurrence,
     reopened_next_step,
     require_open_state,
 )
@@ -673,7 +674,20 @@ class TrackedTodoService:
 
         The job is armed for the stored occurrence so the stale-fire guard runs it; when
         a job for that same occurrence is still queued, it is the run and none is added.
+        A hidden todo owes nobody its missed run: it waits for its next one.
         """
+        if todo.hidden and todo.recurrence:
+            hours = await user_repository.get_hours(todo.user_id)
+            todo = todo.model_copy(
+                update={
+                    "scheduled_at": next_occurrence(
+                        todo.recurrence, hours.timezone if hours else None
+                    )
+                }
+            )
+            await todo_repository.update(
+                todo.id, user_id=todo.user_id, update=TodoUpdate(scheduled_at=todo.scheduled_at)
+            )
         if todo.scheduled_at is not None:
             await schedule_execution(
                 todo.id, todo.scheduled_at, defer_until=max(todo.scheduled_at, datetime.now(UTC))

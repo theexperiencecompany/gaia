@@ -42,6 +42,24 @@ class TestQuietHoursEnd:
 
         assert end is None
 
+    @pytest.mark.parametrize(
+        "theirs",
+        [
+            QuietHours(enabled=False, start_hour=17, end_hour=19),
+            QuietHours(enabled=True, start_hour=22, end_hour=2),
+        ],
+    )
+    async def test_what_must_wait_for_morning_does_whatever_they_set(
+        self, owner: AsyncMock, theirs: QuietHours
+    ) -> None:
+        owner.return_value = owner.return_value.model_copy(update={"quiet_hours": theirs})
+        # 03:00 in Kolkata; the default quiet hours end at 08:00 there.
+        with time_machine.travel(datetime(2026, 10, 13, 21, 30, tzinfo=UTC), tick=False):
+            assert await quiet_hours_end("c6c289e49e9c05b214586038") is None
+            end = await quiet_hours_end("c6c289e49e9c05b214586038", or_default=True)
+
+        assert end == datetime(2026, 10, 14, 2, 30, tzinfo=UTC)
+
 
 @pytest.mark.parametrize(
     ("broke_through", "expected"),

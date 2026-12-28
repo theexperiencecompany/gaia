@@ -55,7 +55,7 @@ from app.constants.llm import (
     UNKNOWN_MODEL_NAME,
     CostChannel,
 )
-from app.constants.llm_ledger import OWNERLESS_JOBS, LlmJob, LlmStep
+from app.constants.llm_ledger import OWNERLESS_JOBS, UNBILLED_JOBS, LlmJob, LlmStep
 from app.constants.log_tags import LogTag
 from app.db.repositories.llm_calls import llm_calls_repository, split_lane_thread
 from app.models.llm_call_models import (
@@ -342,7 +342,9 @@ def call_context(
     subject None is a call nothing explains: it is described as far as the run allows, and
     recorded as unattributed.
     """
-    charged = owner.charged or (subject is not None and subject.agent_step)
+    job = owner.job or job_of(subject, run)
+    asked_for = owner.charged or (subject is not None and subject.agent_step)
+    charged = asked_for and job not in UNBILLED_JOBS
     made_in: CallRun = call_run(run, background=not charged, user_id=owner.user_id)
     step = step_of(subject, called_tools=called_tools)
     # A digest is the agent's own housekeeping, so its row names the agent it ran for.
@@ -361,7 +363,7 @@ def call_context(
         channel=made_in.channel,
         step_index=made_in.step_index,
         cause_seq=made_in.cause_seq,
-        job=owner.job or job_of(subject, run),
+        job=job,
         step=step,
         lane_provider=made_in.provider,
         shape=shape,
@@ -757,17 +759,17 @@ async def _record(call: _PricedCall, context: LLMCallContext) -> float:
     spawn_background_task(
         _store(_build_ledger_document(call, context), context), name="llm_calls_ledger_insert"
     )
-    if context.charge_to_budget:
+    if context.charge_to_budget or context.job in UNBILLED_JOBS:
         await _charge(call, context)
     return call.total_cost
 
 
 async def _charge(call: _PricedCall, context: LLMCallContext) -> None:
-    """Book a charged call into the user's budget windows and its request's token ceiling."""
+    """Book a call into its request's token ceiling, and a charged one into the user's budget windows."""
     usage: TokenUsage = call.usage
     try:
         await record_model_call_usage(
-            context.user_id,
+            context.user_id if context.charge_to_budget else None,
             ModelCallSpend(
                 cost=call.total_cost,
                 input_tokens=usage["input_tokens"],

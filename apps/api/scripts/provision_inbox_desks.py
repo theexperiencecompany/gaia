@@ -15,7 +15,7 @@ Flags:
 --dry-run  Report how many users would get one. Default.
 --execute  Open the todos. Required to write anything.
 
-Safely re-runnable: provisioning skips a user whose todo is open, or who stopped it.
+Safely re-runnable: provisioning skips a user whose todo is open, or who stopped their desk.
 """
 
 import argparse

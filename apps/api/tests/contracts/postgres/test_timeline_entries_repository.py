@@ -15,14 +15,17 @@ from tests.contracts.postgres.conftest import MakeUser
 from app.constants.timeline import Kind, Result, Who, Why
 from app.db.postgresql import Base
 from app.db.repositories.bot_sessions import bot_session_repository
+from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.timeline_entries import (
     TimelineFilter,
     timeline_entries_repository as repo,
 )
+from app.db.repositories.todos import todo_repository
 from app.db.tables.automation import WorkflowExecutionRow
 from app.db.tables.productivity import ReminderRow, TodoSubtaskRow
 from app.db.tables.timeline import TimelineEntryRow
 from app.models.timeline_models import Attempt, Outcome, TimelineEntry, done, failed, nothing
+from app.models.todo_models import TodoDocument
 
 USER = "6812f0b3c9a14e2b7d5a9e01"
 OTHER = "6812f0b3c9a14e2b7d5a9e02"
@@ -520,3 +523,44 @@ async def test_a_rhythm_is_read_from_a_things_own_successes_in_the_time_asked(bo
     )
     assert gaps["daily"].usual_gap == DAY
     assert gaps["ten"].usual_gap == gaps["fifteen"].usual_gap == HOUR * 10
+
+
+async def test_nothing_about_a_todo_the_user_never_sees_is_told_to_them(
+    book: Book, pg_engine: AsyncEngine
+) -> None:
+    ref = {"source": "day_review", "id": "own_day"}
+    hidden = await todo_repository.create(
+        TodoDocument.model_validate({"user_id": USER, "title": "Day review", "external_ref": ref})
+    )
+    seen = await todo_repository.create(TodoDocument(user_id=USER, title="Rent"))
+    await _run(
+        pg_engine,
+        "INSERT INTO conversations (conversation_id, user_id, source, todo_id)"
+        " VALUES ('its-chat', :user, 'background', :todo)",
+        user=USER,
+        todo=hidden.id,
+    )
+    await _run(pg_engine, "DELETE FROM timeline_entries")
+    for thing in (hidden.id, "its-chat", seen.id, None):
+        await book.add(f"failed {thing}", on_id=thing, outcome=failed(Why.LOST), cause="c")
+        await book.add(f"open {thing}", on_id=thing)
+    # A call its run made failed; the same call from a run they know of did too.
+    for run in (hidden.id, seen.id):
+        await book.add(
+            f"call by {run}",
+            what=Kind.TOOL_CALLED,
+            on_id="GMAIL_FETCH",
+            outcome=failed(Why.TIMED_OUT),
+            cause=f"open {run}",
+        )
+
+    told = {f"failed {seen.id}", "failed None", f"call by {seen.id}"}
+    asked = TimelineFilter(since=NOW - DAY, results=(Result.FAILED,))
+    assert set(_keys(await repo.list_problems(USER, NOW - DAY, limit=9))) == told
+    assert set(_keys(await repo.list_asked(USER, asked, limit=9))) == told
+    caused = set(_keys(await repo.list_caused(USER, "c", limit=9)))
+    assert caused == {f"failed {seen.id}", "failed None"}
+    assert set(_keys(await repo.list_open(USER, limit=9))) == {f"open {seen.id}", "open None"}
+    assert await repo.get_by_key(USER, f"failed {hidden.id}") is None
+    chats = await conversation_repository.list_for_reading(USER, title=None, source=None, limit=9)
+    assert "its-chat" not in [chat.conversation_id for chat in chats]

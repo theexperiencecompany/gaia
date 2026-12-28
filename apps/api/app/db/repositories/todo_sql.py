@@ -13,6 +13,7 @@ from pydantic_core import to_jsonable_python
 from sqlalchemy import (
     ColumnClause,
     ColumnElement,
+    Select,
     Text,
     and_,
     cast,
@@ -164,6 +165,11 @@ def shown() -> ColumnElement[bool]:
     """Every todo but GAIA's own bookkeeping ones; a todo about nothing outside has no source."""
     hidden = [source.value for source in ExternalRefSource if source.hidden]
     return or_(Todo.external_ref_source.is_(None), Todo.external_ref_source.not_in(hidden))
+
+
+def hidden_ids(user_id: str) -> Select[tuple[str]]:
+    """Return the ids of the user's todos that are GAIA's own bookkeeping."""
+    return select(Todo.id).where(Todo.user_id == user_id, ~shown())
 
 
 def about(ref: ExternalRef) -> tuple[ColumnElement[bool], ...]:

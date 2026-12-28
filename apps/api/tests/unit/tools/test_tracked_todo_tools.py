@@ -1150,6 +1150,32 @@ class TestCompleteTrackedTodo:
             by=TodoCompleter.GAIA,
         )
 
+    async def test_a_hidden_todo_is_never_completed(self):
+        review = TodoDocument.model_validate(
+            {
+                "id": "628b49d96dcde97a430dd4f5",
+                "user_id": "u1",
+                "title": "t",
+                "recurrence": "daily",
+                "external_ref": {"source": "day_review", "id": "own_day"},
+            }
+        )
+        with (
+            patch(
+                "app.agents.tools.tracked_todo_tools.todo_repository.get",
+                AsyncMock(return_value=review),
+            ),
+            patch(
+                "app.agents.tools.tracked_todo_tools.complete_tracked_todo_service", AsyncMock()
+            ) as complete,
+        ):
+            result = await tool_coroutine(complete_tracked_todo)(
+                config=_config(), todo_id=review.id, summary="done", stop_recurrence=True
+            )
+
+        assert "never completed" in result
+        complete.assert_not_awaited()
+
     async def test_active_recurrence_refuses_and_names_the_stop_procedure(self):
         with patch(
             "app.agents.tools.tracked_todo_tools.todo_repository.get",

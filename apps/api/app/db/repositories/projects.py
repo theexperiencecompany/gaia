@@ -6,6 +6,7 @@ from app.constants.cache import PROJECT_CACHE_PREFIX
 from app.db.repositories.cache import CachePolicy, cached_query
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.postgres_cached_base import CachedUserScopedPostgresRepository
+from app.db.repositories.todo_sql import shown
 from app.db.tables.productivity import ProjectRow, TodoRow
 from app.db.unit_of_work import unit_of_work
 from app.models.todo_models import ProjectDocument, ProjectUpdate, ProjectWithCount
@@ -68,7 +69,7 @@ class ProjectsRepository(CachedUserScopedPostgresRepository[ProjectDocument, Pro
         # pragma: no mutate start — a foreign key pins a todo to its project's own user
         todo_count = (
             select(func.count())
-            .where(TodoRow.project_id == ProjectRow.id, TodoRow.user_id == user_id)
+            .where(TodoRow.project_id == ProjectRow.id, TodoRow.user_id == user_id, shown())
             .scalar_subquery()
             .label(_TODO_COUNT)
         )

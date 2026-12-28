@@ -6,7 +6,7 @@ The question is kept as a wait of the run's owner, so the owner's schedule holds
 is open; the answer, or the awaited event, continues the run on its own thread.
 """
 
-from typing import Annotated
+from typing import Annotated, Final
 
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableConfig
@@ -18,6 +18,7 @@ from app.config.oauth_config import get_integration_by_id
 from app.constants.general import ASK_USER_TOOL_NAME
 from app.constants.waits import WaitCondition
 from app.db.repositories.approval_ledger import approval_ledger_repository
+from app.db.repositories.todos import todo_repository
 from app.db.repositories.waits import wait_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.agent_config import get_user_id, read_agent_configurable
@@ -25,6 +26,10 @@ from app.models.wait_models import WaitDocument
 from app.services.hil.notify import notify_question_pending
 from app.services.question_service import ask_question
 from app.services.wait_service import wait_for_user
+
+_NOBODY_TO_ASK: Final = (
+    "This run has nobody to ask. Finish with finish_task and say in the result what is missing."
+)
 
 
 class AskUserArgs(BaseModel):
@@ -101,6 +106,13 @@ async def ask_user(
             )
     run = read_agent_configurable(config)
     user_id = get_user_id(config)
+    todo = (
+        await todo_repository.get(run.active_todo_id, user_id=user_id)
+        if run.active_todo_id
+        else None
+    )
+    if todo is not None and todo.hidden:
+        raise ToolException(_NOBODY_TO_ASK)
     if run.conversation_id and run.stream_id:
         waiting = await approval_ledger_repository.find_waiting_from_run(
             run.conversation_id, run.stream_id
@@ -123,10 +135,7 @@ async def ask_user(
             connects_integration=integration.id if integration is not None else None,
         )
         if asked is None:
-            raise ToolException(
-                "This run has nobody to ask. Finish with finish_task and say in the result what "
-                "is missing."
-            )
+            raise ToolException(_NOBODY_TO_ASK)
         connection = None
         if integration is not None:
             connection = await wait_for_user(

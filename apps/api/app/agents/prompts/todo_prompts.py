@@ -379,6 +379,17 @@ SILENT_RUN_GUIDANCE = (
     "complete_tracked_todo in the same run instead of leaving it open."
 )
 
+# For a todo the user never sees: what the other todos are told of reaching them is refused to it.
+HIDDEN_RUN_GUIDANCE = (
+    "DELIVERY: the user never sees this todo, so your final message goes nowhere and nothing "
+    "here can reach them. Record the outcome in the todo's files."
+)
+HIDDEN_WAKES_AGAIN_BRIEF = (
+    f"{TODO_WAKES_AGAIN_TAG}\n"
+    "This todo wakes you again on its own, so it needs no new check and is never completed. "
+    "Do this run's part once, then end it with finish_task."
+)
+
 # The maintenance sweep asks for a verdict and sends the resulting message
 # itself; a run that also notifies makes the user's phone buzz twice for one todo.
 HEALTH_CHECK_VERDICT_ONLY = (

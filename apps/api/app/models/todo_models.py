@@ -769,6 +769,11 @@ class TodoDocument(UserScopedDocument):
         return self
 
     @property
+    def hidden(self) -> bool:
+        """Whether this is GAIA's own bookkeeping, which the user never sees or hears of."""
+        return self.external_ref is not None and self.external_ref.source.hidden
+
+    @property
     def runs_once(self) -> bool:
         """Whether nothing will wake this todo again: no recurrence and no watch."""
         return not (self.recurrence or self.trigger_subscriptions)

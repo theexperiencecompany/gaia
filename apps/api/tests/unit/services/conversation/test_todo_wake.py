@@ -120,3 +120,14 @@ async def test_work_gaia_started_unasked_is_silent_only_when_it_found_nothing(
     )
 
     assert await nothing_to_report(log, CONVERSATION, USER, _batch(done)) is silent
+
+
+async def test_a_message_handed_to_unasked_work_while_it_ran_is_owed_a_reply() -> None:
+    log, [*_, done] = await _log(
+        WorkStarted(id="work:t1", task_id="t1", cause_through=0),
+        user("u1"),
+        WorkStarted(id="work:t2", task_id="t2", cause_through=2, answers=("u1",), joins="t1"),
+        _work_finished("f1", "t1", nothing_for_user=True),
+    )
+
+    assert await nothing_to_report(log, CONVERSATION, USER, _batch(done)) is False
