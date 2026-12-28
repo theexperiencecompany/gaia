@@ -1,6 +1,6 @@
 """Asking the code map how GAIA works: its own released source, read by a service apart from the API.
 
-The service (infra/docker/code-map) is optional: an instance with no CODE_MAP_URL has no such tool.
+The service (apps/code-map) is optional: an instance with no CODE_MAP_URL has no such tool.
 """
 
 import httpx

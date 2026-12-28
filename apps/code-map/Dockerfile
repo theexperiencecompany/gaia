@@ -13,7 +13,7 @@ COPY libs/shared libs/shared
 # A question the index cannot answer fails the build, not the first user who asks.
 RUN codegraph init . && codegraph explore --max-files 1 -- reminder_scheduler | grep -q reminder \
   && chown -R node:node .codegraph
-COPY infra/docker/code-map/server.mjs /srv/server.mjs
+COPY apps/code-map/server.mjs /srv/server.mjs
 ARG RELEASE=unreleased
 ENV RELEASE=$RELEASE
 USER node

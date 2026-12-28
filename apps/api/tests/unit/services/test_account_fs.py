@@ -140,7 +140,14 @@ def sources():
     every argument.
     """
     catalog = SimpleNamespace(voices=[_voice()], selected_voice_id="v-1")
-    linked = {"telegram": {"connectedAt": "2026-01-01", "username": "dh", "displayName": "Dh"}}
+    linked = {
+        "telegram": {
+            "platformUserId": "777",
+            "connectedAt": "2026-01-01",
+            "username": "dh",
+            "displayName": "Dh",
+        }
+    }
     subscription_status = AsyncMock(return_value=_subscription_status())
     usage_summary = AsyncMock(
         return_value=SimpleNamespace(plan_type="pro", budget=_BUDGET, features=_FEATURES)
@@ -501,6 +508,7 @@ class TestProjectionBodies:
             {
                 "platform": "telegram",
                 "connected": True,
+                "account": "777",
                 "connected_at": "2026-01-01",
                 "username": "dh",
                 "display_name": "Dh",
@@ -511,6 +519,7 @@ class TestProjectionBodies:
         assert await _body("linked-discord") == {
             "platform": "discord",
             "connected": False,
+            "account": None,
             "connected_at": None,
             "username": None,
             "display_name": None,
@@ -525,6 +534,7 @@ class TestProjectionBodies:
             assert await _body("linked-slack") == {
                 "platform": "slack",
                 "connected": True,
+                "account": None,
                 "connected_at": "2026-02-02",
                 "username": None,
                 "display_name": None,

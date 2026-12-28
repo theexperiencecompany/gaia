@@ -1,6 +1,8 @@
 /**
  * Answers "how does this work?" about the release it was built from, with CodeGraph.
  *
+ * It reads the source in the folder it is started in.
+ *
  * POST /explore {"query": "..."} returns the code that answers it and the calls between it, as text.
  * One question runs at a time: each takes about a second and 400 MB, and this holds no more than that.
  */
@@ -8,7 +10,7 @@ import { execFile } from "node:child_process";
 import { createServer } from "node:http";
 import { promisify } from "node:util";
 
-const PORT = 8940;
+const PORT = Number(process.env.PORT ?? 8940);
 const MAX_QUERY_CHARS = 500;
 const MAX_BODY_BYTES = 4096;
 const MAX_WAITING = 20;
@@ -34,7 +36,6 @@ async function explore(query) {
   waiting += 1;
   const mine = last.then(() =>
     run("codegraph", ["explore", "--max-files", MAX_FILES, "--", query], {
-      cwd: "/code",
       timeout: TIMEOUT_MS,
       maxBuffer: MAX_OUTPUT_BYTES,
     }),

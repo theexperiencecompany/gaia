@@ -78,10 +78,14 @@ class VoiceSelectedProjection(WireModel):
 
 
 class LinkedAccountProjection(WireModel):
-    """One ``account/linked-accounts/<platform>.json`` — link status only."""
+    """One account/linked-accounts/<platform>.json: whether it is linked, and to which account there."""
 
     platform: str
     connected: bool = False
+    # The phone number on WhatsApp and iMessage, the app's own id elsewhere.
+    account: str | None = Field(
+        default=None, validation_alias=AliasChoices("account", "platformUserId")
+    )
     # Aliases read a PlatformLinkEntry (camelCase, as stored) straight into this shape.
     connected_at: str | None = Field(
         default=None, validation_alias=AliasChoices("connected_at", "connectedAt")

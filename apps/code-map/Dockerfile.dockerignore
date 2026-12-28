@@ -3,7 +3,7 @@
 !apps/web/src
 !apps/bots
 !libs/shared
-!infra/docker/code-map/server.mjs
+!apps/code-map/server.mjs
 **/node_modules
 **/__pycache__
 **/dist
