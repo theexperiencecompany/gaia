@@ -660,7 +660,7 @@ async def _finish_composio_sign_in(
     """Record a sign-in the provider completed, or answer where a browser that may not finish it goes."""
     redirect_path = state["redirect_path"]
     try:
-        if settings.CONNECT_STARTER_CHECK and redirect_path == MOBILE_CONNECT_RETURN_PATH:
+        if redirect_path == MOBILE_CONNECT_RETURN_PATH:
             held = HandedBack(
                 user_id=state["user_id"],
                 integration_id=state["integration_id"],

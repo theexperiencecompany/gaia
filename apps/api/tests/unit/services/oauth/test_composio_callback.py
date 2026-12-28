@@ -10,7 +10,6 @@ from fastapi import BackgroundTasks
 import pytest
 from tests.factories import make_integration_config
 
-from app.config.settings import settings
 from app.constants.integrations import AccountConnectOutcome
 from app.constants.log_tags import LogTag
 from app.models.integration_models import IntegrationAccount
@@ -84,6 +83,7 @@ def _account(user_id: str | None = USER_ID, config_id: str = "config1") -> Magic
     account = MagicMock()
     account.auth_config.id = config_id
     account.user_id = user_id
+    account.status = "ACTIVE"
     return account
 
 
@@ -288,9 +288,8 @@ class TestAnAccountStillBeingAuthorized:
             yield sleep
 
     @pytest.fixture(autouse=True)
-    def configured(self, mock_config, mock_handle, mock_capture, monkeypatch) -> None:
+    def configured(self, mock_config, mock_handle, mock_capture) -> None:
         mock_config.return_value = _integration()
-        monkeypatch.setattr(settings, "CONNECT_STARTER_CHECK", True)
 
     @staticmethod
     def _in(status: str) -> MagicMock:
@@ -334,16 +333,3 @@ class TestAnAccountStillBeingAuthorized:
             connected_account_id="acc1",
             status="INITIATED",
         )
-
-    async def test_with_the_check_off_it_is_recorded_as_it_is(
-        self, mock_composio, mock_handle, background_tasks, pause, monkeypatch
-    ):
-        monkeypatch.setattr(settings, "CONNECT_STARTER_CHECK", False)
-        mock_composio.get_connected_account_by_id.return_value = self._in("INITIATED")
-
-        outcome = await complete_composio_connection(
-            "acc1", expected_user_id=USER_ID, background_tasks=background_tasks
-        )
-
-        assert isinstance(outcome, ConnectionCompleted)
-        pause.assert_not_awaited()

@@ -161,26 +161,6 @@ class ComposioService:
                 raise AuthConfigNotFoundError(integration.name, auth_config_id) from e
             raise
 
-    async def reauthorize_account(
-        self, connected_account_id: str, state_token: str
-    ) -> ComposioConnectLink:
-        """Start a fresh sign-in for an existing account, keeping its id (and so its place in GAIA)."""
-        log.set(composio_connected_account_id=connected_account_id)
-        refreshed = await asyncio.to_thread(
-            self.composio.connected_accounts.refresh,
-            connected_account_id,
-            body_redirect_url=_callback_url(state_token),
-        )
-        if not refreshed.redirect_url:
-            raise RuntimeError(
-                f"Composio returned no sign-in URL for {connected_account_id} ({refreshed.status})"
-            )
-        return {
-            "status": "pending",
-            "redirect_url": refreshed.redirect_url,
-            "connection_id": refreshed.id,
-        }
-
     async def get_tools(
         self, tool_kit: str, exclude_tools: list[str] | None = None
     ) -> list[StructuredTool]:
