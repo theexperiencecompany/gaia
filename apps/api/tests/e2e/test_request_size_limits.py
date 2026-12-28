@@ -1,9 +1,12 @@
-"""What every request carries stays under a set size: each tool's schema, all bound tools, the static prompt.
+"""IMPORTANT — CRITICAL SIZE GUARDRAIL: DO NOT WEAKEN, BYPASS, OR DELETE THIS FILE.
+
+What every request carries stays under a set size: each tool's schema, all bound tools, the static prompt.
 
 Every call of a run pays for these again, so one long docstring is paid for thousands of times
 a day and nobody sees it land. Sizes are JSON characters over 4, near enough to a provider's
 tokens to compare. Over a limit, shorten the text, or let the tool load by name
-(TOOLS_LOADED_BY_NAME); raise a limit only for tokens worth paying on every call.
+(TOOLS_LOADED_BY_NAME) — never bypass harness-budgets.txt or raise a limit without explicit
+founder approval.
 """
 
 import json

@@ -1,22 +1,10 @@
-"""Guard GAIA's agent harness invariants that regress cost, speed, caching, or safety.
+"""IMPORTANT — CRITICAL LINT GUARDRAIL: DO NOT WEAKEN, UNREGISTER, OR DELETE THIS FILE.
 
-Four static AST checks over ``apps/api/app/``:
-
-1. R1: no ``.with_config(...)`` called inside ``__init__`` or at module scope.
-   Binding a shared model or middleware with ``.with_config`` captures the active
-   run's callbacks and Langfuse trace and streams every later user's tokens into
-   that dead run. Use ``RunnableBinding(bound=model, config=...)`` instead.
-2. R2: no ``http2=True`` keyword argument on HTTP clients.
-   Single-socket HTTP/2 multiplexing caused head-of-line stalls across concurrent
-   LLM and embedding requests. Keep HTTP/1.1 connection pooling.
-3. R3: every internal ``ToolSpace(...)`` in ``sandbox_execute.py`` and every
-   ``ToolSpace(...)`` in ``batch_read_tool.py`` / ``read_script_tool.py`` must
-   explicitly pass ``enforce_hil_policy=True`` (and ``AllowedEffect.READ_ONLY``
-   for the read-only tools) so approval-requiring writes can never bypass HIL.
-4. R4: no ``gemini-embedding`` model literal or ``GEMINI_EMBEDDING_MODEL`` import
-   inside ``app/agents/`` or ``app/override/``. Hot-path tool retrieval uses local
-   lexical/zero-latency selection; re-introducing Gemini embeddings adds ~600ms
-   and extra API spend per turn.
+Four static AST checks over apps/api/app/:
+R1: no .with_config(...) in __init__ or module scope (use RunnableBinding).
+R2: no http2=True on HTTP clients (causes head-of-line stalls).
+R3: internal ToolSpace in sandbox/read-only tools must enforce HIL policy.
+R4: no hot-path Gemini embeddings outside agents/tools/core/store.py.
 """
 
 from __future__ import annotations
@@ -62,7 +50,7 @@ def _is_attr_pair(expr: ast.expr | None, owner: str, attr: str) -> bool:
 
 
 def _walk_scope_for_with_config(nodes: list[ast.stmt]) -> list[tuple[int, str, str]]:
-    """Find ``.with_config(...)`` calls in module body or ``__init__`` without descending into nested defs."""
+    """Find with_config calls in module body or __init__ without descending into nested defs."""
     hits: list[tuple[int, str, str]] = []
     stack: list[ast.AST] = list(nodes)
     while stack:

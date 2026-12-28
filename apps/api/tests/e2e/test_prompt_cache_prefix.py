@@ -1,10 +1,12 @@
-"""Every user's request opens on the same bytes, and each call of a run extends the one before it.
+"""IMPORTANT — CRITICAL CACHE GUARDRAIL: DO NOT WEAKEN, BYPASS, OR DELETE THIS FILE.
+
+Every user's request opens on the same bytes, and each call of a run extends the one before it.
 
 OpenAI bills a token read from its prompt cache at a tenth, and reads only a prefix some
 earlier request ended a breakpoint at, byte for byte. Caching was fixed here several times
 and broke again unseen, so these read the request bodies the real client builds for the real
 graphs. A failure names the first thing that differs: move it after the static prompt, or
-load it mid-run, rather than editing the test.
+load it mid-run, rather than editing or weakening the test.
 """
 
 from dataclasses import replace

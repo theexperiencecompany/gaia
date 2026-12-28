@@ -1,7 +1,10 @@
-"""Adversarial red-team security & boundary tests for sandbox_execute, batch_read, and run_read_script.
+"""IMPORTANT — CRITICAL SECURITY GUARDRAIL: DO NOT WEAKEN, BYPASS, OR DELETE THIS FILE.
+
+Adversarial red-team security & boundary tests for sandbox_execute, batch_read, and run_read_script.
 
 Exercises real dispatch enforcement, real pydantic-monty Rust subprocess VM
 isolation, and real resource/capability walls (zero mocked security checks).
+Never skip, loosen, or delete any attack vector here.
 """
 
 from __future__ import annotations

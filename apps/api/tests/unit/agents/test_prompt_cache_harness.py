@@ -1,4 +1,7 @@
-"""Guardrail tests for PromptCache: header fields that bust provider prefix caches must miss."""
+"""IMPORTANT — CRITICAL CACHE GUARDRAIL: DO NOT WEAKEN, BYPASS, OR DELETE THIS FILE.
+
+Guardrail tests for PromptCache: header fields that bust provider prefix caches must miss.
+"""
 
 from __future__ import annotations
 

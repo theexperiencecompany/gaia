@@ -1,4 +1,7 @@
-"""Compare a finished run against the suite's recorded baseline.
+"""IMPORTANT — CRITICAL EVAL GUARDRAIL: DO NOT LOOSEN REGRESSION MARGINS OR BYPASS THIS GATE.
+
+Compare a finished run against the suite's recorded baseline on accuracy, cost, latency,
+prompt-cache hit rate, and LLM call count.
 
 The baseline files existed and nothing ever read them for a verdict, so a run
 produced a number floating in space and a regression shipped silently. This is
@@ -6,7 +9,8 @@ the comparison: it answers "did this change make it worse", which is the only
 question an eval suite exists to answer.
 
 Re-baselining is deliberate (--rebaseline). A baseline that updates itself
-absorbs every regression it was meant to catch.
+absorbs every regression it was meant to catch. Note: slow DB/IO regressions
+that do not change token counts are caught here by the median and p90 latency gates.
 """
 
 from __future__ import annotations
@@ -199,12 +203,7 @@ def _compare_efficiency(
         )
 
 
-#: What counts in the denominator.
-#:
-#: ``skipped`` is in it. A skip means the benchmark asked something we have no way
-#: to answer, which is a wrong answer worth zero — dropping it from the denominator
-#: is how a 36/165 became a published 40.4%. ``errored`` stays out: an outage
-#: measured nothing, so there is no answer to be wrong.
+#: What counts in the denominator (skipped counts as 0; errored is excluded).
 GRADED_STATUSES = ("passed", "failed", "skipped")
 
 
@@ -274,10 +273,7 @@ def compare(suite: str, records: list[dict[str, Any]]) -> Comparison:
             f"different set, so this comparison measures the harness, not the agent"
         )
 
-    # Rounded: accuracies are ratios of small integers, and 0.9 - 0.05 is
-    # 0.8500000000000001 in binary floating point — so a drop of exactly the
-    # margin, which this check is written to allow, was reported as a
-    # regression. The tolerance is the only thing float noise may not decide.
+    # Round to avoid binary float noise on exact-margin comparisons (e.g. 0.9 - 0.05).
     if round(comparison.accuracy, 9) < round(comparison.baseline_accuracy - REGRESSION_MARGIN, 9):
         comparison.regressions.append(
             f"suite accuracy {comparison.accuracy:.1%} is more than "

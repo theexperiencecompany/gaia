@@ -1,10 +1,13 @@
+# IMPORTANT — CRITICAL GUARDRAIL FILE: DO NOT RAISE, BYPASS, OR DELETE.
 # Frozen GAIA agent harness token-size and per-job cost ceilings.
-# Lowering a bound is always allowed and locks in savings. Raising any bound
-# fails `scripts/ci/baselines.py growth` in CI unless a founder explicitly adds
-# `# growth approved by <github-login> on YYYY-MM-DD: <reason>` directly above it.
+# If a test fails against these numbers, fix the prompt, tool schema, or cache break
+# in production code — do NOT raise a ceiling to make CI pass.
+# Lowering a bound is always allowed and locks in savings. Raising any bound fails
+# `scripts/ci/baselines.py growth` in CI unless the founder explicitly approves and
+# adds `# growth approved by <github-login> on YYYY-MM-DD: <reason>` above the line.
 #
 # Read by apps/api/tests/e2e/test_request_size_limits.py and
-# apps/api/tests/e2e/test_price_tags.py.
+# apps/api/tests/e2e/test_price_tags.py (enforced by test_harness_guardrails_intact.py).
 max:tokens.comms.tools=2800
 max:tokens.comms.prompt=6800
 max:tokens.executor.tools=4800

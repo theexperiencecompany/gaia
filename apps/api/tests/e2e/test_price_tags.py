@@ -1,8 +1,12 @@
-"""What GAIA's everyday work costs to read, priced from the requests the real graphs send.
+"""IMPORTANT — CRITICAL COST GUARDRAIL: DO NOT WEAKEN, BYPASS, OR DELETE THIS FILE.
+
+What GAIA's everyday work costs to read, priced from the requests the real graphs send.
 
 Every job runs on a scripted model, so a price moves only when our own code changes what is
 sent: a cache that stopped matching, a longer prompt, a bigger result, one more step. Over the
-tag, find what grew. Under it, lower the tag so the saving cannot slip away unseen.
+tag, fix the regression in production code — never loosen SLACK, hardcode higher tags, or
+skip this test to get CI green. Under it, lower the tag in harness-budgets.txt so the saving
+cannot slip away unseen.
 """
 
 from collections.abc import Awaitable, Callable

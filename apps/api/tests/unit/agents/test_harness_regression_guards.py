@@ -1,8 +1,11 @@
-"""Permanent regression guards for GAIA's cost, latency, prompt-cache, and eval-budget invariants.
+"""IMPORTANT — CRITICAL HARNESS GUARDRAIL: DO NOT WEAKEN, BYPASS, OR DELETE THIS FILE.
+
+Permanent regression guards for GAIA's cost, latency, prompt-cache, and eval-budget invariants.
 
 Each test locks an optimization or bug fix that already shipped so a future change
 cannot silently re-introduce extra LLM calls, bloat schemas, bust prompt caches, or
-regress eval cost/speed/cache budgets.
+regress eval cost/speed/cache budgets. If a test fails here, fix the regression in
+production code instead of loosening or deleting the test.
 """
 
 from __future__ import annotations
