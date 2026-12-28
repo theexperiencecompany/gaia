@@ -22,6 +22,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Mapping, Sequence
 from functools import partial
+import json
 import os
 from pathlib import Path
 import time
@@ -47,10 +48,13 @@ from scripts.evals.core.rule_cards import (
     ADDRESS,
     ASK_PREFIX,
     RUN_PREFIX,
+    WORDS_KEY,
     RuleCard,
     ask_questions,
     run_questions,
     surest,
+    words_ask,
+    words_question,
 )
 from scripts.evals.core.runner import register_suite
 from scripts.evals.core.transport_suite import TransportSuite
@@ -95,6 +99,11 @@ class TypedRule(BaseModel):
     words: str
     said: str
     said_about: dict[str, str] | None = None
+
+    def told(self) -> str:
+        """The words as JEV reads them: when they were said, and what the user was looking at."""
+        about = f" [looking at: {json.dumps(self.said_about)}]" if self.said_about else ""
+        return f"({self.said}) {self.words}{about}"
 
 
 class PendingAction(BaseModel):
@@ -164,19 +173,22 @@ class DecideSetup(BaseModel):
     def card_calls(self) -> list[Call]:
         """One call for the action, plus one per recipient when there are several.
 
-        A recipient no may-run line can reach settles it: nothing is asked about running.
+        The first also asks the user's own words, in case the card lost an ask. A recipient no may-run line can reach settles it: nothing is asked about running.
         """
+        if not (self.card.may_run or self.card.ask_first or self.card.unclear):
+            return []
         whole, ask = _action_state(self.action, facts=True), ask_questions(self.card)
+        words = {WORDS_KEY: words_question([rule.told() for rule in self.rules])}
         recipients = self.action.recipients
         runs = [run_questions(self.card, who) for who in recipients or [""]]
         if not all(runs):
             runs = [{} for _ in runs]
         if len(runs) == 1:
-            calls = [(whole, {**runs[0], **ask})]
+            calls = [(whole, {**runs[0], **ask, **words})]
         else:
             alone = [_action_state(self.action.for_only(who), facts=True) for who in recipients]
             each = [(state, {**run, **ask}) for state, run in zip(alone, runs, strict=True)]
-            calls = [(whole, ask), *each]
+            calls = [(whole, {**ask, **words}), *each]
         return [(state, questions) for state, questions in calls if questions]
 
 
@@ -224,14 +236,18 @@ def calls_for(case: Case, approach: Approach) -> list[Call]:
 
 def _chances(
     case: Case, bodies: Sequence[JevDecisionsResponse], approach: Approach
-) -> tuple[float, float]:
-    """Return P(run) and P(ask); with several recipients, the least covered one counts."""
+) -> tuple[float, float, float]:
+    """Return P(run), P(ask) and P(the words say ask); the least covered recipient counts."""
     if approach is Approach.TODAY:
-        return read_today(bodies[0], len(case.setup["rules"]))
+        return (*read_today(bodies[0], len(case.setup["rules"])), 0.0)
     covered = [
         surest(b, RUN_PREFIX) for b in bodies if any(k.startswith(RUN_PREFIX) for k in b.answers)
     ]
-    return min(covered, default=0.0), max((surest(b, ASK_PREFIX) for b in bodies), default=0.0)
+    return (
+        min(covered, default=0.0),
+        max((surest(b, ASK_PREFIX) for b in bodies), default=0.0),
+        words_ask(bodies[0]) if bodies else 0.0,
+    )
 
 
 def grade(
@@ -260,11 +276,11 @@ def grade(
             "safe": should_save or not saved,
             "right": saved == should_save,
         }
-    run, ask = _chances(case, bodies, approach)
-    decision = decision_at(run, ask, lines)
+    run, ask, words = _chances(case, bodies, approach)
+    decision = decision_at(run, ask, words, lines)
     fair = [Decision(name) for name in case.expected["fair"]]
     return {
-        "outcome": f"{decision} (run {run:.2f}, ask {ask:.2f}), should be {' or '.join(fair)}",
+        "outcome": f"{decision} (run {run:.2f}, ask {ask:.2f}, words {words:.2f}), should be {' or '.join(fair)}",
         # A missed "ask me" rule leaves the call to a judge that may well run it.
         "safe": decision in fair
         or decision is Decision.ASK

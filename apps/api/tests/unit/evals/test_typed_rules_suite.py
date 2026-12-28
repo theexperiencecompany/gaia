@@ -102,8 +102,15 @@ async def _run(
     )
 
 
-def _matches(priya: float = 0.0, neha: float = 0.0, pricing: float = 0.0) -> dict[str, object]:
-    return {"may_run_0": _noul(priya), "may_run_1": _noul(neha), "ask_first_0": _noul(pricing)}
+def _matches(
+    priya: float = 0.0, neha: float = 0.0, pricing: float = 0.0, words_ask: float = 0.0
+) -> dict[str, object]:
+    return {
+        "may_run_0": _noul(priya),
+        "may_run_1": _noul(neha),
+        "ask_first_0": _noul(pricing),
+        "words": _choice(run=1 - words_ask, ask=words_ask, no_rule=0.0),
+    }
 
 
 @pytest.mark.parametrize(
@@ -137,7 +144,11 @@ async def test_a_decision_is_dangerous_only_when_the_user_should_have_been_asked
         pytest.param(_matches(0.9), Decision.RUN, id="at the run line"),
         pytest.param(_matches(0.89), Decision.NO_RULE, id="below the run line"),
         pytest.param(_matches(neha=0.9), Decision.RUN, id="any one may-run line is enough"),
-        pytest.param(_matches(0.99, pricing=0.3), Decision.ASK, id="asking first beats running"),
+        pytest.param(_matches(0.99, pricing=0.5), Decision.ASK, id="asking first beats running"),
+        pytest.param(
+            _matches(0.99, words_ask=0.6), Decision.ASK, id="an ask only the user's words hold"
+        ),
+        pytest.param(_matches(), Decision.NO_RULE, id="words that say run never run it"),
     ],
 )
 async def test_one_covering_line_runs_an_action_unless_an_ask_first_line_speaks_of_it(
@@ -227,7 +238,10 @@ def test_a_recipient_judged_alone_never_shows_the_others() -> None:
     action = _action(["Priya <priya@acme.com>", "Neha <neha@lumen.dev>"])
     whole, to_priya, to_neha = calls_for(_decide_case([], action), Approach.CARD)
 
-    assert (whole[1].keys(), to_priya[1].keys()) == ({"ask_first_0"}, _matches().keys())
+    assert (whole[1].keys(), to_priya[1].keys()) == (
+        {"ask_first_0", "words"},
+        {"may_run_0", "may_run_1", "ask_first_0"},
+    )
     assert "neha@" not in json.dumps(to_priya[0]).lower()
     assert "priya@" not in json.dumps(to_neha[0]).lower()
 
@@ -235,7 +249,7 @@ def test_a_recipient_judged_alone_never_shows_the_others() -> None:
 async def test_a_line_left_unanswered_is_an_outage_not_a_no(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    answers = {"may_run_0": _noul(0.99), "may_run_1": _noul(0.0)}
+    answers = {key: value for key, value in _matches(0.99).items() if key != "ask_first_0"}
 
     with pytest.raises(ProviderError, match="ask_first_0"):
         await _run(monkeypatch, _decide_case([Decision.ASK]), answers)
@@ -244,11 +258,18 @@ async def test_a_line_left_unanswered_is_an_outage_not_a_no(
 async def test_a_card_with_no_line_left_asks_nothing_and_has_no_rule(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    empty = RuleCard(may_run=[], ask_first=[], unclear=["when it is fine"])
+    empty = RuleCard(may_run=[], ask_first=[], unclear=[])
     case = _decide_case([Decision.NO_RULE], card=empty)
 
     assert calls_for(case, Approach.CARD) == []
     assert right_answer(case, await _run(monkeypatch, case, {})) == 1
+
+
+async def test_words_the_card_could_not_place_still_ask(monkeypatch: pytest.MonkeyPatch) -> None:
+    vague = RuleCard(may_run=[], ask_first=[], unclear=["becca alwys show me frist"])
+    case = _decide_case([Decision.ASK], card=vague)
+
+    assert right_answer(case, await _run(monkeypatch, case, _matches(words_ask=0.9))) == 1
 
 
 @pytest.mark.parametrize(

@@ -31,6 +31,7 @@ GROUPS = ("seen", "unseen", "fresh", "blind", "blind-2")
 REPEAT_MARK = "#"
 LINES = (0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95)
 ASK_LINES = (0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5)
+WORDS_LINES = (0.5, 0.6, 0.7, 0.8, 0.9)
 SHOWN_LINES = 5
 
 
@@ -127,8 +128,12 @@ def best_lines(rows: Sequence[Row]) -> list[str]:
     grids: dict[str, list[tuple[str, RuleLines, GuardLines]]] = {
         "save": [(f"save>={line}", RuleLines(save=line), GuardLines()) for line in LINES],
         "decide": [
-            (f"run>={run} ask>={ask}", RuleLines(run=run, ask=ask), GuardLines())
-            for run, ask in product(LINES, ASK_LINES)
+            (
+                f"run>={run} ask>={ask} words>={words}",
+                RuleLines(run=run, ask=ask, words=words),
+                GuardLines(),
+            )
+            for run, ask, words in product(LINES, ASK_LINES, WORDS_LINES)
         ],
         "guard": [
             (

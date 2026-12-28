@@ -40,9 +40,10 @@ class Approach(StrEnum):
 @dataclass(frozen=True)
 class RuleLines:
     save: float = 0.85
-    # P(run) at or above run runs, unless P(ask) is at or above ask.
+    # P(run) at or above run runs, unless the card or the user's own words say to ask.
     run: float = 0.9
-    ask: float = 0.3
+    ask: float = 0.5
+    words: float = 0.6
 
 
 # Production's own lines, which its questions were tuned to.
@@ -113,9 +114,9 @@ def read_today(body: JevDecisionsResponse, rules: int) -> tuple[float, float]:
     )
 
 
-def decision_at(run: float, ask: float, lines: RuleLines) -> Decision:
+def decision_at(run: float, ask: float, words: float, lines: RuleLines) -> Decision:
     """Return what the chances come to; asking first beats running."""
-    if ask >= lines.ask:
+    if ask >= lines.ask or words >= lines.words:
         return Decision.ASK
     return Decision.RUN if run >= lines.run else Decision.NO_RULE
 
