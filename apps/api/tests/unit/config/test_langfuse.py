@@ -166,6 +166,8 @@ def test_a_span_is_sent_only_when_it_is_ours_and_the_backlog_has_room(
 ) -> None:
     span, client, backlog = MagicMock(), MagicMock(), MagicMock()
     backlog.admit.side_effect = {span: room}.__getitem__
+    # The provider sets some of the SDK's variables; this puts the environment back.
+    monkeypatch.setattr(os, "environ", dict(os.environ))
     monkeypatch.setattr(langfuse_config, "Langfuse", client)
     monkeypatch.setattr(langfuse_config, "TraceBacklog", lambda: backlog)
     monkeypatch.setattr(langfuse_config, "is_default_export_span", {span: ours}.__getitem__)
