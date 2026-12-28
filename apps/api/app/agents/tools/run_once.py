@@ -80,9 +80,10 @@ def _claim(request: ToolCallRequest) -> EffectClaim | None:
         return None
     if declared_effect(request.tool) is ToolEffect.READ:
         return None
+    state: State = cast(State, request.state)
     return EffectClaim(
         scope=thread_id,
-        call_id=call_key(cast(State, request.state)["messages"], call_id),
+        call_id=call_key(state["messages"], call_id),
         call_digest=call_digest(call["name"], call["args"], None),
     )
 
