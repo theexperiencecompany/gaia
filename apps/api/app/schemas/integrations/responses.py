@@ -9,6 +9,7 @@ from pydantic.alias_generators import to_camel
 
 from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.constants.integrations import (
+    IntegrationCategory,
     IntegrationConnectionState,
     IntegrationStatus,
     ReadIssue,
@@ -39,7 +40,7 @@ class IntegrationConfigItem(CamelModel):
     id: str
     name: str
     description: str
-    category: str
+    category: IntegrationCategory | str
     provider: str
     available: bool
     is_special: bool

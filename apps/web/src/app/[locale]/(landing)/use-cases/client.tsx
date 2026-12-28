@@ -10,8 +10,8 @@ import UseCaseSection from "@/features/use-cases/components/UseCaseSection";
 import type { CommunityWorkflow } from "@/features/workflows/api/workflowApi";
 import UnifiedWorkflowCard from "@/features/workflows/components/shared/UnifiedWorkflowCard";
 
-// The community grid's first row (lg:grid-cols-4): the server renders it in the first viewport.
-const COMMUNITY_FIRST_ROW = 4;
+// The community grid's first row (lg:grid-cols-3): the server renders it in the first viewport.
+const COMMUNITY_FIRST_ROW = 3;
 
 interface UseCasesPageClientProps {
   communityWorkflows: CommunityWorkflow[];
@@ -34,6 +34,7 @@ export default function UseCasesPageClient({
         </div>
         <UseCaseSection
           dummySectionRef={contentRef}
+          columns={3}
           options={{ useBlurEffect: true, opensInView: true }}
         />
         <div id="community-section" className="mt-22 space-y-6">
@@ -50,7 +51,7 @@ export default function UseCasesPageClient({
               description="Publish a workflow and yours is the first one here."
             />
           ) : (
-            <div className="mx-auto grid max-w-7xl grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-4">
+            <div className="mx-auto grid max-w-7xl grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {communityWorkflows.map((workflow, index) => (
                 <UnifiedWorkflowCard
                   key={workflow.id}

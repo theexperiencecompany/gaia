@@ -15237,6 +15237,33 @@
         "title": "IntegrationAccountsResponse",
         "type": "object"
       },
+      "IntegrationCategory": {
+        "description": "What an app is for: how the marketplace files it. The web and phone order and label these.",
+        "enum": [
+          "email-calendar",
+          "communication",
+          "tasks",
+          "files-notes",
+          "productivity",
+          "social",
+          "sales",
+          "marketing",
+          "support",
+          "finance",
+          "design",
+          "developer",
+          "analytics",
+          "ai-ml",
+          "education",
+          "news",
+          "places",
+          "personal",
+          "capabilities",
+          "other"
+        ],
+        "title": "IntegrationCategory",
+        "type": "string"
+      },
       "IntegrationConfigItem": {
         "description": "One integration in the platform's integration catalog.",
         "properties": {
@@ -15261,8 +15288,15 @@
             "type": "boolean"
           },
           "category": {
-            "title": "Category",
-            "type": "string"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntegrationCategory"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Category"
           },
           "connector": {
             "anyOf": [

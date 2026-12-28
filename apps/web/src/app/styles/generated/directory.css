@@ -3,7 +3,6 @@
 @import "@heroui/styles/components/avatar.css" layer(components);
 @import "@heroui/styles/components/button.css" layer(components);
 @import "@heroui/styles/components/button-group.css" layer(components);
-@import "@heroui/styles/components/card.css" layer(components);
 @import "@heroui/styles/components/chip.css" layer(components);
 @import "@heroui/styles/components/close-button.css" layer(components);
 @import "@heroui/styles/components/combo-box.css" layer(components);
@@ -51,6 +50,7 @@
 @source "../../../layouts/SiteProviders.tsx";
 @source "../../../lib/analytics-headers.ts";
 @source "../../../lib/analytics.ts";
+@source "../../../lib/areaOfPath.ts";
 @source "../../../lib/blog.ts";
 @source "../../../lib/canonicalLinks.ts";
 @source "../../../lib/chunkErrorRecovery.ts";
@@ -88,6 +88,7 @@
 @source "../../../components/card-kit/press.tsx";
 @source "../../../components/card-kit/svg.tsx";
 @source "../../../components/dev/AgentationProvider.tsx";
+@source "../../../components/layout/AreaStyles.tsx";
 @source "../../../components/layouts/LandingLayoutShell.tsx";
 @source "../../../components/layouts/marketingChrome.ts";
 @source "../../../components/navigation/Footer.tsx";
@@ -280,6 +281,7 @@
 @source "../../../../../../libs/shared/ts/src/workflows/triggers.ts";
 @source "../../[locale]/(landing)/error.tsx";
 @source "../../[locale]/(landing)/layout.tsx";
+@source "areaRoutes.ts";
 @source "../../../components/navigation/footer/FooterBar.tsx";
 @source "../../../components/navigation/footer/FooterLinks.tsx";
 @source "../../../components/navigation/footer/Valley.tsx";
@@ -316,6 +318,8 @@
 @source "../../../features/integrations/api/queries.ts";
 @source "../../../features/integrations/api/queryKeys.ts";
 @source "../../../features/integrations/components/BearerTokenModal.tsx";
+@source "../../../features/integrations/components/CategoryPanels.tsx";
+@source "../../../features/integrations/components/CategoryRow.tsx";
 @source "../../../features/integrations/components/CliLoginApproval.tsx";
 @source "../../../features/integrations/components/CliLoginFlow.tsx";
 @source "../../../features/integrations/components/ConnectorConnect.tsx";
@@ -327,15 +331,15 @@
 @source "../../../features/integrations/components/IntegrationRelatedIntegrations.tsx";
 @source "../../../features/integrations/components/IntegrationRelatedWorkflows.tsx";
 @source "../../../features/integrations/components/MarketplaceDirectory.tsx";
-@source "../../../features/integrations/components/MarketplaceGroups.tsx";
 @source "../../../features/integrations/components/PublicIntegrationCard.tsx";
 @source "../../../features/integrations/constants/connect.ts";
 @source "../../../features/integrations/data/combosData.ts";
+@source "../../../features/integrations/hooks/useCategoryParam.ts";
 @source "../../../features/integrations/hooks/useCliLogin.ts";
 @source "../../../features/integrations/hooks/useIntegrationLookup.ts";
 @source "../../../features/integrations/hooks/useIntegrations.ts";
+@source "../../../features/integrations/lib/categoryPanels.ts";
 @source "../../../features/integrations/lib/marketplaceDirectoryPages.ts";
-@source "../../../features/integrations/lib/marketplaceGroups.ts";
 @source "../../../features/integrations/lib/marketplaceSlug.ts";
 @source "../../../features/integrations/lib/relatedIntegrations.ts";
 @source "../../../features/integrations/lib/serverMarketplaceApi.ts";

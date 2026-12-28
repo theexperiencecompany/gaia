@@ -15,7 +15,7 @@ export type IntegrationMetaInput = Pick<
 
 /** Categories searched as "automate <name>" (GSC: "automate instacart", "instacart automation"). */
 const AUTOMATE_CATEGORIES: ReadonlySet<string> = new Set([
-  "lifestyle",
+  "places",
   "personal",
   "finance",
   "automation",
@@ -23,9 +23,9 @@ const AUTOMATE_CATEGORIES: ReadonlySet<string> = new Set([
 
 /** Categories searched as "connect <name> to <assistant>" (GSC: "connect posthog to chatgpt"). */
 const CONNECT_CATEGORIES: ReadonlySet<string> = new Set([
-  "business",
+  "sales",
+  "support",
   "analytics",
-  "crm",
   "marketing",
 ]);
 

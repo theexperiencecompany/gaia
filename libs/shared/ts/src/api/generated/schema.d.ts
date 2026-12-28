@@ -13900,6 +13900,12 @@ export interface components {
             maxAccounts: number;
         };
         /**
+         * IntegrationCategory
+         * @description What an app is for: how the marketplace files it. The web and phone order and label these.
+         * @enum {string}
+         */
+        IntegrationCategory: "email-calendar" | "communication" | "tasks" | "files-notes" | "productivity" | "social" | "sales" | "marketing" | "support" | "finance" | "design" | "developer" | "analytics" | "ai-ml" | "education" | "news" | "places" | "personal" | "capabilities" | "other";
+        /**
          * IntegrationConfigItem
          * @description One integration in the platform's integration catalog.
          */
@@ -13909,7 +13915,7 @@ export interface components {
             /** Available */
             available: boolean;
             /** Category */
-            category: string;
+            category: components["schemas"]["IntegrationCategory"] | string;
             connector?: components["schemas"]["ConnectorCardInfo"] | null;
             /** Description */
             description: string;
@@ -24821,6 +24827,7 @@ export type InstructionsEditor = components['schemas']['InstructionsEditor'];
 export type InstructionsResponse = components['schemas']['InstructionsResponse'];
 export type IntegrationAccountResponse = components['schemas']['IntegrationAccountResponse'];
 export type IntegrationAccountsResponse = components['schemas']['IntegrationAccountsResponse'];
+export type IntegrationCategory = components['schemas']['IntegrationCategory'];
 export type IntegrationConfigItem = components['schemas']['IntegrationConfigItem'];
 export type IntegrationConnectionData = components['schemas']['IntegrationConnectionData'];
 export type IntegrationConnectionRequiredCard = components['schemas']['IntegrationConnectionRequiredCard'];

@@ -1,9 +1,14 @@
 import { Skeleton } from "@heroui/react";
-import { getCategoryLabel } from "@shared/integrations";
+import {
+  byConnectionStateThenName,
+  getCategoryLabel,
+} from "@shared/integrations";
 import type React from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { LinkButton } from "@/components/shared/LinkButton";
 import { useIntegrationModalActions } from "@/stores/uiStore";
+import { APP_MARKETPLACE_PATH } from "../constants/connect";
 import { useIntegrationsList } from "../hooks/useIntegrationsList";
 import { CategoryFilter } from "./CategoryFilter";
 import { IntegrationSection } from "./IntegrationSection";
@@ -44,7 +49,11 @@ const NoIntegrationsFound: React.FC<NoIntegrationsFoundProps> = ({
   </EmptyState>
 );
 
+/** What the user has added, or everything they could. */
+export type IntegrationsView = "mine" | "marketplace";
+
 interface IntegrationsListProps {
+  view: IntegrationsView;
   onIntegrationClick?: (integrationId: string) => void;
   searchQuery: string;
   selectedCategory: string;
@@ -53,6 +62,7 @@ interface IntegrationsListProps {
 }
 
 export const IntegrationsList: React.FC<IntegrationsListProps> = ({
+  view,
   onIntegrationClick,
   searchQuery,
   selectedCategory,
@@ -60,9 +70,11 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
   clearFilters,
 }) => {
   const { openIntegrationModal } = useIntegrationModalActions();
+  const isMine = view === "mine";
   const {
     isPending,
     handleConnect,
+    filteredIntegrations,
     availableCategories,
     createdByYouIntegrations,
     featuredIntegrations,
@@ -75,23 +87,32 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
     showFeatured,
     showCreatedByYou,
   } = useIntegrationsList({
+    view,
     searchQuery,
     selectedCategory,
   });
 
   return (
     <div>
-      <div className="my-8">
-        <IntegrationsBanner onAddMcpServer={openIntegrationModal} />
-      </div>
-
-      <div className="mb-6">
-        <CategoryFilter
-          categories={availableCategories}
-          selectedCategory={selectedCategory}
-          onCategoryChange={setSelectedCategory}
-        />
-      </div>
+      {!showCatalogEmptyState && (
+        <>
+          <div className="my-8">
+            <IntegrationsBanner
+              view={view}
+              onAddMcpServer={openIntegrationModal}
+            />
+          </div>
+          {!isMine && (
+            <div className="mb-6">
+              <CategoryFilter
+                categories={availableCategories}
+                selectedCategory={selectedCategory}
+                onCategoryChange={setSelectedCategory}
+              />
+            </div>
+          )}
+        </>
+      )}
 
       {/* The catalog is still loading — placeholders, never the empty state. */}
       {isPending && (
@@ -114,9 +135,19 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
       {showCatalogEmptyState && (
         <EmptyState
           pose="plug"
-          title="No apps to connect yet"
-          description="New ones show up here."
-        />
+          title="Nothing connected yet"
+          description="Connect an app and GAIA can start working in it."
+          className="min-h-[70vh] justify-center"
+        >
+          <div className="flex flex-wrap justify-center gap-2">
+            <LinkButton href={APP_MARKETPLACE_PATH} variant="primary">
+              Browse marketplace
+            </LinkButton>
+            <GaiaButton variant="default-soft" onPress={openIntegrationModal}>
+              Add MCP server
+            </GaiaButton>
+          </div>
+        </EmptyState>
       )}
 
       {/* Featured Section */}
@@ -130,7 +161,20 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
         />
       )}
 
-      {showCreatedByYou && (
+      {isMine && (
+        <IntegrationSection
+          title="Your apps"
+          integrations={
+            searchQuery.trim()
+              ? filteredIntegrations
+              : filteredIntegrations.toSorted(byConnectionStateThenName)
+          }
+          onConnect={handleConnect}
+          onIntegrationClick={onIntegrationClick}
+        />
+      )}
+
+      {!isMine && showCreatedByYou && (
         <IntegrationSection
           title="Created by You"
           integrations={createdByYouIntegrations}
@@ -139,27 +183,28 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
         />
       )}
 
-      {isAllCategories ? (
-        // Excludes "created_by_you" (shown above) and "custom" (shown there when
-        // createdBy is set). Assumes every user-created integration has createdBy —
-        // if missing, it would appear in both sections.
-        searchOrderedCategories.map((category) => (
+      {!isMine &&
+        (isAllCategories ? (
+          // Excludes "created_by_you" (shown above) and "custom" (shown there when
+          // createdBy is set). Assumes every user-created integration has createdBy —
+          // if missing, it would appear in both sections.
+          searchOrderedCategories.map((category) => (
+            <IntegrationSection
+              key={category}
+              title={getCategoryLabel(category)}
+              integrations={integrationsByCategory[category] ?? []}
+              onConnect={handleConnect}
+              onIntegrationClick={onIntegrationClick}
+            />
+          ))
+        ) : (
           <IntegrationSection
-            key={category}
-            title={getCategoryLabel(category)}
-            integrations={integrationsByCategory[category] ?? []}
+            title={getCategoryLabel(selectedCategory)}
+            integrations={integrationsInSelectedCategory}
             onConnect={handleConnect}
             onIntegrationClick={onIntegrationClick}
           />
-        ))
-      ) : (
-        <IntegrationSection
-          title={getCategoryLabel(selectedCategory)}
-          integrations={integrationsInSelectedCategory}
-          onConnect={handleConnect}
-          onIntegrationClick={onIntegrationClick}
-        />
-      )}
+        ))}
     </div>
   );
 };

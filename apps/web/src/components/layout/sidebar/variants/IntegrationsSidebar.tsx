@@ -1,13 +1,17 @@
 "use client";
 
 import { Kbd, ScrollShadow, Tooltip } from "@heroui/react";
-import { InternetIcon, PuzzleIcon } from "@icons";
+import { InternetIcon, PuzzleIcon, Search01Icon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
+import { isInUse } from "@shared/integrations";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { TruncatedText } from "@/components/shared/TruncatedText";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
-import { integrationPagePath } from "@/features/integrations/constants/connect";
+import {
+  APP_MARKETPLACE_PATH,
+  integrationPagePath,
+} from "@/features/integrations/constants/connect";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { useIntegrationModalActions } from "@/stores/uiStore";
 
@@ -55,10 +59,11 @@ function renderIntegrationItem(integration: MyIntegrationItem) {
   );
 }
 
-/** The left nav's integration list; each item opens the page's sidebar through its link, so the page owns the one panel. */
+/** The left nav's list of the user's own integrations; each item opens the page's sidebar through its link, so the page owns the one panel. */
 export default function IntegrationsSidebar() {
   const { openIntegrationModal } = useIntegrationModalActions();
   const { integrations } = useIntegrations();
+  const mine = integrations.filter(isInUse);
 
   return (
     <div className="flex flex-col space-y-3">
@@ -81,13 +86,22 @@ export default function IntegrationsSidebar() {
         </Tooltip.Content>
       </Tooltip>
 
-      {integrations.length > 0 && (
+      <LinkButton
+        href={APP_MARKETPLACE_PATH}
+        fullWidth
+        className="justify-start text-sm"
+        variant="nav"
+        size="sm"
+      >
+        <Search01Icon className="h-4 w-4" />
+        Browse marketplace
+      </LinkButton>
+
+      {mine.length > 0 && (
         <div className="space-y-1">
           <ScrollShadow className="max-h-[calc(100vh-27rem)]" hideScrollBar>
             <div className="space-y-0.5">
-              {integrations.map((integration) =>
-                renderIntegrationItem(integration),
-              )}
+              {mine.map((integration) => renderIntegrationItem(integration))}
             </div>
           </ScrollShadow>
         </div>

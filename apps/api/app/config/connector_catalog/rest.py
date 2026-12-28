@@ -4,6 +4,7 @@ None of these providers has a CLI login GAIA can run or an OAuth app GAIA holds,
 """
 
 from app.config.connector_catalog.row import RestApi, bearer_key
+from app.constants.integrations import IntegrationCategory
 from app.models.connector_auth import AuthKind, BasicAuth, CredentialField, FieldInput, KeyAuth
 
 DEVELOPER_APIS: list[RestApi] = [
@@ -34,6 +35,7 @@ DEVELOPER_APIS: list[RestApi] = [
     RestApi(
         id="openai",
         name="OpenAI",
+        category=IntegrationCategory.AI_ML,
         domain="openai.com",
         capability="Run OpenAI models and manage your files, batches and vector stores",
         base_url="https://api.openai.com/v1",
@@ -83,6 +85,7 @@ DEVELOPER_APIS: list[RestApi] = [
     RestApi(
         id="twilio",
         name="Twilio",
+        category=IntegrationCategory.COMMUNICATION,
         domain="twilio.com",
         capability="Send texts and read your Twilio messages, calls, phone numbers and usage",
         base_url="https://api.twilio.com",

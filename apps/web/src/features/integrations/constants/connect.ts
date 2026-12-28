@@ -1,3 +1,6 @@
+/** The marketplace inside the app; /marketplace is the public one. */
+export const APP_MARKETPLACE_PATH = "/integrations/marketplace";
+
 /**
  * Why a bot connect link bounced to /integrations (`?connect_error=`), keyed by
  * the reasons `_connect_link_error` in the API's integrations config routes sends.

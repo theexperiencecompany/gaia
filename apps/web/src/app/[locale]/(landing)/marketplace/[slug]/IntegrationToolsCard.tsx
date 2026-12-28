@@ -1,6 +1,5 @@
-import { Card } from "@heroui/react";
 import { PackageOpenIcon } from "@icons";
-import { fillVariants } from "@/components/shared/controlVariants";
+import { surfaceVariants } from "@shared/cards/surface";
 import type { PublicIntegrationResponse } from "@/features/integrations/types";
 import { ToolDescription } from "./ToolDescription";
 import { ToolList } from "./ToolList";
@@ -28,21 +27,18 @@ export function IntegrationToolsCard({
   const hasTools = Boolean(integration.tools && integration.tools.length > 0);
 
   return (
-    <Card
-      className={fillVariants({
-        fill: "panel",
-        className: "border-none outline-0",
+    <section
+      className={surfaceVariants({
+        tone: "panel",
+        size: "lg",
+        className: "rounded-4xl",
       })}
     >
-      {hasTools && (
-        <Card.Header>
-          <h2 className="text-lg font-normal">
-            Available Tools ({integration.toolCount})
+      {hasTools ? (
+        <>
+          <h2 className="title-part mb-4">
+            Available tools ({integration.toolCount})
           </h2>
-        </Card.Header>
-      )}
-      <Card.Content>
-        {hasTools ? (
           <ToolList
             items={(integration.tools ?? []).map((tool) => ({
               key: tool.name,
@@ -57,10 +53,10 @@ export function IntegrationToolsCard({
               ) : null,
             }))}
           />
-        ) : (
-          <EmptyTools />
-        )}
-      </Card.Content>
-    </Card>
+        </>
+      ) : (
+        <EmptyTools />
+      )}
+    </section>
   );
 }

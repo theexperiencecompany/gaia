@@ -4,12 +4,14 @@ Every verify path was checked against the live provider to refuse a key it never
 """
 
 from app.config.connector_catalog.row import RestApi, basic_key, bearer_key, header_key
+from app.constants.integrations import IntegrationCategory
 from app.models.connector_auth import AuthKind, CredentialField, FieldInput, KeyAuth
 
 CONTENT_AND_TIME_APIS: list[RestApi] = [
     RestApi(
         id="webflow",
         name="Webflow",
+        category=IntegrationCategory.DESIGN,
         domain="webflow.com",
         capability="Read and update your Webflow sites, CMS items and form submissions",
         base_url="https://api.webflow.com/v2",
@@ -39,7 +41,7 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
     RestApi(
         id="typeform",
         name="Typeform",
-        category="productivity",
+        category=IntegrationCategory.MARKETING,
         domain="typeform.com",
         capability="Read your Typeform forms and responses, and create forms",
         base_url="https://api.typeform.com",
@@ -61,7 +63,7 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
     RestApi(
         id="tally",
         name="Tally",
-        category="productivity",
+        category=IntegrationCategory.MARKETING,
         domain="tally.so",
         capability="Read your Tally forms and their submissions",
         base_url="https://api.tally.so",
@@ -82,7 +84,7 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
     RestApi(
         id="toggl",
         name="Toggl Track",
-        category="productivity",
+        category=IntegrationCategory.TASKS,
         domain="toggl.com",
         capability="Read your Toggl time entries and projects, and start or stop timers",
         base_url="https://api.track.toggl.com/api/v9",
@@ -110,7 +112,7 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
     RestApi(
         id="harvest",
         name="Harvest",
-        category="productivity",
+        category=IntegrationCategory.TASKS,
         domain="getharvest.com",
         capability="Read and log your Harvest time, projects and invoices",
         base_url="https://api.harvestapp.com/v2",
@@ -148,7 +150,7 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
     RestApi(
         id="clockify",
         name="Clockify",
-        category="productivity",
+        category=IntegrationCategory.TASKS,
         domain="clockify.me",
         capability="Read and log your Clockify time entries and projects",
         base_url="https://api.clockify.me/api/v1",
@@ -172,7 +174,7 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
     RestApi(
         id="readwise",
         name="Readwise",
-        category="productivity",
+        category=IntegrationCategory.FILES_NOTES,
         domain="readwise.io",
         capability="Read your Readwise highlights and Reader library, and save articles",
         base_url="https://readwise.io/api",
@@ -198,7 +200,7 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
     RestApi(
         id="raindrop",
         name="Raindrop",
-        category="productivity",
+        category=IntegrationCategory.FILES_NOTES,
         domain="raindrop.io",
         capability="Search, save and organise your Raindrop bookmarks",
         base_url="https://api.raindrop.io/rest/v1",
@@ -222,7 +224,7 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
     RestApi(
         id="fathom",
         name="Fathom",
-        category="productivity",
+        category=IntegrationCategory.FILES_NOTES,
         domain="fathom.ai",
         capability="Read your Fathom meetings, summaries, transcripts and action items",
         base_url="https://api.fathom.ai/external/v1",
@@ -244,7 +246,7 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
     RestApi(
         id="figma",
         name="Figma",
-        category="productivity",
+        category=IntegrationCategory.DESIGN,
         domain="figma.com",
         capability="Read your Figma files and comments, and post comments",
         base_url="https://api.figma.com/v1",
@@ -273,7 +275,7 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
     RestApi(
         id="coda",
         name="Coda",
-        category="productivity",
+        category=IntegrationCategory.FILES_NOTES,
         domain="coda.io",
         capability="Read your Coda docs and tables, and add or update rows",
         base_url="https://coda.io/apis/v1",
@@ -301,7 +303,7 @@ OPERATIONS_APIS: list[RestApi] = [
     RestApi(
         id="shortcut",
         name="Shortcut",
-        category="productivity",
+        category=IntegrationCategory.TASKS,
         domain="shortcut.com",
         capability="Read and update your Shortcut stories, epics and iterations",
         base_url="https://api.app.shortcut.com/api/v3",
@@ -525,6 +527,7 @@ OPERATIONS_APIS: list[RestApi] = [
     RestApi(
         id="replicate",
         name="Replicate",
+        category=IntegrationCategory.AI_ML,
         domain="replicate.com",
         capability="Run models on Replicate and read your predictions",
         base_url="https://api.replicate.com/v1",
@@ -549,6 +552,7 @@ OPERATIONS_APIS: list[RestApi] = [
     RestApi(
         id="hugging-face",
         name="Hugging Face",
+        category=IntegrationCategory.AI_ML,
         domain="huggingface.co",
         capability="Search Hugging Face models and datasets, and manage your repositories",
         base_url="https://huggingface.co/api",

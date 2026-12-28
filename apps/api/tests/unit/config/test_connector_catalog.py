@@ -172,7 +172,7 @@ def test_a_catalog_row_that_installs_by_script_is_refused_at_import() -> None:
 
 @pytest.mark.parametrize(
     ("connector_id", "category"),
-    [("attio-api", "business"), ("toggl-api", "productivity"), ("github-cli", "developer")],
+    [("attio-api", "sales"), ("toggl-api", "tasks"), ("github-cli", "developer")],
 )
 def test_a_connector_is_listed_under_what_it_is_for(connector_id: str, category: str) -> None:
     assert _entry(connector_id).category == category

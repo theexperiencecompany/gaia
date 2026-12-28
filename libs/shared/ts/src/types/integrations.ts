@@ -4,13 +4,10 @@
  * Synced with backend integration models.
  */
 
-/**
- * Integration category values - synced with backend INTEGRATION_CATEGORIES
- * (apps/api/app/services/integrations/category_inference_service.py)
- */
 import type {
   CommunityIntegrationCreator,
   CommunityIntegrationItem,
+  IntegrationCategory,
   IntegrationConnectionState,
   IntegrationTool,
   MyIntegrationItem,
@@ -19,24 +16,13 @@ import type {
 
 export type {
   CreateCustomIntegrationRequest,
+  IntegrationCategory,
   IntegrationTool,
   IntegrationToolApproval,
   IntegrationToolsResponse,
   MyIntegrationItem,
   MyIntegrationsResponse,
 } from "../api/generated";
-
-export type IntegrationCategory =
-  | "productivity"
-  | "communication"
-  | "developer"
-  | "analytics"
-  | "finance"
-  | "ai-ml"
-  | "education"
-  | "personal"
-  | "capabilities"
-  | "other";
 
 /**
  * Connection state of one integration for one user. `expired` means it was

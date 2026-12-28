@@ -232,7 +232,7 @@ class TestGeneratedLines:
         counts = [int(entry.split(" ", 1)[0]) for entry in categories]
         assert sum(counts) == len(OAUTH_INTEGRATIONS)
         assert counts == sorted(counts, reverse=True)
-        # Category ids are snake_case in the registry; the model reads words.
+        # Category ids are hyphenated in the registry; the model reads words.
         assert all(re.fullmatch(r"\d+ [a-z]+(?: [a-z]+)*", entry) for entry in categories)
         assert tail == (
             "GAIA can search them for what the user needs and show a connect card in chat. Nothing "
