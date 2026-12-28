@@ -1,8 +1,9 @@
-"""Replay every statement the contract suite sends on tables full of other people's rows.
+"""Replay every statement the contract suite sends on a database where every table is full.
 
-The rows a test leaves behind are copied thousands of times under new keys, so each copy is a
-valid row of someone else's. A statement that then reads most of a table to return almost
-nothing, or reads more pages than its tables have, costs more with every user GAIA gains.
+The volume database holds generated rows of every table, the same ones on every run: each state a
+column can be in, a parent for each child, and 200 users who own ten rows apiece. A statement
+that reads most of a table to return almost nothing, or reads more pages than its tables have,
+costs more with every user GAIA gains.
 """
 
 from __future__ import annotations
@@ -13,18 +14,20 @@ import json
 import re
 from typing import cast
 
-from sqlalchemy import Row, Table, func, insert, literal_column, select, text, true
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import Row, Table, func, literal_column, select, text
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from tests.contracts.postgres.index_plans import IssuedStatement
 from tests.contracts.postgres.read_volume import PRODUCTION_PLANNER
 
-COPIES = 1000
-#: Rows of one table copied; more only repeats the same shapes.
-SEED_ROWS = 2
+from app.constants.memory import HOSTED_EMBEDDING_MODEL, PASSAGE_VECTOR_DIMS
+
+ROWS = 2000
+USERS = 200
 #: A read that returns this many rows was asked for a page of them, and stops there.
 FULL_PAGE = 50
 #: Finders, or whole repositories, whose work is to read a whole table, each with who waits for it.
+#: Reading it a random page at a time is still reported.
 READS_BY_DESIGN: Mapping[str, str] = {
     # Nobody waits: scripts, and jobs that run once a day or less often than they take.
     "AnalyticsGroundTruth": "the reconcile script and the nightly product totals",
@@ -70,34 +73,55 @@ READS_BY_DESIGN: Mapping[str, str] = {
     "WorkflowsRepository.count_public_by_step_category": "the size of a public category",
     "IntegrationsRepository.all_with_tools": "every app's tools, cached for a day",
 }
-#: Its row is already there when it is replayed, and what it reads is only its own keys.
+#: What a statement reads is only its own keys.
 _PLAIN_INSERT = re.compile(r"\s*INSERT INTO \w+ \([^)]*\) VALUES", re.IGNORECASE)
-#: A table a statement reads: what follows FROM and its kin, or qualifies a column.
-_TABLE = re.compile(r"\b(?:from|join|update|into)\s+(?:only\s+)?([a-z_]\w*)|\b([a-z_]\w*)\.")
 
+# Rows stand alone here: no triggers or foreign keys run, and a check would refuse made-up words.
+_LOOSEN = """
+DO $$ DECLARE c record; BEGIN
+  FOR c IN SELECT conrelid::regclass AS tab, conname FROM pg_constraint
+           WHERE connamespace = 'public'::regnamespace AND contype IN ('f', 'c') AND conrelid <> 0
+           ORDER BY contype DESC
+  LOOP EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', c.tab, c.conname); END LOOP;
+  FOR c IN SELECT conrelid::regclass AS tab, conname, pg_get_indexdef(conindid) AS def
+           FROM pg_constraint
+           WHERE connamespace = 'public'::regnamespace AND contype = 'u' AND condeferrable
+  LOOP
+    EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', c.tab, c.conname);
+    EXECUTE replace(c.def, 'CREATE UNIQUE INDEX', 'CREATE INDEX');
+  END LOOP;
+  FOR c IN SELECT attrelid::regclass AS tab, attname FROM pg_attribute
+           JOIN pg_class ON pg_class.oid = attrelid
+           WHERE relnamespace = 'public'::regnamespace AND attgenerated <> '' AND attnotnull
+  LOOP EXECUTE format('ALTER TABLE %s ALTER COLUMN %I DROP NOT NULL', c.tab, c.attname); END LOOP;
+END $$
+"""
 _COLUMNS = r"""
-SELECT a.attname AS name, format_type(a.atttypid, NULL) AS type,
-       a.attidentity <> '' OR pg_get_serial_sequence(CAST(:table AS text), a.attname) IS NOT NULL
-           AS numbered,
-       EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = a.attrelid AND i.indisunique
-               AND a.attnum = ANY(i.indkey)) AS is_unique,
-       EXISTS (SELECT 1 FROM pg_constraint c WHERE c.conrelid = a.attrelid AND c.contype = 'f'
-               AND a.attnum = ANY(c.conkey)) AS is_reference,
-       EXISTS (SELECT 1 FROM pg_constraint c WHERE c.conrelid = a.attrelid AND c.contype = 'c'
-               AND c.conkey = ARRAY[a.attnum]
-               AND pg_get_constraintdef(c.oid) ~ '(ANY \(|= '')') AS is_closed_set
-FROM pg_attribute a
-WHERE a.attrelid = CAST(:table AS regclass) AND a.attnum > 0 AND NOT a.attisdropped
-  AND a.attgenerated = ''
+SELECT c.relname AS table_name, a.attname AS name, format_type(a.atttypid, NULL) AS type,
+       NOT a.attnotnull AS nullable,
+       EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = c.oid AND i.indisunique
+               AND i.indnatts = 1 AND a.attnum = ANY(i.indkey)) AS is_unique,
+       EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = c.oid AND i.indisunique
+               AND i.indpred IS NULL AND a.attnum = ANY(i.indkey)) AS in_key,
+       (SELECT f.confrelid::regclass::text || '.' || p.attname FROM pg_constraint f
+        JOIN pg_attribute p ON p.attrelid = f.confrelid
+             AND p.attnum = f.confkey[array_position(f.conkey, a.attnum)]
+        WHERE f.conrelid = c.oid AND f.contype = 'f' AND a.attnum = ANY(f.conkey)
+        ORDER BY cardinality(f.conkey), f.conname LIMIT 1) AS parent,
+       (SELECT pg_get_constraintdef(k.oid) FROM pg_constraint k
+        WHERE k.conrelid = c.oid AND k.contype = 'c' AND k.conkey = ARRAY[a.attnum]
+          AND pg_get_constraintdef(k.oid) ~ '(ANY \(|= '')' LIMIT 1) AS closed_set
+FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
+WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND a.attnum > 0
+  AND NOT a.attisdropped AND a.attgenerated = '' AND a.attidentity = ''
+  AND pg_get_serial_sequence(quote_ident(c.relname), a.attname) IS NULL
+ORDER BY c.relname, a.attnum
 """
-#: A unique key Postgres computes from other columns: copies of those would collide on it.
-_COMPUTED_UNIQUE_INDEXES = """
-SELECT i.indexrelid::regclass::text, pg_get_indexdef(i.indexrelid) FROM pg_index i
-WHERE i.indrelid = CAST(:table AS regclass) AND i.indisunique
-  AND (i.indexprs IS NOT NULL OR EXISTS (
-      SELECT 1 FROM pg_attribute a
-      WHERE a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey) AND a.attgenerated <> ''))
-"""
+
+#: The documents that are lists: an index counts their members.
+_LISTS = frozenset({"tool_data", "trace"})
+
+_Column = Row[tuple[object, ...]]
 
 
 @dataclass(frozen=True)
@@ -112,83 +136,55 @@ class CostlyRead:
         return f"{self.finder}: {self.reason}\n    {' '.join(self.sql.split())[:400]}"
 
 
-def _copied(name: str, kind: str, *, is_key: bool) -> str:
-    """Return the SQL value of a column in copy n: a key becomes one no other row has."""
-    column = f's."{name}"'
-    if not is_key:
-        return column
-    hashed = f"md5({column}::text || n)"
-    number = f"({COPIES} * 1000 + n)"
-    match kind:
-        case "text" | "character varying":
-            # An ObjectId-format id or a digest stays one; a uuid stays one; a word gets a suffix.
-            return (
-                f"CASE WHEN {column} ~ '[0-9a-f]{{24}}$' THEN left({column}, -24) || left({hashed}, 24)"
-                f" WHEN {column} ~ '^[0-9a-f-]{{36}}$' THEN {hashed}::uuid::text"
-                f" ELSE {column} || '-' || n END"
-            )
-        case "uuid":
-            return f"{hashed}::uuid"
-        case "date":
-            return f"{column} + ({SEED_ROWS} * {COPIES} + n)::int"
-        case "timestamp with time zone":
-            return f"{column} + n * interval '1 microsecond'"
-        case "text[]":
-            suffixed = f"replace(array_to_string({column}, ','), ',', '-' || n || ',') || '-' || n"
-            return (
-                f"CASE WHEN cardinality({column}) = 0 THEN {column}"
-                f" ELSE string_to_array({suffixed}, ',') END"
-            )
-        case "bigint":
-            return number
-        case _:
-            return column
+def _root(name: str, parents: Mapping[str, str]) -> str:
+    """Follow a key to the table that mints it, so a child and its parent hold the same value."""
+    while (parent := parents.get(name)) and parent != name:
+        name = parent
+    return name
 
 
-def _names_someone(column: Row[tuple[object, ...]]) -> bool:
-    """Whether a column says which row or whose it is, rather than what state it is in."""
-    return bool(
-        column.is_unique or column.is_reference or str(column.name).endswith(("_id", "_ids"))
+def _value(column: _Column, parents: Mapping[str, str]) -> str:
+    """Return the SQL value of a column in row n: the same on every run, and in every state it can be."""
+    name = f"{column.table_name}.{column.name}"
+    root = _root(name, parents)
+    bucket = f"abs(hashtext('{name}' || n))"
+    if parents.get(name, "").split(".")[0] == column.table_name:
+        return "NULL"
+    owner = root == "users.id" and not column.is_unique
+    minted = f"md5('{root}' || {f'(n % {USERS} + 1)' if owner else 'n'})"
+    names_someone = (
+        name in parents
+        or column.is_unique
+        or (column.in_key and column.name != "model")
+        or str(column.name).endswith(("_id", "_ids", "_hash"))
     )
+    members = re.findall(r"'([^']*)'", str(column.closed_set or ""))
+    if members:
+        options = ", ".join(f"'{member}'" for member in members)
+        value = f"(ARRAY[{options}])[{bucket} % {len(members)} + 1]"
+        if str(column.type).endswith("[]"):
+            value = f"ARRAY[{value}]"
+    else:
+        value = _by_type(str(column.name), str(column.type), minted, bucket, key=names_someone)
+    # A third of an optional column is empty.
+    return f"CASE WHEN {bucket} % 3 > 0 THEN {value} END" if column.nullable else value
 
 
-async def _fill(connection: AsyncConnection, table: Table) -> int:
-    """Copy the table's rows COPIES times; return how many rows it then holds."""
-    columns = (await connection.execute(text(_COLUMNS), {"table": table.name})).all()
-    keys = [c for c in columns if c.is_unique]
-    if keys and all(c.is_closed_set for c in keys):
-        # One row per member of a fixed set: it cannot grow.
-        return 0
-    computed = await connection.execute(text(_COMPUTED_UNIQUE_INDEXES), {"table": table.name})
-    for name, definition in computed.all():
-        # The index still serves its lookups; only its uniqueness goes.
-        await connection.execute(text(f"DROP INDEX {name}"))
-        await connection.execute(text(definition.replace("UNIQUE INDEX", "INDEX", 1)))
-    copied = [c for c in columns if not c.numbered]
-    # A row's copies are numbered past every other row's, so no two share a key.
-    seeds = (
-        select(literal_column("*"), func.row_number().over().label("seed"))
-        .select_from(table)
-        .limit(SEED_ROWS)
-        .subquery("s")
-    )
-    number = (
-        func.generate_series(
-            literal_column("s.seed") * COPIES, (literal_column("s.seed") + 1) * COPIES - 1
-        )
-        .table_valued("n", name="g")
-        .render_derived()
-    )
-    values = [
-        literal_column(
-            _copied(c.name, c.type, is_key=_names_someone(c) and not c.is_closed_set)
-        ).label(c.name)
-        for c in copied
-    ]
-    rows = select(*values).select_from(seeds.join(number.lateral(), true()))
-    await connection.execute(insert(table).from_select([c.name for c in copied], rows))
-    await connection.execute(text(f"ANALYZE {table.name}"))
-    return int(await connection.scalar(select(func.count()).select_from(table)) or 0)
+def _by_type(name: str, kind: str, minted: str, bucket: str, *, key: bool) -> str:
+    text_value = f"left({minted}, 24)" if key else f"'v' || {bucket} % 20"
+    values = {
+        "text": f"'{HOSTED_EMBEDDING_MODEL.name}'" if name == "model" else text_value,
+        "text[]": f"ARRAY[{text_value}]",
+        "uuid": f"{minted}::uuid",
+        "boolean": f"{bucket} % 2 = 0",
+        "jsonb": "'[]'::jsonb" if name in _LISTS else "'{}'::jsonb",
+        "date": f"current_date + ({ROWS} / 2 - n) / 24",
+        "timestamp with time zone": f"now() + ({ROWS} / 2 - n) * interval '1 hour'",
+        "vector": f"array_fill(0.1::real, ARRAY[{HOSTED_EMBEDDING_MODEL.dims}])::vector",
+        "halfvec": f"array_fill(0.1::real, ARRAY[{PASSAGE_VECTOR_DIMS}])::halfvec",
+        "bytea": "''::bytea",
+    }
+    return values.get(kind, "n" if key else f"{bucket} % 10")
 
 
 def _nodes(plan: Mapping[str, object]) -> Iterator[Mapping[str, object]]:
@@ -204,7 +200,7 @@ def _number(node: Mapping[str, object], key: str) -> float:
 def judge(
     issued: IssuedStatement, plan: Mapping[str, object], sizes: Mapping[str, tuple[int, int]]
 ) -> CostlyRead | None:
-    """Return what makes the replayed plan costly, given each filled table's (rows, pages)."""
+    """Return what makes the replayed plan costly, given each full table's (rows, pages)."""
     returned = _number(plan, "Actual Rows")
     if plan.get("Node Type") == "ModifyTable":
         returned = max((_number(n, "Actual Rows") for n in _nodes(plan)), default=0)
@@ -214,103 +210,95 @@ def judge(
         if table in sizes and "Scan" in str(node.get("Node Type")):
             rows = _number(node, "Actual Rows") + _number(node, "Rows Removed by Filter")
             read[table] = read.get(table, 0) + rows * _number(node, "Actual Loops")
-    if returned >= FULL_PAGE:
+    if not read or returned >= FULL_PAGE:
         return None
     pages = _number(plan, "Shared Hit Blocks") + _number(plan, "Shared Read Blocks")
     held = sum(sizes[table][1] for table in read)
-    if pages > max(3 * held, COPIES / 2) and returned < sum(read.values()) / 10:
-        return CostlyRead(
-            issued.finder, f"reads {pages:.0f} pages of tables that hold {held}", issued.sql
-        )
-    for table, rows in read.items():
-        if rows > sizes[table][0] / 2 and returned < rows / 10:
-            return CostlyRead(
-                issued.finder,
-                f"reads {rows:.0f} rows of {table} to return {returned:.0f}",
-                issued.sql,
-            )
-    return None
-
-
-async def _replay(
-    connection: AsyncConnection, issued: IssuedStatement, sizes: Mapping[str, tuple[int, int]]
-) -> CostlyRead | None:
-    """Run the statement on the filled tables, undo it, and judge what it read."""
-    savepoint = await connection.begin_nested()
-    try:
-        result = await connection.exec_driver_sql(
-            f"EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) {issued.sql}", issued.parameters
-        )
-        document = result.scalar_one()
-    except IntegrityError:
-        # The row it inserts is the one its own test already stored.
-        if issued.sql.lstrip().upper().startswith("INSERT"):
-            return None
-        raise
-    finally:
-        await savepoint.rollback()
+    if pages > max(3 * held, ROWS / 2):
+        reason = f"reads {pages:.0f} pages of tables that hold {held}"
+        return CostlyRead(issued.finder, reason, issued.sql)
     if {issued.finder, issued.finder.split(".")[0]} & READS_BY_DESIGN.keys():
         return None
-    [explained] = json.loads(document) if isinstance(document, str) else document
-    return judge(issued, explained["Plan"], sizes)
+    for table, rows in read.items():
+        if rows > sizes[table][0] / 2 and returned < rows / 10:
+            reason = f"reads {rows:.0f} rows of {table} to return {returned:.0f}"
+            return CostlyRead(issued.finder, reason, issued.sql)
+    return None
 
 
 @dataclass
 class VolumeScan:
-    """Replays each statement once a run, in the first test whose rows can fill its tables."""
+    """Replays each statement once a run on the volume database, which its first use fills."""
 
     tables: Mapping[str, Table]
     judged: set[str] = field(default_factory=set)
+    #: Each full table's rows and pages; one too small to fill cannot grow, and is not judged.
+    sizes: dict[str, tuple[int, int]] = field(default_factory=dict)
 
-    def _tables_of(self, sql: str) -> set[str]:
-        return self.tables.keys() & {
-            name for pair in _TABLE.findall(sql.lower()) for name in pair if name
-        }
-
-    async def _stocked(self, connection: AsyncConnection, names: set[str]) -> set[str]:
-        """Return which of the tables hold a row to copy."""
-        ordered = sorted(names)
-        held = await connection.execute(
-            select(*(select(self.tables[name]).exists().label(name) for name in ordered))
-        )
-        return {name for name, has_rows in zip(ordered, held.one(), strict=True) if has_rows}
+    async def fill(self, engine: AsyncEngine) -> None:
+        """Fill every table of a freshly migrated database with the generated rows."""
+        async with engine.begin() as connection:
+            columns = (await connection.execute(text(_COLUMNS))).all()
+            await connection.execute(text(_LOOSEN))
+            await connection.execute(text("SET LOCAL session_replication_role = replica"))
+            parents = {f"{c.table_name}.{c.name}": str(c.parent) for c in columns if c.parent}
+            for name, table in self.tables.items():
+                own = [c for c in columns if c.table_name == name]
+                rows = select(
+                    *(literal_column(_value(c, parents)).label(c.name) for c in own)
+                ).select_from(func.generate_series(1, ROWS).alias("n"))
+                await connection.execute(
+                    insert(table).from_select([c.name for c in own], rows).on_conflict_do_nothing()
+                )
+        async with engine.connect() as connection:
+            await connection.execution_options(isolation_level="AUTOCOMMIT")
+            await connection.execute(text("VACUUM ANALYZE"))
+            sizes = await connection.execute(
+                text(
+                    "SELECT relname, reltuples::int, relpages FROM pg_class"
+                    " WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'"
+                )
+            )
+            self.sizes = {
+                str(name): (int(rows), int(pages))
+                for name, rows, pages in sizes
+                if name in self.tables and rows >= ROWS / 2
+            }
 
     async def costly_reads(
         self, engine: AsyncEngine, statements: Sequence[IssuedStatement]
     ) -> list[CostlyRead]:
-        """Fill the tables the not yet judged statements name, replay each one, and undo it all."""
+        """Replay each statement not yet judged on the full tables, undoing what it writes."""
         fresh = [
-            (issued, named)
+            issued
             for issued in statements
-            if issued.sql not in self.judged
-            and not _PLAIN_INSERT.match(issued.sql)
-            and (named := self._tables_of(issued.sql))
+            if issued.sql not in self.judged and not _PLAIN_INSERT.match(issued.sql)
         ]
         if not fresh:
             return []
         found: list[CostlyRead] = []
         async with engine.connect() as connection:
             transaction = await connection.begin()
-            stocked = await self._stocked(connection, set().union(*(named for _, named in fresh)))
-            # Filling is the expensive part, so only for a statement every table of which has a row.
-            fresh = [(issued, named) for issued, named in fresh if named <= stocked]
-            # The copies skip foreign keys and triggers: a copy's parent may not be among them.
             await connection.execute(text("SET LOCAL session_replication_role = replica"))
             for setting, value in PRODUCTION_PLANNER.items():
                 await connection.execute(text(f"SET LOCAL {setting} = '{value}'"))
-            sizes: dict[str, tuple[int, int]] = {}
-            for table in sorted(set().union(*(named for _, named in fresh))):
-                if rows := await _fill(connection, self.tables[table]):
-                    pages = await connection.scalar(
-                        text(f"SELECT pg_relation_size('{table}') / 8192")
-                    )
-                    sizes[table] = (rows, int(pages or 0))
-            for issued, _ in fresh:
-                costly = await _replay(connection, issued, sizes)
-                if costly:
+            for issued in fresh:
+                if costly := await self._replay(connection, issued):
                     # Left unjudged, so a retry of the test reports it again instead of passing.
                     found.append(costly)
                 else:
                     self.judged.add(issued.sql)
             await transaction.rollback()
         return found
+
+    async def _replay(
+        self, connection: AsyncConnection, issued: IssuedStatement
+    ) -> CostlyRead | None:
+        savepoint = await connection.begin_nested()
+        result = await connection.exec_driver_sql(
+            f"EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) {issued.sql}", issued.parameters
+        )
+        document = result.scalar_one()
+        await savepoint.rollback()
+        [explained] = json.loads(document) if isinstance(document, str) else document
+        return judge(issued, explained["Plan"], self.sizes)

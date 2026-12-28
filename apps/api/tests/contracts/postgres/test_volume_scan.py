@@ -2,105 +2,115 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
-from tests.contracts.postgres.conftest import MakeUser
+from tests.contracts.postgres.conftest import VOLUME_SCAN, volume_database
 from tests.contracts.postgres.index_plans import IssuedStatement
-from tests.contracts.postgres.volume_scan import COPIES, VolumeScan
+from tests.contracts.postgres.volume_scan import ROWS, USERS, VolumeScan, judge
+from tests.helpers import create_test_engine
 
-from app.db.tables import metadata
-from shared.py.ids import new_object_id
-
-
-@pytest.fixture
-def scan() -> VolumeScan:
-    return VolumeScan({table.name: table for table in metadata.sorted_tables})
+_BY_TITLE = "SELECT id FROM todos WHERE title = $1"
 
 
 @pytest.fixture
-async def owner(pg_engine: AsyncEngine, make_user: MakeUser) -> str:
-    """Return a user with one todo: the row the scan copies."""
-    user = await make_user(new_object_id())
-    async with pg_engine.begin() as connection:
-        await connection.execute(
-            text("INSERT INTO todos (id, user_id, title) VALUES (:id, :user, 'milk')"),
-            {"id": new_object_id(), "user": user},
-        )
-    return user
+async def volume() -> AsyncIterator[AsyncEngine]:
+    engine = create_test_engine(await volume_database())
+    yield engine
+    await engine.dispose()
 
 
-async def test_a_filter_on_a_column_everyone_shares_is_costly(
-    pg_engine: AsyncEngine, owner: str, scan: VolumeScan
-) -> None:
-    issued = IssuedStatement(
-        "Probe.by_title", "SELECT id FROM todos WHERE title = $1", ("no such title",)
+@pytest.fixture
+def scan(volume: AsyncEngine) -> VolumeScan:
+    """Return a scan that has judged nothing yet, over the filled tables."""
+    return VolumeScan(VOLUME_SCAN.tables, sizes=VOLUME_SCAN.sizes)
+
+
+async def _one(engine: AsyncEngine, sql: str) -> object:
+    async with engine.connect() as connection:
+        return await connection.scalar(text(sql))
+
+
+async def test_a_filter_no_index_serves_is_costly(volume: AsyncEngine, scan: VolumeScan) -> None:
+    [costly] = await scan.costly_reads(
+        volume, [IssuedStatement("Probe.by_title", _BY_TITLE, ("no such title",))]
     )
 
-    [costly] = await scan.costly_reads(pg_engine, [issued])
-
-    assert costly.reason == f"reads {COPIES + 1} rows of todos to return 0"
-
-
-async def test_a_retried_test_reports_the_same_query_again(
-    pg_engine: AsyncEngine, owner: str, scan: VolumeScan
-) -> None:
-    """CI reruns a failed test: the scan once skipped what it had seen, so the rerun passed."""
-    issued = IssuedStatement("Probe.by_title", "SELECT id FROM todos WHERE title = $1", ("x",))
-
-    first = await scan.costly_reads(pg_engine, [issued])
-
-    assert await scan.costly_reads(pg_engine, [issued]) == first != []
+    assert costly.reason == f"reads {ROWS} rows of todos to return 0"
 
 
 async def test_a_users_own_rows_are_cheap_however_many_others_have(
-    pg_engine: AsyncEngine, owner: str, scan: VolumeScan
+    volume: AsyncEngine, scan: VolumeScan
 ) -> None:
-    issued = IssuedStatement("Probe.mine", "SELECT id FROM todos WHERE user_id = $1", (owner,))
+    owner = await _one(volume, "SELECT user_id FROM todos LIMIT 1")
+    held = await _one(volume, "SELECT count(*) FROM todos GROUP BY user_id LIMIT 1")
+    mine = IssuedStatement("Probe.mine", "SELECT id FROM todos WHERE user_id = $1", (owner,))
 
-    assert await scan.costly_reads(pg_engine, [issued]) == []
-    assert issued.sql in scan.judged
+    assert await scan.costly_reads(volume, [mine]) == []
+    assert held == ROWS / USERS
 
 
-async def test_a_walk_in_id_order_that_finds_nothing_is_costly(
-    pg_engine: AsyncEngine, owner: str, scan: VolumeScan
+async def test_a_page_of_results_is_not_costly(volume: AsyncEngine, scan: VolumeScan) -> None:
+    page = IssuedStatement("Probe.page", "SELECT id FROM todos ORDER BY title LIMIT 100", ())
+
+    assert await scan.costly_reads(volume, [page]) == []
+
+
+@pytest.mark.parametrize(
+    ("finder", "pages", "reason"),
+    [
+        pytest.param("Probe.gaps", 80, "reads 2000 rows of memories to return 0", id="whole table"),
+        pytest.param("memory_fill._memory_pages", 80, None, id="whole table, by design"),
+        pytest.param(
+            "memory_fill._memory_pages",
+            6000,
+            "reads 6000 pages of tables that hold 60",
+            id="by design, but a random page a row",
+        ),
+    ],
+)
+def test_a_job_may_read_a_whole_table_but_not_a_random_page_a_row(
+    finder: str, pages: int, reason: str | None
 ) -> None:
-    """The hourly gap checks' old shape: an index served it, so the index check passed it."""
-    issued = IssuedStatement(
-        "Probe.gaps", "SELECT id FROM todos WHERE vfs_path IS NOT NULL ORDER BY id LIMIT 10", ()
+    """Production's hourly gap check walked its table in id order: 30,000 pages where 3,300 do."""
+    plan = {
+        "Node Type": "Index Scan",
+        "Relation Name": "memories",
+        "Actual Rows": 0,
+        "Rows Removed by Filter": 2000,
+        "Actual Loops": 1,
+        "Shared Hit Blocks": pages,
+        "Shared Read Blocks": 0,
+    }
+
+    costly = judge(IssuedStatement(finder, "SELECT 1", ()), plan, {"memories": (2000, 60)})
+
+    assert (costly.reason if costly else None) == reason
+
+
+async def test_a_retried_test_reports_the_same_query_again(
+    volume: AsyncEngine, scan: VolumeScan
+) -> None:
+    """CI reruns a failed test: skipping what was seen once let the rerun pass."""
+    issued = IssuedStatement("Probe.by_title", _BY_TITLE, ("x",))
+
+    first = await scan.costly_reads(volume, [issued])
+
+    assert await scan.costly_reads(volume, [issued]) == first != []
+
+
+async def test_what_a_replay_writes_is_undone(volume: AsyncEngine, scan: VolumeScan) -> None:
+    await scan.costly_reads(volume, [IssuedStatement("Probe.drop", "DELETE FROM todos", ())])
+
+    assert await _one(volume, "SELECT count(*) FROM todos") == ROWS
+
+
+async def test_a_child_row_has_its_parent(volume: AsyncEngine) -> None:
+    orphans = (
+        "SELECT count(*) FROM todo_embeddings e WHERE NOT EXISTS"
+        " (SELECT 1 FROM todos t WHERE (t.id, t.user_id) = (e.todo_id, e.user_id))"
     )
 
-    assert len(await scan.costly_reads(pg_engine, [issued])) == 1
-
-
-async def test_a_finder_allowed_to_read_everything_is_not_reported(
-    pg_engine: AsyncEngine, owner: str, scan: VolumeScan
-) -> None:
-    issued = IssuedStatement(
-        "TodosRepository.page_lacking_vectors",
-        "SELECT count(*) FROM todos WHERE title = $1",
-        ("x",),
-    )
-
-    assert await scan.costly_reads(pg_engine, [issued]) == []
-
-
-async def test_a_statement_waits_for_a_test_that_can_fill_its_tables(
-    pg_engine: AsyncEngine, make_user: MakeUser, scan: VolumeScan
-) -> None:
-    await make_user(new_object_id())
-    issued = IssuedStatement("Probe.by_title", "SELECT id FROM todos WHERE title = $1", ("x",))
-
-    assert await scan.costly_reads(pg_engine, [issued]) == []
-    assert issued.sql not in scan.judged
-
-
-async def test_the_scan_leaves_the_database_as_it_found_it(
-    pg_engine: AsyncEngine, owner: str, scan: VolumeScan
-) -> None:
-    issued = IssuedStatement("Probe.drop", "DELETE FROM todos WHERE user_id = $1", (owner,))
-
-    await scan.costly_reads(pg_engine, [issued])
-
-    async with pg_engine.connect() as connection:
-        assert await connection.scalar(text("SELECT count(*) FROM todos")) == 1
+    assert await _one(volume, orphans) == 0

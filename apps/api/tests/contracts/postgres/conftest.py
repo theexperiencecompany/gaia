@@ -24,6 +24,7 @@ from tests.helpers import (
     ensure_migrated_database,
     ensure_postgres_conversation,
     ensure_postgres_user,
+    recreate_migrated_database,
     worker_database_url,
 )
 from tests.unit.services.conversation.runtime_doubles import FakeClock
@@ -54,7 +55,7 @@ _TRUNCATE_COUNTS: dict[str, int] = {}
 _CATALOG_NEEDS_VACUUM: set[str] = set()
 _ALL_TABLES_SQL = ", ".join(f'"{table.name}"' for table in metadata.sorted_tables)
 
-_VOLUME_SCAN = VolumeScan({table.name: table for table in metadata.sorted_tables})
+VOLUME_SCAN = VolumeScan({table.name: table for table in metadata.sorted_tables})
 
 
 async def empty_every_table(engine: AsyncEngine, *, url_key: str = "") -> None:
@@ -82,6 +83,17 @@ async def empty_every_table(engine: AsyncEngine, *, url_key: str = "") -> None:
         _CATALOG_NEEDS_VACUUM.discard(url_key)
 
 
+async def volume_database() -> str:
+    """Return this worker's volume database, built once a run."""
+    url = worker_database_url("volume")
+    if not VOLUME_SCAN.sizes:
+        await recreate_migrated_database(url)
+        engine = create_test_engine(url)
+        await VOLUME_SCAN.fill(engine)
+        await engine.dispose()
+    return url
+
+
 @pytest.fixture
 async def pg_engine(
     monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
@@ -106,8 +118,10 @@ async def pg_engine(
     event.remove(engine.sync_engine, "before_cursor_execute", recorder)
     issued = list(recorder.statements.values())
     unindexed = await explain_unindexed(engine, issued)
-    costly = await _VOLUME_SCAN.costly_reads(engine, issued)
     await engine.dispose()
+    volume = create_test_engine(await volume_database())
+    costly = await VOLUME_SCAN.costly_reads(volume, issued)
+    await volume.dispose()
     assert not unindexed, "finders whose filter no index serves:\n" + "\n".join(
         str(scan) for scan in unindexed
     )
