@@ -30,6 +30,7 @@ import check_plr_complexity
 import comment_slop
 import comms_graph_owner
 import docstring_slop
+import harness_hygiene
 import mutation_pragmas
 import no_service_classes
 import pytest
@@ -1398,3 +1399,83 @@ def test_a_pragma_on_any_keyword_argument_of_a_multiline_call_is_flagged(tmp_pat
 def test_pragmas_outside_app_are_ignored(tmp_path: Path) -> None:
     path = _write(tmp_path, "scripts/x.py", "x = [\n    # pragma: no mutate start\n    1,\n]\n")
     assert mutation_pragmas.check([path]) == []
+
+
+# --------------------------------------------------------------------------- #
+# harness-hygiene
+# --------------------------------------------------------------------------- #
+
+
+def test_harness_hygiene_flags_shared_with_config_in_init_and_module(tmp_path: Path) -> None:
+    src = (
+        "SHARED = model.with_config(cfg)\n"
+        "class MW:\n"
+        "    def __init__(self, m):\n"
+        "        self.m = m.with_config(cfg)\n"
+        "    def run(self, m):\n"
+        "        return m.with_config(configurable={})\n"
+    )
+    path = _write(tmp_path, "app/agents/middleware/x.py", src)
+    violations = harness_hygiene.check([path])
+    assert [v.line for v in violations] == [1, 4]
+
+
+def test_harness_hygiene_allows_runnable_binding_in_init(tmp_path: Path) -> None:
+    src = (
+        "class MW:\n"
+        "    def __init__(self, m):\n"
+        "        self.m = RunnableBinding(bound=m, config=cfg)\n"
+    )
+    path = _write(tmp_path, "app/agents/middleware/x.py", src)
+    assert harness_hygiene.check([path]) == []
+
+
+def test_harness_hygiene_flags_http2_true(tmp_path: Path) -> None:
+    src = "client = httpx.AsyncClient(http2=True)\n"
+    path = _write(tmp_path, "app/agents/llm/client.py", src)
+    violations = harness_hygiene.check([path])
+    assert len(violations) == 1
+    assert "http2=True" in violations[0].detail
+
+
+def test_harness_hygiene_enforces_sandbox_and_readonly_hil_policy(tmp_path: Path) -> None:
+    good_tree = tmp_path / "good"
+    good_sandbox = _write(
+        good_tree,
+        "app/api/v1/endpoints/sandbox_execute.py",
+        "s = ToolSpace(effect=claims.effect, exposure=Exposure.INTERNAL, enforce_hil_policy=True)\n",
+    )
+    good_ro = _write(
+        good_tree,
+        "app/agents/tools/execute/read_script_tool.py",
+        "s = ToolSpace(effect=AllowedEffect.READ_ONLY, enforce_hil_policy=True)\n",
+    )
+    bad_tree = tmp_path / "bad"
+    bad_sb = _write(
+        bad_tree,
+        "app/api/v1/endpoints/sandbox_execute.py",
+        "s = ToolSpace(effect=claims.effect, exposure=Exposure.INTERNAL)\n",
+    )
+    bad_ro = _write(
+        bad_tree,
+        "app/agents/tools/execute/batch_read_tool.py",
+        "s = ToolSpace(effect=AllowedEffect.READ_WRITE)\n",
+    )
+    assert len(harness_hygiene.check([bad_sb])) == 1
+    assert len(harness_hygiene.check([bad_ro])) == 2
+    assert harness_hygiene.check([good_sandbox, good_ro]) == []
+
+
+def test_harness_hygiene_flags_hotpath_gemini_embeddings(tmp_path: Path) -> None:
+    bad = _write(
+        tmp_path,
+        "app/agents/tools/retriever.py",
+        "from app.constants.catalog import GEMINI_EMBEDDING_MODEL\nM = 'models/gemini-embedding-001'\n",
+    )
+    allowed_const = _write(
+        tmp_path,
+        "app/constants/catalog.py",
+        "GEMINI_EMBEDDING_MODEL = 'models/gemini-embedding-001'\n",
+    )
+    assert len(harness_hygiene.check([bad])) == 2
+    assert harness_hygiene.check([allowed_const]) == []

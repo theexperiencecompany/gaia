@@ -76,7 +76,10 @@ _PERSONAL_CUE_RE = re.compile(
 )
 _FIRST_PERSON_DISCLOSURE_RE = re.compile(
     r"\b("
-    r"i'?m|i am|i have|i'?ve|i went|i bought|i got|i decided|i live|i work|"
+    r"i'?m|i am|"
+    r"(?<!do )(?<!if )(?<!whether )(?<!what events )(?<!what meetings )"
+    r"(?<!what emails )(?<!what todos )(?<!what reminders )i have|"
+    r"i'?ve|i went|i bought|i got|i decided|i live|i work|"
     r"i like|i love|i hate|i dislike|i want|i need to tell you|i moved|i was|"
     r"i'?ll be|i just|i usually|i normally|we are|we have|we'?re|we moved|we live"
     r")\b",
@@ -85,7 +88,9 @@ _FIRST_PERSON_DISCLOSURE_RE = re.compile(
 _APP_CONTAINER_POSSESSIVE_RE = re.compile(
     r"\bmy\s+(?:calendar|inbox|email|emails|mail|todo|todos|to-?do|to-?dos|task|tasks|"
     r"list|lists|reminder|reminders|workflow|workflows|schedule|meetings?|projects?|"
-    r"plate|day|week|today|tomorrow|notifications?|unread|drafts?|events?|notes?)\b",
+    r"plate|day|week|today|tomorrow|notifications?|unread|drafts?|events?|notes?|"
+    r"account|subscription|plan|usage|settings?|preferences?|timezone|standup|1:1|"
+    r"gaia\s+(?:plan|subscription|usage)|home\s+timezone|default\s+response\s+style|data)\b",
     re.IGNORECASE,
 )
 _ANY_POSSESSIVE_MY_RE = re.compile(r"\bmy\s+[a-z]", re.IGNORECASE)
@@ -95,12 +100,17 @@ _STATELESS_CMD_RE = re.compile(
     r"(?:"
     r"(?:add|create|make|set|delete|remove|clear|complete|check off|mark|list|show|"
     r"get|find|update|rename|pause|resume|run|cancel|stop|count|check|look through|"
-    r"summarize|draft|label|archive|move|reschedule|put|book|schedule|block)\s+"
-    r"(?:(?:a|an|the|all|my|two|three|four|five|\d+)\s+|automated\s+)*"
+    r"summarize|draft|label|archive|move|reschedule|put|book|schedule|block|search|"
+    r"switch|change|open|use|generate|produce)\s+"
+    r"(?:(?:a|an|the|all|my|just|two|three|four|five|\d+)\s+|automated\s+|downloadable\s+|"
+    r"live\s+|tomorrow's\s+|today's\s+)*"
     r"(?:todo|to-?do|todos|to-?dos|task|tasks|minutes?|hours?|"
     r"reminder|reminders|workflow|workflows|label|labels|overdue|completed|open|upcoming|"
     r"notification|notifications|calendar|event|events|meeting|meetings|1:1|standup|"
-    r"email|emails|inbox|unread|message|messages|reply|draft)\b"
+    r"email|emails|inbox|unread|message|messages|reply|draft|"
+    r"browser|https?://|pdf|word\s+doc|excel|csv|powerpoint|spreadsheet|"
+    r"gaia\s+subscription|home\s+timezone|default\s+response\s+style)\b"
+    r"|check\s+(?:if\s+i\s+have|what\s+(?:events|meetings|emails|todos|reminders)\s+i\s+have)\b"
     r"|add\s*:"
     r"|put\s+.+\s+on\s+my\s+calendar\b"
     r"|remind\s+me\s+(?:to|about|at|in|on|every)\b"
@@ -110,9 +120,14 @@ _STATELESS_CMD_RE = re.compile(
     r"|what(?:'s| is)\s+(?:the\s+)?(?:weather|forecast|temperature|time|date|capital|population|"
     r"largest|biggest|tallest|longest|highest|first|currency|"
     r"on my (?:calendar|schedule|plate|todo list)|due|overdue)\b"
-    r"|what\s+(?:urgent\s+)?(?:emails|messages|events|meetings|todos|reminders|workflows)\s+"
-    r"(?:do\s+i\s+have|are\s+(?:in|on))\b"
-    r"|which\s+(?:emails|messages|events|meetings|todos|reminders)\s+(?:in|on)\s+my\b"
+    r"|what\s+(?:can\s+you\s+do|gaia\s+plan\s+am\s+i|timezone\s+and\s+response\s+style|"
+    r"(?:urgent\s+)?(?:emails|messages|events|meetings|todos|reminders|workflows)\s+"
+    r"(?:do\s+i\s+have|are\s+(?:in|on)))\b"
+    r"|which\s+(?:emails|messages|events|meetings|todos|reminders|notification\s+channels)\s+(?:in|on|are)\b"
+    r"|who\s+made\s+you\b"
+    r"|how\s+(?:do\s+i\s+(?:set\s+up|connect|use|configure)|much\s+(?:does\s+gaia|of\s+my\s+gaia))\b"
+    r"|is\s+my\s+data\s+private\b"
+    r"|can\s+gaia\s+connect\s+to\b"
     r"|when\s+(?:am\s+i|is\s+my)\s+(?:free|open|busy|next\s+meeting)\b"
     r"|how\s+many\s+(?:open|overdue|incomplete|completed|unread)?\s*(?:todos|tasks|reminders|emails|meetings)\b"
     r"))",

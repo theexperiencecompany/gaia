@@ -56,6 +56,7 @@ ALLOWLIST_MODULE_GLOB = "tools/lints/*.py"
 ALLOWLIST_NAME_MARKER = "ALLOWLIST"
 DEFERRAL_PREFIX = "deferred-until="
 SCORE_FLOOR = re.compile(r"^(?P<key>score:[^=]+)=(?P<score>\d+)$")
+CEILING_BOUND = re.compile(r"^(?P<key>max:[^=]+)=(?P<bound>\d+)$")
 APPROVAL = re.compile(
     r"^#:?\s*growth approved by (?P<approver>[A-Za-z0-9-]+) on (?P<date>\d{4}-\d{2}-\d{2}): (?P<reason>\S.*)$"
 )
@@ -95,6 +96,9 @@ def _line_entry(text: str, line: int) -> Entry:
     floor = SCORE_FLOOR.match(key)
     if floor:
         return Entry(floor["key"], line, -int(floor["score"]), key)
+    ceiling = CEILING_BOUND.match(key)
+    if ceiling:
+        return Entry(ceiling["key"], line, int(ceiling["bound"]), key)
     return Entry(key, line, 0, key)
 
 

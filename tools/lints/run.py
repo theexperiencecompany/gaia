@@ -54,6 +54,7 @@ import comms_graph_owner
 import dead_columns
 import dead_model_fields
 import docstring_slop
+import harness_hygiene
 import mutation_pragmas
 import no_service_classes
 import no_silent_fallback
@@ -78,6 +79,7 @@ RULES = (
     table_registry,
     sql_reserved_words,
     comms_graph_owner,
+    harness_hygiene,
     no_silent_fallback,
     provider_boundary,
     tool_dump_boundary,
@@ -98,6 +100,7 @@ _FILE_LOCAL_RULES = frozenset(
     {
         "comment_slop",
         "comms_graph_owner",
+        "harness_hygiene",
         "mutation_pragmas",
         "no_service_classes",
         "no_silent_fallback",

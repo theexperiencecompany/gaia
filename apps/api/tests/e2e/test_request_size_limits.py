@@ -19,10 +19,11 @@ from app.agents.tools.core.registry import get_tool_registry, init_tool_registry
 from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL
 from app.core.lazy_loader import providers
 from tests.e2e._harness.agent_requests import AGENTS, DONE, agent_requests, load
+from tests.e2e._harness.harness_budgets import harness_budget
 
 pytestmark = pytest.mark.e2e
 
-LARGEST_TOOL = 1_800
+LARGEST_TOOL = harness_budget("tokens.largest_tool")
 #: Holds the config of every trigger GAIA has; one call per workflow the user drafts loads it.
 LARGER_BY_DESIGN = frozenset({CREATE_DRAFTED_WORKFLOW_TOOL})
 
@@ -35,9 +36,18 @@ class Limits(NamedTuple):
 
 
 LIMITS = {
-    AgentTier.COMMS: Limits(tools=2_800, prompt=6_800),
-    AgentTier.EXECUTOR: Limits(tools=4_800, prompt=3_700),
-    AgentTier.SPAWN: Limits(tools=3_100, prompt=100),
+    AgentTier.COMMS: Limits(
+        tools=harness_budget("tokens.comms.tools"),
+        prompt=harness_budget("tokens.comms.prompt"),
+    ),
+    AgentTier.EXECUTOR: Limits(
+        tools=harness_budget("tokens.executor.tools"),
+        prompt=harness_budget("tokens.executor.prompt"),
+    ),
+    AgentTier.SPAWN: Limits(
+        tools=harness_budget("tokens.spawn.tools"),
+        prompt=harness_budget("tokens.spawn.prompt"),
+    ),
 }
 
 

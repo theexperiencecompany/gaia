@@ -20,6 +20,7 @@ from tests._harness.context_chain import FIXED_NOW, seed_only
 from tests._harness.prompt_cache import PromptCache
 from tests.e2e._harness.agent_requests import ADA, BO, DONE, Asker, agent_requests, load
 from tests.e2e._harness.graph_run import call
+from tests.e2e._harness.harness_budgets import harness_budget
 
 pytestmark = pytest.mark.e2e
 
@@ -86,11 +87,27 @@ class Job(NamedTuple):
 
 
 JOBS = {
-    "a quick chat reply": Job(AgentTier.COMMS, _quick_reply, 590),
-    "a request handed off and reported": Job(AgentTier.COMMS, _handed_off, 1_147),
-    "a lookup with two tools loaded": Job(AgentTier.EXECUTOR, _lookup, 660),
-    "two runs for one person": Job(AgentTier.EXECUTOR, _two_runs, 765),
-    "a long run that is summarized": Job(AgentTier.EXECUTOR, _twelve_pages, 3_213),
+    "a quick chat reply": Job(
+        AgentTier.COMMS, _quick_reply, harness_budget("price_microusd.quick_chat_reply")
+    ),
+    "a request handed off and reported": Job(
+        AgentTier.COMMS,
+        _handed_off,
+        harness_budget("price_microusd.request_handed_off_and_reported"),
+    ),
+    "a lookup with two tools loaded": Job(
+        AgentTier.EXECUTOR,
+        _lookup,
+        harness_budget("price_microusd.lookup_with_two_tools_loaded"),
+    ),
+    "two runs for one person": Job(
+        AgentTier.EXECUTOR, _two_runs, harness_budget("price_microusd.two_runs_for_one_person")
+    ),
+    "a long run that is summarized": Job(
+        AgentTier.EXECUTOR,
+        _twelve_pages,
+        harness_budget("price_microusd.long_run_summarized"),
+    ),
 }
 #: How far a price may move before its tag has to.
 SLACK = 0.03

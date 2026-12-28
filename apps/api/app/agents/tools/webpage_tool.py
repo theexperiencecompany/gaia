@@ -71,7 +71,10 @@ async def fetch_webpages(
 
             if per_url_cap is not None and len(page_content) > per_url_cap:
                 omitted = len(page_content) - per_url_cap
-                page_content = f"{page_content[:per_url_cap]}\n... [{omitted} chars truncated in multi-URL fetch]"
+                page_content = (
+                    f"{page_content[:per_url_cap]}\n"
+                    f'... [{omitted} chars truncated in multi-URL fetch; call fetch_webpages(["{processed_urls[i]}"]) alone to read the full page]'
+                )
 
             combined_content += FETCH_TEMPLATE.format(
                 page_content=page_content,

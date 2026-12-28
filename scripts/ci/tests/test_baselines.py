@@ -217,6 +217,24 @@ def test_allowlist_count_is_a_ceiling(repo: Path, count: str, grew: bool) -> Non
     assert (_run(repo).returncode == 1) is grew
 
 
+@pytest.mark.parametrize(("bound", "grew"), [("650", True), ("500", False)])
+def test_max_line_entry_is_a_ceiling(repo: Path, bound: str, grew: bool) -> None:
+    budgets = "scripts/ci/baselines/harness-budgets.txt"
+    (repo / budgets).write_text("max:price_microusd.quick_chat_reply=590\n")
+    _git(repo, "add", budgets)
+    _git(repo, "commit", "-qm", "seed budgets")
+
+    _edit(repo, budgets, "=590", f"={bound}")
+    result = _run(repo)
+
+    assert (result.returncode == 1) is grew
+    if grew:
+        assert (
+            "`max:price_microusd.quick_chat_reply=590` -> `max:price_microusd.quick_chat_reply=650`"
+            in result.stdout
+        )
+
+
 def test_a_new_gate_seeding_its_own_baseline_is_not_growth(repo: Path) -> None:
     seeded = repo / "scripts/ci/baselines/new-gate.txt"
     seeded.write_text("# new gate\nx.ts\ny.ts\n")

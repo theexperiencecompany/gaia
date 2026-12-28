@@ -1182,6 +1182,15 @@ _WORKFLOW_SIGNAL = re.compile(
     r"every (day|morning|evening|night|week|weekday|monday|tuesday|wednesday|thursday|friday))\b",
     re.IGNORECASE,
 )
+_WORKFLOW_CREATE_SIGNAL = re.compile(
+    r"\b(create|build|make|set up|setup|new|draft|schedule|automate|add|cron|nightly|"
+    r"every (day|morning|evening|night|week|weekday|monday|tuesday|wednesday|thursday|friday))\b",
+    re.IGNORECASE,
+)
+_WORKFLOW_CREATE_TOOL_NAMES: tuple[str, ...] = ("create_workflow", "create_drafted_workflow")
+_WORKFLOW_MANAGE_TOOL_NAMES: tuple[str, ...] = tuple(
+    name for name in WORKFLOW_TOOL_NAMES if name not in _WORKFLOW_CREATE_TOOL_NAMES
+)
 _NOTIFICATION_SIGNAL = re.compile(
     r"\b(notification|notifications|notify me|in-app notification|push notification)\b",
     re.IGNORECASE,
@@ -1284,7 +1293,7 @@ _READ_BATCH_SIGNAL = re.compile(
     re.IGNORECASE,
 )
 _STEP0_TOOL_SIGNALS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
-    (_WORKFLOW_SIGNAL, WORKFLOW_TOOL_NAMES),
+    (_WORKFLOW_SIGNAL, _WORKFLOW_MANAGE_TOOL_NAMES),
     (_NOTIFICATION_SIGNAL, NOTIFICATION_TOOL_NAMES[:5]),
     (_BROWSER_SIGNAL, BROWSER_ENTRY_TOOL_NAMES),
     (_DEVICE_SIGNAL, DEVICE_TOOL_NAMES),
@@ -1314,6 +1323,10 @@ def _step0_prebound_tools(
     for pattern, tool_names in _STEP0_TOOL_SIGNALS:
         if pattern.search(combined):
             selected.extend(tool_names)
+    # `create_drafted_workflow` alone is >1,800 tokens; only pre-bind workflow-creation tools
+    # when the ask looks like creating/automating rather than listing/pausing/running/editing.
+    if _WORKFLOW_SIGNAL.search(combined) and _WORKFLOW_CREATE_SIGNAL.search(combined):
+        selected.extend(_WORKFLOW_CREATE_TOOL_NAMES)
     if len(opens_with) >= 2:
         selected.extend(READ_BATCH_TOOL_NAMES)
     if _ARTIFACT_SIGNAL.search(combined) and not _DOWNLOAD_FILE_EXT.search(combined):

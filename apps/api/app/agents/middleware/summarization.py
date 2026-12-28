@@ -39,7 +39,7 @@ from langchain_core.messages import (
 )
 from langchain_core.messages.ai import OutputTokenDetails, UsageMetadata
 from langchain_core.messages.utils import count_tokens_approximately
-from langchain_core.runnables import RunnableConfig, ensure_config
+from langchain_core.runnables import RunnableBinding, RunnableConfig, ensure_config
 from langchain_core.runnables.config import merge_configs
 from langgraph.config import get_config
 from langgraph.runtime import Runtime
@@ -354,10 +354,9 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
         token_counter: TokenCounter = _count_history_tokens,
         run: RunFolds = RunFolds(),
     ) -> None:
-        # The summary call runs inside the graph, so without the silent flag
-        # LangGraph's messages stream hands its tokens to the chat as the reply.
-        # The binding forwards .profile/._llm_type/._get_ls_params to the model.
-        silent_model = cast("BaseChatModel", model.with_config(SILENT_LLM_CONFIG))
+        # Use RunnableBinding (not .with_config) so a shared middleware never
+        # pins the active run's callbacks or Langfuse trace.
+        silent_model = cast("BaseChatModel", RunnableBinding(bound=model, config=SILENT_LLM_CONFIG))
         super().__init__(
             model=silent_model,
             trigger=trigger,

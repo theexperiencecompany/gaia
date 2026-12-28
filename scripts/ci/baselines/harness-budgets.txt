@@ -1,0 +1,19 @@
+# Frozen GAIA agent harness token-size and per-job cost ceilings.
+# Lowering a bound is always allowed and locks in savings. Raising any bound
+# fails `scripts/ci/baselines.py growth` in CI unless a founder explicitly adds
+# `# growth approved by <github-login> on YYYY-MM-DD: <reason>` directly above it.
+#
+# Read by apps/api/tests/e2e/test_request_size_limits.py and
+# apps/api/tests/e2e/test_price_tags.py.
+max:tokens.comms.tools=2800
+max:tokens.comms.prompt=6800
+max:tokens.executor.tools=4800
+max:tokens.executor.prompt=3700
+max:tokens.spawn.tools=3100
+max:tokens.spawn.prompt=100
+max:tokens.largest_tool=1800
+max:price_microusd.quick_chat_reply=590
+max:price_microusd.request_handed_off_and_reported=1147
+max:price_microusd.lookup_with_two_tools_loaded=660
+max:price_microusd.two_runs_for_one_person=765
+max:price_microusd.long_run_summarized=3213

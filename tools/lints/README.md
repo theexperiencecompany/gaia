@@ -344,6 +344,36 @@ that names neither the symbol nor a constructor is not seen.
 
 ---
 
+## harness-hygiene
+
+**Rule:** four static invariants over `apps/api/app/` that guard agent cost, speed,
+tracing, and approval safety:
+
+1. **R1** — no `.with_config(...)` inside `__init__` or at module scope. Binding a
+   shared model or middleware with `.with_config` captures the active run's callbacks
+   and Langfuse trace and streams every later run's tokens into that dead run.
+2. **R2** — no `http2=True` keyword argument on HTTP clients (avoids HTTP/2
+   single-socket head-of-line stalls under concurrent LLM requests).
+3. **R3** — every internal `ToolSpace(...)` in `app/api/v1/endpoints/sandbox_execute.py`
+   and every `ToolSpace(...)` in `batch_read_tool.py` / `read_script_tool.py` must pass
+   `enforce_hil_policy=True` (and `effect=AllowedEffect.READ_ONLY` in the read-only
+   tools) so scripts can never bypass HIL approvals.
+4. **R4** — no `"gemini-embedding"` literal or `GEMINI_EMBEDDING_MODEL` import inside
+   `app/agents/` or `app/override/` outside the single provider factory
+   `app/agents/tools/core/store.py` (keeps hot-path tool retrieval local and zero-latency).
+
+**Why:** each of these four regressions quietly degraded production latency, cost
+attribution, or approval enforcement once before.
+
+**Fix:** use `RunnableBinding(bound=model, config=...)` for shared bindings, keep
+HTTP/1.1 connection pooling, pass `enforce_hil_policy=True` (and
+`effect=AllowedEffect.READ_ONLY` for read-only tools), and keep Gemini embeddings out
+of agent hot paths.
+
+**No allowlist.**
+
+---
+
 ## ignore-whys
 
 Not an AST rule — a config check on the root ``pyproject.toml``:
