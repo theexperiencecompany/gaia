@@ -59,21 +59,21 @@ class GetMyTasksInput(WireModel):
 
 
 class SearchIssuesInput(WireModel):
-    """Input for searching issues with natural language."""
+    """Input for searching issues with natural language or structured filters."""
 
     query: str = Field(
-        ...,
-        description="Search query (searches title, description, and comments)",
+        default="",
+        description="Search query (searches title, description, and comments). Omit or leave empty to list issues matching the filters.",
     )
     team_id: str | None = Field(
         default=None,
         description="Filter by team ID",
     )
-    state_filter: Literal["backlog", "unstarted", "started", "completed", "canceled"] | None = (
-        Field(
-            default=None,
-            description="Filter by state type",
-        )
+    state_filter: (
+        Literal["open", "backlog", "unstarted", "started", "completed", "canceled"] | None
+    ) = Field(
+        default=None,
+        description="Filter by state type ('open' matches all non-completed/non-canceled states)",
     )
     assignee_id: str | None = Field(
         default=None,

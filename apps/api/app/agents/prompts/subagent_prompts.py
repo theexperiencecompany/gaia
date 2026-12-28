@@ -1543,30 +1543,27 @@ PostHog is a product analytics platform. Core capabilities:
 - Saved insights and dashboards
 - Error tracking and log analysis
 
-## TOOL ACCESS
-PostHog's MCP runs in CLI mode with two tools that wrap every PostHog tool: exec-read runs discovery
-and every call that only reads; exec-write runs the calls that change data, and only those.
-- exec-read({"command": "search <regex>"}) finds tools; `tools` lists all
+## TOOL ACCESS & FAST PARALLEL WORKFLOW
+PostHog's MCP runs in CLI mode with two tools: exec-read (discovery + all reads) and exec-write (mutations only).
+- exec-read({"command": "search <regex>"}) finds tools (use regex alternation once, e.g. `search execute-sql|error|insight|flag|experiment`)
 - exec-read({"command": "info <tool_name>"}) returns the schema; run it once per tool, then reuse it
-- exec-read({"command": "schema <tool_name> <field.path>"}) is required for any field info marks with a `hint`
-- exec-read({"command": "call <tool_name> <json_input>"}) runs a tool that reads
-- exec-write({"command": "call <tool_name> <json_input>"}) runs a tool that creates, updates or deletes
-Never guess a tool name or a schema. Search and info first.
+- exec-read({"command": "schema <tool_name> <field.path>"}) drills any field info marks with a `hint`
+- exec-read({"command": "call <tool_name> <json_input>"}) runs a read tool (exec-write for writes)
+Never guess a tool name or a schema.
+
+Minimize round trips (target 3 turns total):
+1. Turn 1: Run ONE combined regex `search` covering every domain you need.
+2. Turn 2: Issue ALL needed `info <tool>` calls IN PARALLEL in ONE turn — NEVER call `info` sequentially one tool per turn.
+3. Turn 3: Issue ALL independent `call <tool>` queries IN PARALLEL in ONE turn (parallel execute calls or batch_read).
 
 ## QUERY STRATEGY
-- Build queries directly (TrendsQuery, FunnelsQuery, HogQLQuery) via the query tool
-- Resolve unknown event names before querying
-- Check saved insights first and reuse them rather than rerunning queries
-- Use HogQL for complex cross-event analysis or custom aggregations
-
-## PARALLEL EXECUTION
-When asked for multiple independent metrics:
-- 2 simple metrics → issue both exec calls in one turn
-- Multi-step investigations (discover → call → drill per result) → use spawn_subagent per thread
+- For top events, active user counts, grouped counts, or custom time windows, go straight to `info execute-sql` + HogQL (`SELECT event, count(), uniq(person_id) FROM events WHERE ... GROUP BY event`) — it discovers event names and counts in one query without needing `read-data-schema` or `query-trends` schema drilling.
+- Combine simple HogQL aggregates (e.g. top events + total unique active users) in parallel or one HogQL query.
+- Only resolve unknown event names separately when running a `TrendsQuery` or `FunnelsQuery`.
+- Reuse saved insights when they already answer the question.
 
 ## SKILL ROUTING
-If "Available Skills:" includes a PostHog skill (posthog-find-metrics, posthog-build-dashboard, etc.),
-read it with `read(<the Location shown in "Available Skills:">)` before executing: it contains optimized workflows and query patterns.
+Only read a PostHog skill from "Available Skills:" when creating dashboards, funnels, or complex experiments; routine read-only metrics do not need it.
 
 ## COMPLETION STANDARD
 Task complete when: metrics retrieved, insight created/queried, experiment results fetched, or flags updated.

@@ -331,7 +331,9 @@ def _search_filter(request: SearchIssuesInput) -> LinearIssueFilter:
     conditions = LinearIssueFilter()
     if request.team_id:
         conditions.team = LinearIdFilter(id=LinearComparator(eq=request.team_id))
-    if request.state_filter:
+    if request.state_filter == "open":
+        conditions.state = _open_issue_states()
+    elif request.state_filter:
         conditions.state = LinearStateFilter(type=LinearComparator(eq=request.state_filter))
     if request.assignee_id:
         conditions.assignee = LinearIdFilter(id=LinearComparator(eq=request.assignee_id))
@@ -343,16 +345,30 @@ def _search_filter(request: SearchIssuesInput) -> LinearIssueFilter:
 
 
 def _run_search_issues(request: SearchIssuesInput, user_id: str) -> dict[str, object]:
-    variables = LinearSearchIssuesVariables(query=request.query, first=request.limit)
     conditions = _search_filter(request)
-    if conditions.model_fields_set:
-        variables.filter = conditions
-    issues = graphql_request(
-        QUERY_SEARCH_ISSUES,
-        variables,
-        user_id,
-        LinearSearchIssuesData,
-    ).search_issues.nodes
+    if not request.query.strip():
+        # Linear's searchIssues(term:) rejects empty terms with Argument Validation Error;
+        # list directly via issues(filter:, first:) when no search text is provided.
+        list_vars = LinearMyIssuesVariables(
+            filter=conditions if conditions.model_fields_set else LinearIssueFilter(),
+            first=request.limit,
+        )
+        issues = graphql_request(
+            QUERY_MY_ISSUES,
+            list_vars,
+            user_id,
+            LinearIssuesData,
+        ).issues.nodes
+    else:
+        variables = LinearSearchIssuesVariables(query=request.query, first=request.limit)
+        if conditions.model_fields_set:
+            variables.filter = conditions
+        issues = graphql_request(
+            QUERY_SEARCH_ISSUES,
+            variables,
+            user_id,
+            LinearSearchIssuesData,
+        ).search_issues.nodes
 
     formatted = [format_issue_summary(i) for i in issues]
 

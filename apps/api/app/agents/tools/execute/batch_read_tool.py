@@ -377,6 +377,7 @@ def build_batch_read_tool(scoped_tools: Mapping[str, BaseTool] | None = None) ->
 
         Read-only by construction: any write, delete, send, or approval-requiring tool is refused.
         Use for cross-app sweeps, triage, or multi-source lookups instead of serial execute() calls.
+        For large list tools (GitHub PRs/issues, Gmail, Linear), pass fields=[...] to drop huge bodies so every item fits without truncation.
         """
         if not calls:
             return json.dumps({"ok": False, "error": "invalid_args", "detail": "calls is empty"})

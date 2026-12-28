@@ -349,7 +349,14 @@ def _aggregate_pages(
                     headed_for_file = (
                         estimate is not None and min(estimate, effective_max) > OFFLOAD_MIN_MESSAGES
                     )
-                    force_body = headed_for_file and request.body_processing != "none"
+                    force_body = (
+                        headed_for_file
+                        and request.body_processing != "none"
+                        and (
+                            request.fields is None
+                            or message_view_needs_full(request.fields, request.body_processing)
+                        )
+                    )
                 page_ids = [ref.id for ref in data.messages if ref.id]
                 if not page_ids:
                     break

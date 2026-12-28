@@ -518,6 +518,26 @@ class TestLinearSearchIssues:
 
         assert _bodies(proxy)[0]["variables"] == {"query": "test", "first": 20, "filter": expected}
 
+    def test_empty_query_with_open_state_filter_lists_issues_without_search_term_error(
+        self, tools, proxy
+    ) -> None:
+        _answers(proxy, {"issues": {"nodes": [_summary("1")]}})
+        result = tools["CUSTOM_SEARCH_ISSUES"](
+            SearchIssuesInput(query="", state_filter="open", assignee_id="u1", limit=25),
+            EXECUTE_REQUEST,
+            AUTH_CREDS,
+        )
+
+        assert result["count"] == 1
+        assert _operations(proxy) == [(USER_ID, QUERY_MY_ISSUES)]
+        assert _bodies(proxy)[0]["variables"] == {
+            "first": 25,
+            "filter": {
+                "state": {"type": {"nin": ["completed", "canceled"]}},
+                "assignee": {"id": {"eq": "u1"}},
+            },
+        }
+
 
 # =============================================================================
 # CUSTOM_GET_ISSUE_FULL_CONTEXT

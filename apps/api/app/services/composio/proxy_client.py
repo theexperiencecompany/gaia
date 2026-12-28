@@ -40,8 +40,9 @@ ProxyMethod = Literal["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD"]
 # A Google Calendar id is usually the owner's email, so the path segment is PII.
 _CALENDAR_ID_SEGMENT = re.compile(r"(/calendars/)[^/?#]+")
 
-# Composio's proxy throttles/stalls when >8 calls hit one user at once across toolkits.
-_PER_USER_PROXY_CONCURRENCY = 8
+# Per-(user, toolkit) concurrency bound so a large sweep on one provider (e.g. Gmail)
+# never starves parallel calls on independent providers (Calendar, Notion, Linear, GitHub).
+_PER_USER_PROXY_CONCURRENCY = 12
 _USER_SEMAPHORE_CAP = 2048
 # Short per-call read timeout so a single stalled Composio proxy socket triggers
 # the SDK's automatic retry in ~12s instead of blocking the entire tool for 120s.
@@ -61,17 +62,18 @@ _MAX_PROVIDER_RETRIES = 3
 _BASE_RETRY_DELAY_S = 0.5
 _MAX_RETRY_AFTER_S = 5.0
 _user_semaphores_lock = threading.Lock()
-_user_semaphores: OrderedDict[str, threading.BoundedSemaphore] = OrderedDict()
+_user_semaphores: OrderedDict[tuple[str, str], threading.BoundedSemaphore] = OrderedDict()
 
 
-def _user_semaphore(user_id: str) -> threading.BoundedSemaphore:
+def _user_semaphore(user_id: str, toolkit: str) -> threading.BoundedSemaphore:
+    key = (user_id, toolkit.upper())
     with _user_semaphores_lock:
-        sem = _user_semaphores.get(user_id)
+        sem = _user_semaphores.get(key)
         if sem is not None:
-            _user_semaphores.move_to_end(user_id)
+            _user_semaphores.move_to_end(key)
             return sem
         sem = threading.BoundedSemaphore(_PER_USER_PROXY_CONCURRENCY)
-        _user_semaphores[user_id] = sem
+        _user_semaphores[key] = sem
         if len(_user_semaphores) > _USER_SEMAPHORE_CAP:
             _user_semaphores.popitem(last=False)
         return sem
@@ -229,7 +231,7 @@ def _execute_proxy_once(
     proxy_kwargs: dict[str, Any],
 ) -> ToolProxyResponse:
     try:
-        with _user_semaphore(request.user_id):
+        with _user_semaphore(request.user_id, request.toolkit):
             return _send_proxy(composio, proxy_kwargs)
     except AppError:
         raise
