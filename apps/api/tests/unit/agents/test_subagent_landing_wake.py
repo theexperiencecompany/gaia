@@ -114,7 +114,6 @@ class TestEveryLandingIsCollected:
         assert spawned.call_count == 1
 
 
-@pytest.mark.regression
 class TestARunWhoseServerDied:
     """A crash told the user their work stopped, while the executor waited for a result nobody sends."""
 
