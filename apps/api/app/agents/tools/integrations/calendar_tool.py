@@ -9,7 +9,9 @@ in {successful, data, error} format automatically.
 """
 
 import asyncio
-from collections.abc import Coroutine
+from collections.abc import Callable, Coroutine, Sequence
+from concurrent.futures import ThreadPoolExecutor
+import contextvars
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from http import HTTPStatus
 from typing import TypeVar, cast
@@ -273,6 +275,25 @@ def _stamp_user_timezone(start_dt: datetime, end_dt: datetime) -> tuple[datetime
     return start_dt, end_dt
 
 
+_BATCH_CONCURRENCY = 10
+_ItemT = TypeVar("_ItemT")
+_OutT = TypeVar("_OutT")
+
+
+def _map_concurrent(
+    items: Sequence[_ItemT],
+    worker: Callable[[_ItemT], _OutT],
+    *,
+    max_workers: int = _BATCH_CONCURRENCY,
+) -> list[_OutT]:
+    """Run worker across items concurrently when there are 2+, preserving input order and contextvars."""
+    if len(items) <= 1:
+        return [worker(item) for item in items]
+    with ThreadPoolExecutor(max_workers=min(len(items), max_workers)) as pool:
+        futures = [pool.submit(contextvars.copy_context().run, worker, item) for item in items]
+        return [future.result() for future in futures]
+
+
 def _resolve_event_bounds(
     event: SingleEventInput,
 ) -> tuple[GoogleCalendarEventDateTime, GoogleCalendarEventDateTime]:
@@ -501,7 +522,9 @@ def register_calendar_custom_tools(composio: ComposioClient) -> list[str]:
         not_found: list[EventReference] = []
         errors: list[EventToolFailure] = []
 
-        for event_ref in request.events:
+        def _get_one(
+            event_ref: EventReference,
+        ) -> tuple[FetchedEvent | None, EventReference | None, EventToolFailure | None]:
             try:
                 event = GoogleCalendarEventResource.model_validate(
                     proxy_request_sync(
@@ -515,31 +538,42 @@ def register_calendar_custom_tools(composio: ComposioClient) -> list[str]:
                         )
                     )
                 )
-                results.append(
+                return (
                     FetchedEvent(
                         event_id=event_ref.event_id,
                         calendar_id=event_ref.calendar_id,
                         event=event,
-                    )
+                    ),
+                    None,
+                    None,
                 )
             except AppError as e:
                 # A deleted event (or a stale recurring-instance id) is an answer, not a failure.
                 if e.status_code in _GONE_STATUSES:
-                    not_found.append(event_ref)
-                    continue
+                    return None, event_ref, None
                 log.error(
                     f"{LogTag.TOOL} Error getting event",
                     event_id=event_ref.event_id,
                     error_type=type(e).__name__,
                     status_code=e.status_code,
                 )
-                errors.append(
+                return (
+                    None,
+                    None,
                     EventToolFailure(
                         event_id=event_ref.event_id,
                         calendar_id=event_ref.calendar_id,
                         error=f"Failed to get: {e.message}",
-                    )
+                    ),
                 )
+
+        for fetched, missing, failure in _map_concurrent(request.events, _get_one):
+            if fetched is not None:
+                results.append(fetched)
+            if missing is not None:
+                not_found.append(missing)
+            if failure is not None:
+                errors.append(failure)
 
         log.set_ns("tool", fetched=len(results), not_found=len(not_found), failed=len(errors))
         # JSON-native fields: python and json dumps are identical
@@ -571,7 +605,9 @@ def register_calendar_custom_tools(composio: ComposioClient) -> list[str]:
         not_found: list[EventReference] = []
         errors: list[EventToolFailure] = []
 
-        for event_ref in request.events:
+        def _delete_one(
+            event_ref: EventReference,
+        ) -> tuple[EventReference | None, EventReference | None, EventToolFailure | None]:
             try:
                 _write_event(
                     ProxyRequest(
@@ -584,24 +620,33 @@ def register_calendar_custom_tools(composio: ComposioClient) -> list[str]:
                         query={"sendUpdates": request.send_updates},
                     )
                 )
-                deleted.append(event_ref)
+                return event_ref, None, None
             except AppError as e:
                 if e.status_code in _GONE_STATUSES:
-                    not_found.append(event_ref)
-                    continue
+                    return None, event_ref, None
                 log.error(
                     f"{LogTag.TOOL} Error deleting event",
                     event_id=event_ref.event_id,
                     error_type=type(e).__name__,
                     status_code=e.status_code,
                 )
-                errors.append(
+                return (
+                    None,
+                    None,
                     EventToolFailure(
                         event_id=event_ref.event_id,
                         calendar_id=event_ref.calendar_id,
                         error=f"Failed to delete: {e.message}",
-                    )
+                    ),
                 )
+
+        for ok_ref, missing_ref, failure in _map_concurrent(request.events, _delete_one):
+            if ok_ref is not None:
+                deleted.append(ok_ref)
+            if missing_ref is not None:
+                not_found.append(missing_ref)
+            if failure is not None:
+                errors.append(failure)
 
         # JSON-native fields: python and json dumps are identical
         failures = [error.model_dump(mode="json") for error in errors]  # pragma: no mutate
@@ -742,6 +787,16 @@ def register_calendar_custom_tools(composio: ComposioClient) -> list[str]:
         created_events: list[CreatedEventSummary] = []
         errors: list[EventDraftFailure] = []
 
+        prepared: list[
+            tuple[
+                int,
+                SingleEventInput,
+                GoogleCalendarEventDateTime,
+                GoogleCalendarEventDateTime,
+                ProxyRequest,
+            ]
+        ] = []
+
         for index, event in enumerate(request.events):
             try:
                 start, end = _resolve_event_bounds(event)
@@ -778,8 +833,12 @@ def register_calendar_custom_tools(composio: ComposioClient) -> list[str]:
 
             # JSON-native fields: python and json dumps are identical
             event_body = body.model_dump(mode="json", exclude_none=True)  # pragma: no mutate
-            created_event = GoogleCalendarEventResource.model_validate(
-                _write_event(
+            prepared.append(
+                (
+                    index,
+                    event,
+                    start,
+                    end,
                     ProxyRequest(
                         user_id=user_id,
                         toolkit=CALENDAR_TOOLKIT,
@@ -787,20 +846,32 @@ def register_calendar_custom_tools(composio: ComposioClient) -> list[str]:
                         method="POST",
                         body=event_body,
                         query=query,
-                    )
+                    ),
                 )
             )
-            created_events.append(
-                CreatedEventSummary(
-                    index=index,
-                    summary=event.summary,
-                    event_id=created_event.id,
-                    calendar_id=event.calendar_id,
-                    link=created_event.htmlLink,
-                    start=start,
-                    end=end,
-                )
+
+        def _create_one(
+            item: tuple[
+                int,
+                SingleEventInput,
+                GoogleCalendarEventDateTime,
+                GoogleCalendarEventDateTime,
+                ProxyRequest,
+            ],
+        ) -> CreatedEventSummary:
+            index, event, start, end, proxy_req = item
+            created_event = GoogleCalendarEventResource.model_validate(_write_event(proxy_req))
+            return CreatedEventSummary(
+                index=index,
+                summary=event.summary,
+                event_id=created_event.id,
+                calendar_id=event.calendar_id,
+                link=created_event.htmlLink,
+                start=start,
+                end=end,
             )
+
+        created_events = _map_concurrent(prepared, _create_one)
 
         # JSON-native fields: python and json dumps are identical
         failures = [error.model_dump(mode="json") for error in errors]  # pragma: no mutate

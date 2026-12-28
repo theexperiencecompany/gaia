@@ -1,8 +1,9 @@
 """Webpage fetching with automatic engine failover.
 
 A URL is rendered to markdown by the first engine that succeeds:
-    Crawl4AI (free headless render) -> Firecrawl (managed, free credits) -> httpx
-httpx has no external dependency, so it is always the final backstop. The chain
+    httpx (fast direct HTTP) -> Crawl4AI (headless Chromium for JS/SPAs) -> Firecrawl (managed fallback)
+Static and SSR pages return in ~200-400ms via httpx; JS-only shells, bot blocks,
+and failed HTTP fetches fail over automatically to headless rendering. The chain
 result is cached, so repeated fetches of the same URL never re-hit any engine.
 
 Full page content is returned untruncated; callers decide on any length limits.
@@ -48,6 +49,30 @@ _HTTPX_TIMEOUT = 15.0
 _MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 _FIRECRAWL_BLOCK_MARKERS = ("401", "403", "500", "blocked", "bot", "timeout")
 _NON_CONTENT_TAGS = ["script", "style", "nav", "footer", "aside", "iframe", "noscript", "head"]
+_JS_SHELL_MARKERS = (
+    "enable javascript",
+    "javascript is required",
+    "javascript must be enabled",
+    "you need to enable javascript",
+    "just a moment...",
+    "checking your browser",
+    "cf-browser-verification",
+    "please turn javascript on",
+)
+_JS_SHELL_MAX_CHARS = 400
+_SPA_ROOT_IDS = frozenset({"root", "__next", "app", "__nuxt"})
+_SPA_SHELL_MAX_CHARS = 80
+
+
+def _looks_like_js_shell(soup: BeautifulSoup, markdown: str) -> bool:
+    """Return True when raw HTTP returned a JS-required/bot-wall stub that needs browser rendering."""
+    lowered = markdown.lower()
+    if len(markdown) <= _JS_SHELL_MAX_CHARS and any(m in lowered for m in _JS_SHELL_MARKERS):
+        return True
+    if len(markdown) < _SPA_SHELL_MAX_CHARS and soup.find("script") is not None:
+        if any(soup.find(id=root_id) is not None for root_id in _SPA_ROOT_IDS):
+            return True
+    return False
 
 
 def _elapsed_ms(start: float) -> float:
@@ -203,6 +228,8 @@ class HttpxFetcher(WebpageFetcher):
                 raise FetchError(str(e), url=url) from e
 
         soup = BeautifulSoup(html, "lxml")
+        has_spa_script = soup.find("script") is not None
+        has_spa_root = any(soup.find(id=root_id) is not None for root_id in _SPA_ROOT_IDS)
         for tag in soup(_NON_CONTENT_TAGS):
             tag.decompose()
         node = (
@@ -221,11 +248,15 @@ class HttpxFetcher(WebpageFetcher):
         markdown = converter.handle(str(node) if node else str(soup)).strip()
         if not markdown:
             raise FetchError("httpx returned empty content", url=url)
+        if _looks_like_js_shell(soup, markdown) or (
+            has_spa_script and has_spa_root and len(markdown) < _SPA_SHELL_MAX_CHARS
+        ):
+            raise FetchError("httpx returned a JS-only or blocked shell", url=url)
         return markdown
 
 
 async def default_fetchers() -> list[WebpageFetcher]:
-    """Return the fetch waterfall, cheapest/most-capable first.
+    """Return the fetch waterfall: fast HTTP first, then headless browser and managed scraper.
 
     The Firecrawl key resolves per chain through the credential store (with
     the service's env fallback), so a key configured in Settings works without
@@ -233,7 +264,7 @@ async def default_fetchers() -> list[WebpageFetcher]:
     """
     config: ProviderConfig | None = await resolve_firecrawl_config(CredentialProviderName.FIRECRAWL)
     firecrawl_api_key = config.api_key if config else None
-    return [Crawl4aiFetcher(), FirecrawlFetcher(firecrawl_api_key), HttpxFetcher()]
+    return [HttpxFetcher(), Crawl4aiFetcher(), FirecrawlFetcher(firecrawl_api_key)]
 
 
 async def _fetch_first_success(url: str, fetchers: list[WebpageFetcher] | None = None) -> str:

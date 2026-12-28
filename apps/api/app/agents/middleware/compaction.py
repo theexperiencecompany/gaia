@@ -802,9 +802,13 @@ async def compact_tool_output(
         existing_additional_kwargs=output.existing_additional_kwargs or {},
     )
 
-    # Outputs under the LLM-digest threshold return a deterministic inline
-    # preview with zero extra model calls (with or without workspace spill).
-    if policy.llm_digest_min_chars > 0 and len(content_str) <= policy.llm_digest_min_chars:
+    # Outputs under the LLM-digest threshold — or structured JSON/JSONL records
+    # already spilled losslessly to disk (where query_json/grep mine the exact
+    # file) — return a deterministic inline preview with zero extra model calls.
+    if policy.llm_digest_min_chars > 0 and (
+        len(content_str) <= policy.llm_digest_min_chars
+        or (spilled is not None and spilled[0] in ("json", "jsonl"))
+    ):
         if spilled is not None:
             return _inline_preview_spill_message(target, fmt=spilled[0], sandbox_path=spilled[1])
         return _inline_preview_unspilled_message(target)

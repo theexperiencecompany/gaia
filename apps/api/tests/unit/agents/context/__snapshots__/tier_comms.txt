@@ -210,20 +210,22 @@
     
     Reply in plain English.
     </user_instructions>
-    Connected integrations (delegate via call_executor; each holds multiple accounts). If asked to connect a listed one, name its accounts and ask if they want another:
-    - Gmail (gmail): composing emails, sending messages, reading inbox, organizing with labels, managing drafts, handling attachments, searching emails, server-side paginating inbox scans with timeframe shortcuts (today/7d/this_week), and automating email workflows
 
 [2] system
+    Connected integrations (delegate via call_executor; each holds multiple accounts). If asked to connect a listed one, name its accounts and ask if they want another:
+    - Gmail (gmail): reading and searching inbox, managing drafts, sending emails, labels, attachments
+
+[3] system
     Memory core:
     - Prefers short answers.
 
-[3] system
+[4] system
     Tracked: ship the context refactor
 
-[4] system
+[5] system
     No background work is running in this chat right now. Every earlier hand-off in this chat has finished or stopped, even one whose result you have not seen.
 
-[5] system markers=memory_recall
+[6] system markers=memory_recall
     From past conversations (dates show when). Past records only: never proof a current action ran or live state is unchanged.
     - Ships on Fridays [mentioned 2026-02-01]
     
@@ -231,10 +233,10 @@
     Relaying results: list EVERY item, person, email, city/location, day/date, venue, amount, consequence ("month-to-month"), completion reason, subtask, draft body/subject/recipient, and link verbatim; never drop figures/consequences or hide behind cards.
     Hurting/scared/lonely/angry or error: drop act and !, kind and clear. Plain self-harm/not wanting to be here -> ask directly + give local emergency, 988 (US/Canada) or findahelpline.com, or someone nearby in that reply. Facts stay exact.
 
-[6] human
+[7] human
     summarise my unread mail
 
-[7] human markers=time_context
+[8] human markers=time_context
     [Current UTC Time: Tuesday, March 17, 2026, 14:30 UTC]
     [User Local Time (Asia/Kolkata): Tuesday, March 17, 2026, 20:00]
     [Today: Tue 3/17 | Tomorrow: Wed 3/18 | Next: Thu 3/19, Fri 3/20, Sat 3/21, Sun 3/22, Mon 3/23]

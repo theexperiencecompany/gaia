@@ -87,6 +87,7 @@ from app.constants.executor import (
 )
 from app.constants.log_tags import LogTag
 from app.db.repositories.conversations import conversation_repository
+from app.db.repositories.users import user_repository
 from app.helpers.agent_helpers import recent_conversation, recent_user_messages
 from app.models.agent_models import (
     AgentConfigurable,
@@ -123,6 +124,7 @@ from app.utils.background_tasks import spawn_background_task
 from app.utils.errors import ConversationNotFoundError
 from app.utils.redis_utils import RedisPoolManager
 from app.utils.traced import traced
+from app.utils.user_preferences_utils import onboarding_preferences
 from app.workers.queue import enqueue_worker_job
 from shared.py.analytics.catalog.agents import AgentRunStarted
 from shared.py.analytics.context import analytics_context
@@ -991,11 +993,17 @@ async def _prepare_executor_run(
     Its calls are booked under what asked for the work it continues, else as a request of its own.
     None means another run holds the conversation (or Redis is down).
     """
+    user_doc = await user_repository.get(user.user_id)
+    user_preferences, writing_style = (
+        onboarding_preferences(user_doc.onboarding) if user_doc is not None else (None, None)
+    )
     configurable: AgentConfigurable = {
         "user_id": user.user_id,
-        "email": user.email or "",
-        "user_name": user.name or "",
-        "user_timezone": user.timezone,
+        "email": user.email or (user_doc.email if user_doc is not None else "") or "",
+        "user_name": user.name or (user_doc.name if user_doc is not None else "") or "",
+        "user_timezone": user.timezone or (user_doc.timezone if user_doc is not None else None),
+        "user_preferences": user_preferences,
+        "writing_style": writing_style,
         "thread_id": conversation_id,
         "execution_mode": "interactive",
     }

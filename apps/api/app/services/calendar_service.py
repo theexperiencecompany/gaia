@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta
 from typing import cast
@@ -47,6 +48,7 @@ from shared.py.wide_events import log
 CALENDAR_TOOLKIT = "GOOGLECALENDAR"
 _DATE_FORMAT = "%Y-%m-%d"
 _EVENT_NOT_FOUND_DETAIL = "Event not found or access denied"
+_CALENDAR_FETCH_CONCURRENCY = 10
 
 QueryParams = dict[str, str | int]
 
@@ -360,32 +362,40 @@ async def get_calendar_events(
             selected_cal_objs_count=len(selected_cal_objs),
         )
 
-    for cal in selected_cal_objs:
-        try:
-            if page_size is None:
-                result = await fetch_all_calendar_events(cal.id, user_id, time_min, time_max)
-                events = result.items
-                if result.truncated:
-                    calendars_truncated.append(cal.id)
-                    log.warning("Calendar was truncated", calendar_id=cal.id, user_id=user_id)
-            else:
+    semaphore = asyncio.Semaphore(_CALENDAR_FETCH_CONCURRENCY)
+
+    async def _fetch_one(
+        cal: GoogleCalendarListEntry,
+    ) -> tuple[GoogleCalendarListEntry, list[GoogleCalendarEventResource] | None, bool]:
+        async with semaphore:
+            try:
+                if page_size is None:
+                    result = await fetch_all_calendar_events(cal.id, user_id, time_min, time_max)
+                    if result.truncated:
+                        log.warning("Calendar was truncated", calendar_id=cal.id, user_id=user_id)
+                    return cal, result.items, result.truncated
                 page = await fetch_calendar_events(
                     cal.id, user_id, None, time_min, time_max, page_size
                 )
-                events = page.items
-                if page.nextPageToken:
-                    calendars_truncated.append(cal.id)
+                return cal, page.items, bool(page.nextPageToken)
+            except Exception as e:
+                log.error(
+                    "Error fetching events for calendar",
+                    cal_id=cal.id,
+                    error=str(e),
+                    error_type=type(e).__name__,
+                    user_id=user_id,
+                )
+                return cal, None, False
 
-            all_events.extend(_tag_with_source_calendar(events, cal, seen_event_ids))
-        except Exception as e:
+    fetched = await asyncio.gather(*(_fetch_one(cal) for cal in selected_cal_objs))
+    for cal, events, truncated in fetched:
+        if events is None:
             calendars_failed.append(cal.id)
-            log.error(
-                "Error fetching events for calendar",
-                cal_id=cal.id,
-                error=str(e),
-                error_type=type(e).__name__,
-                user_id=user_id,
-            )
+            continue
+        if truncated:
+            calendars_truncated.append(cal.id)
+        all_events.extend(_tag_with_source_calendar(events, cal, seen_event_ids))
 
     all_events.sort(key=_event_sort_key)
 
@@ -609,35 +619,42 @@ async def _search_calendars(
     all_matching_events: list[GoogleCalendarEventResource] = []
     total_events_searched = 0
 
-    for cal in calendars:
-        try:
-            result = await search_events_in_calendar(
-                cal.id, query, user_id, time_min=time_min, time_max=time_max
-            )
-            events = result.items
-            log.info("Found events in calendar", event_count=len(events), calendar_id=cal.id)
+    semaphore = asyncio.Semaphore(_CALENDAR_FETCH_CONCURRENCY)
 
-            for event in events:
-                event.calendarId = cal.id
-                event.calendarTitle = cal.summary or ""
+    async def _search_one(cal: GoogleCalendarListEntry) -> list[GoogleCalendarEventResource]:
+        async with semaphore:
+            try:
+                result = await search_events_in_calendar(
+                    cal.id, query, user_id, time_min=time_min, time_max=time_max
+                )
+                events = result.items
+                log.info("Found events in calendar", event_count=len(events), calendar_id=cal.id)
 
-            filtered_events = filter_events(events)
-            log.info(
-                "Events remaining after filtering",
-                filtered_event_count=len(filtered_events),
-                calendar_id=cal.id,
-            )
+                for event in events:
+                    event.calendarId = cal.id
+                    event.calendarTitle = cal.summary or ""
 
-            all_matching_events.extend(filtered_events)
-            total_events_searched += len(filtered_events)
-        except Exception as e:
-            log.error(
-                "Error searching events in calendar",
-                cal_id=cal.id,
-                error=str(e),
-                error_type=type(e).__name__,
-                user_id=user_id,
-            )
+                filtered_events = filter_events(events)
+                log.info(
+                    "Events remaining after filtering",
+                    filtered_event_count=len(filtered_events),
+                    calendar_id=cal.id,
+                )
+                return filtered_events
+            except Exception as e:
+                log.error(
+                    "Error searching events in calendar",
+                    cal_id=cal.id,
+                    error=str(e),
+                    error_type=type(e).__name__,
+                    user_id=user_id,
+                )
+                return []
+
+    per_calendar = await asyncio.gather(*(_search_one(cal) for cal in calendars))
+    for filtered_events in per_calendar:
+        all_matching_events.extend(filtered_events)
+        total_events_searched += len(filtered_events)
 
     return all_matching_events, total_events_searched
 

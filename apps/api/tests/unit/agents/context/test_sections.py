@@ -122,13 +122,13 @@ class TestTheTableIsWellFormed:
             "user_prefs",
             "global_instructions",
             "new_user_guidance",
-            "integrations_manifest",
             "connected_devices",
         ]
-        # core_memory sits in the volatile TAIL: consolidation runs DURING a conversation,
-        # so leaving it in the prefix pushed the conversation out of cache. Moving it
-        # behind measured comms 46.0% -> 59.3%, executor 64.8% -> 75.8%.
+        # core_memory and integrations_manifest sit in the deduped tail: consolidation
+        # and mid-chat OAuth connects happen DURING a conversation, so leaving them in
+        # the leading prefix busted 60k-token caches on every connect/disconnect.
         assert [s.id for s in sections_for(AgentTier.COMMS, PromptSlot.MEMORY_RECALL)] == [
+            "integrations_manifest",
             "core_memory",
             "agenda",
             "recent_activity",
@@ -183,11 +183,11 @@ class TestTheTableIsWellFormed:
             "user_prefs",
             "global_instructions",
             "approvals_guidance",
-            "integrations_manifest",
             "connected_devices",
             "skills",
         ]
         assert [s.id for s in sections_for(AgentTier.EXECUTOR, PromptSlot.MEMORY_RECALL)] == [
+            "integrations_manifest",
             "workspace_session",
             "core_memory",
             "agenda",

@@ -402,13 +402,13 @@ class TestTheGatherSlotsEachSectionWhereItDeclared:
 
         stable = text_of(assembled.stable)
         volatile = "\n\n".join(text_of(m) for m in (*assembled.deduped, assembled.volatile) if m)
-        # The memory core in FULL — documents included — now declares the
-        # volatile slot, so "Prefers short answers" belongs below, not here. See
-        # the sibling test for the measurement that moved it.
-        for declared_stable in ("Ada", "Asia/Kolkata", "Gmail"):
+        # The memory core and integrations_manifest declare the deduped tail so
+        # consolidation and mid-chat OAuth connects never bust the leading prefix.
+        for declared_stable in ("Ada", "Asia/Kolkata"):
             assert declared_stable in stable
             assert declared_stable not in volatile
         for declared_volatile in (
+            "Gmail",
             "Prefers short answers",
             "Ships on Fridays",
             "GAIA can run scheduled workflows",
@@ -695,7 +695,13 @@ class TestCrossTurnMemoryCoreDeduplication:
             assembled = await assemble_context(COMMS_CONTEXT)
 
         by_key = {m.additional_kwargs.get(SECTION_DEDUPE_MARKER): m for m in assembled.deduped}
-        assert list(by_key) == ["core_memory", "agenda", "tracked_todos", "open_items"]
+        assert list(by_key) == [
+            "integrations_manifest",
+            "core_memory",
+            "agenda",
+            "tracked_todos",
+            "open_items",
+        ]
         assert by_key["open_items"].additional_kwargs.get(SECTION_DIGEST_MARKER) == ""
         for populated in ("core_memory", "agenda", "tracked_todos"):
             assert by_key[populated].additional_kwargs.get(SECTION_DIGEST_MARKER)

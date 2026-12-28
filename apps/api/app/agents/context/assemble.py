@@ -38,6 +38,7 @@ from shared.py.wide_events import log
 
 _DEDUPE_SECTIONS: frozenset[SectionId] = frozenset(
     {
+        SectionId.INTEGRATIONS_MANIFEST,
         SectionId.CORE_MEMORY,
         SectionId.AGENDA,
         SectionId.RECENT_ACTIVITY,
@@ -52,6 +53,7 @@ _DEDUPE_SECTIONS: frozenset[SectionId] = frozenset(
 # so stale items earlier in the append-only thread are visibly cleared without costing
 # tokens on turns where the section was never populated or was already cleared.
 CLEARED_DEDUPE_TEXT: dict[str, str] = {
+    SectionId.INTEGRATIONS_MANIFEST.value: "Connected integrations: none.",
     SectionId.AGENDA.value: "Running agenda: empty.",
     SectionId.OPEN_ITEMS.value: (
         "Open items: none remaining (all earlier open questions and approvals are resolved)."

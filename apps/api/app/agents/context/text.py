@@ -100,22 +100,20 @@ BUILTIN_OVERLAP_LINE: Final[str] = "- {description}, not {providers} ({subagent_
 #: for an unlisted integration, because the call is what renders the connect card),
 #: but the executor acts on the integration itself instead of routing to a subagent.
 EXECUTOR_ACTIVATION_CONNECTED_INTEGRATIONS_HEADER = (
-    "CONNECTED INTEGRATIONS (live snapshot; trust over retrieve_tools). Call "
-    "activate_integration(<id>) to use one, or to show the connect card for an unlisted app. "
-    "Unknown app id -> connect_integration (skill gaia-integrations). Built-ins "
-    "(reminders, todos, gaia_knowledge_guide, docgen) are always available:"
+    "CONNECTED INTEGRATIONS (live; trust over retrieve_tools): activate_integration(<id>) "
+    "to use/connect; unknown -> connect_integration. Built-ins "
+    "(reminders, todos, gaia_knowledge_guide, docgen) always ready:"
 )
 
 #: Shown wherever an integration's accounts are listed.
 MULTI_ACCOUNT_INSTRUCTION: Final[str] = (
-    "GAIA supports several accounts per integration. Listed accounts are live (win over memory; never reconnect a listed one). Default account "
-    "applies unless you pass `account` to execute. Unnamed read ('my latest email'): call ALL "
-    "connected accounts in parallel and label each result. Unnamed write: use default. Described "
-    "account ('my work email'): pick if address/nickname/memory clearly matches and say which; "
-    "otherwise ask one short question listing them (offer "
-    f"{CONNECT_INTEGRATION_TOOL} mode='{ConnectMode.ADD_ACCOUNT}') and rename/save preference once "
-    f"answered. Verify {RAN_AS_ACCOUNT_KEY}; if a named account fails, report it (never substitute). "
-    f"Manage accounts with {CONNECT_INTEGRATION_TOOL} (mode='{ConnectMode.RECONNECT}'/'{ConnectMode.ADD_ACCOUNT}'), "
+    "GAIA supports several accounts per integration (live list wins over memory; never reconnect listed). "
+    "Default applies unless `account` is passed to execute. Unnamed read: call ALL accounts in "
+    "parallel and label results. Unnamed write: use default. Described account: pick if clearly "
+    "matched and name it; else ask once listing them (offer "
+    f"{CONNECT_INTEGRATION_TOOL} mode='{ConnectMode.ADD_ACCOUNT}'). Verify {RAN_AS_ACCOUNT_KEY}; "
+    "if a named account fails, report it (never substitute). Manage via "
+    f"{CONNECT_INTEGRATION_TOOL} ('{ConnectMode.RECONNECT}'/'{ConnectMode.ADD_ACCOUNT}'), "
     f"{DISCONNECT_INTEGRATION_TOOL}, {SET_PRIMARY_INTEGRATION_ACCOUNT_TOOL}, {RENAME_INTEGRATION_ACCOUNT_TOOL}."
 )
 

@@ -359,11 +359,13 @@ SECTIONS: tuple[Section, ...] = (
         25,
         build_new_user_guidance_block,
     ),
+    # Deduped in MEMORY_RECALL so mid-chat OAuth connects append a tail delta
+    # instead of rewriting the leading prefix and busting the conversation cache.
     Section(
         SectionId.INTEGRATIONS_MANIFEST,
-        PromptSlot.DYNAMIC_STABLE,
+        PromptSlot.MEMORY_RECALL,
         frozenset({AgentTier.COMMS, AgentTier.EXECUTOR}),
-        40,
+        1,
         _integrations_manifest,
         budget_seconds=NEEDED_SECTION_BUDGET_SECONDS,
     ),

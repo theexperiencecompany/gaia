@@ -1344,7 +1344,8 @@ def _step0_prebound_tools(
     # when the ask looks like creating/automating rather than listing/pausing/running/editing.
     if _WORKFLOW_SIGNAL.search(combined) and _WORKFLOW_CREATE_SIGNAL.search(combined):
         selected.extend(_WORKFLOW_CREATE_TOOL_NAMES)
-    if len(opens_with) >= 2:
+    is_approval_resume = "APPROVAL " in task or "DECISION " in task or "hil_decision" in task
+    if len(opens_with) >= 2 and not is_approval_resume:
         selected.extend(READ_BATCH_TOOL_NAMES)
     if _ARTIFACT_SIGNAL.search(combined) and not _DOWNLOAD_FILE_EXT.search(combined):
         selected.extend(ARTIFACT_TOOL_NAMES)
