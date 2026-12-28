@@ -18,7 +18,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 import json
 import os
 import sys
@@ -29,6 +29,7 @@ from lib.ci_speed import Run, Slowdown
 from lib.github import GitHub, GitHubError, Json, field_of, records, text_of
 
 WORKFLOW = "ci.yml"
+SCREENS_WORKFLOW = "web-screens.yml"
 QUEUE_BRANCH_PREFIX = "gitea-mq/"
 PRODUCTION_BRANCH = "master"
 # The job that puts a backend release live; a master run without it deployed nothing.
@@ -37,6 +38,7 @@ DEPLOY_JOB_SUFFIX = "trigger-deploy / deploy"
 SHIPPED_LABEL = "merge-queue"
 MAX_LANDED = 6
 FETCH_WORKERS = 6
+DIGEST_MAX_RUNS_PER_KIND = 40
 
 
 SETUP_STEP_MARKERS = (
@@ -60,7 +62,9 @@ SETUP_STEP_MARKERS = (
 )
 
 
-def _kind(branch: str, event: str = "push") -> str | None:
+def _kind(branch: str, event: str = "push", workflow_path: str = "") -> str | None:
+    if workflow_path.endswith(f"/{SCREENS_WORKFLOW}") or workflow_path == SCREENS_WORKFLOW:
+        return ci_speed.SCREENS
     if event == "pull_request":
         return ci_speed.PR
     if branch.startswith(QUEUE_BRANCH_PREFIX):
@@ -110,7 +114,7 @@ def _timings(kind: str, run: Json, jobs: Sequence[Json]) -> dict[str, float]:
                     total_setup += sdur
                 skey = ci_speed.step_key(kind, name, step_name)
                 seconds[skey] = max(seconds.get(skey, 0.0), sdur)
-    if ends and (kind in (ci_speed.QUEUE, ci_speed.PR) or deployed):
+    if ends and (kind in (ci_speed.QUEUE, ci_speed.PR, ci_speed.SCREENS) or deployed):
         seconds[ci_speed.step_key(kind, ci_speed.WHOLE_RUN, "")] = _seconds(
             text_of(run, "run_started_at"), max(ends)
         )
@@ -145,14 +149,16 @@ def _shipped_to_merged(gh: GitHub, repo: str, sha: str) -> dict[str, float]:
 def _runs_until(gh: GitHub, repo: str, last: Json, kind: str) -> list[Run]:
     """Return the green runs of a kind up to and including last, oldest first."""
     picked: list[Json] = []
+    workflow = SCREENS_WORKFLOW if kind == ci_speed.SCREENS else WORKFLOW
     event = "pull_request" if kind == ci_speed.PR else "push"
+    event_query = "" if kind == ci_speed.SCREENS else f"event={event}&"
     listing = (
-        f"repos/{repo}/actions/workflows/{WORKFLOW}/runs?event={event}&status=success&per_page=100"
+        f"repos/{repo}/actions/workflows/{workflow}/runs?{event_query}status=success&per_page=100"
     )
     for run in gh.each(listing, "workflow_runs"):
         if text_of(run, "created_at") > text_of(last, "created_at"):
             continue
-        if _kind(text_of(run, "head_branch"), event) == kind:
+        if _kind(text_of(run, "head_branch"), event, str(run.get("path") or workflow)) == kind:
             picked.append(run)
         if len(picked) == ci_speed.RUNS_NEEDED:
             break
@@ -278,9 +284,13 @@ def cmd_check(args: list[str]) -> int:
     else:
         run_id = cast("int", opts.run_id)
         last = gh.get(f"repos/{repo}/actions/runs/{run_id}")
-        kind = _kind(text_of(last, "head_branch"), str(last.get("event") or "push"))
+        kind = _kind(
+            text_of(last, "head_branch"),
+            str(last.get("event") or "push"),
+            str(last.get("path") or ""),
+        )
         if kind is None or text_of(last, "conclusion") != "success":
-            print(f"speed: run {run_id} is not a green merge queue, PR, or master run")
+            print(f"speed: run {run_id} is not a green merge queue, PR, deploy, or web-screens run")
             return 0
     runs = _runs_until(gh, repo, last, kind)
     issues = _issues(gh, repo)
@@ -303,7 +313,60 @@ def cmd_check(args: list[str]) -> int:
     return 0
 
 
-COMMANDS = {"check": cmd_check}
+def _runs_since(gh: GitHub, repo: str, since_iso: str, kind: str) -> list[Run]:
+    """Return up to DIGEST_MAX_RUNS_PER_KIND green runs of `kind` created since `since_iso`."""
+    workflow = SCREENS_WORKFLOW if kind == ci_speed.SCREENS else WORKFLOW
+    event = "pull_request" if kind == ci_speed.PR else "push"
+    event_query = "" if kind == ci_speed.SCREENS else f"event={event}&"
+    listing = (
+        f"repos/{repo}/actions/workflows/{workflow}/runs?{event_query}status=success&per_page=100"
+    )
+    picked: list[Json] = []
+    for run in gh.each(listing, "workflow_runs"):
+        if text_of(run, "created_at") < since_iso:
+            break
+        if _kind(text_of(run, "head_branch"), event, str(run.get("path") or workflow)) == kind:
+            picked.append(run)
+        if len(picked) >= DIGEST_MAX_RUNS_PER_KIND:
+            break
+
+    def timed(run: Json) -> Run:
+        run_id = field_of(run, "id", int)
+        jobs = gh.collect(f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100", "jobs")
+        return Run(text_of(run, "html_url"), text_of(run, "head_sha"), _timings(kind, run, jobs))
+
+    with ThreadPoolExecutor(FETCH_WORKERS) as pool:
+        return list(pool.map(timed, reversed(picked)))
+
+
+def cmd_digest(args: list[str]) -> int:
+    """Post the weekly CI speed scorecard and ceiling auto-tighten suggestions to Slack."""
+    parser = argparse.ArgumentParser(prog="speed.py digest")
+    parser.add_argument("--days", type=int, default=7)
+    parser.add_argument(
+        "--dry-run", action="store_true", help="print the scorecard without posting"
+    )
+    opts = parser.parse_args(args)
+    webhook = None if opts.dry_run else slack.webhook_from_env("speed")
+    if not opts.dry_run and webhook is None:
+        return 1
+    repo = os.environ["GITHUB_REPOSITORY"]
+    gh = GitHub.from_env()
+    since_iso = (datetime.now(UTC) - timedelta(days=opts.days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    runs_by_kind = {
+        kind: _runs_since(gh, repo, since_iso, kind)
+        for kind in (ci_speed.QUEUE, ci_speed.PR, ci_speed.DEPLOY, ci_speed.SCREENS)
+    }
+    suggestions = ci_speed.tighten_suggestions(runs_by_kind)
+    message = ci_speed.weekly_scorecard_message(runs_by_kind, suggestions, days=opts.days)
+    if opts.dry_run:
+        print(message)
+    elif webhook is not None:
+        slack.post(webhook, message)
+    return 0
+
+
+COMMANDS = {"check": cmd_check, "digest": cmd_digest}
 
 
 def main(argv: list[str]) -> int:

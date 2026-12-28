@@ -6,17 +6,26 @@ name: CI speed
 
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [CI, Web screens]
     types: [completed]
     branches: [master, "gitea-mq/**"]
-  # Sweep PR fast-tier speed periodically without adding a job to every PR push.
   schedule:
+    # Sweep PR fast-tier speed periodically without adding a job to every PR push.
     - cron: "0 */3 * * *"
+    # Weekly CI speed scorecard + ceiling auto-tighten suggestions (Mondays 9:30 IST).
+    - cron: "0 4 * * 1"
   workflow_dispatch:
     inputs:
+      mode:
+        description: "check (single run) or digest (weekly scorecard)"
+        type: choice
+        options: [check, digest]
+        default: check
       run_id:
-        description: "The green CI run to compare with the ones before it"
-        required: true
+        description: "The green CI run to compare (used when mode=check)"
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -42,15 +51,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: ci-speed - compare this run's steps with the runs before it
+      - name: ci-speed - compare this run's steps or post the weekly scorecard
         id: ci-speed
         env:
           GH_TOKEN: ${{ github.token }}
           SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
           RUN_ID: ${{ inputs.run_id || github.event.workflow_run.id }}
           EVENT_NAME: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          MODE: ${{ inputs.mode || 'check' }}
         run: |
-          if [ "$EVENT_NAME" = "schedule" ]; then
+          if [ "$EVENT_NAME" = "schedule" ] && [ "$SCHEDULE" = "0 4 * * 1" ]; then
+            python3 scripts/ci/speed.py digest
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$MODE" = "digest" ]; then
+            python3 scripts/ci/speed.py digest
+          elif [ "$EVENT_NAME" = "schedule" ]; then
             python3 scripts/ci/speed.py check --latest-pr
           else
             python3 scripts/ci/speed.py check --run-id "$RUN_ID"

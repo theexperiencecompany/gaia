@@ -199,7 +199,7 @@ exit 2
 """
 
 
-def _suite_argv(tmp_path: Path, sha: str) -> list[str]:
+def _suite_argv(tmp_path: Path, sha: str, **extra_env: str) -> list[str]:
     rec = tmp_path / f"rec-{sha}"
     rec.mkdir()
     _run_slice(
@@ -208,6 +208,7 @@ def _suite_argv(tmp_path: Path, sha: str) -> list[str]:
         RECORDING_UV_STUB,
         REC=str(rec),
         GITHUB_SHA=sha,
+        **extra_env,
     )
     return (rec / "suite-argv").read_text().splitlines()
 
@@ -531,14 +532,18 @@ def test_the_slice_takes_its_markers_from_pytest_ini(tmp_path: Path) -> None:
     assert not [a for a in argv if a.startswith("--override-ini") or a == "-m"], argv
 
 
-@pytest.mark.parametrize(("services", "seconds"), [("false", 30), ("true", 90)])
+@pytest.mark.parametrize(
+    ("slice_name", "services", "seconds"),
+    [("unit-a", "false", 20), ("contracts-a", "true", 30), ("integration", "true", 90)],
+)
 def test_the_slice_stops_a_test_that_takes_too_long(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, services: str, seconds: int
+    tmp_path: Path,
+    slice_name: str,
+    services: str,
+    seconds: int,
 ) -> None:
     """Its own limit: pytest.ini's 300 s only catches a hang, on a busy laptop too."""
-    monkeypatch.setenv("SLICE_SERVICES", services)
-
-    argv = _suite_argv(tmp_path, "c" * 40)
+    argv = _suite_argv(tmp_path, "c" * 40, SLICE_NAME=slice_name, SLICE_SERVICES=services)
 
     assert [a for a in argv if a.startswith("--timeout")] == [f"--timeout={seconds}"]
 

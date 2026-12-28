@@ -1,0 +1,4 @@
+# Legacy unit/contract tests that predate the per-test speed budget (8 s unit, 15 s contracts).
+# Speed up a test and delete its line. Adding an entry requires founder approval (baselines.py).
+tests.unit.evals.test_trigger_gate_sweep::test_by_day_a_thread_the_user_wrote_in_is_never_skipped
+tests.unit.services.test_llm_usage_analytics::test_every_label_the_codebase_passes_has_a_feature

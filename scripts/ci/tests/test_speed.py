@@ -331,7 +331,53 @@ def test_the_real_payload_is_json_slack_accepts() -> None:
 def test_sharded_jobs_collapse_to_max_shard() -> None:
     assert ci_speed.normalize_job_name("web-e2e-screen (1/3)") == "web-e2e-screen (max shard)"
     assert ci_speed.normalize_job_name("web-e2e-screen (3/3)") == "web-e2e-screen (max shard)"
+    assert ci_speed.normalize_job_name("test-python (unit-a)") == "test-python (max slice)"
+    assert (
+        ci_speed.normalize_job_name("mutation (shard 1/3 (11 modules))") == "mutation (max shard)"
+    )
+    assert (
+        ci_speed.normalize_job_name("desktop-build / Package desktop (linux)")
+        == "desktop-build (max os)"
+    )
     assert ci_speed.normalize_job_name("lint-python") == "lint-python"
+
+
+def test_tighten_suggestions_flags_budgets_with_20_percent_headroom() -> None:
+    whole_q = ci_speed.step_key(ci_speed.QUEUE, ci_speed.WHOLE_RUN, "")
+    lint_q = ci_speed.step_key(ci_speed.QUEUE, "lint-python", "")
+    runs_by_kind = {
+        ci_speed.QUEUE: [
+            Run("", f"sha{i}", {whole_q: 240.0, lint_q: 170.0})
+            for i in range(ci_speed.TIGHTEN_MIN_SAMPLES)
+        ]
+    }
+
+    suggestions = ci_speed.tighten_suggestions(runs_by_kind)
+
+    assert [s.key for s in suggestions] == [whole_q]
+    assert suggestions[0].suggested == 300.0
+    assert suggestions[0].suggested < ci_speed.BUDGET_SECONDS[whole_q]
+
+
+def test_weekly_scorecard_message_includes_percentiles_slowest_and_suggestions() -> None:
+    whole_q = ci_speed.step_key(ci_speed.QUEUE, ci_speed.WHOLE_RUN, "")
+    runner_q = ci_speed.step_key(ci_speed.QUEUE, ci_speed.RUNNER_TIME, "")
+    lane_q = ci_speed.step_key(ci_speed.QUEUE, "web-build / cf-build", "")
+    runs_by_kind = {
+        ci_speed.QUEUE: [
+            Run("", f"sha{i}", {whole_q: 240.0, runner_q: 1800.0, lane_q: 210.0})
+            for i in range(ci_speed.TIGHTEN_MIN_SAMPLES)
+        ]
+    }
+    suggestions = ci_speed.tighten_suggestions(runs_by_kind)
+
+    message = ci_speed.weekly_scorecard_message(runs_by_kind, suggestions)
+
+    assert "Weekly CI Speed Scorecard" in message
+    assert "Merge queue: p50 4 min, p90 4 min" in message
+    assert "web-build / cf-build: 3 min 30 s" in message
+    assert "Ceilings ready to tighten" in message
+    assert f"{whole_q}: " in message
 
 
 def test_hard_budget_cannot_be_silently_overridden_by_not_planned() -> None:
