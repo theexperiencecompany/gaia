@@ -22,6 +22,7 @@ from app.services.conversation.stream_metrics import STREAM_BYTES_TOTAL
 from app.worker import build_main_worker
 from app.workers.brief_workers import build_brief_worker, build_scout_worker
 from app.workers.composio_webhook_worker import build_composio_webhook_worker
+from tests._harness.waits import quiet
 from tests.helpers import series_labels
 
 
@@ -248,7 +249,7 @@ async def test_shutdown_finishes_the_running_work_before_the_workers_and_service
     _set_posthog(mocker, None, None, DeploymentKind.SELFHOST)
     _boot_patches(mocker)
     order: list[str] = []
-    mocker.patch(
+    stopped = mocker.patch(
         "app.core.lifespan.stop_queue_workers",
         new=mocker.AsyncMock(side_effect=lambda _: order.append("jobs")),
     )
@@ -271,6 +272,10 @@ async def test_shutdown_finishes_the_running_work_before_the_workers_and_service
     # The time a slow request held the process open counts against the one deadline.
     assert order == ["no new jobs", "work within 26.0s", "jobs", "services"]
     assert drain.call_args.kwargs["before_cut"] is lifespan_module.stop_starting_steps
+    # The jobs it waits for are the ones the lifespan's own workers run.
+    running = mocker.patch("app.core.lifespan.running_jobs", return_value={"a job"})
+    assert drain.call_args.kwargs["also"]() == {"a job"}
+    running.assert_called_once_with(stopped.call_args.args[0])
 
 
 async def test_a_stop_request_leaves_new_jobs_to_the_next_process_while_requests_still_end(
@@ -282,14 +287,34 @@ async def test_a_stop_request_leaves_new_jobs_to_the_next_process_while_requests
     stopping = asyncio.Event()
     mocker.patch("app.core.lifespan.shutdown_requested", return_value=stopping)
     pause = mocker.patch("app.core.lifespan.pause_queue_workers")
+    start = mocker.patch("app.core.lifespan.start_queue_workers")
 
     async with lifespan(FastAPI()):
         await asyncio.sleep(0)
         pause.assert_not_called()
+        assert "background_jobs_pause" in {task.get_name() for task in asyncio.all_tasks()}
         stopping.set()
         await asyncio.sleep(0)
         await asyncio.sleep(0)
-        pause.assert_called_once()
+        pause.assert_called_once_with(start.call_args.args[0])
+
+
+async def test_services_ready_only_after_a_stop_request_start_no_jobs(
+    mocker: MockerFixture,
+) -> None:
+    _set_posthog(mocker, None, None, DeploymentKind.SELFHOST)
+    services_ready, stopping = asyncio.Event(), asyncio.Event()
+    _boot_patches(mocker, services_ready)
+    mocker.patch("app.core.lifespan.shutdown_requested", return_value=stopping)
+    start = mocker.patch("app.core.lifespan.start_queue_workers")
+    tap = mocker.patch("app.core.lifespan.start_dead_letter_tap")
+
+    async with lifespan(FastAPI()):
+        stopping.set()
+        services_ready.set()
+        await quiet()
+        start.assert_not_called()
+        tap.assert_not_called()
 
 
 async def test_shutdown_before_the_services_are_ready_starts_no_jobs(

@@ -38,6 +38,7 @@ from app.workers.config.worker_settings import (
     WORKER_JOB_TIMEOUT_SECONDS,
     WorkerSettings,
 )
+from tests._harness.waits import never
 
 pytestmark = pytest.mark.unit
 
@@ -230,7 +231,7 @@ async def test_a_paused_queue_takes_no_job_and_names_the_ones_it_still_runs(
     fakes = [_FakeWorker("arq:queue:a"), _FakeWorker("arq:queue:b")]
     ctx: dict[str, Any] = {}
     queue_workers.start_queue_workers(ctx, [_built(fakes[0]), _built(fakes[1])])
-    running = asyncio.create_task(asyncio.sleep(60))
+    running = asyncio.create_task(never())
     ended = asyncio.create_task(asyncio.sleep(0))
     fakes[1].tasks = {"running": running, "ended": ended}
     await ended
