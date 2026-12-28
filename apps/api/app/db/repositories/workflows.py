@@ -706,10 +706,7 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
     async def public_step_categories(self) -> list[str]:
         """Return each distinct step category of the public and explore workflows."""
         found = await self._scalars(
-            select(_Step.category)
-            .join(WorkflowRow, WorkflowRow.id == _Step.workflow_id)
-            .where(_PUBLIC_OR_EXPLORE)
-            .distinct()
+            select(_Step.category).join(WorkflowRow).where(_PUBLIC_OR_EXPLORE).distinct()
         )
         return [str(category) for category in found]
 

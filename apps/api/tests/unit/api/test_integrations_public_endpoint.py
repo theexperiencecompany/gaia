@@ -886,20 +886,24 @@ class TestGetRelatedWorkflows:
         }
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("asked", "limit", "offset"),
+        [({"limit": 500, "offset": -4}, 50, 0), ({"limit": 0, "offset": 3}, 1, 3)],
+    )
     async def test_identifier_and_normalised_paging_reach_the_repository(
-        self, client: AsyncClient
+        self, client: AsyncClient, asked: dict[str, int], limit: int, offset: int
     ) -> None:
         with patch(f"{_RELATED}.workflow_repository") as mock_repo:
             mock_repo.public_step_categories = AsyncMock(return_value=["Gmail_Send"])
             mock_repo.find_public_by_step_category = AsyncMock(return_value=[])
             mock_repo.count_public_by_step_category = AsyncMock(return_value=0)
-            resp = await client.get(
-                f"{BASE}/public/gmail/workflows", params={"limit": 500, "offset": -4}
-            )
+            resp = await client.get(f"{BASE}/public/gmail/workflows", params=asked)
 
         assert resp.status_code == 200
         assert resp.json() == {"workflows": [], "total": 0}
-        mock_repo.find_public_by_step_category.assert_awaited_once_with("gmail", limit=50, offset=0)
+        mock_repo.find_public_by_step_category.assert_awaited_once_with(
+            "gmail", limit=limit, offset=offset
+        )
         mock_repo.count_public_by_step_category.assert_awaited_once_with("gmail")
 
     @pytest.mark.asyncio
