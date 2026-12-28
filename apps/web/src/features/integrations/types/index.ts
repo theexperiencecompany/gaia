@@ -7,9 +7,12 @@ import type {
   AddIntegrationResponse,
   CommunityIntegrationItem,
   CommunityListResponse,
+  ConnectIntegrationRequest,
   ConnectIntegrationResponse,
+  ConnectorCardInfo,
   PublicIntegrationDetailResponse,
 } from "@shared/api/generated";
+import type { ApiResponse } from "@/lib/api/typed.types";
 
 export type {
   CreateCustomIntegrationRequest,
@@ -18,7 +21,7 @@ export type {
 
 export type { IntegrationStatusRecord as IntegrationStatus } from "@shared/types";
 
-/** Where a sign-in went: this tab is leaving for it, or the desktop app opened a browser. */
+/** Where a connect went: this tab is leaving for it, or a browser (desktop app) or its key form opened. */
 type SignInStarted = "redirecting" | "opened";
 
 /** `addIntegration`'s result: the API's answer plus the two client-side states. */
@@ -47,8 +50,18 @@ export type CommunityIntegrationsResponse = CommunityListResponse;
 
 export type PublicIntegrationResponse = PublicIntegrationDetailResponse;
 
-/** How a connect starts: a bearer token for MCP servers, or the expired account to sign back in. */
-export interface IntegrationConnectOptions {
-  bearerToken?: string;
-  accountId?: string;
-}
+/** How a connect starts: the request body without its redirect path, which the client fills in. */
+export type IntegrationConnectOptions = Omit<
+  ConnectIntegrationRequest,
+  "redirect_path"
+>;
+
+export type { KeyCredentials } from "@shared/cards/useInlineConnect";
+
+/** One way to connect an integration, as the server lists them, best first. */
+export type ConnectMethod = ConnectorCardInfo["methods"][number];
+
+/** Where a connector's CLI sign-in is, one member per phase. */
+export type CliLoginState = NonNullable<
+  ApiResponse<"get", "/api/v1/integrations/{integration_id}/cli-login">
+>;

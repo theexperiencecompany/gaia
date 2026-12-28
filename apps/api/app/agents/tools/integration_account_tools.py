@@ -14,6 +14,7 @@ from app.models.integration_models import IntegrationAccount, UserIntegrationDoc
 from app.services.analytics_service import capture
 from app.services.integrations import integration_connection_service
 from app.services.integrations.integration_account_lifecycle import (
+    composio_integration,
     list_accounts,
     remove_account,
     update_account,
@@ -81,6 +82,7 @@ def _named_account(
 async def _rename_integration_account(
     user_id: str, integration_id: str, account: str, name: str
 ) -> str:
+    composio_integration(integration_id)
     target = _named_account(
         _require_accounts(await list_accounts(user_id, integration_id), integration_id),
         integration_id,
@@ -94,6 +96,7 @@ async def _rename_integration_account(
 
 
 async def _set_primary_integration_account(user_id: str, integration_id: str, account: str) -> str:
+    composio_integration(integration_id)
     target = _named_account(
         _require_accounts(await list_accounts(user_id, integration_id), integration_id),
         integration_id,

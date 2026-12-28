@@ -25,6 +25,7 @@ const ARXIV: PublicIntegrationResponse = {
   source: "custom",
   toolCount: 0,
   tools: [],
+  connectMethods: [],
   publishedAt: "2026-01-13T20:29:25.088Z",
   creator: { name: "Vinit Thakkar", picture: null },
 };
@@ -43,6 +44,9 @@ function stubBackend(): void {
       }
       if (pathname.endsWith("/integrations/config")) {
         return Response.json({ integrations: [] });
+      }
+      if (pathname.endsWith("/integrations/public-pages")) {
+        return Response.json({ pages: [] });
       }
       if (pathname.endsWith("/integrations/community")) {
         return Response.json({
@@ -139,6 +143,9 @@ describe("marketplace page dates", () => {
               },
             ],
           });
+        }
+        if (pathname.endsWith("/integrations/public-pages")) {
+          return Response.json({ pages: [] });
         }
         return new Response("not stubbed", { status: 500 });
       }),

@@ -106,6 +106,34 @@ class TestDispatchTicketNames:
         assert result.ok is True
         assert result.output == "Executed 'ap_1' (executed): sent"
 
+    async def test_an_approved_call_keeps_the_artifact_of_the_tool_it_ran(self) -> None:
+        from app.agents.tools.execute.dispatch import dispatch_tool
+        from app.services.hil.ledger_decide import RedeemResult
+
+        terminal = {"command": "stripe post", "stdout": "{}", "stderr": "", "exit_code": 0}
+        redeemed = RedeemResult(
+            ok=True,
+            approval_id="ap_1",
+            action=ActionResult.EXECUTED,
+            detail="sent",
+            result=ToolExecutionResult(
+                ok=True, resolved_name="GMAIL_SEND_EMAIL", output="sent", artifact=terminal
+            ),
+        )
+        with patch(
+            "app.services.hil.ledger_decide.redeem_approved",
+            new=AsyncMock(return_value=redeemed),
+        ):
+            result = await dispatch_tool(
+                user_id=USER_ID,
+                tool_name="approve",
+                data={"id": "ap_1"},
+                config=self._config(),
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
+            )
+
+        assert result.artifact == terminal
+
     async def test_revoke_routes_to_revoke_ticket(self) -> None:
         from app.agents.tools.execute import dispatch as dispatch_module
         from app.agents.tools.execute.dispatch import dispatch_tool
@@ -131,6 +159,7 @@ class TestDispatchTicketNames:
         )
         assert result.ok is True
         assert "Revoked" in str(result.output)
+        assert result.artifact is None
 
     async def test_missing_id_is_guidance_not_failure(self) -> None:
         """A ticket call without an id answers with the shape, not an error — refusals are read by the model, not counted as failures."""

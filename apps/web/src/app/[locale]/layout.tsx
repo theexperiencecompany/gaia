@@ -5,6 +5,7 @@ import { setRequestLocale } from "next-intl/server";
 import type { ReactNode } from "react";
 import { defaultFont, getAllFontVariables } from "@/app/fonts";
 import { AgentationProvider } from "@/components/dev/AgentationProvider";
+import { AreaStyles } from "@/components/layout/AreaStyles";
 import { ChunkErrorRecovery } from "@/components/shared/ChunkErrorRecovery";
 import { prerenderedLocales } from "@/i18n/prerenderedLocales";
 import { routing } from "@/i18n/routing";
@@ -179,6 +180,7 @@ export default async function LocaleLayout({ children, params }: Props) {
       <body className={defaultFont.className}>
         <NextIntlClientProvider locale={locale} messages={{}}>
           <div id="app-root">{children}</div>
+          <AreaStyles />
         </NextIntlClientProvider>
 
         <ChunkErrorRecovery />

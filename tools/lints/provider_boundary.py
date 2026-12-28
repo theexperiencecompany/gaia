@@ -61,6 +61,8 @@ RAW_MODULES = frozenset(
 #: Where endpoints are written down or assembled, and nothing is called.
 _ENDPOINT_OWNERS = frozenset(
     {
+        # Data for calls that run on the user's own key, so GAIA pays for none of them.
+        "app/config/connector_catalog/rest.py",
         "app/constants/llm.py",
         "app/services/providers/provider_credentials_service.py",
     }

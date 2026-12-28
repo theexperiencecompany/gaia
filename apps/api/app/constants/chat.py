@@ -191,6 +191,10 @@ SYNC_PAGE_READ_CONCURRENCY = 8
 ARTIFACT_CARD = "artifact_data"
 # The tool_data card a tool call, or the thinking between calls, shows on.
 TOOL_CALLS_CARD = "tool_calls_data"
+# The card that asks the user to connect an integration; the task resumes once they do.
+INTEGRATION_CONNECTION_CARD = "integration_connection_required"
+# Cards the reply introduces, so a client draws them after its text instead of before it.
+CARDS_AFTER_TEXT = frozenset({INTEGRATION_CONNECTION_CARD})
 # The tool_data card take_screenshot shows the captured screen on.
 SCREENSHOT_CARD = "screenshot_data"
 

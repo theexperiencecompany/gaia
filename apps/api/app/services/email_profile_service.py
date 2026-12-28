@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from app.constants.email import (
-    DOMAIN_FAVICON_URL_TEMPLATE,
+    DOMAIN_FAVICON_SIZE,
     EMAIL_PROFILE_CACHE_KEY_TEMPLATE,
     EMAIL_PROFILE_CACHE_TTL_SECONDS,
     FREEMAIL_DOMAINS,
@@ -38,6 +38,7 @@ from app.constants.email import (
     PEOPLE_SEARCH_READ_MASK,
     PEOPLE_SEARCH_WARMUP_DELAY_SECONDS,
 )
+from app.constants.integrations import GOOGLE_FAVICON_URL
 from app.db.redis import get_cache, set_cache
 from app.models.composio_schemas.google_people import (
     GooglePeopleSearchResponseData,
@@ -257,7 +258,9 @@ def _domain_favicon_profile(email: str) -> _ProfileFields | None:
     domain = email.split("@", 1)[1]
     if domain in FREEMAIL_DOMAINS:
         return None
-    return _ProfileFields(favicon=DOMAIN_FAVICON_URL_TEMPLATE.format(domain=domain))
+    return _ProfileFields(
+        favicon=GOOGLE_FAVICON_URL.format(domain=domain, size=DOMAIN_FAVICON_SIZE)
+    )
 
 
 def _merge_profiles(profiles: Sequence[_ProfileFields | None]) -> _ProfileFields:

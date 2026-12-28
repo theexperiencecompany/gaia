@@ -1,3 +1,4 @@
+import { isUnauthorized } from "@/features/auth/hooks/useCurrentUser";
 import type { PaymentVerificationResponse } from "../api/pricingApi";
 import { CHECKOUT_CONFIRM_TOTAL_BUDGET_MS } from "../constants";
 
@@ -37,13 +38,10 @@ export function retryDelays(budgetMs: number): number[] {
 }
 
 /**
- * Verifies a payment, tolerating the webhook-vs-redirect race: a redirect can
- * land the user before the webhook lands, so one "not completed" isn't a
- * failure. Shares `CHECKOUT_CONFIRM_TOTAL_BUDGET_MS` with the in-app wizard —
- * two budgets for one wait once told a paying user "not completed" 4 minutes early.
+ * Verify a payment, tolerating a redirect that lands before the webhook.
  *
- * Stops on the first completed result; otherwise retries both "not completed"
- * and thrown errors, and the final attempt's outcome wins either way.
+ * Retries "not completed" and thrown errors; the final attempt's outcome wins. Stops at the first
+ * completed result, and throws at once when the payer is signed out, who has to sign in first.
  */
 export async function verifyPaymentWithRetry(
   verify: VerifyPaymentFn,
@@ -63,6 +61,8 @@ export async function verifyPaymentWithRetry(
       lastResult = result;
       lastError = null;
     } catch (error) {
+      // Waiting cannot sign anybody in.
+      if (isUnauthorized(error)) throw error;
       lastError = error;
       lastResult = null;
     }

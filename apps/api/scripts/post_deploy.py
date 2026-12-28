@@ -4,6 +4,8 @@ A one-off process of the new image that finishes before that image serves: GAIA 
 it as a Swarm job before the stack rolls (scripts/ci/deploy.sh migrate); the self-host
 compose runs it before the API and worker start.
 
+Every --apply also writes the app catalogue's changed rows (catalogue_sync), whichever steps are done.
+
 With --apply it first brings Alembic's schema and LangGraph's tables to this release and re-asserts
 every role's session timeouts (app/db/role_timeouts.py); it is the only process that runs DDL
 outside development, so only it needs a role that may. Dry run unless
@@ -32,6 +34,9 @@ from app.db.schema_release import migrate_schema
 from app.db.vector.memory_fill import fill_memory_vectors
 from app.db.vector.memory_vectors import fill_short_vectors
 from app.memory.chat_index import index_missing_chats
+from app.services.composio.instance_toolkits import load_instance_toolkits
+from app.services.composio.user_toolkits import load_user_toolkits
+from app.services.integrations.catalogue_sync import sync_catalogue
 from app.services.workflow.scheduler import workflow_scheduler
 from scripts._cli import apply_requested
 from scripts.backfill_last_active_at import backfill as backfill_last_active_at
@@ -151,6 +156,10 @@ async def release(apply: bool) -> list[str]:
         await set_role_timeouts()
     # The steps read Postgres and the embedders through the lazy providers, which only a boot registers.
     boot_process()
+    if apply:
+        await load_instance_toolkits()
+        await load_user_toolkits()
+        print(f"  {await sync_catalogue()} app rows written")
     await workflow_scheduler.initialize()
     try:
         return await run_post_deploy(apply)

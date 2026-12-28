@@ -2,6 +2,8 @@
 
 from unittest.mock import AsyncMock, patch
 
+import pytest
+
 from app.helpers.integration_helpers import ParsedIntegrationSlug
 from app.models.integration_models import IntegrationWithCreator, PublicIntegrationSearchHit
 
@@ -76,6 +78,7 @@ class TestSearchIntegrations:
             assert resp.json()["integrations"] == []
 
 
+@pytest.mark.usefixtures("no_composio_apps")
 class TestGetPublicIntegration:
     async def test_invalid_slug(self, client):
         """A slug that parses to nothing never reaches the legacy prefix lookup."""

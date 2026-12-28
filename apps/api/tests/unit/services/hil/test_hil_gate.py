@@ -18,10 +18,12 @@ import pytest
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.constants.browser import BrowserTool
 from app.constants.hil import COMPOSIO_TAGS_METADATA_KEY, HIL_STATUS_KWARG
+from app.models.hil_models import HILPreferences
 from app.services.hil.gate import (
     _integration_name_for,
     read_gate_context,
 )
+from app.services.hil.policy import resolve_policy
 from tests.factories import make_tool
 
 from .conftest import CONVERSATION_ID, STREAM_ID, USER_ID, make_request, run_through_gate
@@ -161,6 +163,21 @@ class TestGateBypasses:
             await run_through_gate(make_request(), handler)
         assert handler.ran is True
 
+    @pytest.mark.usefixtures("gate_seams")
+    async def test_a_tool_that_always_asks_pauses_even_when_the_user_allows_everything(
+        self,
+    ) -> None:
+        handler = _Handler()
+        allow_all = AsyncMock(return_value=HILPreferences(mode="always_allow"))
+        with (
+            patch(f"{MODULE}.resolve_policy", resolve_policy),
+            patch("app.services.hil.policy.get_hil_preferences", allow_all),
+        ):
+            result = await run_through_gate(make_request(name="update_preferences"), handler)
+
+        assert handler.ran is False
+        assert str(result.content).startswith("PENDING ap_abc1234567")
+
 
 class TestAnAppsReadOnlyRun:
     """A run that only reads from apps never writes to one, while GAIA's own tools still run."""
@@ -260,6 +277,7 @@ class TestAnAppsReadOnlyRun:
                 f"{MODULE}.resolve_tool",
                 AsyncMock(return_value=ResolvedTool(browser.name, browser, False)),
             ),
+            patch(f"{MODULE}.canonical_tool_name", AsyncMock(return_value=browser.name)),
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="allow")),
         ):
             result = await run_through_gate(self._request("browser-open"), handler)

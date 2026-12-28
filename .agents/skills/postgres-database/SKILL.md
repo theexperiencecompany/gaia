@@ -83,9 +83,13 @@ below fail when they drift; run them, never hand-check.
 - A full vector (6 kB) is stored out of line, so ranking a row by it costs several page reads.
   Where an owner holds thousands, rank by a short `half_vector()` column and rescore the best few
   (`nearest_memories`).
-- Prove a search or a scheduled scan on a big table with `pages_read`
-  (`tests/contracts/postgres/read_volume.py`): the EXPLAIN index check runs on near-empty tables
-  and cannot see a plan that reads a whole table through an index.
+- Every statement a contract test sends is replayed on a database where each table holds 1,000
+  generated rows (`volume_scan.py`), and one that reads half a table to return almost nothing fails
+  the test. The fix is an index, or a narrower query. Only work nobody waits for belongs in
+  `READS_BY_DESIGN`, with who does it and when.
+- The scan gives each user ten rows and every child a parent, so it does not see a query that is
+  slow for one user with thousands of rows, or a plan that depends on how production's rows are
+  mixed. Hold those to a page budget with `pages_read` (`read_volume.py`).
 
 ## Gates
 

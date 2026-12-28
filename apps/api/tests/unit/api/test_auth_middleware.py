@@ -7,9 +7,10 @@ and the WorkOS session path.
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from typing import Annotated
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from httpx import ASGITransport, AsyncClient
 from httpx2 import Response as TestClientResponse
 from posthog.contexts import get_context_distinct_id
@@ -19,6 +20,7 @@ from starlette.requests import Request
 from starlette.responses import PlainTextResponse, Response
 from starlette.testclient import TestClient
 
+from app.api.v1.dependencies.oauth_dependencies import get_account_holder
 from app.api.v1.middleware.activity import ActivityRecordingMiddleware
 from app.api.v1.middleware.agent_auth import AgentTokenInfo
 from app.api.v1.middleware.auth import (
@@ -43,6 +45,7 @@ from app.constants.auth import (
 from app.constants.connected_apps import CONNECTED_APP_AUTH_PROVIDER
 from app.constants.error_codes import NOT_AUTHENTICATED
 from app.constants.log_tags import LogTag
+from app.core.exception_handlers import register_exception_handlers
 from app.core.request_context import get_authenticated_user
 from app.models.connected_app_models import ConnectedAppScope
 from app.models.user_models import AuthenticatedUser, Impersonator, UserDocument
@@ -1381,6 +1384,36 @@ class TestLocalSessionDispatch:
         assert (resp.json()["authenticated"], resp.json()["auth_failure"]) == (False, None)
         assert resp.headers.get_list("set-cookie") == []
         assert event["errors"] == [error]
+
+    @pytest.mark.regression
+    async def test_an_account_route_answers_an_unchecked_session_with_a_retryable_503(self) -> None:
+        """A client signs the user out on a 401, so an outage must not produce one."""
+        app = FastAPI()
+        register_exception_handlers(app)
+
+        @app.get("/api/v1/account")
+        async def account(user: Annotated[AuthenticatedUser, Depends(get_account_holder)]) -> str:
+            return user.user_id
+
+        app.add_middleware(WorkOSAuthMiddleware)
+
+        with patch(
+            "app.utils.local_auth_utils.resolve_session_token",
+            AsyncMock(side_effect=ConnectionError("database down")),
+        ):
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as client:
+                client.cookies.set(LOCAL_SESSION_COOKIE, "session.jwt")
+                unchecked = await client.get("/api/v1/account")
+                client.cookies.clear()
+                signed_out = await client.get("/api/v1/account")
+
+        assert unchecked.status_code == 503
+        assert {
+            "code": "session_check_unavailable",
+            "message": "Your session could not be checked right now",
+            "fix": "Try again in a moment",
+        }.items() <= unchecked.json().items()
+        assert signed_out.status_code == 401
 
     def test_a_token_naming_a_malformed_id_is_an_unknown_user(self) -> None:
         with (

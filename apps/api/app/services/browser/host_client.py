@@ -38,6 +38,7 @@ from app.browser_host.wire import (
 )
 from app.config.settings import settings
 from app.constants.browser import (
+    BROWSER_HOST_CLIENT_IDLE_SECONDS,
     BROWSER_HOST_DEADLINE_HEADER,
     BROWSER_HOST_KEY_HEADER,
     IrreversibleKind,
@@ -51,7 +52,7 @@ from app.services.browser.exceptions import (
 
 # Context creation opens a page and may seed a saved login; give it real headroom.
 #: One pool of keep-alive connections for every host: a cell makes several calls, each a new TLS handshake otherwise.
-_http = httpx.AsyncClient()
+_http = httpx.AsyncClient(limits=httpx.Limits(keepalive_expiry=BROWSER_HOST_CLIENT_IDLE_SECONDS))
 _CREATE_TIMEOUT_SECONDS = 30.0
 _DEFAULT_TIMEOUT_SECONDS = 15.0
 

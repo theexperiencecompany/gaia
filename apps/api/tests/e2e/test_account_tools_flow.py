@@ -274,7 +274,7 @@ class TestHILWiring:
             "app.services.hil.policy._preferences",
             new=AsyncMock(return_value=HILPreferences(mode="always_allow")),
         ):
-            policy = await resolve_policy(request, "user-1", call.name)
+            policy = await resolve_policy(request, "user-1", call.name, None)
 
         assert policy == "ask"
 

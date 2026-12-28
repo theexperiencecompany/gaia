@@ -1,5 +1,6 @@
 "use client";
 
+import { getCategoryLabel } from "@shared/integrations";
 import type { ReactNode } from "react";
 import DocsGuidesSection from "@/components/seo/DocsGuidesSection";
 import { PageBreadcrumbs } from "@/components/seo/PageBreadcrumbs";
@@ -58,9 +59,7 @@ export function IntegrationDetailClient({
     { label: "Home", href: "/" },
     { label: "Marketplace", href: "/marketplace" },
     {
-      label:
-        integration.category.charAt(0).toUpperCase() +
-        integration.category.slice(1),
+      label: getCategoryLabel(integration.category),
     },
   ];
 
@@ -117,13 +116,7 @@ export function IntegrationDetailClient({
         </div>
       </div>
 
-      <BearerTokenModal
-        isOpen={add.bearer.isOpen}
-        onClose={add.bearer.close}
-        integrationId={add.bearer.integrationId}
-        integrationName={add.bearer.integrationName}
-        onSubmit={add.bearer.submit}
-      />
+      <BearerTokenModal {...add.keyForm} />
     </div>
   );
 }

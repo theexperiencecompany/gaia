@@ -135,11 +135,14 @@ export function deriveToolCallDisplay(
     normSecondary.length > 0 &&
     !normPrimary.includes(normSecondary) &&
     !normSecondary.includes(normPrimary);
+  // A call with a terminal shows its command and output there, not the model's raw JSON.
   const hasInputs =
+    !call.terminal &&
     !!call.inputs &&
     typeof call.inputs === "object" &&
     Object.keys(call.inputs).length > 0;
-  const hasOutput = !!call.output && call.output.trim().length > 0;
+  const hasOutput =
+    !call.terminal && !!call.output && call.output.trim().length > 0;
   return {
     bash,
     skillLabel,

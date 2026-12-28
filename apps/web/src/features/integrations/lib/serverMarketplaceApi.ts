@@ -1,3 +1,4 @@
+import type { WrittenPage } from "@shared/api/generated";
 import {
   marketplacePath,
   marketplaceSlug,
@@ -52,7 +53,7 @@ export const getNativeIntegrations = sharedAcrossBuild(
         name: item.name,
         description: item.description,
         category: item.category,
-        iconUrl: null,
+        iconUrl: item.iconUrl ?? null,
         cloneCount: 0,
         toolCount: 0,
         tools: [],
@@ -100,6 +101,21 @@ export const getAllCommunityIntegrations = sharedAcrossBuild(
       if (items.length < COMMUNITY_PAGE_SIZE || all.length >= page.total)
         return all;
     }
+  },
+);
+
+const NO_SUCH_ADDRESS: ReadonlySet<number> = new Set([404, 405]);
+
+/** Every app beyond the published ones that has a page of its own, by name. */
+export const getWrittenPages = sharedAcrossBuild(
+  async (): Promise<WrittenPage[]> => {
+    const client = serverApi();
+    if (!client) return [];
+    const answer = await client.GET("/api/v1/integrations/public-pages", {});
+    // The site is built against the live API before the release that adds this address, which
+    // answers 405 (its GET /{integration_id} sibling takes other methods). It has no pages yet.
+    if (NO_SUCH_ADDRESS.has(answer.response.status)) return [];
+    return serverData(answer).pages;
   },
 );
 

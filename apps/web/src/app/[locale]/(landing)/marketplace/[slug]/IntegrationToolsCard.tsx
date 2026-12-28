@@ -1,6 +1,5 @@
-import { Card } from "@heroui/react";
 import { PackageOpenIcon } from "@icons";
-import { fillVariants } from "@/components/shared/controlVariants";
+import { surfaceVariants } from "@shared/cards/surface";
 import type { PublicIntegrationResponse } from "@/features/integrations/types";
 import { ToolDescription } from "./ToolDescription";
 import { ToolList } from "./ToolList";
@@ -11,9 +10,7 @@ function EmptyTools() {
     <div className="flex flex-col items-center justify-center py-8 text-center">
       <PackageOpenIcon width={48} height={48} className="text-ink-ghost mb-4" />
       <p className="text-ink-faint max-w-md text-sm">
-        This integration might not have tools available yet because no one has
-        connected to it, or the tools haven&apos;t been synced. Try refreshing
-        the page.
+        What GAIA can do here is listed once someone connects it.
       </p>
     </div>
   );
@@ -25,26 +22,29 @@ export function IntegrationToolsCard({
 }: Readonly<{
   integration: PublicIntegrationResponse;
 }>) {
-  const hasTools = Boolean(integration.tools && integration.tools.length > 0);
+  const connectedTools = integration.tools ?? [];
+  // Until someone has connected the app, its page's own list says what it can do.
+  const tools =
+    connectedTools.length > 0
+      ? connectedTools
+      : (integration.content?.actions ?? []);
+  // A written page already says what the app does; an empty box would only interrupt it.
+  if (tools.length === 0 && integration.content?.intro) return null;
+  const total = Math.max(integration.toolCount ?? 0, tools.length);
 
   return (
-    <Card
-      className={fillVariants({
-        fill: "panel",
-        className: "border-none outline-0",
+    <section
+      className={surfaceVariants({
+        tone: "panel",
+        size: "lg",
+        className: "rounded-4xl",
       })}
     >
-      {hasTools && (
-        <Card.Header>
-          <h2 className="text-lg font-normal">
-            Available Tools ({integration.toolCount})
-          </h2>
-        </Card.Header>
-      )}
-      <Card.Content>
-        {hasTools ? (
+      {tools.length > 0 ? (
+        <>
+          <h2 className="title-part mb-4">Available tools ({total})</h2>
           <ToolList
-            items={(integration.tools ?? []).map((tool) => ({
+            items={tools.map((tool) => ({
               key: tool.name,
               label: displayToolName(tool.name, integration.name),
               description: tool.description ? (
@@ -57,10 +57,15 @@ export function IntegrationToolsCard({
               ) : null,
             }))}
           />
-        ) : (
-          <EmptyTools />
-        )}
-      </Card.Content>
-    </Card>
+          {total > tools.length && (
+            <p className="text-ink-faint mt-4 text-sm">
+              And {total - tools.length} more once you connect it.
+            </p>
+          )}
+        </>
+      ) : (
+        <EmptyTools />
+      )}
+    </section>
   );
 }
