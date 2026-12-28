@@ -3,6 +3,7 @@ import {
   type OpenTemporaryChat,
 } from "@shared/conversation/live";
 import { chatApi } from "@/features/chat/api/chatApi";
+import { unsavedChat } from "@/lib/unsavedChat";
 import { useChatStore } from "@/stores/chatStore";
 import { useComposerStore } from "@/stores/composerStore";
 import { useLiveConversationStore } from "./liveConversationStore";
@@ -43,8 +44,10 @@ export const temporaryChats = createTemporaryChats({
 
 export const { useTemporaryChatStore } = temporaryChats;
 
-// Words saved before the chat was made temporary go at once, not with the next letter.
-const keepDraftOffDevice = () =>
-  useComposerStore.setState({ isUnsaved: temporaryChats.isWriting() });
-keepDraftOffDevice();
-useTemporaryChatStore.subscribe(keepDraftOffDevice);
+const keepOffDevice = () => {
+  unsavedChat.set(temporaryChats.isWriting());
+  // Words saved before the chat was made temporary go at once, not with the next letter.
+  useComposerStore.setState(({ inputText }) => ({ inputText }));
+};
+keepOffDevice();
+useTemporaryChatStore.subscribe(keepOffDevice);

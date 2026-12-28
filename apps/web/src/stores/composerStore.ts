@@ -7,6 +7,7 @@ import {
   DEFAULT_DEV_EXECUTOR_MODEL,
 } from "@/features/chat/constants/devModels";
 import { stripLocalePrefix } from "@/i18n/config";
+import { unsavedChat } from "@/lib/unsavedChat";
 import type {
   ReplyToMessageData,
   SelectedCalendarEventData,
@@ -97,12 +98,7 @@ interface ComposerActions {
   resetComposer: () => void;
 }
 
-/** Set while a temporary chat is being written in; no part of a draft, so a reset keeps it. */
-interface ComposerPrivacy {
-  isUnsaved: boolean;
-}
-
-type ComposerStore = ComposerState & ComposerActions & ComposerPrivacy;
+type ComposerStore = ComposerState & ComposerActions;
 
 const initialState: ComposerState = {
   // Text input state
@@ -156,7 +152,7 @@ const forgetLegacySelections = (): void => {
  */
 const partializeComposer = (state: ComposerStore) => ({
   // What is written in a temporary chat is never kept on the device.
-  inputText: state.isUnsaved ? "" : state.inputText,
+  inputText: unsavedChat.isOpen() ? "" : state.inputText,
   pendingPrompt: state.pendingPrompt,
   useDefaultModels: state.useDefaultModels,
   commsModel: state.commsModel,
@@ -193,7 +189,6 @@ export const useComposerStore = create<ComposerStore>()(
     persist(
       (set) => ({
         ...initialState,
-        isUnsaved: false,
 
         // Text input actions
         appendToInput: (text) => {
