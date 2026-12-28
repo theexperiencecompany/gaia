@@ -4,7 +4,7 @@ import { Skeleton, Spinner } from "@heroui/react";
 import { Folder01Icon } from "@icons";
 import type { MemoryEntry, MemoryTreeNode } from "@shared/api/generated";
 import { surfaceVariants } from "@shared/cards/surface";
-import { useCallback, useEffect, useEffectEvent, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Press } from "@/components/card-kit/press";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -13,15 +13,14 @@ import { memoryApi } from "@/features/memory/api/memoryApi";
 import { EditMemoryModal } from "@/features/memory/components/EditMemoryModal";
 import { MemoryRow } from "@/features/memory/components/MemoryRow";
 import { useMemoryActions } from "@/features/memory/hooks/useMemoryActions";
+import { useOnMemoriesImported } from "@/features/memory/hooks/useOnMemoriesImported";
 import { cn } from "@/lib/utils";
 
 interface MemoryTreeProps {
   readonly onChanged: () => void;
-  /** Goes up when an import has changed the memories. */
-  readonly importsRead: number;
 }
 
-export function MemoryTree({ onChanged, importsRead }: MemoryTreeProps) {
+export function MemoryTree({ onChanged }: MemoryTreeProps) {
   const [tree, setTree] = useState<MemoryTreeNode[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -40,10 +39,7 @@ export function MemoryTree({ onChanged, importsRead }: MemoryTreeProps) {
     fetchTree();
   }, [fetchTree]);
 
-  const reread = useEffectEvent(fetchTree);
-  useEffect(() => {
-    if (importsRead > 0) void reread();
-  }, [importsRead]);
+  useOnMemoriesImported(fetchTree);
 
   const handleChanged = useCallback(() => {
     fetchTree();

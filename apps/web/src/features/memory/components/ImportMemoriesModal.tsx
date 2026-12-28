@@ -2,10 +2,7 @@
 
 import { Label, Modal, TextArea, TextField } from "@heroui/react";
 import { Copy01Icon } from "@icons";
-import type {
-  ImportMemoriesRequest,
-  MemoryImportSource,
-} from "@shared/api/generated";
+import type { MemoryImportSource } from "@shared/api/generated";
 import Image from "next/image";
 import { type ReactNode, useRef, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -14,14 +11,13 @@ import {
   IMPORT_ASSISTANTS,
   MEMORY_EXPORT_PROMPT,
 } from "@/features/memory/constants";
+import { useMemoryImport } from "@/features/memory/stores/memoryImportStore";
 import { copyWithFeedback } from "@/lib/clipboard";
 import { toast } from "@/lib/toast";
 
 interface ImportMemoriesModalProps {
   isOpen: boolean;
   onClose: () => void;
-  isImporting: boolean;
-  onImport: (request: ImportMemoriesRequest) => void;
 }
 
 function Step({
@@ -50,12 +46,16 @@ async function copyPrompt() {
 export function ImportMemoriesModal({
   isOpen,
   onClose,
-  isImporting,
-  onImport,
 }: Readonly<ImportMemoriesModalProps>) {
   const [content, setContent] = useState("");
   // The assistant last opened from here; nothing on screen shows it.
   const source = useRef<MemoryImportSource>("other");
+  const { isImporting, start } = useMemoryImport();
+
+  const importList = () => {
+    void start({ source: source.current, content });
+    onClose();
+  };
 
   return (
     <Modal
@@ -116,22 +116,16 @@ export function ImportMemoriesModal({
                   <TextArea rows={8} placeholder="Paste the whole list" />
                 </TextField>
               </Step>
-              {isImporting && (
-                <p role="status" className="text-sm text-ink-muted">
-                  Reading your list. A long one takes a few minutes, and you can
-                  close this while it runs.
-                </p>
-              )}
             </Modal.Body>
             <Modal.Footer>
               <GaiaButton variant="ghost" onPress={onClose}>
-                {isImporting ? "Close" : "Cancel"}
+                Cancel
               </GaiaButton>
               <GaiaButton
                 variant="primary"
                 isPending={isImporting}
                 isDisabled={!content.trim()}
-                onPress={() => onImport({ source: source.current, content })}
+                onPress={importList}
               >
                 Import
               </GaiaButton>
