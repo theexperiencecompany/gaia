@@ -25,7 +25,7 @@ export function TemporaryChatPage({
   return (
     <div className="flex min-h-full flex-col items-center justify-center px-4 py-8">
       <GaiaSlot name="hero" act={act} />
-      <h1 className="pt-6 text-center font-serif text-4xl leading-display font-semibold tracking-tight text-balance text-ink-strong">
+      <h1 className="pt-8 text-center font-serif text-4xl leading-display font-semibold tracking-tight text-balance text-ink-strong">
         Temporary chat
       </h1>
       <p className="max-w-md pt-2 text-center text-base text-pretty text-ink-muted">
