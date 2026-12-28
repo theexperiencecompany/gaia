@@ -350,12 +350,46 @@ def test_a_stack_whose_lower_pr_has_unresolved_threads_is_refused_before_anythin
     assert sh("git", "rev-parse", "HEAD", cwd=repos) == head
 
 
-def test_a_stack_is_rebased_not_squashed_and_only_its_top_pr_is_labelled(
+def push_below(repo: Path, start: str) -> None:
+    """Push feat/below, the branch under BRANCH, from start plus one commit."""
+    sh("git", "checkout", "-b", "feat/below", start, cwd=repo)
+    commit_file(repo, "below.txt", "below\n", "feat: below")
+    sh("git", "push", "origin", "feat/below", cwd=repo)
+    sh("git", "checkout", BRANCH, cwd=repo)
+
+
+def test_a_stack_already_in_order_is_queued_as_it_is(
+    repos: Path, api: FakeGitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: a stack kept up to date with merges was replayed commit by commit and conflicted."""
+    push_below(repos, "master")
+    sh("git", "merge", "--no-edit", "feat/below", cwd=repos)
+    sh("git", "push", "origin", BRANCH, cwd=repos)
+    serve_pr(api, stacked_node())
+    stack = GhStack(api, [{"name": "feat/below"}, {"name": BRANCH, "pr": {"number": 7}}])
+    monkeypatch.setattr(pr_ship, "gh_stack", stack)
+    assert pr_ship.main(["7"]) == 0
+    assert stack.calls == [(["view", "--json"], False)]
+    assert labels_posted(api) == [["merge-queue"]]
+
+
+def test_a_landed_branch_of_a_stack_is_not_asked_to_be_in_order(
+    repos: Path, api: FakeGitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    serve_pr(api, stacked_node())
+    stack = GhStack(api, [{"name": "feat/landed", "isMerged": True}, {"name": BRANCH}])
+    monkeypatch.setattr(pr_ship, "gh_stack", stack)
+    assert pr_ship.main(["7"]) == 0
+    assert stack.calls == [(["view", "--json"], False)]
+
+
+def test_a_stack_out_of_order_is_rebased_not_squashed_and_only_its_top_pr_is_labelled(
     repos: Path,
     api: FakeGitHub,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    push_below(repos, "master")
     serve_pr(api, stacked_node())
     stack = GhStack(api, [{"name": "feat/below"}, {"name": BRANCH, "pr": {"number": 7}}])
     monkeypatch.setattr(pr_ship, "gh_stack", stack)
@@ -392,6 +426,8 @@ def test_a_stack_that_conflicts_with_master_says_so_and_pushes_nothing(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    commit_file(repos, "master-moved.txt", "ours\n", "feat: same file as master")
+    sh("git", "push", "origin", BRANCH, cwd=repos)
     serve_pr(api, stacked_node())
     stack = GhStack(api, [{"name": BRANCH}], rebase_code=3)
     monkeypatch.setattr(pr_ship, "gh_stack", stack)
