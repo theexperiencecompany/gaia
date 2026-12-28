@@ -77,11 +77,15 @@ below fail when they drift; run them, never hand-check.
 
 - Embedding columns are `Vector()` (no fixed size) in `app/db/tables/vectors.py`, keyed by
   `(owner id, model)`. Query through `app/db/pgvector.py`: `model_vector()` casts to the
-  model's size, which is what each per-model partial HNSW index covers, and
-  `cosine_distance()` orders by it.
-- An HNSW index is per model: `Index(..., cast(col, Vector(dims)).label(...),
-  postgresql_using="hnsw", postgresql_ops={...: "vector_cosine_ops"},
-  postgresql_where=Table.model == name)`.
+  model's size and `cosine_distance()` orders by it.
+- Every search is one owner's rows, scanned exactly. Do not add an HNSW index: with the owner
+  filter Postgres never picked the one memories had, and it made each insert take 500 ms.
+- A full vector (6 kB) is stored out of line, so ranking a row by it costs several page reads.
+  Where an owner holds thousands, rank by a short `half_vector()` column and rescore the best few
+  (`nearest_memories`).
+- Prove a search or a scheduled scan on a big table with `pages_read`
+  (`tests/contracts/postgres/read_volume.py`): the EXPLAIN index check runs on near-empty tables
+  and cannot see a plan that reads a whole table through an index.
 
 ## Gates
 
