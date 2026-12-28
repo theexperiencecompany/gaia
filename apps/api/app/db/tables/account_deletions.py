@@ -27,6 +27,7 @@ from app.db.tables.columns import (
     one_of,
     updated_at_column,
 )
+from app.db.timeline_rules import Records
 from app.db.typed_sql import typed_sql
 from app.models.payment_models import PlanType
 
@@ -35,6 +36,7 @@ class AccountDeletionRow(Base):
     """An account its owner asked to delete: locked now, erased once erase_after passes. Restoring deletes the row."""
 
     __tablename__ = "account_deletions"
+    timeline = Records("account_deletion", changes=["erase_after"], id="user_id")
 
     user_id: Mapped[str] = mapped_column(
         Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False

@@ -5,10 +5,12 @@ from datetime import UTC, datetime
 from app.constants.conversation import ACTIVE_BOT_CONVERSATIONS_LIMIT, OWED_REACTION_MAX_AGE
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversation_sweep import SweepHead, conversation_sweep_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.bot_models import BotDelivery, BotSessionDocument
 from app.models.conversation_log_models import ReplySettled
-from app.models.conversation_send_models import ActiveBotConversation
+from app.models.conversation_send_models import ActiveBotConversation, BotDeliveryReport
 from app.services.conversation.runtime import runtime_ports
+from app.services.timeline.chat import record_delivered
 from shared.py.wide_events import log
 
 
@@ -19,6 +21,21 @@ async def followed_session(conversation_id: str) -> BotSessionDocument | None:
     session's expiry: nothing renders that conversation in a chat app any more.
     """
     return await bot_session_repository.get_by_conversation_id(conversation_id)
+
+
+@unit_of_work
+async def record_bot_delivery(conversation_id: str, report: BotDeliveryReport) -> bool:
+    """Move the bot's cursor to what it put on the platform, and tell the timeline; False for a cursor behind."""
+    recorded = await bot_session_repository.record_delivered(
+        conversation_id,
+        platform=report.platform.value,
+        delivered_seq=report.delivered_seq,
+        partial_reply=report.partial_reply,
+        placed_reactions=report.placed_reactions,
+    )
+    if recorded:
+        await record_delivered(conversation_id, report.delivered_seq)
+    return recorded
 
 
 async def list_active_bot_conversations(platform: str) -> list[ActiveBotConversation]:

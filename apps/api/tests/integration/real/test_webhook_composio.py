@@ -275,7 +275,13 @@ class TestComposioWebhookRouting:
 
         mock_handler = MagicMock()
         mock_handler.process_event = AsyncMock(
-            return_value={"status": "success", "message": "processed"}
+            return_value={
+                "status": "success",
+                "message": "",
+                "matched": 1,
+                "queued": 1,
+                "todos_asked": True,
+            }
         )
 
         async with _make_composio_client() as client:

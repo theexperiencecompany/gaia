@@ -6,6 +6,7 @@ import pytest
 
 from app.constants import summarization
 from app.constants.chat import SUBAGENT_GROUP_TOOL_NAME, TOOL_CALLS_CARD
+from app.constants.conversation import TOOL_OUTPUT_KEPT_CHARS
 from app.constants.hil import APPROVAL_REQUEST_TOOL_NAME
 from app.constants.openui_artifacts import ARTIFACT_DONE_EVENT
 from app.constants.summarization import MAX_OUTPUT_CHARS
@@ -579,6 +580,16 @@ def test_dropping_outputs_removes_a_card_of_thinking_alone_and_keeps_a_card_that
     thought = card(TOOL_CALLS_CARD, [thinking("why")])
     empty = card(TOOL_CALLS_CARD, [], tool_category="gmail")
     assert dropped_outputs([thought, empty]) == (empty,)
+
+
+def test_an_old_output_keeps_its_first_line_and_says_how_much_there_was() -> None:
+    long = "Sent to bob@example.com. " + "x" * 5000
+    call = {"tool_name": "GMAIL_SEND_EMAIL", "tool_call_id": "c1", "output": long}
+    (kept,) = dropped_outputs([card(TOOL_CALLS_CARD, [call, {**call, "output": "short"}])])
+    assert kept["data"] == [
+        {**call, "output": long[:TOOL_OUTPUT_KEPT_CHARS], "output_original_length": len(long)},
+        {**call, "output": "short"},
+    ]
 
 
 def test_dropping_outputs_removes_a_legacy_card_of_one_thinking_step() -> None:

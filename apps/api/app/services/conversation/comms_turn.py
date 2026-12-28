@@ -24,6 +24,7 @@ from app.constants.conversation import (
     WORKFLOW_RUN_REQUEST,
 )
 from app.db.repositories.conversations import conversation_repository
+from app.db.timeline_context import caused_by
 from app.helpers.agent_helpers import (
     AgentIdentity,
     AgentLane,
@@ -58,6 +59,7 @@ from app.services.delivery.chat_channel import proactive_surface, resolve_proact
 from app.services.delivery.presence import presence_before
 from app.services.hil.their_words import TheirWords, words_for_workflow
 from app.services.quiet_hours import message_class
+from app.services.timeline.chat import cause_of
 from app.utils.auth_utils import require_owner
 from app.utils.user_preferences_utils import onboarding_preferences
 from shared.py.analytics.catalog.agents import AgentRunStarted
@@ -72,8 +74,10 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
     said = [logged.entry for logged in batch.waking if isinstance(logged.entry, UserMessage)]
     fired = _workflow_run(batch)
     analytics = _analytics(said, fired)
+    causes = (cause_of(logged.entry) for logged in reversed(batch.waking))
+    cause = next((key for key in causes if key is not None), None)
     # Bound here, not by the caller: the sweep that resumes an unanswered turn runs as the worker.
-    with analytics_context(analytics):
+    with analytics_context(analytics), caused_by(cause):
         texts = [message.text for message in said]
         query = (
             WORKFLOW_RUN_REQUEST.format(title=fired.workflow.title) if fired else "\n\n".join(texts)
@@ -179,6 +183,7 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
                 context.clock,
             ],
             analytics=analytics,
+            cause=cause,
             run_started=AgentRunStarted(
                 agent="comms",
                 mode=mode,

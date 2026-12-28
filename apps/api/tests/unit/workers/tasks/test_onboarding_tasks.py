@@ -12,6 +12,8 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from app.constants.timeline import Why
+from app.models.timeline_models import done, failed
 from app.workers.tasks.onboarding_tasks import process_onboarding_intelligence_task
 
 MODULE = "app.workers.tasks.onboarding_tasks"
@@ -33,7 +35,7 @@ class TestTheTaskRunsThePipeline:
         result = await process_onboarding_intelligence_task({}, USER)
 
         pipeline.assert_awaited_once_with(USER)
-        assert result == f"Gmail personalization completed for user {USER}"
+        assert result == done()
 
     async def test_a_pipeline_failure_is_reported_not_raised(self, pipeline: AsyncMock) -> None:
         """The pipeline isn't idempotent enough for blind ARQ retries, so failure returns as a job result string."""
@@ -41,7 +43,7 @@ class TestTheTaskRunsThePipeline:
 
         result = await process_onboarding_intelligence_task({}, USER)
 
-        assert result == f"Gmail personalization failed for user {USER}: LLM timeout"
+        assert result == failed(Why.OUR_ERROR, "RuntimeError: LLM timeout")
 
 
 class TestTheTaskOwnsNeitherThePhaseNorTheEvent:

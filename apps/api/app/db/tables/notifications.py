@@ -15,6 +15,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped
 
 from app.constants.notifications import DELIVERY_CHANNEL_TYPES, ProactiveMessageClass
+from app.constants.timeline import NOTIFICATION_MAY_TAKE_SECONDS, Kind, Result
 from app.db.postgresql import Base
 from app.db.tables.columns import (
     AwareDateTime,
@@ -29,6 +30,8 @@ from app.db.tables.columns import (
     updated_at_column,
     user_id_column,
 )
+from app.db.tables.timeline_reasons import NOTIFICATION_RESULTS
+from app.db.timeline_rules import NotRecorded, RecordsWork, Via
 from app.models.notification.notification_models import (
     NotificationSourceEnum,
     NotificationStatus,
@@ -40,6 +43,7 @@ class NotificationRow(Base):
     """One notification to a user: its request (request_* columns) and where it stands."""
 
     __tablename__ = "notifications"
+    timeline = NotRecorded("each channel it goes out on is its own entry")
 
     notification_id: Mapped[str] = mapped_column(Text, nullable=False)
     user_id: Mapped[str] = user_id_column()
@@ -120,6 +124,19 @@ class NotificationChannelRow(Base):
     """How one notification's send on one channel went; a channel is claimed once."""
 
     __tablename__ = "notification_channels"
+    timeline = RecordsWork(
+        Kind.NOTIFICATION_SENT,
+        key=["notification_id", "channel_type"],
+        on="notification_id",
+        name="channel_type",
+        owner=Via("notification_id", "notifications", key="notification_id"),
+        state=["status"],
+        results=NOTIFICATION_RESULTS,
+        overruled=("skipped", Result.NOTHING),
+        error="error_message",
+        ended="delivered_at",
+        may_take_seconds=NOTIFICATION_MAY_TAKE_SECONDS,
+    )
 
     notification_id: Mapped[str] = mapped_column(
         Text,

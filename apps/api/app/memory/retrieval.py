@@ -491,6 +491,8 @@ class RecalledChat:
     whole: bool
     #: The exchanges that come close to the query.
     exchanges: list[str]
+    #: The chat's id, to open it by.
+    chat: str = ""
 
 
 async def said_before(
@@ -534,7 +536,7 @@ async def recall_chats(
     whole = await memory_chats.said_in(user_id, best)
     close, replies = _by_chat(messages), _by_chat(exchanges)
     recalled = [
-        _recalled(whole.get(chat, []), close[chat], replies[chat])
+        replace(_recalled(whole.get(chat, []), close[chat], replies[chat]), chat=chat[0])
         for chat in whole.keys() | close.keys() | replies.keys()
     ]
     return sorted(recalled, key=lambda chat: chat.began)

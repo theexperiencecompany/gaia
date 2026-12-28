@@ -19,7 +19,10 @@ from freezegun import freeze_time as _freeze_time
 import pytest
 
 from app.constants.nurture import NurtureAudience
+from app.constants.timeline import Result, Why
 from app.constants.waits import WaiterKind
+from app.models.scheduler_models import TaskExecutionResult, TaskOutcome
+from app.models.timeline_models import done, failed, nothing
 from app.models.todo_models import TodoDocument
 from app.models.user_activity_models import UserActivityDates
 from app.models.user_models import OnboardingPhase, UserDocument
@@ -75,15 +78,16 @@ class TestReminderTaskExecution:
         """Import the real task, call it, verify it invokes process_task_execution."""
 
         with patch("app.workers.tasks.reminder_tasks.reminder_scheduler") as mock_scheduler:
-            mock_scheduler.process_task_execution = AsyncMock()
+            mock_scheduler.process_task_execution = AsyncMock(
+                return_value=TaskExecutionResult(outcome=TaskOutcome.EXECUTED, message="")
+            )
 
             result = await process_reminder(ARQ_CTX, FAKE_REMINDER_ID)
 
             # Unstamped: a job enqueued before the occurrence pin existed claims
             # on status alone, so a deploy never strands in-flight reminders.
             mock_scheduler.process_task_execution.assert_awaited_once_with(FAKE_REMINDER_ID, None)
-            assert FAKE_REMINDER_ID in result
-            assert "Successfully" in result
+            assert result == done()
 
     async def test_process_reminder_propagates_scheduler_error(self):
         """If the scheduler raises, the error should propagate (not be swallowed)."""
@@ -151,7 +155,7 @@ class TestEmailMemoryExtraction:
             result = await process_gmail_emails_to_memory(ARQ_CTX, FAKE_USER_ID)
 
             mock_proc.assert_awaited_once_with(FAKE_USER_ID)
-            assert "already processed" in result
+            assert result == nothing(Why.ALREADY_HANDLED)
 
     async def test_successful_processing(self):
         """Successful run should report total and successful counts."""
@@ -167,8 +171,7 @@ class TestEmailMemoryExtraction:
 
             result = await process_gmail_emails_to_memory(ARQ_CTX, FAKE_USER_ID)
 
-            assert "48/50" in result
-            assert "completed" in result.lower()
+            assert result == done(emails=50, read=48)
 
     async def test_incomplete_processing_reports_failure(self):
         """When processing is incomplete, the message should reflect failure."""
@@ -184,8 +187,7 @@ class TestEmailMemoryExtraction:
 
             result = await process_gmail_emails_to_memory(ARQ_CTX, FAKE_USER_ID)
 
-            assert "failed" in result.lower()
-            assert "30" in result
+            assert result == failed(Why.OUR_ERROR, "30 of 50 emails could not be read")
 
 
 # ---------------------------------------------------------------------------
@@ -330,9 +332,7 @@ class TestTaskErrorHandling:
         ):
             result = await process_onboarding_intelligence_task(ARQ_CTX, FAKE_USER_ID)
 
-            assert "failed" in result.lower()
-            assert "LLM timeout" in result
-            assert FAKE_USER_ID in result
+            assert result == failed(Why.OUR_ERROR, "RuntimeError: LLM timeout")
 
 
 # ---------------------------------------------------------------------------
@@ -759,7 +759,7 @@ class TestWorkflowGenerationTask:
                 "aaaaaaaaaaaaaaaaaaaaaaaa"
             )
 
-            assert "Successfully" in result
+            assert result.result is Result.DONE
 
     async def test_generation_failure_clears_flag_and_broadcasts_error(self):
         """When workflow generation fails, clear the flag and broadcast failure."""

@@ -21,6 +21,7 @@ from app.api.v1.middleware.rate_limiter import (
     limiter,
     rate_limit_handler,
 )
+from app.api.v1.middleware.timeline import TimelineMiddleware
 from app.api.v1.middleware.timeout import RequestTimeoutMiddleware
 from app.api.v1.middleware.unhandled_exception import UnhandledExceptionMiddleware
 from app.api.v1.middleware.websocket_wide_event import WebSocketWideEventMiddleware
@@ -68,6 +69,9 @@ def configure_middleware(app: FastAPI) -> None:
     # Inside CORS so the CORS headers are applied to the compressed response.
     # Starlette skips text/event-stream, so SSE chunks still flush as produced.
     app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
+
+    # Outside the crash catch-all, so what failed is told with the status the user saw.
+    app.add_middleware(TimelineMiddleware)
 
     # Inside PostHog's: reads the attribution it binds to tell the user's own requests apart.
     app.add_middleware(ActivityRecordingMiddleware)

@@ -68,6 +68,7 @@ from app.models.execute_models import (
 )
 from app.models.workflow_execution_models import envelope_failure
 from app.services.analytics_service import capture
+from app.services.timeline.tools import record_refused_call
 from app.services.tool_shape_service import record_observed_shape
 from app.utils.prometheus_registry import register_once
 from shared.py.analytics import UserId
@@ -312,6 +313,29 @@ async def _doc_create_guard(
 
 
 async def dispatch_tool(
+    *,
+    user_id: str | None,
+    tool_name: str,
+    data: dict[str, object],
+    config: RunnableConfig,
+    account: str | None = None,
+    space: ToolSpace,
+) -> ToolExecutionResult:
+    """Run one proxied tool as _dispatch does, and tell the user's timeline when it was turned down or cut off."""
+    result = await _dispatch(
+        user_id=user_id,
+        tool_name=tool_name,
+        data=data,
+        config=config,
+        account=account,
+        space=space,
+    )
+    if user_id and result.error is not None:
+        await record_refused_call(user_id, result.resolved_name, result.error)
+    return result
+
+
+async def _dispatch(
     *,
     user_id: str | None,
     tool_name: str,

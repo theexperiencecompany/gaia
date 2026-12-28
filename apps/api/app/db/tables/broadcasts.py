@@ -19,12 +19,14 @@ from app.db.tables.columns import (
     updated_at_column,
     user_id_column,
 )
+from app.db.timeline_rules import NotRecorded
 
 
 class AudienceRow(Base):
     """A named rule for who gets a broadcast; it holds no people, who are found when it is used."""
 
     __tablename__ = "audiences"
+    timeline = NotRecorded("who a staff broadcast goes to")
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     name: Mapped[str] = mapped_column(Text, nullable=False)
@@ -41,6 +43,7 @@ class BroadcastRow(Base):
     """One email to an audience, sent a little at a time so other email always has room."""
 
     __tablename__ = "broadcasts"
+    timeline = NotRecorded("a staff broadcast; each person's copy is an email entry")
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     key: Mapped[str] = mapped_column(
@@ -84,6 +87,7 @@ class BroadcastRecipientRow(Base):
     """One person's copy of a broadcast; the key is why nobody gets two."""
 
     __tablename__ = "broadcast_recipients"
+    timeline = NotRecorded("the email it sends is its own entry")
 
     broadcast_id: Mapped[str] = mapped_column(
         Text, ForeignKey("broadcasts.id", ondelete="CASCADE"), nullable=False

@@ -5,7 +5,7 @@ running work item on the screen and a replayed workflow playbook all fold throug
 card looks the same live, settled and reloaded.
 
 A stored card keeps a bounded share of outputs and thinking (capped_outputs), or none past
-its retention (dropped_outputs). A thinking step left with no text is not kept, and a card
+its retention but a first line (dropped_outputs). A thinking step left with no text is not kept, and a card
 left with nothing is removed.
 """
 
@@ -20,6 +20,7 @@ from typing import TypeVar, cast
 from pydantic import BaseModel, ConfigDict
 
 from app.constants.chat import SUBAGENT_GROUP_TOOL_NAME, TOOL_CALLS_CARD
+from app.constants.conversation import TOOL_OUTPUT_KEPT_CHARS
 from app.constants.hil import APPROVAL_REQUEST_TOOL_NAME
 from app.constants.openui_artifacts import ARTIFACT_DONE_EVENT
 from app.constants.summarization import (
@@ -131,8 +132,8 @@ def capped_outputs(cards: Iterable[ToolDataEntry]) -> tuple[ToolDataEntry, ...]:
 
 
 def dropped_outputs(cards: Iterable[ToolDataEntry]) -> tuple[ToolDataEntry, ...]:
-    """Return cards with every tool output and all thinking dropped; a card left with nothing is removed."""
-    return _kept_cards(cards, lambda: _Budget(0))
+    """Return cards with each tool output cut to its first line's worth and all thinking dropped; a card left with nothing is removed."""
+    return _kept_cards(cards, lambda: _Budget(0, output_floor=TOOL_OUTPUT_KEPT_CHARS))
 
 
 def _kept_cards(
@@ -148,6 +149,13 @@ class _Budget:
 
     remaining: int
     entry: _Budget | None = None
+    #: What every output keeps even once nothing remains.
+    output_floor: int = 0
+
+    def kept_output(self, text: str) -> str:
+        """Return what is kept of a tool's output: the budget's share, never less than the floor."""
+        kept = self.kept(text)
+        return kept if len(kept) >= self.output_floor else text[: self.output_floor]
 
     def kept(self, text: str) -> str:
         room = min(MAX_OUTPUT_CHARS, self.remaining)
@@ -206,7 +214,7 @@ def _capped_call(call: object, budget: _Budget) -> object:
     if isinstance(reasoning := call.get("reasoning"), str):
         capped["reasoning"] = budget.kept(reasoning)
     if isinstance(output := call.get("output"), str):
-        kept = budget.kept(output)
+        kept = budget.kept_output(output)
         if len(kept) < len(output):
             # A seed cut before keeps the length its tool really returned.
             whole = call.get(OUTPUT_ORIGINAL_LENGTH)

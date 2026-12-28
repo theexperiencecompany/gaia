@@ -7,9 +7,13 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.constants.outbox import OUTBOX_MAX_ATTEMPTS, OUTBOX_RETRY_MAX, OutboxEffect, OutboxOutcome
+from app.db.timeline_rules import NotRecorded
 from app.models.outbox_models import OutboxDocument
 from app.services.outbox.drain import drain_outbox, retry_delay
+from app.services.outbox.effects import Effect
 from app.services.outbox.errors import EffectGivenUpError
+
+_SILENT = NotRecorded("a test effect")
 
 
 @pytest.mark.parametrize(
@@ -48,7 +52,7 @@ async def test_an_effect_that_gave_up_is_not_run_again(
     row = OutboxDocument(
         id="6ac74a19fa5dfaf1f5770471", effect=OutboxEffect.EMAIL, key="k", payload={}, attempts=1
     )
-    effects = {OutboxEffect.EMAIL: AsyncMock(side_effect=error)}
+    effects = {OutboxEffect.EMAIL: Effect(AsyncMock(side_effect=error), _SILENT)}
     with (
         patch("app.services.outbox.drain.outbox_repository") as repository,
         patch("app.services.outbox.drain.EFFECTS", effects),
@@ -78,11 +82,11 @@ async def test_only_a_deletions_own_email_reaches_an_account_waiting_to_be_erase
     row = OutboxDocument(
         id="6ac74a19fa5dfaf1f5770471", effect=effect, key="k", payload={}, attempts=1, user_id=owner
     )
-    run = AsyncMock()
+    run = AsyncMock(return_value=None)
     with (
         patch("app.services.outbox.drain.outbox_repository") as repository,
         patch("app.services.outbox.drain.account_deletion_repository") as deletions,
-        patch("app.services.outbox.drain.EFFECTS", {effect: run}),
+        patch("app.services.outbox.drain.EFFECTS", {effect: Effect(run, _SILENT)}),
         patch("app.services.outbox.drain.log") as log,
     ):
         repository.claim_due = AsyncMock(return_value=[row])

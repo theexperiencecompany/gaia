@@ -28,11 +28,13 @@ from app.constants.notifications import (
     NotificationKind,
     ProactiveMessageClass,
 )
+from app.constants.timeline import Result, Why
 from app.constants.workflows import WorkflowDelivery
 from app.db.redis import AsyncRedisCommands
 from app.db.repositories.short_links import short_link_repository
 from app.db.repositories.workflow_executions import workflow_executions_repository
 from app.db.repositories.workflows import workflow_repository
+from app.db.timeline_rules import NotRecorded
 from app.models.chat_models import ConversationSource
 from app.models.conversation_log_models import (
     LoggedEntry,
@@ -58,6 +60,7 @@ from app.models.playbook_models import PlaybookRunOutcome, PlaybookRunStatus
 from app.models.scheduler_models import DeactivationReason
 from app.models.short_link_models import RecordTarget, ShortLink, ShortLinkTargetType
 from app.models.tell_models import RunAfter, RunBlock, RunNotDone, RunSubject, TellLink
+from app.models.timeline_models import done, nothing
 from app.models.trigger_gate_models import QuietHoursBypass
 from app.models.user_models import AuthenticatedUser, UserDocument
 from app.models.workflow_execution_models import RecordedCall, RunEndReason, RunMode
@@ -174,6 +177,7 @@ def _make_workflow(
     wf.source_todo_id = source_todo_id
     wf.due_at = None
     wf.gate = None
+    wf.error_message = None
     wf.model_dump = MagicMock(return_value={"id": wf.id, "title": wf.title})
     return wf
 
@@ -295,7 +299,9 @@ class TestExecuteWorkflowById:
             patch("app.workers.tasks.workflow_tasks.complete_execution", AsyncMock()),
         ):
             with pytest.raises(RuntimeError, match="^LLM timeout$"):
-                await arq_task(execute_workflow_by_id)(ctx, workflow.id)
+                await arq_task(execute_workflow_by_id, timeline=NotRecorded("a test job"))(
+                    ctx, workflow.id
+                )
 
         assert REGISTRY.get_sample_value("arq_task_total", failed) == before + 1
 
@@ -730,9 +736,7 @@ class TestProcessWorkflowGenerationTask:
                 ctx, todo_id, user_id, "Buy groceries", "Get milk and eggs"
             )
 
-        assert "Successfully generated standalone workflow" in result
-        assert workflow.id in result
-        assert todo_id in result
+        assert result == done(steps=len(workflow.steps))
         mock_repo.link_workflow.assert_awaited_once_with(
             todo_id, user_id=user_id, workflow_id=workflow.id
         )
@@ -882,8 +886,7 @@ class TestRegenerateWorkflowSteps:
             mock_wf_svc.regenerate_workflow_steps = AsyncMock()
             result = await regenerate_workflow_steps(ctx, workflow_id, user_id, "Steps were wrong")
 
-        assert "Successfully regenerated steps" in result
-        assert workflow_id in result
+        assert result == done()
 
     async def test_exception_propagates(self, ctx):
         workflow_id = str(uuid4())
@@ -930,8 +933,7 @@ class TestGenerateWorkflowSteps:
 
             result = await generate_workflow_steps(ctx, workflow_id, user_id)
 
-        assert "Successfully generated steps" in result
-        assert workflow_id in result
+        assert result.result is Result.DONE
 
     async def test_todo_workflow_sends_websocket_event(self, ctx):
         workflow_id = str(uuid4())
@@ -1953,7 +1955,7 @@ class TestProcessWorkflowGenerationTaskAdditional:
 
             result = await process_workflow_generation_task(ctx, todo_id, user_id, "Test Todo")
 
-        assert "Successfully generated" in result
+        assert result.result is Result.DONE
 
     async def test_clear_flag_failure_on_exception_does_not_mask_error(self, ctx):
         """When clear_workflow_generating_flag fails during exception handling, the original exception is still raised."""
@@ -2097,7 +2099,7 @@ class TestGenerateWorkflowStepsAdditional:
 
             result = await generate_workflow_steps(ctx, workflow_id, user_id)
 
-        assert "Successfully generated steps" in result
+        assert result == nothing(Why.NOT_FOR_GAIA)
         mock_ws.broadcast_to_user.assert_not_awaited()
 
     async def test_todo_workflow_without_source_todo_id_no_websocket(self, ctx):
@@ -2125,7 +2127,7 @@ class TestGenerateWorkflowStepsAdditional:
 
             result = await generate_workflow_steps(ctx, workflow_id, user_id)
 
-        assert "Successfully generated steps" in result
+        assert result.result is Result.DONE
         mock_ws.broadcast_to_user.assert_not_awaited()
 
     async def test_websocket_failure_on_todo_workflow_does_not_raise(self, ctx):
@@ -2154,7 +2156,7 @@ class TestGenerateWorkflowStepsAdditional:
 
             result = await generate_workflow_steps(ctx, workflow_id, user_id)
 
-        assert "Successfully generated steps" in result
+        assert result.result is Result.DONE
 
 
 # ---------------------------------------------------------------------------

@@ -29,6 +29,7 @@ from app.agents.middleware import (
 from app.agents.middleware.subagent import SubagentMiddleware
 from app.agents.tools import memory_tools
 from app.agents.tools.ask_user_tool import ask_user, asks_user
+from app.agents.tools.chat_tool import read_chat
 from app.agents.tools.comms_turn_tools import answered, react, stay_silent, turn_ending
 from app.agents.tools.core.registry import DynamicToolDict, ToolRegistry, get_tool_registry
 from app.agents.tools.core.retrieval import get_retrieve_tools_function
@@ -45,6 +46,7 @@ from app.agents.tools.subagent_control_tool import (
     list_running_subagents,
     message_subagent,
 )
+from app.agents.tools.timeline_tool import timeline
 from app.agents.tools.todo_tools import create_todo_tools
 from app.agents.tools.weather_tool import get_weather
 from app.agents.tools.webpage_tool import fetch_webpages, web_search_tool
@@ -231,7 +233,13 @@ async def build_executor_agent() -> CompiledAgentGraph:
 
 
 #: The outside-world lookups comms runs itself; they close once the user interrupts the run.
-COMMS_LOOKUPS: tuple[BaseTool, ...] = (web_search_tool, fetch_webpages, get_weather)
+COMMS_LOOKUPS: tuple[BaseTool, ...] = (
+    web_search_tool,
+    fetch_webpages,
+    get_weather,
+    timeline,
+    read_chat,
+)
 
 
 @asynccontextmanager

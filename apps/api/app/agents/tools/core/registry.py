@@ -397,6 +397,8 @@ class ToolRegistry:
             account_tools,
             artifact_tool,
             browser_tools,
+            chat_tool,
+            code_tool,
             context_tool,
             desktop_tools,
             download_tool,
@@ -417,6 +419,7 @@ class ToolRegistry:
             skill_tools,
             subscription_tool,
             support_tool,
+            timeline_tool,
             todo_tool,
             tracked_todo_tools,
             weather_tool,
@@ -600,9 +603,11 @@ class ToolRegistry:
         if settings.deployment.gaia_support:
             self._add_category(
                 "support",
-                # The ticket is a draft card the user submits in the chat.
-                tools=[support_tool.create_support_ticket],
-                risk=CategoryRisk(read_tools=frozenset(), destructive_tools=set()),
+                # A draft card the user submits, or sent for them where no card can be: that one asks.
+                tools=[*support_tool.tools],
+                risk=CategoryRisk(
+                    read_tools=frozenset(), destructive_tools={"send_support_request"}
+                ),
             )
         # A checkout link is inert until the user chooses to pay it, so nothing
         # here is destructive — gating "show me how to upgrade" behind an
@@ -615,7 +620,26 @@ class ToolRegistry:
                 consent_label="Your GAIA plan",
             ),
             risk=CategoryRisk(
-                read_tools=frozenset({"get_subscription_details"}), destructive_tools=set()
+                read_tools=frozenset(
+                    {"get_subscription_details", "get_payment_details", "get_billing_link"}
+                ),
+                destructive_tools=set(),
+            ),
+        )
+        if settings.CODE_MAP_URL is not None:
+            self._add_category(
+                "own_code",
+                tools=[*code_tool.tools],
+                options=CategoryOptions(internal=True),
+                risk=CategoryRisk(read_tools=frozenset({"read_own_code"}), destructive_tools=set()),
+            )
+        # What GAIA did and why, failures included: never an outside app's to read.
+        self._add_category(
+            "timeline",
+            tools=[*timeline_tool.tools, *chat_tool.tools],
+            options=CategoryOptions(internal=True),
+            risk=CategoryRisk(
+                read_tools=frozenset({"timeline", "read_chat"}), destructive_tools=set()
             ),
         )
         self._add_category(

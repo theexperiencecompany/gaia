@@ -64,6 +64,11 @@ class TriggerEventResult(TypedDict):
 
     status: Literal["success"]
     message: str
+    #: How many workflows the event was for, and how many of those it was queued to run.
+    matched: int
+    queued: int
+    #: Whether the todos watching for it were handed the event.
+    todos_asked: bool
 
 
 class _EventTiming(BaseModel):
@@ -456,7 +461,13 @@ class TriggerHandler(ABC):
                 trigger_id=trigger_id,
                 todo_dispatch_queued=todos_queued,
             )
-            return TriggerEventResult(status="success", message="No matching workflows")
+            return TriggerEventResult(
+                status="success",
+                message="No matching workflows",
+                matched=0,
+                queued=0,
+                todos_asked=todos_queued,
+            )
 
         await workflow_repository.note_trigger_event([workflow.id for workflow in workflows])
 
@@ -477,7 +488,13 @@ class TriggerHandler(ABC):
 
         log.set_ns("trigger", fired=queued_count > 0, result_count=queued_count)
 
-        return TriggerEventResult(status="success", message=f"Queued {queued_count} workflows")
+        return TriggerEventResult(
+            status="success",
+            message=f"Queued {queued_count} workflows",
+            matched=len(workflows),
+            queued=queued_count,
+            todos_asked=todos_queued,
+        )
 
     async def _queue_todo_dispatch(
         self, event_type: str, trigger_id: str | None, user_id: str | None, data: dict[str, object]

@@ -348,7 +348,13 @@ class TestBuildGraphChatLlmPassThrough:
                 pass
 
         assert captured["chat_llm"] is llm
-        assert captured["lookup_tools"] == {"web_search_tool", "fetch_webpages", "get_weather"}
+        assert captured["lookup_tools"] == {
+            "web_search_tool",
+            "fetch_webpages",
+            "get_weather",
+            "timeline",
+            "read_chat",
+        }
 
 
 class TestSpawnWiring:

@@ -367,6 +367,14 @@ ignore_imports = [
 ]
 
 [[tool.importlinter.contracts]]
+# A plain change is written by its table's trigger and everything else by the doors in
+# app.services.timeline, so no feature writes an entry by hand and none can forget to.
+name = "the timeline is written only by app.services.timeline"
+type = "protected"
+protected_modules = ["app.db.repositories.timeline_entries"]
+allowed_importers = ["app.services.timeline"]
+
+[[tool.importlinter.contracts]]
 # The browser host is its own deployable: the CDP gate and its rules run there,
 # and the API reads them through the host's HTTP routes and the sandbox wire.
 name = "app.browser_host never reaches the API's layers"

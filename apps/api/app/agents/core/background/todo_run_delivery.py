@@ -55,6 +55,7 @@ from app.services.canvas_markdown import section_body
 from app.services.delivery.chat_channel import ProactiveTarget, proactive_destination
 from app.services.links.placeholders import resolve_link_placeholders
 from app.services.notification_service import notification_service
+from app.services.timeline.todo_runs import record_run_result
 from app.services.todo_activity import (
     activity_facts,
     recent_run_outcomes,
@@ -217,6 +218,7 @@ async def _send_once(finished: FinishedTodoRun) -> tuple[str, str] | None:
     held_back = _held_back(finished, todo)
     resolution = await _send(finished, todo) if held_back is None else _not_sent(held_back)
     log.set_ns("todo_delivery", outcome=resolution.outcome.value)
+    await record_run_result(todo.id, todo.user_id, resolution.outcome)
     # A worker has no request context: the explicit user id keeps the event off
     # an anonymous profile.
     capture(

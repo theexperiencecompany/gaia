@@ -112,7 +112,7 @@ def _subscription(status: SubscriptionStatus) -> SubscriptionDocument:
 
 async def _run(task: AccountDeletionTask) -> None:
     work = AccountDeletionWork(user_id=UID, requested_at=ASKED, task=task)
-    await EFFECTS[OutboxEffect.ACCOUNT_DELETION](work.model_dump(mode="json"))
+    await EFFECTS[OutboxEffect.ACCOUNT_DELETION].run(work.model_dump(mode="json"))
 
 
 @pytest.mark.parametrize("task", list(AccountDeletionTask))

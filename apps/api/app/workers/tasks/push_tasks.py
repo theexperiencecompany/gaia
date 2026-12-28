@@ -11,7 +11,9 @@ from app.constants.notifications import (
     PUSH_SEND_MAX_TRIES,
     PUSH_SEND_RETRY_DELAY,
 )
+from app.constants.timeline import Why
 from app.models.push_models import PushMessage, PushTickets
+from app.models.timeline_models import Outcome, done, failed, nothing, unconfirmed
 from app.services.notification.expo_push import (
     ExpoUnavailableError,
     fetch_receipts,
@@ -25,7 +27,7 @@ from app.workers.task_envelope import RETRY_BACKOFF_BASE, ArqJobContext
 from shared.py.wide_events import log
 
 
-async def send_push(ctx: ArqJobContext, message: PushMessage) -> str:
+async def send_push(ctx: ArqJobContext, message: PushMessage) -> Outcome:
     """Send the push and queue the check of its receipts; loud when Expo stays away for every try.
 
     When no phone takes it, or none can be reached, the news goes to the user's next place instead.
@@ -43,20 +45,20 @@ async def send_push(ctx: ArqJobContext, message: PushMessage) -> str:
         log.error(f"{LogTag.NOTIFICATION} push given up on", tries=job_try, error=str(error))
         log.fail(PUSH_FAILED_REASON)
         await notification_service.notify_next_place(notification_id, user_id)
-        return PUSH_FAILED_REASON
+        return failed(Why.SERVICE_DOWN, str(error))
     if not tickets:
         await notification_service.notify_next_place(notification_id, user_id)
-    else:
-        await enqueue_worker_job(
-            await RedisPoolManager.get_pool(),
-            PUSH_RECEIPTS_TASK,
-            PushTickets(notification_id=notification_id, user_id=user_id, tokens=tickets),
-            _defer_by=PUSH_RECEIPTS_DELAY,
-        )
-    return f"accepted:{len(tickets)}"
+        return nothing(Why.NOT_CONNECTED)
+    await enqueue_worker_job(
+        await RedisPoolManager.get_pool(),
+        PUSH_RECEIPTS_TASK,
+        PushTickets(notification_id=notification_id, user_id=user_id, tokens=tickets),
+        _defer_by=PUSH_RECEIPTS_DELAY,
+    )
+    return done(phones=len(tickets))
 
 
-async def check_push_receipts(ctx: ArqJobContext, tickets: PushTickets) -> str:
+async def check_push_receipts(ctx: ArqJobContext, tickets: PushTickets) -> Outcome:
     """Act on the receipts once all are ready, or on what there is at the last try."""
     last_try = ctx["job_try"] >= PUSH_RECEIPTS_MAX_TRIES
     try:
@@ -65,13 +67,18 @@ async def check_push_receipts(ctx: ArqJobContext, tickets: PushTickets) -> str:
         if last_try:
             log.error(f"{LogTag.NOTIFICATION} push receipts never read", error=str(error))
             log.fail(PUSH_FAILED_REASON)
-            return PUSH_FAILED_REASON
+            return unconfirmed(Why.SERVICE_DOWN, str(error))
         raise Retry(defer=PUSH_RECEIPTS_DELAY) from error
     missing = len(tickets.tokens) - len(receipts)
     if missing and not last_try:
         raise Retry(defer=PUSH_RECEIPTS_DELAY)
-    if receipts and not await settle_receipts(tickets.tokens, receipts):
+    reached = bool(receipts) and await settle_receipts(tickets.tokens, receipts)
+    if receipts and not reached:
         await notification_service.notify_next_place(tickets.notification_id, tickets.user_id)
     if missing:
         log.warning(f"{LogTag.NOTIFICATION} push receipts missing", missing=missing)
-    return f"read:{len(receipts)}"
+    if reached:
+        return done(phones=len(receipts))
+    if missing:
+        return unconfirmed(message=f"{missing} of {len(tickets.tokens)} phones never answered")
+    return failed(Why.SERVICE_REJECTED, "no phone took it")

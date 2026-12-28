@@ -470,6 +470,28 @@ class PaymentHistoryEntry(BaseModel):
     payment_method: str | None = None
 
 
+class PaymentRefund(BaseModel):
+    """Money given back on a charge."""
+
+    status: str
+    amount: int | None = Field(default=None, description="In the currency's minor unit")
+    created_at: datetime
+
+
+class PaymentDetail(BaseModel):
+    """One charge in full, with the bank's own reason when it failed."""
+
+    payment_id: str
+    status: str | None = None
+    amount: int = Field(..., description="Charged amount in the currency's minor unit")
+    currency: str
+    created_at: datetime
+    card_last_four: str | None = None
+    error_code: str | None = None
+    error_message: str | None = None
+    refunds: list[PaymentRefund] = Field(default_factory=list)
+
+
 class CustomerPortalLink(ResponseModel):
     """A hosted Dodo portal session: invoices, payment method, cancel, reactivation."""
 

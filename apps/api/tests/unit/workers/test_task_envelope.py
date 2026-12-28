@@ -19,6 +19,7 @@ import pytest
 from sentry_sdk.types import Event
 import time_machine
 
+from app.db.timeline_rules import NotRecorded
 from app.workers.config.worker_settings import ARQ_BACKSTOP_GRACE_SECONDS
 from app.workers.queue import TRACE_ID_KWARG, enqueue_worker_job
 from app.workers.task_envelope import arq_function, arq_task
@@ -46,7 +47,9 @@ async def _raises_its_own_timeout(ctx: Mapping[str, object]) -> str:
 
 async def test_a_task_cut_off_at_its_deadline_fails_with_reason_task_timeout() -> None:
     recorder = WideEventRecorder()
-    wrapped = arq_task(_outlives_its_deadline, timeout_seconds=0.01)
+    wrapped = arq_task(
+        _outlives_its_deadline, timeline=NotRecorded("a test job"), timeout_seconds=0.01
+    )
     with (
         patch("shared.py.wide_events._loguru", recorder),
         pytest.raises(TimeoutError),
@@ -73,7 +76,7 @@ async def test_the_task_body_still_cleans_up_when_its_deadline_cuts_it_off() -> 
         patch("shared.py.wide_events._loguru", WideEventRecorder()),
         pytest.raises(TimeoutError),
     ):
-        await arq_task(_holds_a_slot, timeout_seconds=0.01)({})
+        await arq_task(_holds_a_slot, timeline=NotRecorded("a test job"), timeout_seconds=0.01)({})
 
     assert cleaned_up == [True]
 
@@ -84,7 +87,9 @@ async def test_a_timeout_the_task_raised_itself_is_not_the_deadline() -> None:
         patch("shared.py.wide_events._loguru", recorder),
         pytest.raises(TimeoutError),
     ):
-        await arq_task(_raises_its_own_timeout, timeout_seconds=60)({})
+        await arq_task(
+            _raises_its_own_timeout, timeline=NotRecorded("a test job"), timeout_seconds=60
+        )({})
 
     event = recorder.event("_raises_its_own_timeout")
     assert event["outcome"] == "failed"
@@ -92,7 +97,12 @@ async def test_a_timeout_the_task_raised_itself_is_not_the_deadline() -> None:
 
 
 def test_a_task_registered_with_its_own_deadline_gets_arqs_backstop_past_it() -> None:
-    registered = arq_function(_outlives_its_deadline, name="slow_job", timeout_seconds=7200)
+    registered = arq_function(
+        _outlives_its_deadline,
+        timeline=NotRecorded("a test job"),
+        name="slow_job",
+        timeout_seconds=7200,
+    )
 
     assert registered.name == "slow_job"
     assert registered.timeout_s == 7200 + ARQ_BACKSTOP_GRACE_SECONDS
@@ -107,7 +117,9 @@ async def test_the_task_body_gets_arqs_ctx_and_the_jobs_own_arguments() -> None:
 
     ctx = {"job_id": "j1", "job_try": 1, "redis": object()}
     with patch("shared.py.wide_events._loguru", WideEventRecorder()):
-        result = await arq_task(_records_its_call)(ctx, "user-1", limit=5)
+        result = await arq_task(_records_its_call, timeline=NotRecorded("a test job"))(
+            ctx, "user-1", limit=5
+        )
 
     assert result == "done"
     assert received == [(ctx, ("user-1",), {"limit": 5})]
@@ -122,7 +134,9 @@ async def test_the_propagated_trace_id_joins_the_event_and_never_reaches_the_tas
 
     recorder = WideEventRecorder()
     with patch("shared.py.wide_events._loguru", recorder):
-        await arq_task(_takes_no_trace_id)({}, user_id="u1", **{TRACE_ID_KWARG: "trace-abc"})
+        await arq_task(_takes_no_trace_id, timeline=NotRecorded("a test job"))(
+            {}, user_id="u1", **{TRACE_ID_KWARG: "trace-abc"}
+        )
 
     assert received == [{"user_id": "u1"}]
     assert recorder.event("_takes_no_trace_id")["trace_id"] == "trace-abc"
@@ -134,7 +148,12 @@ async def test_a_task_registered_with_its_own_deadline_is_cut_off_at_that_deadli
     async def _outlives_a_zero_deadline(ctx: Mapping[str, object]) -> str:
         await never()
 
-    registered = arq_function(_outlives_a_zero_deadline, name="instant_job", timeout_seconds=0)
+    registered = arq_function(
+        _outlives_a_zero_deadline,
+        timeline=NotRecorded("a test job"),
+        name="instant_job",
+        timeout_seconds=0,
+    )
     recorder = WideEventRecorder()
     with (
         patch("shared.py.wide_events._loguru", recorder),
@@ -148,7 +167,12 @@ async def test_a_task_registered_with_its_own_deadline_is_cut_off_at_that_deadli
 def test_a_registered_tasks_retry_and_result_policy_reach_arq() -> None:
     """A non-idempotent task registered with max_tries=1 must not be retried by ARQ's default of five."""
     registered = arq_function(
-        _outlives_its_deadline, name="once_job", timeout_seconds=60, max_tries=1, keep_result=0
+        _outlives_its_deadline,
+        timeline=NotRecorded("a test job"),
+        name="once_job",
+        timeout_seconds=60,
+        max_tries=1,
+        keep_result=0,
     )
 
     assert registered.max_tries == 1
@@ -179,7 +203,10 @@ async def test_a_job_runs_as_the_agent_in_the_run_its_producer_carried() -> None
 
     with patch("shared.py.wide_events._loguru", WideEventRecorder()):
         seen = await contextvars.Context().run(
-            asyncio.create_task, arq_task(_report_analytics_context)({}, **job_kwargs)
+            asyncio.create_task,
+            arq_task(_report_analytics_context, timeline=NotRecorded("a test job"))(
+                {}, **job_kwargs
+            ),
         )
 
     assert seen == carried.acting_as(Actor.AGENT)
@@ -189,7 +216,8 @@ async def test_a_job_nobody_attributed_is_the_workers_system_work() -> None:
     """A cron fire has no producer, so its events are system work, never left unattributed."""
     with patch("shared.py.wide_events._loguru", WideEventRecorder()):
         seen = await contextvars.Context().run(
-            asyncio.create_task, arq_task(_report_analytics_context)({})
+            asyncio.create_task,
+            arq_task(_report_analytics_context, timeline=NotRecorded("a test job"))({}),
         )
 
     assert seen == worker_context(Trigger.SYSTEM)
@@ -202,7 +230,7 @@ async def test_the_jobs_id_and_try_reach_its_wide_event() -> None:
         return "done"
 
     with patch("shared.py.wide_events._loguru", recorder):
-        await arq_task(_done)({"job_id": "j1", "job_try": 2})
+        await arq_task(_done, timeline=NotRecorded("a test job"))({"job_id": "j1", "job_try": 2})
 
     event = recorder.event("_done")
     assert (event["job_id"], event["job_try"]) == ("j1", 2)
@@ -266,7 +294,7 @@ async def test_a_failing_job_reaches_sentry_once_tagged_as_the_api(
 ) -> None:
     redis = ArqRedis(connection_pool=fakeredis.aioredis.FakeRedis().connection_pool)
     worker = arq.worker.create_worker(
-        {"functions": [arq_task(_fails_outright)]},
+        {"functions": [arq_task(_fails_outright, timeline=NotRecorded("a test job"))]},
         redis_pool=redis,
         burst=True,
         poll_delay=0,

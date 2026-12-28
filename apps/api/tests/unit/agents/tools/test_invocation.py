@@ -19,7 +19,9 @@ from app.agents.tools import run_record
 from app.agents.tools.invocation import ViaExecute, invoke_tool, invoke_tool_sync
 from app.agents.tools.run_record import read_run_record
 from app.constants.cache import RUN_RECORD_PREFIX, RUN_RECORD_TTL
+from app.constants.timeline import Kind
 from app.models.workflow_execution_models import RecordedCall
+from tests._harness.timeline import RecordedTimeline
 
 STREAM_ID = "stream-invocation"
 CONFIG: RunnableConfig = {
@@ -417,3 +419,32 @@ def test_a_sync_chat_run_records_nothing(sync_redis: fakeredis.FakeRedis) -> Non
     invoke_tool_sync(answers_sync, {"query": "q"}, {"configurable": {"stream_id": STREAM_ID}})
 
     assert sync_redis.keys(f"{RUN_RECORD_PREFIX}*") == []
+
+
+@pytest.mark.parametrize(
+    ("answer", "told"),
+    [
+        ({"successful": False, "error": "Rate limit exceeded"}, "Rate limit exceeded"),
+        ("Error: HTTP 403 forbidden", "Error: HTTP 403 forbidden"),
+        ({"successful": True, "data": {"error": "a field of theirs"}}, None),
+        ("done", None),
+    ],
+)
+async def test_an_answer_that_says_it_failed_is_told_to_the_user_whose_call_it_was(
+    timeline: RecordedTimeline, answer: object, told: str | None
+) -> None:
+    @tool
+    def answers() -> object:
+        """Answer as the service did."""
+        return answer
+
+    await invoke_tool(answers, {}, {"configurable": {"user_id": "u-1"}})
+
+    failed = timeline.of(Kind.TOOL_CALLED)
+    if told is None:
+        assert failed == []
+        return
+    (entry,) = failed
+    assert (entry.user_id, entry.attempt.on_id) == ("u-1", "answers")
+    assert entry.outcome is not None
+    assert entry.outcome.message == told

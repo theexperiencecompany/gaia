@@ -27,6 +27,7 @@ from app.constants.notifications import (
     NotificationKind,
 )
 from app.constants.onboarding import GMAIL_PERSONALIZATION_MARKER
+from app.db.timeline_rules import NotRecorded
 from app.models.notification.details_models import GmailPersonalizedNotification
 from app.models.notification.notification_models import (
     NotificationSourceEnum,
@@ -193,7 +194,8 @@ class TestScanThenEnqueueMemory:
 
         # A fresh context, as in the worker: only the job payload carries attribution.
         await contextvars.Context().run(
-            asyncio.create_task, arq_task(_ingest)({}, *call.args[1:], **job_kwargs)
+            asyncio.create_task,
+            arq_task(_ingest, timeline=NotRecorded("a test job"))({}, *call.args[1:], **job_kwargs),
         )
 
         assert seen == [users_onboarding.acting_as(Actor.AGENT)]

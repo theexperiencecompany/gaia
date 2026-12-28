@@ -3,7 +3,7 @@
 `fresh` drops and recreates the scratch database beside POSTGRES_URL's (its name plus
 _schema), migrates it to head with the app's Alembic migrations, and prints its DSN (tbls
 lints and draws it). `check` asserts, on that database, the rules no linter knows (RULES, one
-query each, plus the updated_at and rollback triggers) and each role's session timeouts, which
+query each, plus the updated_at, rollback and timeline triggers) and each role's session timeouts, which
 `fresh` sets as the release step does. `splinter` runs the vendored Supabase lints on it and
 `plpgsql-check` statically checks every PL/pgSQL function, each trigger against every table it
 fires on. Each rule names a class of mistake, not a known instance, so it holds for every
@@ -26,7 +26,7 @@ from urllib.parse import urlsplit, urlunsplit
 import psycopg
 from psycopg import sql
 from psycopg.rows import TupleRow
-from sqlalchemy import create_engine, make_url
+from sqlalchemy import Table, create_engine, make_url
 from sqlalchemy.pool import NullPool
 
 API_DIR = Path(__file__).resolve().parents[1]
@@ -37,6 +37,7 @@ import tests.offline_env  # noqa: F401 -- must run before any app import
 from app.constants.db import RETIRED_TABLES
 from app.db.role_timeouts import LOGIN_ROLE, RoleSettings, role_timeout_statements, role_timeouts
 from app.db.schema_migrations import validate_constraints
+from app.db.tables import Base
 from app.db.tables.account_deletions import AccountDeletionRow
 from app.db.tables.broadcasts import AudienceRow, BroadcastRecipientRow, BroadcastRow
 from app.db.tables.connected_apps import (
@@ -48,6 +49,8 @@ from app.db.tables.deleted_accounts import DeletedAccountSummaryRow
 from app.db.tables.outbox import OutboxRow
 from app.db.tables.product_totals import DailyProductTotalRow
 from app.db.tables.release import UpgradeStepRow
+from app.db.tables.timeline import TimelineEntryRow
+from app.db.timeline_rules import TIMELINE_TRIGGER, timeline_ddl
 
 LOCAL_SERVER = "postgresql://postgres:postgres@localhost:5432/gaia"  # pragma: allowlist secret
 #: Tables Alembic owns that never lived in Mongo, so they carry no rollback change log.
@@ -57,6 +60,8 @@ NATIVE_TABLES = frozenset(
         "row_changes",
         "deploy_steps",
         UpgradeStepRow.__tablename__,
+        # A log of what happened, not data anything reads back; a rollback starts a new one.
+        TimelineEntryRow.__tablename__,
         # Pending effects are sends, not user data; a rollback drops what has not run.
         OutboxRow.__tablename__,
         ConnectedAppGrantRow.__tablename__,
@@ -528,6 +533,7 @@ def violations(conn: psycopg.Connection[TupleRow]) -> list[str]:
         for (row,) in conn.execute(query, params if "%(" in query else None).fetchall()
     ]
     problems += pg_index_health(conn)
+    problems += timeline_drift(conn)
     tables = conn.execute(TRIGGERS_BY_TABLE).fetchall()
     problems += [
         f"{table}: exempt as native but no such table"
@@ -541,6 +547,49 @@ def violations(conn: psycopg.Connection[TupleRow]) -> list[str]:
             problems.append(f"{table}: updated_at without the {TOUCH_TRIGGER} trigger")
         if table not in NATIVE_TABLES and ROLLBACK_TRIGGER not in present:
             problems.append(f"{table}: missing the {ROLLBACK_TRIGGER} trigger")
+    return problems
+
+
+#: The trigger's own definition, as Postgres prints it back.
+TIMELINE_TRIGGER_DEFS = """
+SELECT c.relname, pg_get_triggerdef(t.oid) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+WHERE t.tgname = %(trigger)s AND NOT t.tgisinternal
+"""
+
+
+def timeline_drift(conn: psycopg.Connection[TupleRow]) -> list[str]:
+    """Return each table whose timeline trigger is not the one its class declares, with the DDL to migrate.
+
+    Both sides are read back from Postgres: the declared triggers are created in a transaction
+    that is rolled back, so how Postgres prints one never reads as a difference.
+    """
+    params = {"trigger": TIMELINE_TRIGGER}
+    existing = {table for table, _, _ in conn.execute(TRIGGERS_BY_TABLE).fetchall()}
+    declared = {
+        mapper.local_table.name: ddl
+        for mapper in Base.registry.mappers
+        if isinstance(mapper.local_table, Table)
+        and mapper.local_table.name in existing
+        and (ddl := timeline_ddl(mapper.local_table.name, mapper.class_.timeline)) is not None
+    }
+    live = dict(conn.execute(TIMELINE_TRIGGER_DEFS, params).fetchall())
+    drop = f"DROP TRIGGER {TIMELINE_TRIGGER} ON "
+    with conn.transaction(force_rollback=True):
+        for table in live:
+            conn.execute((drop + table).encode())
+        for ddl in declared.values():
+            conn.execute(ddl.encode())
+        wanted = dict(conn.execute(TIMELINE_TRIGGER_DEFS, params).fetchall())
+    problems = []
+    for table in sorted(live.keys() | wanted.keys()):
+        if live.get(table) == wanted.get(table):
+            continue
+        steps = [f"{drop}{table}"] if table in live else []
+        steps += [declared[table]] if table in declared else []
+        problems.append(
+            f"{table}: its timeline trigger is not what its class declares; migrate with op.execute:\n"
+            + "\n".join(steps)
+        )
     return problems
 
 

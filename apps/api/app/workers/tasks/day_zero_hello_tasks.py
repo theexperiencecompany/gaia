@@ -21,12 +21,14 @@ from app.constants.platform_links import (
     DAY_ZERO_HELLO_MAX_HOLDS,
     DAY_ZERO_HELLO_TASK,
 )
+from app.constants.timeline import Why
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.users import user_repository
 from app.models.briefing_state_models import BriefingStateDocument
 from app.models.chat_models import ConversationSource
 from app.models.conversation_log_models import DisplayState
+from app.models.timeline_models import Outcome, done, failed, nothing, refused
 from app.models.user_models import UserDocument
 from app.services.analytics_service import capture
 from app.services.bot_service import BotService
@@ -59,7 +61,7 @@ class HelloBubbles(BaseModel):
 
 async def send_day_zero_hello(
     ctx: ArqJobContext, user_id: str, platform: str, held: int = 0
-) -> str:
+) -> Outcome:
     """Send GAIA's first hello to a freshly-linked chat platform, once per user.
 
     Guards (all must hold): no prior day_zero_hello flag, account created within
@@ -72,31 +74,31 @@ async def send_day_zero_hello(
         source = ConversationSource.coerce(platform)
         if source is None:
             log.set(skipped="unsupported_platform")
-            return f"skip {user_id}: unsupported platform {platform}"
+            return nothing(Why.NOT_FOR_GAIA)
 
         user = await user_repository.get(user_id)
         if user is None:
             log.set(skipped="unknown_user")
-            return f"skip {user_id}: unknown user"
+            return nothing(Why.NOT_FOR_GAIA)
 
         state = await briefing_state_repository.state_for(user_id)
         if state.day_zero_hello is not None:
             log.set(skipped="already_sent")
-            return f"skip {user_id}: day-zero hello already sent"
+            return nothing(Why.ALREADY_HANDLED)
 
         account_age = datetime.now(UTC) - user.created_at
         if account_age > timedelta(days=DAY_ZERO_MAX_ACCOUNT_AGE_DAYS):
             log.set(skipped="account_too_old")
-            return f"skip {user_id}: account older than {DAY_ZERO_MAX_ACCOUNT_AGE_DAYS} days"
+            return nothing(Why.NOT_FOR_GAIA)
 
         # The hello greets the account the user just connected, whatever their order says.
         channel = channel_for(user, source)
         if channel is None:
             log.set(skipped="not_linked")
-            return f"skip {user_id}: {platform} not linked"
+            return refused(Why.NOT_CONNECTED)
 
         if await _held_for_busy_chat(ctx, user_id, channel, held):
-            return f"held {user_id}: chat busy"
+            return nothing(Why.USER_BUSY)
         return await _write_and_send(ctx, user_id, user, state, channel, held)
 
 
@@ -107,7 +109,7 @@ async def _write_and_send(
     state: BriefingStateDocument,
     channel: ChatChannel,
     held: int,
-) -> str:
+) -> Outcome:
     """Write the hello and post it, unless the user started a task while it was being written."""
     goals = await stated_goals(user_id)
     has_goal = bool(goals)
@@ -127,7 +129,7 @@ async def _write_and_send(
     bubbles = [bubble.strip() for bubble in hello.bubbles if bubble.strip()]
     # The user may have started a task while the hello was being written.
     if await _held_for_busy_chat(ctx, user_id, channel, held):
-        return f"held {user_id}: chat busy"
+        return nothing(Why.USER_BUSY)
 
     result = await post_to_platform_chat(
         user=auth_user,
@@ -142,14 +144,14 @@ async def _write_and_send(
     if result is not OutboundResult.PUBLISHED:
         # Nothing landed, so leave the once-ever flag unset: a later relink can still greet them.
         log.set(skipped="publish_skipped")
-        return f"skip {user_id}: publish skipped ({channel.source.value})"
+        return failed(Why.SERVICE_REJECTED, f"not published: {result.value}")
 
     await briefing_state_repository.mark_day_zero_hello_sent(user_id, channel.source.value)
     capture(
         UserId(user_id), BriefingDayZeroHelloSent(platform=channel.source.value, has_goal=has_goal)
     )
     log.set(bubbles=len(bubbles), has_goal=has_goal)
-    return f"sent day-zero hello to {user_id} on {channel.source.value}"
+    return done(platform=channel.source.value)
 
 
 async def _held_for_busy_chat(

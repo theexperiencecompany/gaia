@@ -37,6 +37,8 @@ from app.models.support_models import (
 from app.models.user_models import AuthenticatedUser
 from app.schemas.errors import error_responses
 from app.services.support_service import (
+    SUPPORT_REQUESTS_PER_DAY,
+    SUPPORT_REQUESTS_PER_HOUR,
     create_support_request,
     create_support_request_with_attachments,
     get_user_support_requests,
@@ -66,8 +68,8 @@ router = APIRouter(dependencies=[Depends(_require_gaia_support)])
     description="Create a new support request or feature request. Sends email notifications to support team and support to user.",
     responses=error_responses({401: "User authentication required", 500: "Internal Server Error"}),
 )
-@limiter.route("5/hour")  # 5 support requests per hour per user
-@limiter.route("10/day")  # 10 support requests per day per user
+@limiter.route(f"{SUPPORT_REQUESTS_PER_HOUR}/hour")
+@limiter.route(f"{SUPPORT_REQUESTS_PER_DAY}/day")
 async def submit_support_request(
     request: Request,  # noqa: ARG001 -- slowapi's limit requires this param in the signature
     request_data: SupportRequestCreate,
@@ -124,8 +126,8 @@ async def submit_support_request(
         {400: "Bad Request", 401: "User authentication required", 500: "Internal Server Error"}
     ),
 )
-@limiter.route("5/hour")  # 5 support requests per hour per user
-@limiter.route("10/day")  # 10 support requests per day per user
+@limiter.route(f"{SUPPORT_REQUESTS_PER_HOUR}/hour")
+@limiter.route(f"{SUPPORT_REQUESTS_PER_DAY}/day")
 async def submit_support_request_with_attachments(
     request: Request,  # noqa: ARG001 -- slowapi's limit requires this param in the signature
     # Renamed from the wire field `type` to avoid shadowing the builtin;

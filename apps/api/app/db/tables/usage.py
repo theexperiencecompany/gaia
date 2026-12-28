@@ -41,6 +41,7 @@ from app.db.tables.columns import (
     updated_at_column,
     user_id_column,
 )
+from app.db.timeline_rules import NotRecorded
 from app.models.llm_call_models import LLMCallDocument
 from app.models.payment_models import PlanType
 
@@ -49,6 +50,7 @@ class LLMCallRow(Base):
     """One priced model call; counts, flags, timestamps and ids only, never prompt or completion text."""
 
     __tablename__ = "llm_calls"
+    timeline = NotRecorded("what each model call cost; the work it was for is recorded")
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     created_at: Mapped[datetime] = created_at_column()
@@ -176,6 +178,7 @@ class UsageSnapshotRow(Base):
     """A user's feature usage against their plan's limits, merged hourly."""
 
     __tablename__ = "usage_snapshots"
+    timeline = NotRecorded("hourly counts; hitting a limit is why the work was refused")
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()

@@ -39,6 +39,7 @@ from app.models.tell_models import (
     Tell,
     TellLink,
 )
+from app.models.timeline_models import done
 from app.models.wait_models import WaitDocument
 from app.services.delivery.chat_channel import ChatChannel, InApp, Phone, ProactiveTarget
 from app.services.hil.notify import PendingHandoffAsk, clear_ask_batch_mark, schedule_ask_batch
@@ -367,7 +368,7 @@ async def test_an_ask_of_a_brief_delivery_todo_is_held_for_the_brief_and_tells_n
     assert source.asked_by is WaiterKind.TODO
     assert last_await(world.hold).args[2] == ["Question 1?"]
     assert world.announced == [wid(1)]
-    assert result == f"ask batch {USER}: told 0, held 1"
+    assert result == done(told=0, held_for_brief=1)
 
 
 async def test_an_ask_of_a_brief_delivery_workflow_is_held_under_the_workflows_name(
@@ -939,7 +940,7 @@ async def test_every_brief_ask_is_held_and_counted(world: World) -> None:
 
     result = await deliver_ask_batch(CTX, USER)
 
-    assert result == f"ask batch {USER}: told 0, held 2"
+    assert result == done(told=0, held_for_brief=2)
 
 
 async def test_a_batch_of_only_a_sign_in_names_the_chat_of_the_run_that_waits(

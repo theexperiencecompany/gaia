@@ -24,7 +24,7 @@ from types import CoroutineType
 from typing import Any, ParamSpec, TypeVar, cast
 from weakref import WeakSet
 
-from sqlalchemy import Executable, Result
+from sqlalchemy import Executable, Result, TextClause
 from sqlalchemy.ext.asyncio import AsyncTransaction
 from tenacity import (
     AsyncRetrying,
@@ -42,6 +42,7 @@ from app.constants.db import (
     TRANSACTION_CONFLICT_RETRY_MAX_SECONDS,
 )
 from app.db import postgresql
+from app.db.timeline_context import timeline_setting
 from shared.py.wide_events import log
 
 _T = TypeVar("_T")
@@ -60,6 +61,17 @@ class UnitFailedError(Exception):
     """The unit cannot save: one of its statements failed, or it had already ended."""
 
 
+#: The words a hand-written statement that changes rows can open with.
+_WRITE_WORDS = ("INSERT", "UPDATE", "DELETE", "MERGE", "WITH")
+
+
+def _writes(statement: Executable) -> bool:
+    """Whether statement may change rows; one that only sets the transaction up must stay its first."""
+    if isinstance(statement, TextClause):
+        return statement.text.lstrip().upper().startswith(_WRITE_WORDS)
+    return statement.is_dml
+
+
 class UnitOfWork:
     """One open transaction: the statements repositories run in it and the effects awaiting its commit.
 
@@ -72,6 +84,7 @@ class UnitOfWork:
         self._lock = asyncio.Lock()
         self._effects: list[AfterCommit] = []
         self._discarded = False  # pragma: no mutate — read only as a truth test
+        self._attributed = False  # pragma: no mutate — read only as a truth test
         self._written: set[str] = set()
         self._statement_failure: BaseException | None = None
         self._steps: WeakSet[asyncio.Task[object]] = WeakSet()
@@ -91,7 +104,10 @@ class UnitOfWork:
         self._discarded = True
 
     async def execute(self, statement: Executable) -> Result[tuple[object, ...]]:
-        """Run statement inside this unit's transaction, opening it on first use."""
+        """Run statement inside this unit's transaction, opening it on first use.
+
+        The first write is preceded by who acts and what caused it, for the timeline triggers.
+        """
         async with self._lock:
             if self.closed:
                 raise UnitFailedError("a statement reached a unit of work that had already ended")
@@ -101,6 +117,9 @@ class UnitOfWork:
             if (step := asyncio.current_task()) is not None:
                 self._steps.add(step)
             try:
+                if not self._attributed and _writes(statement):
+                    self._attributed = True
+                    await self._transaction.connection.execute(timeline_setting())
                 result = await self._transaction.connection.execute(statement)
             except BaseException as error:
                 self._statement_failure = self._statement_failure or error

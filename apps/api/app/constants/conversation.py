@@ -42,6 +42,8 @@ HINT_TTL_SECONDS = ONE_DAY_TTL
 
 #: How long a stored tool card keeps its tool outputs and thinking; the daily sweep drops them after.
 TOOL_OUTPUT_RETENTION = timedelta(days=30)
+#: What an output keeps for good once the rest is dropped, so an old chat still says what a call came to.
+TOOL_OUTPUT_KEPT_CHARS = 200
 #: Entries one page of that sweep reads and rewrites (~80 KB of cards each on average).
 TOOL_OUTPUT_DROP_PAGE = 100
 
@@ -244,3 +246,11 @@ CONVERSATION_LIST_CHANGED_EVENT = "conversation.list_changed"
 
 # How much of the user's own message names the work it started, in the list of what runs elsewhere.
 RUNNING_WORK_NAME_CHARS = 80
+
+
+#: How GAIA reads a stored chat: entries a page, chats a list, and where a line or a whole call is cut.
+CHAT_PAGE_ENTRIES = 40
+CHAT_LIST_MAX = 30
+CHAT_LINE_TEXT_CHARS = 700
+CHAT_LINE_CALL_CHARS = 160
+CHAT_CALL_MAX_CHARS = 8000

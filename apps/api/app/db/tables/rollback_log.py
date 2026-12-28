@@ -14,6 +14,7 @@ from sqlalchemy.orm import Mapped
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import Reader, own_handle, recorded_fact
 from app.db.tables.columns import AwareDateTime, mapped_column
+from app.db.timeline_rules import NotRecorded
 from app.db.typed_sql import typed_sql
 
 LOG_CHANGE = "rollback_log_change"
@@ -123,6 +124,7 @@ class RowChangeRow(Base):
     """A Mongo document one of whose rows was written since cutover: its table, the id, and when."""
 
     __tablename__ = "row_changes"
+    timeline = NotRecorded("the rollback log")
 
     #: A surrogate key: user_id is NULL for ownerless documents, so it cannot be in a primary key.
     seq: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)

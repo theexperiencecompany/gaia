@@ -189,7 +189,7 @@ class TestAsking:
         assert (await _signed_in(user.id)).deletion is None
         assert await erase_due_accounts() == {}
         after = await rows_to_delete(user.id)
-        assert {t: n for t, n in after.items() if t != "outbox"} == before
+        assert {t: n for t, n in after.items() if t in before} == before
 
     async def test_what_it_ends_reads_the_same_after_it_has_ended(
         self, pg_engine: AsyncEngine

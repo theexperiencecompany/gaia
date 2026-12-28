@@ -12,6 +12,7 @@ import pytest
 from app.config.deployment import DeploymentKind, baseline_profile
 from app.constants.email import EmailKind
 from app.constants.outbox import OutboxEffect
+from app.db.timeline_rules import NotRecorded
 from app.models.email_models import EmailMessage
 from app.models.outbox_models import (
     AccountDeletionEmail,
@@ -49,7 +50,7 @@ class TestTheWelcomeEmail:
     async def test_mails_the_subscriber_once_per_subscription(
         self, users: MagicMock, send_email: AsyncMock
     ) -> None:
-        await EFFECTS[OutboxEffect.SUBSCRIPTION_WELCOME_EMAIL](WELCOME)
+        await EFFECTS[OutboxEffect.SUBSCRIPTION_WELCOME_EMAIL].run(WELCOME)
 
         users.get.assert_awaited_once_with(USER_ID)
         send_email.assert_awaited_once_with(
@@ -64,7 +65,7 @@ class TestTheWelcomeEmail:
     ) -> None:
         users.get = AsyncMock(return_value=SimpleNamespace(name="Alice Smith", email=None))
 
-        await EFFECTS[OutboxEffect.SUBSCRIPTION_WELCOME_EMAIL](WELCOME)
+        await EFFECTS[OutboxEffect.SUBSCRIPTION_WELCOME_EMAIL].run(WELCOME)
 
         send_email.assert_not_awaited()
 
@@ -73,7 +74,7 @@ class TestTheWelcomeEmail:
     ) -> None:
         users.get = AsyncMock(return_value=SimpleNamespace(name=None, email="a@example.com"))
 
-        await EFFECTS[OutboxEffect.SUBSCRIPTION_WELCOME_EMAIL](WELCOME)
+        await EFFECTS[OutboxEffect.SUBSCRIPTION_WELCOME_EMAIL].run(WELCOME)
 
         assert last_await(send_email).kwargs["user_name"] == "User"
 
@@ -83,13 +84,13 @@ class TestTheWelcomeEmail:
         send_email.side_effect = RuntimeError("provider down")
 
         with pytest.raises(RuntimeError, match="provider down"):
-            await EFFECTS[OutboxEffect.SUBSCRIPTION_WELCOME_EMAIL](WELCOME)
+            await EFFECTS[OutboxEffect.SUBSCRIPTION_WELCOME_EMAIL].run(WELCOME)
 
     async def test_a_payload_that_does_not_match_its_effect_is_refused(
         self, users: MagicMock, send_email: AsyncMock
     ) -> None:
         with pytest.raises(ValueError, match="subscription_id"):
-            await EFFECTS[OutboxEffect.SUBSCRIPTION_WELCOME_EMAIL]({"user_id": USER_ID})
+            await EFFECTS[OutboxEffect.SUBSCRIPTION_WELCOME_EMAIL].run({"user_id": USER_ID})
 
         send_email.assert_not_awaited()
 
@@ -99,7 +100,7 @@ class TestTheWelcomeEmail:
         """A row written by the previous release waits in the outbox across a deploy."""
         users.get.return_value = MagicMock(email="payer@example.com", name="P")
 
-        await EFFECTS[OutboxEffect.SUBSCRIPTION_WELCOME_EMAIL](
+        await EFFECTS[OutboxEffect.SUBSCRIPTION_WELCOME_EMAIL].run(
             {"user_id": USER_ID, "dodo_subscription_id": "sub_1"}
         )
 
@@ -111,8 +112,8 @@ async def test_an_effect_is_paired_with_a_run_fed_the_stored_payload_validated_i
 ):
     run = AsyncMock()
 
-    effect, validated = _effect(ProviderAccountRevoke, run)
-    await validated({"connected_account_id": "ca_1"})
+    effect, paired = _effect(ProviderAccountRevoke, run, NotRecorded("a test effect"))
+    await paired.run({"connected_account_id": "ca_1"})
 
     assert effect is OutboxEffect.PROVIDER_ACCOUNT_REVOKE
     run.assert_awaited_once_with(ProviderAccountRevoke(connected_account_id="ca_1"))
@@ -135,7 +136,7 @@ async def test_an_owed_email_reaches_the_provider_as_it_was_written() -> None:
         patch(f"{EFFECTS_MODULE}.capture") as captured,
     ):
         provider.return_value.send = AsyncMock()
-        await EFFECTS[OutboxEffect.EMAIL](stored)
+        await EFFECTS[OutboxEffect.EMAIL].run(stored)
 
     provider.return_value.send.assert_awaited_once_with(message)
     captured.assert_not_called()
@@ -164,7 +165,7 @@ async def test_an_email_to_a_user_is_counted_only_when_the_provider_took_it(
         provider.return_value.send = AsyncMock(side_effect=[taken])
         failed = isinstance(taken, RuntimeError)
         with pytest.raises(RuntimeError, match="busy") if failed else nullcontext():
-            await EFFECTS[OutboxEffect.EMAIL](email.model_dump(mode="json"))
+            await EFFECTS[OutboxEffect.EMAIL].run(email.model_dump(mode="json"))
 
     assert captured.call_args_list == (
         [
@@ -208,7 +209,9 @@ async def test_a_development_instance_emails_only_the_addresses_it_was_given(
         patch(f"{EFFECTS_MODULE}.settings", development),
     ):
         provider.return_value.send = AsyncMock()
-        await EFFECTS[OutboxEffect.EMAIL](OutboundEmail(message=message).model_dump(mode="json"))
+        await EFFECTS[OutboxEffect.EMAIL].run(
+            OutboundEmail(message=message).model_dump(mode="json")
+        )
 
     assert provider.return_value.send.await_count == int(sent)
 
@@ -241,7 +244,7 @@ async def test_only_a_real_account_still_to_be_erased_is_told_so(
     ):
         provider.return_value.send = AsyncMock()
         deletions.is_request = AsyncMock(return_value=stands)
-        await EFFECTS[OutboxEffect.ACCOUNT_DELETION_EMAIL](owed.model_dump(mode="json"))
+        await EFFECTS[OutboxEffect.ACCOUNT_DELETION_EMAIL].run(owed.model_dump(mode="json"))
 
     deletions.is_request.assert_awaited_once_with(USER_ID, asked)
     assert provider.return_value.send.await_args_list == [call(message)] * sent

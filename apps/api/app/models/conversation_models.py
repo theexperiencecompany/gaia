@@ -80,6 +80,19 @@ class ConversationUpdate(BaseModel):
     is_unread: bool | None = None
 
 
+class ChatListed(BaseModel):
+    """A chat as GAIA lists it to open one: what it is called, where it is, and how much is in it."""
+
+    conversation_id: str
+    description: str
+    source: ConversationSource
+    system_purpose: str | None = None
+    todo_id: str | None = None
+    workflow_id: str | None = None
+    activity_at: datetime | None = None
+    log_head: int | None = None
+
+
 class ConversationSummary(ResponseModel, SystemPurposed):
     """The projected conversation-list row — every field the web list consumes,
     without the heavy ``messages`` array."""

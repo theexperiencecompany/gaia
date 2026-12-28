@@ -22,6 +22,7 @@ import pytest
 import uvicorn
 
 from app.constants.notifications import TELL_TASK
+from app.constants.timeline import Kind
 from app.core.app_factory import create_app
 from app.core.provider_registration import boot_process
 from app.db.rabbitmq import declare_outbound_topology_on_startup
@@ -29,6 +30,7 @@ from app.db.redis import redis_cache
 from app.services.browser import sandbox_runner
 from app.services.conversation.composition import build_runtime_ports
 from app.services.conversation.runtime import install_runtime_ports
+from app.services.timeline.job import Work
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.task_envelope import arq_task
 from app.workers.tasks.tell_tasks import tell_user_job
@@ -45,12 +47,15 @@ async def start_app_services() -> None:
     pytest.MonkeyPatch().setattr(sandbox_runner, "acquire_sandbox", acquire_host_sandbox)
 
 
+_TOLD = Work(Kind.RESULT_TOLD, proof=(Kind.MESSAGE_SENT, Kind.NOTIFICATION_SENT))
+
+
 @asynccontextmanager
 async def _api_lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     await start_app_services()
     # Only the job that writes and sends a message the chat shows: the app's own worker also runs every cron.
     worker = Worker(
-        functions=[func(arq_task(tell_user_job), name=TELL_TASK)],
+        functions=[func(arq_task(tell_user_job, timeline=_TOLD), name=TELL_TASK)],
         redis_pool=await RedisPoolManager.get_pool(),
         handle_signals=False,
         poll_delay=0.1,
