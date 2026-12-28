@@ -492,10 +492,7 @@ async def _begin_run(
     A trigger run opens its window, then meets the cost wall, so a walled run still
     counts as its window's one run. A walled scheduled run waits for the wall to lift
     and keeps its held wake-ups; one that runs answers every wake-up held for it.
-    A hidden todo spends nothing of the user's, so no wall stops it and none is told of.
     """
-    if doc.hidden:
-        return None
     if origin is not None:
         log.set(trigger_events=1 + len(coalesced))
         await open_trigger_window(trigger_window(doc))
@@ -518,10 +515,12 @@ async def _wait_out_the_wall(
     """Move a walled scheduled run to when the wall lifts, spread per todo; a recurring one to its next run.
 
     The user hears it once per window, not once per todo: the notice is keyed on the reset.
+    A hidden todo waits without a word.
     """
     if walled.reset_time is None:
         raise ValueError(f"the cost wall refused todo {doc.id} without naming when it lifts")
-    await notify_tracked_todos_paused(doc.user_id, walled.reset_time, user_tz)
+    if not doc.hidden:
+        await notify_tracked_todos_paused(doc.user_id, walled.reset_time, user_tz)
     await _advance_schedule(
         doc, user_tz.value, one_time_rerun_at=walled.reset_time + spread_offset(doc.id)
     )

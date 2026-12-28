@@ -471,35 +471,33 @@ async def test_a_turn_the_budget_wall_stopped_calls_no_model_and_counts_no_step(
     assert mw._start_ts == {}
 
 
-@pytest.mark.parametrize(("job", "spends_allowance"), [("chat", True), ("day_review", False)])
-async def test_the_wall_is_checked_against_the_callers_user_plan_and_request_tree(
-    job: str, spends_allowance: bool
-) -> None:
+async def test_the_wall_is_checked_against_the_callers_user_plan_and_request_tree() -> None:
     # Every argument comes off the run's configurable. Reading the wrong bag
     # checks a budget that belongs to nobody, and the wall silently stops
     # binding for the user who is actually spending.
     seen: list[tuple[Any, ...]] = []
 
-    async def spy(*args: Any, spends_allowance: bool) -> BudgetCheck:
-        seen.append((*args, spends_allowance))
+    async def spy(*args: Any) -> BudgetCheck:
+        seen.append(args)
         return BudgetCheck(None, None, None)
 
-    run = {
-        "thread_id": "conv-1",
-        "user_id": USER_ID,
-        "plan_type": "pro",
-        "root_request_id": "req-9",
-        "job": job,
+    config = {
+        "configurable": {
+            "thread_id": "conv-1",
+            "user_id": USER_ID,
+            "plan_type": "pro",
+            "root_request_id": "req-9",
+        }
     }
     mw = LLMAccountingMiddleware(agent_name="a")
     _captured, handler = _recording_handler()
     with (
-        patch.object(accounting, "current_run_config", lambda: {"configurable": run}),
+        patch.object(accounting, "current_run_config", lambda: config),
         patch.object(accounting, "get_budget_stop_reason", spy),
     ):
         await mw.awrap_model_call(_model_request(), handler)
 
-    assert seen == [(USER_ID, PlanType.PRO, "req-9", spends_allowance)]
+    assert seen == [(USER_ID, PlanType.PRO, "req-9")]
 
 
 async def test_a_budget_check_failure_fails_open_and_still_runs_the_model() -> None:
@@ -871,16 +869,19 @@ def test_the_serving_model_is_the_fallback_only_when_one_answered(
 
 
 @pytest.mark.parametrize(
-    ("fraction", "expected"),
+    ("fraction", "job", "expected"),
     [
-        (PRO_MONTHLY_BUDGET_HEADS_UP_FRACTION, [f"notify_monthly_heads_up_once:{USER_ID}"]),
-        (PRO_MONTHLY_BUDGET_HEADS_UP_FRACTION - 0.01, []),
+        (PRO_MONTHLY_BUDGET_HEADS_UP_FRACTION, "chat", [f"notify_monthly_heads_up_once:{USER_ID}"]),
+        (PRO_MONTHLY_BUDGET_HEADS_UP_FRACTION - 0.01, "chat", []),
+        # The user's own next call sends it; the hidden review never does.
+        (PRO_MONTHLY_BUDGET_HEADS_UP_FRACTION, "day_review", []),
     ],
 )
 async def test_a_pro_call_in_the_monthly_heads_up_band_sends_the_heads_up(
-    fraction: float, expected: list[str]
+    fraction: float, job: str, expected: list[str]
 ) -> None:
     check = BudgetCheck(None, 0.0, PlanType.PRO, PRO_MONTHLY_COST_BUDGET_USD * fraction)
+    run = {"configurable": {**CONFIG["configurable"], "job": job}}
     spawned: list[str] = []
 
     def _spawn(coro: Any) -> None:
@@ -889,7 +890,7 @@ async def test_a_pro_call_in_the_monthly_heads_up_band_sends_the_heads_up(
 
     _, handler = _recording_handler()
     with (
-        patch.object(accounting, "current_run_config", lambda: CONFIG),
+        patch.object(accounting, "current_run_config", lambda: run),
         patch.object(accounting, "get_budget_stop_reason", AsyncMock(return_value=check)),
         patch.object(accounting, "spawn_background_task", _spawn),
     ):

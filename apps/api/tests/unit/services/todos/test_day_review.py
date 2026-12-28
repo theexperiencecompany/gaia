@@ -10,6 +10,8 @@ from langchain_core.runnables import RunnableConfig
 import pytest
 
 from app.agents.tools.day_review_tools import wake_chat
+from app.api.v1.middleware.tiered_rate_limiter import CostBudgetExceededException
+from app.config.rate_limits import PRIMARY_METERED_FEATURE
 from app.constants.agents import AgentTag
 from app.constants.todos import (
     DAY_REVIEW_RECURRENCE,
@@ -140,8 +142,10 @@ class TestWakingTheChat:
             patch.object(day_review_tasks, "require_owner", AsyncMock(return_value="owner")),
             patch.object(day_review_tasks, "capture"),
             patch.object(day_review_tasks, "is_paid", AsyncMock(return_value=True)) as paid,
+            patch.object(day_review_tasks, "enforce_cost_budget", AsyncMock()) as budget,
         ):
             deliver.paid = paid
+            deliver.budget = budget
             yield deliver
 
     async def test_a_plan_that_ended_overnight_wakes_nothing(self, deliver: AsyncMock) -> None:
@@ -149,6 +153,18 @@ class TestWakingTheChat:
 
         assert await wake_reviewed_chat({}, USER_ID, "c1", NOTE) == "not_woken:c1 (unpaid)"
         deliver.assert_not_awaited()
+
+    async def test_a_spent_allowance_leaves_the_chat_asleep_and_free_to_wake_later(
+        self, deliver: AsyncMock
+    ) -> None:
+        deliver.budget.side_effect = CostBudgetExceededException(
+            feature=PRIMARY_METERED_FEATURE, current_plan="pro"
+        )
+        assert await wake_reviewed_chat({}, USER_ID, "c1", NOTE) == "not_woken:c1 (allowance_spent)"
+        deliver.assert_not_awaited()
+
+        deliver.budget.side_effect = None
+        assert await wake_reviewed_chat({}, USER_ID, "c1", NOTE) == "woken:c1"
 
     async def test_the_chat_gets_the_note_and_is_told_to_check_first(
         self, deliver: AsyncMock

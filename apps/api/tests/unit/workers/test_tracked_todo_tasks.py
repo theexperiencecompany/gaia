@@ -1416,19 +1416,22 @@ class TestTriggeredExecutionGating:
         self.repo = repo
         return budget, via_agent
 
-    async def test_a_hidden_todo_runs_past_the_users_wall_and_tells_them_nothing(
+    async def test_a_hidden_todo_waits_out_the_users_wall_and_tells_them_nothing(
         self, activity: AsyncMock
     ):
         ref = ExternalRef(source=ExternalRefSource.DAY_REVIEW, id="own_day")
         notify = AsyncMock()
 
-        budget, via_agent = await self._run(
-            None, AsyncMock(side_effect=_monthly_wall()), doc=_doc(external_ref=ref), notify=notify
+        woke = _doc(recurrence="0 3 * * *", external_ref=ref)
+        _, via_agent = await self._run(
+            None, AsyncMock(side_effect=_monthly_wall()), doc=woke, notify=notify
         )
 
-        via_agent.assert_awaited_once()
-        budget.assert_not_awaited()
+        assert self.result == "walled:d7071d09ca908f903e13d1b4"
+        via_agent.assert_not_awaited()
         notify.assert_not_awaited()
+        ((_, payload),) = _schedule_writes(self.repo)
+        assert payload["scheduled_at"] > datetime.now(UTC)
 
     async def test_a_triggered_run_the_monthly_wall_stops_skips_cleanly_naming_the_reset(
         self, activity: AsyncMock

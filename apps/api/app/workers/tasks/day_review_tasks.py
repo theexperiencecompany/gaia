@@ -2,7 +2,10 @@
 
 from app.agents.core.background.executor_runner import deliver_to_executor
 from app.agents.prompts.day_review_prompts import LOOKING_BACK_TASK
+from app.api.v1.middleware.tiered_rate_limiter import CostBudgetExceededException
+from app.config.rate_limits import PRIMARY_METERED_FEATURE
 from app.constants.agents import AgentTag
+from app.decorators import enforce_cost_budget
 from app.decorators.entitlements import is_paid
 from app.services.analytics_service import capture
 from app.services.todos.day_review import mark_woken, provision_day_review, wake_refusal
@@ -25,7 +28,8 @@ async def wake_reviewed_chat(
     """Hand the review's message to the chat's executor, at most once.
 
     The chat is marked before the hand over: a job run again finds it woken and does nothing,
-    since a wake lost to a crash costs less than the same work done twice.
+    since a wake lost to a crash costs less than the same work done twice. With the allowance
+    spent it stays asleep, or its only words would be about a limit nobody there ran into.
     """
     if not await is_paid(user_id):
         log.set_ns("day_review", operation="wake", outcome="skipped_unpaid")
@@ -33,6 +37,11 @@ async def wake_reviewed_chat(
     if refusal := await wake_refusal(user_id, conversation_id):
         log.set_ns("day_review", operation="wake", outcome=refusal.name.lower())
         return f"not_woken:{conversation_id} ({refusal.name.lower()})"
+    try:
+        await enforce_cost_budget(user_id, feature_key=PRIMARY_METERED_FEATURE)
+    except CostBudgetExceededException:
+        log.set_ns("day_review", operation="wake", outcome="allowance_spent")
+        return f"not_woken:{conversation_id} (allowance_spent)"
     await mark_woken(user_id, conversation_id)
     await deliver_to_executor(
         conversation_id,

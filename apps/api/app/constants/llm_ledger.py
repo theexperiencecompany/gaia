@@ -42,8 +42,8 @@ OWNERLESS_JOBS: Final[frozenset[LlmJob]] = frozenset(
     {LlmJob.INDEXING, LlmJob.SEARCH, LlmJob.APP_SETUP}
 )
 
-#: Work the user never asked for and cannot see: we pay for it, and their limits never stop it.
-UNBILLED_JOBS: Final[frozenset[LlmJob]] = frozenset({LlmJob.DAY_REVIEW})
+#: Work the user is never told of: it spends their allowance, but sends no notice about it.
+UNSEEN_JOBS: Final[frozenset[LlmJob]] = frozenset({LlmJob.DAY_REVIEW})
 
 
 class LlmStep(StrEnum):

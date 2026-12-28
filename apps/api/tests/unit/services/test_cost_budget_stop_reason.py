@@ -239,15 +239,6 @@ class TestRequestCeiling:
         assert check.wall is BudgetWall.TASK_SIZE
         assert check.spent_usd == pytest.approx(0.01)
 
-    async def test_a_run_we_pay_for_meets_only_the_ceiling(self) -> None:
-        await _spend(get_daily_cost_budget_usd(PlanType.PRO))
-        ours = await get_budget_stop_reason(USER, PlanType.PRO, REQUEST, spends_allowance=False)
-        assert ours == BudgetCheck(None, None, PlanType.PRO)
-
-        await _burn_tokens(get_per_request_token_ceiling(PlanType.PRO))
-        ours = await get_budget_stop_reason(USER, PlanType.PRO, REQUEST, spends_allowance=False)
-        assert ours == BudgetCheck(BudgetWall.TASK_SIZE, None, PlanType.PRO)
-
     async def test_lets_a_run_through_one_token_short_of_the_ceiling(self) -> None:
         await _burn_tokens(get_per_request_token_ceiling(PlanType.FREE) - 1)
 
