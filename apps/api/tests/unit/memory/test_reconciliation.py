@@ -5,6 +5,7 @@ the similarity banding, exact-duplicate collapse and candidate liveness
 filtering under test are real.
 """
 
+import dataclasses
 from datetime import UTC, date, datetime, timedelta
 from typing import Never
 from unittest.mock import AsyncMock, patch
@@ -441,6 +442,53 @@ class TestDropRepeats:
 
         assert len(kept) == 2
         assert judge.await_count == asked
+
+    async def test_facts_exactly_at_the_floor_are_judged(self) -> None:
+        judge = _verdicts((ReconcileOutcome.DUPLICATE, "0"))
+        model = dataclasses.replace(active_model(), same_item_similarity=1.0)
+        with (
+            patch.object(reconciliation, "reconcile_facts", judge),
+            patch.object(reconciliation, "active_model", return_value=model),
+        ):
+            kept, _ = await reconciliation.drop_repeats(
+                USER, [make_fact("one"), make_fact("two")], [[1.0, 0.0], [1.0, 0.0]]
+            )
+
+        assert [fact.content for fact in kept] == ["one"]
+
+    async def test_a_lasting_repeat_makes_the_first_telling_last_through_a_dropped_one(
+        self,
+    ) -> None:
+        passing = {"shelf_life": MemoryShelfLife.STATE}
+        facts = [
+            make_fact("one").model_copy(update=passing),
+            make_fact("two").model_copy(update=passing),
+            make_fact("three"),
+            make_fact("other").model_copy(update=passing),
+            make_fact("four").model_copy(update=passing),
+        ]
+        judge = _verdicts(
+            (ReconcileOutcome.DUPLICATE, "0"),
+            (ReconcileOutcome.DUPLICATE, "1"),
+            (ReconcileOutcome.NEW, None),
+            (ReconcileOutcome.DUPLICATE, "0"),
+        )
+        with patch.object(reconciliation, "reconcile_facts", judge):
+            kept, _ = await reconciliation.drop_repeats(USER, facts, [[1.0, 0.0]] * 5)
+
+        assert [(fact.content, fact.shelf_life) for fact in kept] == [
+            ("one", MemoryShelfLife.DURABLE),
+            ("other", MemoryShelfLife.STATE),
+        ]
+
+    async def test_a_missing_verdict_is_an_error_not_a_guess(self) -> None:
+        with (
+            patch.object(reconciliation, "reconcile_facts", _verdicts()),
+            pytest.raises(ValueError, match="zip"),
+        ):
+            await reconciliation.drop_repeats(
+                USER, [make_fact("one"), make_fact("two")], [[1.0, 0.0]] * 2
+            )
 
     @pytest.mark.parametrize("count", [0, 1])
     async def test_a_lone_fact_has_nothing_to_repeat(self, count: int) -> None:

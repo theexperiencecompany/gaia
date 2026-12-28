@@ -274,6 +274,10 @@ async def test_several_queries_share_one_tuned_connection_and_keep_their_order()
     assert found == [[(first, 0.9)], [(second, 0.8)]]
     tune, *searches = executed(session)
     assert "set_config" in _sql(tune)[0]
+    one = new_session(MagicMock(), rows())
+    with patched_session(_SESSION, one):
+        await memory_vectors.nearest_memories(USER, MODEL, QUERY, 4)
+    assert _sql(searches[0]) == _sql(executed(one)[1])
     assert [(_sql(search)[1]["param_2"], _sql(search)[1]["param_3"]) for search in searches] == [
         (QUERY, 4),
         ([9.0, 9.0], 4),

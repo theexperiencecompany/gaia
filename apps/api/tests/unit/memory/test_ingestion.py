@@ -50,6 +50,7 @@ from app.db.vector import memory_chats, memory_vectors
 from app.embeddings.engine import active_model
 from app.memory import cap_counter, ingestion, pg_store, vector_index
 from app.memory.categories import clamp_category_path
+from app.memory.extraction import ExtractionContext
 from app.memory.ingestion import (
     RetainOptions,
     RetainResult,
@@ -2531,27 +2532,59 @@ async def test_parts_read_apart_are_saved_together_without_their_repeats(
         "part one": make_fact("lives in Alfama"),
         "part two": make_fact("has a home in Alfama"),
     }
-    alone: list[list[str]] = []
+    read_alone: list[tuple[list[str], str, str]] = []
 
     async def read(
-        transcript: list[dict[str, str]], *, user_id: str, context: object
+        transcript: list[dict[str, str]], *, user_id: str, context: ExtractionContext
     ) -> ExtractedMemoryBatch:
-        alone.append([message["content"] for message in transcript])
-        return ExtractedMemoryBatch(facts=[facts[transcript[0]["content"]]])
+        said = [message["content"] for message in transcript]
+        read_alone.append((said, user_id, context.user_name))
+        return ExtractedMemoryBatch(facts=[facts[said[0]]])
 
     boundaries.extract_memories.side_effect = read
+    boundaries.embed_batch.side_effect = [[[1.0], [2.0]]]
     boundaries.reconcile.side_effect = lambda _user, kept, vectors, **_: [
         make_reconciled(fact, embedding=vector) for fact, vector in zip(kept, vectors, strict=True)
     ]
     drop_repeats = AsyncMock(return_value=([facts["part one"]], [[1.0]]))
     with patch.object(ingestion, "drop_repeats", drop_repeats):
-        result = await retain(
-            USER,
-            [{"role": "user", "content": part} for part in facts],
-            source_type=MemorySourceType.MANUAL,
-            read_apart=True,
-        )
+        async with captured_wide_event() as event:
+            result = await retain(
+                USER,
+                [{"role": "user", "content": part} for part in facts],
+                source_type=MemorySourceType.MANUAL,
+                user_name="Maya",
+                read_apart=True,
+            )
 
-    assert alone == [["part one"], ["part two"]]
-    assert last_await(drop_repeats).args[:2] == (USER, list(facts.values()))
+    assert read_alone == [(["part one"], USER, "Maya"), (["part two"], USER, "Maya")]
+    assert last_await(drop_repeats).args == (USER, list(facts.values()), [[1.0], [2.0]])
     assert (result.facts_extracted, result.new, result.duplicates) == (2, 1, 1)
+    assert "repeats_ms" in event["memory"]["timings"]
+
+
+async def test_what_each_part_yields_is_joined_in_order(boundaries: Boundaries) -> None:
+    boundaries.extract_memories.side_effect = [
+        ExtractedMemoryBatch(
+            facts=[make_fact(f"fact {part}")],
+            episode_entries=[f"entry {part}"],
+            agenda_updates=[AgendaUpdate(item=f"item {part}", resolved=False)],
+        )
+        for part in ("one", "two")
+    ]
+
+    joined = await ingestion._read(
+        USER, [{"content": "a"}, {"content": "b"}], MagicMock(), apart=True
+    )
+
+    assert [fact.content for fact in joined.facts] == ["fact one", "fact two"]
+    assert joined.episode_entries == ["entry one", "entry two"]
+    assert [update.item for update in joined.agenda_updates] == ["item one", "item two"]
+
+
+async def test_a_conversation_is_read_whole(boundaries: Boundaries) -> None:
+    messages = [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello"}]
+    await retain(USER, messages, source_type=MemorySourceType.CONVERSATION)
+
+    call = last_await(boundaries.extract_memories)
+    assert (call.args, call.kwargs["user_id"]) == ((messages,), USER)

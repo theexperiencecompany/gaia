@@ -24,6 +24,9 @@ function importedLabel({ added, updated }: MemoryImportResponse): string {
 
 const HTTP_UNAUTHORIZED = 401;
 
+/** One toast for every import, so trying again replaces the failure it answers. */
+const TOAST_ID = "memory-import";
+
 /** Asking again gets the same answer: the result has expired, or the plan or the session has. */
 const isFinal = (error: unknown) =>
   isNotFound(error) ||
@@ -46,8 +49,10 @@ async function importEnd(importId: string): Promise<MemoryImportResponse> {
 
 interface MemoryImportState {
   isImporting: boolean;
-  /** Goes up each time an import has changed the memories. */
+  /** Goes up each time an import has worked. */
   importsDone: number;
+  /** Goes up each time one has ended: a failed import may have saved some memories. */
+  importsEnded: number;
   start: (request: ImportMemoriesRequest) => Promise<void>;
 }
 
@@ -57,12 +62,17 @@ export const useMemoryImport = create<MemoryImportState>()(
     (set, get) => ({
       isImporting: false,
       importsDone: 0,
+      importsEnded: 0,
       start: async (request) => {
         if (get().isImporting) return;
         set({ isImporting: true }, false, "memoryImport/start");
-        const id = toast.loading("Importing your memories…");
+        const id = toast.loading("Importing your memories…", { id: TOAST_ID });
         const fail = (description: string | undefined) => {
-          set({ isImporting: false }, false, "memoryImport/failed");
+          set(
+            { isImporting: false, importsEnded: get().importsEnded + 1 },
+            false,
+            "memoryImport/failed",
+          );
           toast.error("Couldn't import your memories", {
             id,
             description,
@@ -82,7 +92,11 @@ export const useMemoryImport = create<MemoryImportState>()(
             return;
           }
           set(
-            { isImporting: false, importsDone: get().importsDone + 1 },
+            {
+              isImporting: false,
+              importsDone: get().importsDone + 1,
+              importsEnded: get().importsEnded + 1,
+            },
             false,
             "memoryImport/done",
           );

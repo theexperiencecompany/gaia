@@ -22,6 +22,7 @@ from app.constants.memory import (
     RECONCILE_CANDIDATES,
     REPEAT_CANDIDATES,
     EmbeddingModel,
+    MemoryShelfLife,
     ReconcileOutcome,
 )
 from app.db.tables.memory import MemoryRecord
@@ -51,14 +52,14 @@ class ReconciledFact:
 async def drop_repeats(
     user_id: str, facts: list[ExtractedFact], embeddings: list[list[float]]
 ) -> tuple[list[ExtractedFact], list[list[float]]]:
-    """Keep the first of the facts that say the same thing.
+    """Keep the first of the facts that say the same thing, for as long as any of them lasts.
 
     For facts extracted apart: neither the extractor nor the store has seen them side by side.
     Only a repeat goes. One list has no newer half, so a fact it "updates" is another fact.
     """
     if len(facts) < 2:
         return facts, embeddings
-    vectors = np.asarray(embeddings, dtype=np.float32)
+    vectors = np.asarray(embeddings)
     vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)
     similarities = vectors @ vectors.T
 
@@ -83,14 +84,20 @@ async def drop_repeats(
         return facts, embeddings
 
     batch = await reconcile_facts(pairs, user_id=user_id)
-    repeats = {
-        index
-        for index, (_, earlier), decision in zip(asked, pairs, batch.decisions, strict=True)
-        if decision.decision is ReconcileOutcome.DUPLICATE
-        and decision.target_memory_id in {one.id for one in earlier}
-    }
-    kept = [index for index in range(len(facts)) if index not in repeats]
-    return [facts[index] for index in kept], [embeddings[index] for index in kept]
+    kept = dict(enumerate(facts))
+    said_by: dict[int, int] = {}
+    for index, (fact, earlier), decision in zip(asked, pairs, batch.decisions, strict=True):
+        target = decision.target_memory_id
+        if decision.decision is not ReconcileOutcome.DUPLICATE or target not in {
+            one.id for one in earlier
+        }:
+            continue
+        first = said_by.get(int(target), int(target))
+        said_by[index] = first
+        del kept[index]
+        if fact.shelf_life is MemoryShelfLife.DURABLE:
+            kept[first] = kept[first].model_copy(update={"shelf_life": fact.shelf_life})
+    return list(kept.values()), [embeddings[index] for index in kept]
 
 
 async def reconcile(

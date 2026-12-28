@@ -443,7 +443,7 @@ async def retain(
         extraction_hints=options.get("extraction_hints"),
         current_date=local_now,
     )
-    read_apart = options.get("read_apart", False)
+    read_apart = bool(options.get("read_apart"))
     batch = await _read(user_id, messages, extraction_context, apart=read_apart)
     timings["extract_ms"] = _elapsed_ms(stage)
 

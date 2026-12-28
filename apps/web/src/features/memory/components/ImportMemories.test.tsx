@@ -11,14 +11,14 @@ import { useMemoryImport } from "@/features/memory/stores/memoryImportStore";
 import { api } from "@/lib/api/typed";
 import { toast } from "@/lib/toast";
 
-const TOAST_ID = vi.hoisted(() => "import-toast");
+const TOAST_ID = "memory-import";
 
 vi.mock("@/lib/toast", () => ({
   toast: {
     error: vi.fn(),
     success: vi.fn(),
     info: vi.fn(),
-    loading: vi.fn(() => TOAST_ID),
+    loading: vi.fn((_title: string, options: { id: string }) => options.id),
   },
 }));
 
@@ -57,7 +57,11 @@ async function importList() {
 describe("importing memories", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    useMemoryImport.setState({ isImporting: false, importsDone: 0 });
+    useMemoryImport.setState({
+      isImporting: false,
+      importsDone: 0,
+      importsEnded: 0,
+    });
     progress = { status: "running" };
     vi.mocked(api.get).mockImplementation(async (path) => answer(path));
     vi.mocked(api.post).mockResolvedValue({
@@ -89,7 +93,9 @@ describe("importing memories", () => {
     await importList();
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(toast.loading).toHaveBeenCalledWith("Importing your memories…");
+    expect(toast.loading).toHaveBeenCalledWith("Importing your memories…", {
+      id: TOAST_ID,
+    });
     expect(api.post).toHaveBeenCalledWith("/api/v1/memory/import", {
       body: { source: "other", content: LIST },
       silent: true,
@@ -125,11 +131,14 @@ describe("importing memories", () => {
   it("keeps the list when the import fails, and tries it again from the toast", async () => {
     renderWithQueryClient(<MemoryManagement />);
     await importList();
+    const before = treeReads();
 
     progress = { status: "failed" };
     await act(() => vi.advanceTimersByTimeAsync(3_000));
 
     expect(toast.error).toHaveBeenCalledTimes(1);
+    // It may have saved some before it failed.
+    expect(treeReads()).toBe(before + 1);
     fireEvent.click(screen.getByRole("button", { name: "Import memories" }));
     expect((await pastedList()).value).toBe(LIST);
     expect(
