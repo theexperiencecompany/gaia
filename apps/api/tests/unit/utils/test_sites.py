@@ -68,3 +68,8 @@ def test_registrable_domain_is_one_label_under_the_public_suffix(
     host: str, domain: str | None
 ) -> None:
     assert registrable_domain(host) == domain
+
+
+def test_a_hosting_platforms_own_domain_is_read_past_its_tenants() -> None:
+    assert registrable_domain("ada.github.io", private_suffixes=False) == "github.io"
+    assert registrable_domain("shop.example.co.uk", private_suffixes=False) == "example.co.uk"

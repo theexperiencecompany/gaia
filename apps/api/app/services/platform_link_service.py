@@ -390,9 +390,7 @@ async def start_platform_connect(
         return InitiatePlatformConnectResponse(
             auth_url=None,
             auth_type="manual",
-            instructions=(
-                f"Open Telegram and message @{bot_username} with /auth to link your account."
-            ),
+            instructions=(f"Send /auth to @{bot_username} on Telegram."),
             action_link=f"https://t.me/{bot_username}",
         )
 
@@ -403,7 +401,9 @@ async def start_platform_connect(
             auth_url=None,
             auth_type="manual",
             instructions=(
-                "Open WhatsApp and send /auth to the GAIA WhatsApp number to link your account."
+                f"Send /auth to +{whatsapp_number} on WhatsApp."
+                if whatsapp_number
+                else "Send /auth to the GAIA number on WhatsApp."
             ),
             action_link=f"https://wa.me/{whatsapp_number}" if whatsapp_number else None,
         )

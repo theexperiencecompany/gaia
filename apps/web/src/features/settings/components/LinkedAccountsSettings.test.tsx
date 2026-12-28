@@ -192,6 +192,127 @@ describe("LinkedAccountsSettings", () => {
     expect(screen.queryByRole("button", { name: "Connect Slack" })).toBeNull();
   });
 
+  describe("connecting from a phone", () => {
+    const CODE_LINK = "https://t.me/heygaia_bot?start=CODE123";
+    const CONNECT = {
+      telegram: {
+        auth_type: "manual",
+        instructions: "Open Telegram and message @heygaia_bot with /auth.",
+        action_link: "https://t.me/heygaia_bot",
+      },
+      imessage: {
+        auth_type: "manual",
+        instructions: "Text /auth",
+        action_link: "https://photon.example/redirect",
+        contact_number: "+15551234567",
+      },
+    };
+    const CODE = {
+      code: "CODE123",
+      expires_in: 1800,
+      handoff_text: "Hey GAIA #CODE123",
+      links: { telegram: CODE_LINK },
+    };
+
+    /** What the server answers: the connect step, then the one-tap code. */
+    function answer(platform: keyof typeof CONNECT, code: () => unknown) {
+      vi.mocked(api.post).mockImplementation(async (path) =>
+        path === "/api/v1/platform-links/code" ? code() : CONNECT[platform],
+      );
+    }
+
+    const qrValue = (name: string) =>
+      screen.getByRole("img", { name }).dataset.value;
+
+    beforeEach(() => mockLinked());
+
+    it("shows a code to scan and the same link to open here, and closes once the link lands", async () => {
+      answer("telegram", () => CODE);
+      render();
+      const row = await findPlatformRow("Telegram");
+      fireEvent.click(row.getByRole("button", { name: "Connect Telegram" }));
+
+      const link = await screen.findByRole<HTMLAnchorElement>("link", {
+        name: "Open Telegram",
+      });
+      expect(link.href).toBe(CODE_LINK);
+      expect(qrValue("QR code to connect Telegram")).toBe(CODE_LINK);
+      expect(api.post).toHaveBeenCalledWith("/api/v1/platform-links/code", {
+        query: { origin: "settings" },
+        silent: true,
+      });
+
+      mockLinked("telegram");
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), {
+        timeout: 4000,
+      });
+      expect(toast.success).toHaveBeenCalledWith("Telegram connected");
+      expect(
+        screen.getByRole("button", { name: "More for Telegram" }),
+      ).toBeTruthy();
+    });
+
+    it("falls back to the plain chat and /auth when no code can be made", async () => {
+      answer("telegram", () => {
+        throw new Error("redis down");
+      });
+      render();
+      const row = await findPlatformRow("Telegram");
+      fireEvent.click(row.getByRole("button", { name: "Connect Telegram" }));
+
+      const link = await screen.findByRole<HTMLAnchorElement>("link", {
+        name: "Open Telegram",
+      });
+      expect(link.href).toBe(CONNECT.telegram.action_link);
+      expect(screen.getByText("Open it, then send /auth.")).toBeTruthy();
+    });
+
+    it("drops a code that expired and could not be renewed", async () => {
+      let mints = 0;
+      answer("telegram", () => {
+        mints += 1;
+        if (mints > 1) throw new Error("rate limited");
+        return { ...CODE, expires_in: 1 };
+      });
+      render();
+      const row = await findPlatformRow("Telegram");
+      fireEvent.click(row.getByRole("button", { name: "Connect Telegram" }));
+      const link = () =>
+        screen.getByRole<HTMLAnchorElement>("link", {
+          name: "Open Telegram",
+        }).href;
+
+      await waitFor(() => expect(link()).toBe(CODE_LINK));
+      await waitFor(() => expect(link()).toBe(CONNECT.telegram.action_link), {
+        timeout: 4000,
+      });
+    });
+
+    it("puts the registered iMessage number and the code in one scan, and /auth for typing", async () => {
+      answer("imessage", () => CODE);
+      render();
+      const row = await findPlatformRow("iMessage");
+      fireEvent.click(row.getByRole("button", { name: "Connect iMessage" }));
+      fireEvent.change(await screen.findByPlaceholderText("+15551234567"), {
+        target: { value: "+15559999999" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+      const link = await screen.findByRole<HTMLAnchorElement>("link", {
+        name: "Open in Messages",
+      });
+      await waitFor(() =>
+        expect(qrValue("QR code to text GAIA on iMessage")).toBe(
+          "SMSTO:+15551234567:Hey GAIA #CODE123",
+        ),
+      );
+      expect(link.getAttribute("href")).toBe(
+        "sms:+15551234567&body=Hey%20GAIA%20%23CODE123",
+      );
+      expect(screen.getByText("/auth")).toBeTruthy();
+    });
+  });
+
   describe("open chat", () => {
     it.each([
       ["telegram", "Telegram"],
