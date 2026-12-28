@@ -45,7 +45,7 @@ from app.services.turn_timings import (
     render_reports,
     turn_step,
 )
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from app.utils.errors import (
     ConversationAlreadyExistsError,
     ConversationEntryNotFoundError,
@@ -208,7 +208,9 @@ async def submit_message(
         return sent.accepted
     if created:
         spawn_background_task(
-            title_conversation(conversation_id, user, sent.message), name=_TITLE_TASK_NAME
+            title_conversation(conversation_id, user, sent.message),
+            name=_TITLE_TASK_NAME,
+            if_cut=IfCut.LOST,
         )
     capture(
         UserId(user.user_id),

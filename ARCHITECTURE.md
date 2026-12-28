@@ -118,7 +118,13 @@ Two servers overlap on every deploy: the new one is healthy before the old one i
 - **A job that only waits** (a workflow fire waiting for its run) hands its wait on at once: `await_outcome_here`.
 - **Past the deadline** what is left is cut off and continues the same way: a run from its last finished step (a proxied call it had sent is answered from its claim, never sent twice), a reply by the next server's sweep, a queue job by ARQ's retry. A background subagent reports to the executor that it was cut off.
 
-New long-running work must do one of these on `shutdown_requested()`; work that does neither is lost at the deadline.
+**A crash takes the same path.** A killed server hands nothing on, so an executor run writes down how to continue it before its first step (`run_recovery.py`). The conversation sweep finds the work no process runs within about a minute and queues the same continuation a stopping server would. Whether that run goes on from its checkpoint or starts from its task is read off the thread itself: every checkpoint names the task that wrote it (`executor_task_id`). A run that takes down two more servers is given up and the user told. A background subagent is not resumed: the same sweep tells its executor it was cut off, as a stopping server does (`land_lost_run`).
+
+**No tool call acts twice.** A step that was cut off runs again with the same tool calls. The tool node runs every call through `run_once.py`: a call that may write is claimed before it runs, so its rerun gets the kept result, or is told to check the effect when nobody knows whether it happened. A new tool is covered without doing anything; declaring it in its category's `read_tools` is what exempts it.
+
+**New background work has to say what a cut means.** `spawn_background_task` requires `if_cut`: `LOST` (nobody misses it), `GOES_ON` (it hands itself on at `shutdown_requested()`), or `ENDLESS`. The type checker refuses a call without it.
+
+Not covered by the crash path: a tracked todo's run and the job waiting on a workflow, which ARQ retries once its claim lapses (about 30 minutes).
 
 ### Supporting background modules
 

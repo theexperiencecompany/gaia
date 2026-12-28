@@ -3,6 +3,8 @@
 from collections.abc import Mapping
 
 from app.agents.core.background.executor_queue import (
+    get_lock_holder,
+    parse_lock_value,
     prepare_run_from_item,
     release_lock_if_owned,
 )
@@ -41,6 +43,10 @@ async def continue_executor_run(
             return f"continuation_stopped:{task_id}"
         cut = await run_executor_background(prepared.run, prepared.task, prepared.configurable)
         return f"continued:{task_id} ({cut.value if cut else 'ended'})"
+    holder = await get_lock_holder(conversation_id)
+    if holder is not None and parse_lock_value(holder)[1] == task_id:
+        # Queued twice, by the process that paused it and by the sweep: the other job has it.
+        return f"continuation_running:{task_id}"
     if attempt + 1 < len(EXECUTOR_CONTINUE_BACKOFF):
         await queue_continuation(conversation_id, item, attempt + 1)
         return f"continuation_deferred:{task_id}"
