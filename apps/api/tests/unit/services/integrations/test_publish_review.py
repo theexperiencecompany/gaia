@@ -7,6 +7,7 @@ import pytest
 from tests.connector_factories import make_connector_spec
 from tests.helpers import last_await
 
+from app.agents.llm.client import StructuredCallOptions, metered_config
 from app.agents.llm.exceptions import LLMNotConfiguredError
 from app.constants.integrations import PublishProblem
 from app.decorators import caching
@@ -74,6 +75,33 @@ async def test_the_model_reads_the_words_the_host_and_every_tool_but_no_credenti
         "tools": [{"name": "forecast", "description": "Tomorrow's weather"}],
     }
     assert "secret" not in prompt.split("```json")[1]
+    assert last_await(model).args[0] is PublishReview
+    assert last_await(model).kwargs == {
+        "label": "publish_review",
+        "config": metered_config(USER),
+        "options": StructuredCallOptions(timeout=30.0),
+    }
+
+
+async def test_a_name_in_any_script_reaches_the_model_as_written(model: AsyncMock) -> None:
+    await review_for_marketplace(_integration(name="Погода"), USER)
+
+    assert '"name": "Погода"' in last_await(model).args[1]
+
+
+async def test_both_readings_get_the_same_words_and_payer(model: AsyncMock) -> None:
+    model.return_value = PublishReview(findings=[_SPAM])
+
+    await review_for_marketplace(_integration(), USER)
+
+    first, second = model.await_args_list
+    assert first == second
+
+
+async def test_an_app_with_no_server_is_still_read(model: AsyncMock) -> None:
+    await review_for_marketplace(_integration(mcp_config=None), USER)
+
+    assert '"server_host": null' in last_await(model).args[1]
 
 
 async def test_a_connector_is_read_by_its_providers_domain(model: AsyncMock) -> None:

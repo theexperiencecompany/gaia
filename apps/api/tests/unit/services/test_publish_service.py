@@ -370,8 +370,11 @@ class TestTheMarketplaceReview:
             await publish_custom_integration(INTEGRATION_ID, USER_ID)
 
         assert refused.value.status_code == 400
-        assert PUBLISH_PROBLEM_MESSAGES[PublishProblem.IMPERSONATION] in refused.value.message
-        assert PUBLISH_PROBLEM_MESSAGES[PublishProblem.SPAM] in refused.value.message
+        assert refused.value.message == (
+            f"{PUBLISH_PROBLEM_MESSAGES[PublishProblem.IMPERSONATION]}. "
+            f"{PUBLISH_PROBLEM_MESSAGES[PublishProblem.SPAM]}"
+        )
+        mock_deps.review.assert_awaited_once_with(mock_deps.repo.get.return_value, USER_ID)
         mock_deps.repo.publish.assert_not_awaited()
 
     async def test_nothing_is_published_while_the_review_cannot_run(self, mock_deps):
@@ -382,6 +385,7 @@ class TestTheMarketplaceReview:
             await publish_custom_integration(INTEGRATION_ID, USER_ID)
 
         assert refused.value.status_code == 503
+        assert refused.value.message == "GAIA couldn't check it just now. Try again in a minute"
         mock_deps.repo.publish.assert_not_awaited()
 
     async def test_a_published_one_that_now_fails_is_taken_out(self, mock_deps):
@@ -389,6 +393,9 @@ class TestTheMarketplaceReview:
         mock_deps.review.return_value = [PublishProblem.HIDDEN_INSTRUCTIONS]
 
         assert await review_published(INTEGRATION_ID) == ["hidden_instructions"]
+
+        mock_deps.repo.get_public.assert_awaited_once_with(INTEGRATION_ID)
+        mock_deps.review.assert_awaited_once_with(mock_deps.repo.get_public.return_value, USER_ID)
 
         mock_deps.repo.unpublish.assert_awaited_once_with(INTEGRATION_ID)
         mock_deps.remove.assert_awaited_once_with(INTEGRATION_ID)

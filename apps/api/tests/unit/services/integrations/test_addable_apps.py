@@ -10,6 +10,7 @@ import pytest
 from app.config.oauth_config import MCP_DIRECTORY, set_instance_integrations
 from app.constants.integrations import IntegrationCategory, IntegrationStatus
 from app.constants.providers import CredentialProviderName
+from app.helpers.slug_helpers import generate_integration_slug
 from app.models.composio_toolkit_models import ToolkitRecord
 from app.models.integration_models import CreatorInfo, IntegrationWithCreator, UserIntegration
 from app.models.mcp_config import MCPConfig
@@ -425,10 +426,15 @@ async def test_a_published_app_is_listed_after_gaias_with_its_maker_but_not_thei
 
 
 async def test_a_server_is_listed_once_and_never_beside_gaias_own(
-    cached: AsyncMock, rows: list[UserIntegration], published: list[IntegrationWithCreator]
+    cached: AsyncMock,
+    rows: list[UserIntegration],
+    published: list[IntegrationWithCreator],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     known = next(server for server in MCP_DIRECTORY if server.mcp_config)
     assert known.mcp_config is not None
+    ask = AsyncMock(return_value=published)
+    monkeypatch.setattr(service.integration_repository, "community_browse", ask)
     published += [
         _published("ours", "Ours again", known.mcp_config.server_url),
         _published("first", "First", "https://mcp.ada.test/mcp"),
@@ -439,6 +445,20 @@ async def test_a_server_is_listed_once_and_never_beside_gaias_own(
 
     assert ids[-1] == "first"
     assert not {"ours", "second"} & set(ids)
+    # Every published app, the most added first: that one is kept of two at one server.
+    ask.assert_awaited_once_with("popular", "all", offset=0, limit=0)
+
+
+async def test_a_published_app_without_a_stored_page_name_gets_its_generated_one(
+    cached: AsyncMock, rows: list[UserIntegration], published: list[IntegrationWithCreator]
+) -> None:
+    published.append(
+        _published("pub-1", "Ledger", "https://mcp.ada.test/mcp", slug=None, clone_count=3)
+    )
+
+    [item] = (await service.addable_apps(USER, "ledger", None, 0, 50)).items
+
+    assert (item.slug, item.clone_count) == (generate_integration_slug("Ledger", "sales"), 3)
 
 
 async def test_a_published_app_the_user_added_is_no_longer_offered(

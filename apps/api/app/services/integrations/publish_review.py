@@ -39,11 +39,10 @@ class PublishReview(BaseModel):
 def _payload(integration: Integration) -> str:
     connector = integration.connector_config
     config = integration.mcp_config
-    host = (
-        connector.provider_domain
-        if connector
-        else server_domain(config.server_url if config else "")
-    )
+    if connector:
+        host = connector.provider_domain
+    else:
+        host = server_domain(config.server_url) if config else None
     return json.dumps(
         {
             "name": integration.name,
