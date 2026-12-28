@@ -89,12 +89,17 @@ from app.agents.prompts.subagent_prompts import (
     TWITTER_AGENT_SYSTEM_PROMPT,
     YELP_AGENT_SYSTEM_PROMPT,
     ZOOM_AGENT_SYSTEM_PROMPT,
+    mcp_server_system_prompt,
 )
+from app.config.app_logos import own_logo
 from app.config.composio_auth_configs import (
     check_auth_config_ids,
     check_mcp_server_ids,
     composio_mcp_config,
 )
+from app.config.connector_catalog import CONNECTOR_CATALOG
+from app.config.mcp_catalog import MCP_SERVERS, McpServer
+from app.config.mcp_directory import MCP_DIRECTORY_SERVERS
 from app.config.oauth_content import (
     AGENTMAIL_CONTENT,
     AIRTABLE_CONTENT,
@@ -168,6 +173,12 @@ from app.constants.hil_destructive_tools import (
     TWITTER_DESTRUCTIVE_TOOLS,
     ZOOM_DESTRUCTIVE_TOOLS,
 )
+from app.constants.integrations import (
+    GOOGLE_FAVICON_DEFAULT_SIZE,
+    GOOGLE_FAVICON_URL,
+    MANAGED_BY_MCP,
+    IntegrationCategory,
+)
 from app.constants.triggers import (
     GMAIL_EMAIL_SENT_COMPOSIO_SLUG,
     GMAIL_EMAIL_SENT_TRIGGER_NAME,
@@ -182,7 +193,7 @@ from app.models.mcp_config import (
     ToolMetadataConfig,
     VariableExtraction,
 )
-from app.models.oauth_models import OAuthIntegration
+from app.models.oauth_models import IntegrationOrigin, OAuthIntegration
 from app.models.trigger_config import (
     TriggerConfig,
     TriggerConfigFieldSchema,
@@ -195,14 +206,45 @@ REPO_NAME_DESCRIPTION = "Repository name"
 
 
 # Define all integrations dynamically
+def _mcp_server_integration(
+    server: McpServer,
+    category: IntegrationCategory,
+    *,
+    requires_auth: bool = True,
+    origin: IntegrationOrigin = "code",
+) -> OAuthIntegration:
+    return OAuthIntegration(
+        id=server.id,
+        name=server.name,
+        description=server.description,
+        category=category,
+        provider=server.id,
+        provider_domain=server.domain,
+        managed_by=MANAGED_BY_MCP,
+        icon_url=own_logo(server.id)
+        or GOOGLE_FAVICON_URL.format(domain=server.domain, size=GOOGLE_FAVICON_DEFAULT_SIZE),
+        origin=origin,
+        mcp_config=MCPConfig(server_url=server.url, requires_auth=requires_auth),
+        subagent_config=SubAgentConfig(
+            has_subagent=True,
+            agent_name=f"{server.id}_agent",
+            tool_space=server.id,
+            domain=server.name,
+            capabilities=f"searching and reading what is in {server.name}. {server.description}",
+            use_cases=f"working with {server.name}",
+            system_prompt=mcp_server_system_prompt(server.name, server.description),
+        ),
+    )
+
+
 OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     # Individual Google integrations
     OAuthIntegration(
         id="googlecalendar",
         legacy_ids=["google_calendar"],
         name="Google Calendar",
+        category=IntegrationCategory.EMAIL_CALENDAR,
         description="Schedule meetings and manage your calendar events",
-        category="productivity",
         provider="google",
         is_featured=True,
         short_name="calendar",
@@ -305,8 +347,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         id="googledocs",
         legacy_ids=["google_docs"],
         name="Google Docs",
+        category=IntegrationCategory.FILES_NOTES,
         description="Create, edit, and share documents in your workspace",
-        category="productivity",
         provider="googledocs",
         is_featured=True,
         short_name="docs",
@@ -383,8 +425,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="googledrive",
         name="Google Drive",
+        category=IntegrationCategory.FILES_NOTES,
         description="Search, organize, share, and retrieve your files in Google Drive",
-        category="productivity",
         provider="googledrive",
         is_featured=True,
         short_name="drive",
@@ -424,8 +466,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="todos",
         name="Todos",
+        category=IntegrationCategory.TASKS,
         description="Manage tasks, projects, and personal productivity with AI assistance",
-        category="productivity",
         provider="todos",
         available=True,
         is_featured=False,
@@ -456,8 +498,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="reminders",
         name="Reminders",
+        category=IntegrationCategory.TASKS,
         description="Schedule time-based reminders with AI assistance",
-        category="productivity",
         provider="reminders",
         available=True,
         is_featured=False,
@@ -487,8 +529,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="skills",
         name="Skills",
+        category=IntegrationCategory.CAPABILITIES,
         description="Install, create, and manage agent skills from GitHub or inline",
-        category="productivity",
         provider="skills",
         available=True,
         is_featured=False,
@@ -519,8 +561,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="gmail",
         name="Gmail",
+        category=IntegrationCategory.EMAIL_CALENDAR,
         description="Manage emails, compose messages, and organize your inbox",
-        category="communication",
         provider="gmail",
         is_featured=True,
         short_name="gmail",
@@ -629,8 +671,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="notion",
         name="Notion",
+        category=IntegrationCategory.FILES_NOTES,
         description="Manage pages, databases, and workspace content",
-        category="productivity",
         provider="notion",
         available=True,
         is_featured=True,
@@ -739,8 +781,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="twitter",
         name="Twitter",
+        category=IntegrationCategory.SOCIAL,
         description="Post tweets, read timelines, and manage your account",
-        category="social_media",
         provider="twitter",
         available=True,
         short_name="twitter",
@@ -788,8 +830,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="googlesheets",
         name="Google Sheets",
+        category=IntegrationCategory.FILES_NOTES,
         description="Create, read, and update spreadsheets",
-        category="productivity",
         provider="googlesheets",
         available=True,
         short_name="sheets",
@@ -870,8 +912,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="linkedin",
         name="LinkedIn",
+        category=IntegrationCategory.SOCIAL,
         description="Share posts and engage with your professional network",
-        category="social_media",
         provider="linkedin",
         available=True,
         short_name="linkedin",
@@ -907,10 +949,11 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="github",
         name="GitHub",
+        category=IntegrationCategory.DEVELOPER,
         is_featured=True,
         description="Manage repositories, issues, pull requests, and automate your development workflow",
-        category="developer",
         provider="github",
+        provider_domain="github.com",
         available=True,
         short_name="github",
         managed_by="composio",
@@ -1054,8 +1097,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="reddit",
         name="Reddit",
+        category=IntegrationCategory.SOCIAL,
         description="Post content, manage comments, and engage with communities on Reddit",
-        category="social_media",
         provider="reddit",
         available=True,
         short_name="reddit",
@@ -1091,8 +1134,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="airtable",
         name="Airtable",
+        category=IntegrationCategory.FILES_NOTES,
         description="Create and manage bases, tables, and records with AI-powered automation",
-        category="business",
         provider="airtable",
         available=True,
         short_name="airtable",
@@ -1128,8 +1171,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="linear",
         name="Linear",
+        category=IntegrationCategory.TASKS,
         description="Manage issues, projects, and track development progress with AI assistance",
-        category="developer",
         provider="linear",
         available=True,
         short_name="linear",
@@ -1237,8 +1280,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="slack",
         name="Slack",
+        category=IntegrationCategory.COMMUNICATION,
         description="Send messages, manage channels, and automate team communication",
-        category="communication",
         provider="slack",
         available=True,
         is_featured=True,
@@ -1348,8 +1391,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="hubspot",
         name="HubSpot",
+        category=IntegrationCategory.SALES,
         description="Manage CRM contacts, deals, and automate sales and marketing workflows",
-        category="business",
         provider="hubspot",
         available=True,
         short_name="hubspot",
@@ -1385,8 +1428,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="googletasks",
         name="Google Tasks",
+        category=IntegrationCategory.TASKS,
         description="Create, manage, and organize your tasks and to-do lists",
-        category="productivity",
         provider="googletasks",
         available=True,
         short_name="tasks",
@@ -1422,8 +1465,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="todoist",
         name="Todoist",
+        category=IntegrationCategory.TASKS,
         description="Manage tasks, projects, and productivity workflows with advanced task management",
-        category="productivity",
         provider="todoist",
         available=True,
         short_name="todoist",
@@ -1474,8 +1517,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="microsoft_teams",
         name="Microsoft Teams",
+        category=IntegrationCategory.COMMUNICATION,
         description="Collaborate with teams, send messages, manage channels, and automate team workflows",
-        category="communication",
         provider="microsoft_teams",
         available=True,
         short_name="teams",
@@ -1511,8 +1554,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="zoom",
         name="Zoom",
+        category=IntegrationCategory.COMMUNICATION,
         description="Create and manage Zoom meetings, webinars, and video conferencing",
-        category="communication",
         provider="zoom",
         available=True,
         short_name="zoom",
@@ -1538,8 +1581,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="googlemeet",
         name="Google Meet",
+        category=IntegrationCategory.COMMUNICATION,
         description="Schedule and manage video meetings with Google Meet",
-        category="communication",
         provider="googlemeet",
         available=True,
         short_name="meet",
@@ -1570,8 +1613,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="google_maps",
         name="Google Maps",
+        category=IntegrationCategory.PLACES,
         description="Search locations, get directions, and manage place information",
-        category="productivity",
         provider="google_maps",
         available=True,
         short_name="maps",
@@ -1607,8 +1650,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="asana",
         name="Asana",
+        category=IntegrationCategory.TASKS,
         description="Manage projects, tasks, and team workflows with comprehensive project management",
-        category="business",
         provider="asana",
         available=True,
         short_name="asana",
@@ -1665,8 +1708,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="trello",
         name="Trello",
+        category=IntegrationCategory.TASKS,
         description="Organize projects with boards, lists, and cards for visual task management",
-        category="productivity",
         provider="trello",
         available=True,
         short_name="trello",
@@ -1702,8 +1745,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="instagram",
         name="Instagram",
+        category=IntegrationCategory.SOCIAL,
         description="Manage your Instagram account, post content, and engage with your audience",
-        category="social_media",
         provider="instagram",
         available=True,
         short_name="instagram",
@@ -1739,8 +1782,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="clickup",
         name="ClickUp",
+        category=IntegrationCategory.TASKS,
         description="Manage tasks, projects, and workflows with comprehensive project management",
-        category="productivity",
         provider="clickup",
         available=True,
         short_name="clickup",
@@ -1776,8 +1819,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="calcom",
         name="Cal.com",
+        category=IntegrationCategory.EMAIL_CALENDAR,
         description="Manage bookings, availability, and booking links on Cal.com",
-        category="productivity",
         provider="calcom",
         available=True,
         short_name="calcom",
@@ -1813,8 +1856,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="calendly",
         name="Calendly",
+        category=IntegrationCategory.EMAIL_CALENDAR,
         description="View scheduled meetings, share scheduling links, and manage Calendly events",
-        category="productivity",
         provider="calendly",
         available=True,
         short_name="calendly",
@@ -1857,8 +1900,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="outlook",
         name="Outlook",
+        category=IntegrationCategory.EMAIL_CALENDAR,
         description="Read and draft email, manage your calendar, and schedule meetings in Microsoft Outlook",
-        category="communication",
         provider="outlook",
         available=True,
         short_name="outlook",
@@ -1906,8 +1949,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="jira",
         name="Jira",
+        category=IntegrationCategory.TASKS,
         description="Track issues, manage sprints, and move work through your Jira workflow",
-        category="developer",
         provider="jira",
         available=True,
         short_name="jira",
@@ -1950,8 +1993,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="dropbox",
         name="Dropbox",
+        category=IntegrationCategory.FILES_NOTES,
         description="Search, read, organize, and share files in your Dropbox",
-        category="productivity",
         provider="dropbox",
         available=True,
         short_name="dropbox",
@@ -1994,8 +2037,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="deepwiki",
         name="DeepWiki",
+        category=IntegrationCategory.DEVELOPER,
         description="AI-powered documentation for any GitHub repository. Ask questions and explore codebases.",
-        category="developer",
         provider="deepwiki",
         available=True,
         short_name="deepwiki",
@@ -2021,8 +2064,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="hackernews",
         name="Hacker News",
+        category=IntegrationCategory.NEWS,
         description="Browse and search Hacker News stories, comments, and discussions.",
-        category="news",
         provider="hackernews",
         available=True,
         short_name="hn",
@@ -2046,8 +2089,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="yelp",
         name="Yelp",
+        category=IntegrationCategory.PLACES,
         description="Search for local businesses, restaurants, and read reviews.",
-        category="lifestyle",
         provider="yelp",
         available=True,
         short_name="yelp",
@@ -2071,8 +2114,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="context7",
         name="Context7",
+        category=IntegrationCategory.DEVELOPER,
         description="Fetch up-to-date, version-specific documentation and code examples for any library or framework.",
-        category="developer",
         provider="context7",
         available=True,
         is_featured=False,
@@ -2098,8 +2141,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="perplexity",
         name="Perplexity",
+        category=IntegrationCategory.AI_ML,
         description="AI-powered web search with detailed, contextually relevant results and citations.",
-        category="productivity",
         provider="perplexity",
         available=True,
         is_featured=True,
@@ -2125,8 +2168,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="agentmail",
         name="AgentMail",
+        category=IntegrationCategory.EMAIL_CALENDAR,
         description="AgentMail is the email inbox API for AI agents. It gives agents their own email inboxes, like Gmail does for humans.",
-        category="communication",
         provider="agentmail",
         available=True,
         is_featured=True,
@@ -2152,8 +2195,8 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     OAuthIntegration(
         id="posthog",
         name="PostHog",
+        category=IntegrationCategory.ANALYTICS,
         description="Product analytics and experimentation platform - track events, analyze user funnels, run A/B tests, manage feature flags, and query session recordings.",
-        category="business",
         provider="posthog",
         available=True,
         is_featured=True,
@@ -2181,6 +2224,12 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         ),
         content=POSTHOG_CONTENT,
     ),
+    *CONNECTOR_CATALOG,
+    *(
+        _mcp_server_integration(server, category)
+        for category, servers in MCP_SERVERS.items()
+        for server in servers
+    ),
 ]
 
 check_auth_config_ids(
@@ -2190,6 +2239,14 @@ check_auth_config_ids(
 )
 check_mcp_server_ids(settings.COMPOSIO_MCP_SERVER_OVERRIDES, origin="COMPOSIO_MCP_SERVER_OVERRIDES")
 
+
+# Resolved by id like the catalog, but in no list of it: see app/config/mcp_directory.py.
+MCP_DIRECTORY: tuple[OAuthIntegration, ...] = tuple(
+    _mcp_server_integration(
+        entry.server, entry.category, requires_auth=entry.requires_auth, origin="directory"
+    )
+    for entry in MCP_DIRECTORY_SERVERS
+)
 
 _instance_integrations: tuple[OAuthIntegration, ...] = ()
 _user_toolkit_integrations: tuple[OAuthIntegration, ...] = ()
@@ -2202,8 +2259,8 @@ def all_integrations() -> tuple[OAuthIntegration, ...]:
 
 
 def known_integrations() -> tuple[OAuthIntegration, ...]:
-    """Return the catalog plus every toolkit any user added; for resolving, never for listing."""
-    return (*all_integrations(), *_user_toolkit_integrations)
+    """Return the catalog, every toolkit any user added and the MCP directory; for resolving, never for listing."""
+    return (*all_integrations(), *_user_toolkit_integrations, *MCP_DIRECTORY)
 
 
 def instance_catalog_version() -> int:
@@ -2216,6 +2273,10 @@ _T = TypeVar("_T")
 
 class CatalogCached(Generic[_T]):
     """A zero-argument builder over the integration catalog, rebuilt when a toolkit layer changes."""
+
+    # Set by update_wrapper, so the cached builder keeps its builder's name and doc.
+    __name__: str
+    __wrapped__: Callable[[], _T]
 
     def __init__(self, build: Callable[[], _T]) -> None:
         self._build = build
@@ -2311,6 +2372,11 @@ def find_integration_by_name(name: str) -> OAuthIntegration | None:
         ),
         None,
     )
+
+
+def integrations_for_provider(provider_key: str) -> list[OAuthIntegration]:
+    """Return every integration that reaches one provider, by OAuthIntegration.provider_key."""
+    return [i for i in all_integrations() if i.provider_key == provider_key]
 
 
 def canonical_integration_id(integration_id: str) -> str:

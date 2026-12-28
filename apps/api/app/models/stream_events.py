@@ -53,6 +53,7 @@ from typing import Any, Literal, Self
 
 from pydantic import AwareDatetime, BaseModel, Field, JsonValue
 
+from app.models.connector_terminal import ConnectorTerminal, terminal_of
 from app.models.hil_models import ApprovalDescription
 from app.schemas.common import ResponseModel
 from app.utils.bash_command import HttpRequestDescription
@@ -91,6 +92,10 @@ class ToolCallsDataEntryData(ResponseModel):
     program: str | None = Field(default=None, exclude_if=lambda program: program is None)
     icon_program: str | None = Field(default=None, exclude_if=lambda program: program is None)
     http: HttpRequestDescription | None = Field(default=None, exclude_if=lambda http: http is None)
+    #: A connector call's command and output, for the terminal view.
+    terminal: ConnectorTerminal | None = Field(
+        default=None, exclude_if=lambda terminal: terminal is None
+    )
 
 
 class ToolCallReasoningStep(ResponseModel):
@@ -154,6 +159,7 @@ class ToolOutputPayload(BaseModel):
     tool_call_id: str
     output: str
     subagent_id: str | None = None
+    terminal: ConnectorTerminal | None = None
     exit_code: int | None = None
     failed: bool = False
 
@@ -161,12 +167,13 @@ class ToolOutputPayload(BaseModel):
     def of_message(
         cls, tool_call_id: str, output: str, artifact: object, subagent_id: str | None = None
     ) -> Self:
-        """Build the payload, taking the run outcome from a ToolMessage artifact that carries one."""
+        """Build the payload from a ToolMessage's artifact: a command tool's run outcome, or a connector call's terminal view."""
         outcome = artifact if isinstance(artifact, ToolRunOutcome) else ToolRunOutcome()
         return cls(
             tool_call_id=tool_call_id,
             output=output,
             subagent_id=subagent_id,
+            terminal=terminal_of(artifact),
             exit_code=outcome.exit_code,
             failed=outcome.failed,
         )

@@ -441,6 +441,7 @@ def _schema_digest() -> str:
     sources = [
         *sorted((app / "db").rglob("*.py")),
         app / "agents/core/graph_builder/checkpointer_manager.py",
+        app / "constants/db.py",
     ]
     digest = hashlib.sha256(version("langgraph-checkpoint-postgres").encode())
     for source in sources:
@@ -1060,6 +1061,10 @@ class WideEventRecorder:
                 f"emitted: {[event.get('task') for event in self.events]}"
             )
         return matches[0]
+
+
+# The credential store's key in tests (the credential_key fixture): the hermetic env's is no 32-byte key.
+TEST_CREDENTIAL_KEY = Fernet.generate_key().decode()
 
 
 @contextmanager

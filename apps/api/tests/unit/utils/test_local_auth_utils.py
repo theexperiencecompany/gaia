@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 import time
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -10,12 +10,13 @@ from app.models.auth_models import LocalCredentialDocument
 from app.utils import local_auth_utils
 from app.utils.local_auth_utils import (
     SESSION_TTL_SECONDS,
+    LocalSessionFailure,
+    authenticate_local_session,
     issue_session_token,
     resolve_session_token,
 )
 from tests.helpers import (
     JOSE_MINTED_SESSION_TOKEN,
-    captured_wide_event,
     forge_jwt,
     hostile_jwts,
     local_timezone,
@@ -71,27 +72,20 @@ async def test_without_a_credential_row_only_a_legacy_token_resolves(
     assert await resolve_session_token(await issue_session_token(USER_ID, 1)) is None
 
 
-async def test_with_the_store_down_only_a_legacy_token_resolves_and_it_is_warned(
-    credentials: _Credentials,
+@pytest.mark.regression
+@pytest.mark.parametrize("version", [0, 1])
+async def test_with_the_store_down_no_token_is_accepted(
+    credentials: _Credentials, version: int
 ) -> None:
     credentials.get_by_user_id.side_effect = ConnectionError("database down")
+    token = await issue_session_token(USER_ID, version)
 
-    async with captured_wide_event() as event:
-        legacy = await resolve_session_token(await issue_session_token(USER_ID, 0))
-        versioned = await resolve_session_token(await issue_session_token(USER_ID, 1))
-
-    assert (legacy, versioned) == (USER_ID, None)
-    assert (
-        event["warnings"]
-        == [
-            {
-                "msg": "local session version check failed — DB unavailable",
-                "error": "database down",
-                "error_type": "ConnectionError",
-            }
-        ]
-        * 2
-    )
+    with pytest.raises(ConnectionError, match="database down"):
+        await resolve_session_token(token)
+    # The user row still reads: the refusal comes from the credential check alone.
+    with patch.object(local_auth_utils.user_repository, "get", AsyncMock()) as get_user:
+        assert await authenticate_local_session(token) is LocalSessionFailure.UNAVAILABLE
+    get_user.assert_not_awaited()
 
 
 async def test_a_token_signed_with_another_algorithm_is_refused(credentials: _Credentials) -> None:

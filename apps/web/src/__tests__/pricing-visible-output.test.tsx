@@ -236,7 +236,7 @@ function visibleText(container: HTMLElement): string {
 }
 
 beforeAll(() => {
-  // TextMorph reads matchMedia and getAnimations; jsdom implements neither.
+  // TextMorph reads matchMedia, which jsdom does not implement.
   window.matchMedia =
     window.matchMedia ||
     ((query: string) => ({
@@ -249,9 +249,6 @@ beforeAll(() => {
       removeEventListener: vi.fn(),
       dispatchEvent: vi.fn(),
     }));
-  if (!Element.prototype.getAnimations) {
-    Element.prototype.getAnimations = () => [];
-  }
 });
 
 beforeEach(() => {

@@ -1214,6 +1214,7 @@ class TestSessionCookies:
 
 
 @pytest.mark.integration
+@pytest.mark.usefixtures("patched_repos")
 class TestSessionTokens:
     async def test_roundtrip_returns_user_id(self, _instance_secret):
         user_id = str(uuid4())

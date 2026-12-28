@@ -27,10 +27,16 @@ HOOK
   exit 0
 fi
 
-cat > /dev/null
 cd "$(git rev-parse --show-toplevel)"
+# The checks read this checkout, never the pushed commit, so say when the two differ.
+head="$(git rev-parse HEAD)"
+while read -r local_ref local_sha _; do
+  if [[ -n "$local_sha" && ! "$local_sha" =~ ^0+$ && "$local_sha" != "$head" ]]; then
+    echo "pre-push: $local_ref is not what is checked out here; the checks below say nothing about it" >&2
+  fi
+done
 if ! git diff --quiet HEAD --; then
-  echo "pre-push: these uncommitted changes are checked too, so a pass covers more than the pushed commit:" >&2
+  echo "pre-push: the checks read these uncommitted changes, not the commit you push. One that undoes a committed change hides it from them:" >&2
   git diff --name-only HEAD -- | sed 's/^/  /' >&2
 fi
 # Git points a hook at this repository through GIT_DIR. A test that runs `git init` in a

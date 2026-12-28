@@ -15,7 +15,7 @@ from tests.contracts.postgres.index_plans import StatementRecorder
 _READS = ("SELECT", "WITH")
 #: Production's planner settings (PlanetScale PS-5). Its cheap random reads are what make walking an
 #: index end to end look free, so on Postgres's defaults a plan that hurts there never shows.
-_PRODUCTION_PLANNER = {
+PRODUCTION_PLANNER = {
     "random_page_cost": "1.1",
     "effective_cache_size": "203MB",
     "work_mem": "2MB",
@@ -47,7 +47,7 @@ async def pages_read(engine: AsyncEngine, call: Callable[[], Awaitable[object]])
     assert reads, "the call sent no read through app/db"
     pages = 0
     async with engine.connect() as connection:
-        for setting, value in _PRODUCTION_PLANNER.items():
+        for setting, value in PRODUCTION_PLANNER.items():
             await connection.execute(text(f"SET LOCAL {setting} = '{value}'"))
         for issued in reads:
             result = await connection.exec_driver_sql(

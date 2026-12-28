@@ -3,13 +3,13 @@
 import { Avatar, Chip } from "@heroui/react";
 import { UserCircle02Icon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
+import { IntegrationStatusChip } from "@shared/cards/IntegrationStatusChip";
 import { toneVariants } from "@shared/cards/tone";
 import { shapeVariants } from "@/components/shared/shape";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 
 interface IntegrationHeaderChipsProps {
   integration: MyIntegrationItem;
-  isConnected: boolean;
   isOwnIntegration: boolean;
   isForkedIntegration: boolean;
 }
@@ -25,10 +25,9 @@ function initialsOf(name?: string | null) {
     .join("");
 }
 
-/** Connection status + creator attribution chips shown under the icon. */
+/** Connection status (always, so the name sits in one place) + creator attribution chips shown under the icon. */
 export function IntegrationHeaderChips({
   integration,
-  isConnected,
   isOwnIntegration,
   isForkedIntegration,
 }: Readonly<IntegrationHeaderChipsProps>) {
@@ -36,16 +35,10 @@ export function IntegrationHeaderChips({
 
   return (
     <div className="flex items-center gap-2 flex-row mb-2">
-      {isConnected && (
-        <Chip
-          className={shapeVariants({ shape: "sm" })}
-          size="sm"
-          variant="soft"
-          color="success"
-        >
-          Connected
-        </Chip>
-      )}
+      <IntegrationStatusChip
+        state={integration.connectionState}
+        className={shapeVariants({ shape: "sm" })}
+      />
       {integration.source === "custom" && (
         <div className="flex items-center gap-1">
           {isForkedIntegration && integration.creator && (

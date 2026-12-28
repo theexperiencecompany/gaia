@@ -1,13 +1,23 @@
 import { Skeleton } from "@heroui/react";
-import { getCategoryLabel } from "@shared/integrations";
+import type { MyIntegrationItem } from "@shared/api/generated";
+import {
+  byConnectionStateThenName,
+  getCategoryLabel,
+  sortCategories,
+} from "@shared/integrations";
 import type React from "react";
+import { useRef } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { LinkButton } from "@/components/shared/LinkButton";
 import { useIntegrationModalActions } from "@/stores/uiStore";
+import { APP_MARKETPLACE_PATH } from "../constants/connect";
+import { useAddableApps } from "../hooks/useAddableApps";
 import { useIntegrationsList } from "../hooks/useIntegrationsList";
 import { CategoryFilter } from "./CategoryFilter";
 import { IntegrationSection } from "./IntegrationSection";
 import { IntegrationsBanner } from "./IntegrationsBanner";
+import { MarketplaceSections } from "./MarketplaceSections";
 
 // Distinct keys for the initial catalog placeholders (also serve as React keys).
 const INTEGRATION_SKELETON_KEYS = [
@@ -44,8 +54,12 @@ const NoIntegrationsFound: React.FC<NoIntegrationsFoundProps> = ({
   </EmptyState>
 );
 
+/** What the user has added, or everything they could. */
+export type IntegrationsView = "mine" | "marketplace";
+
 interface IntegrationsListProps {
-  onIntegrationClick?: (integrationId: string) => void;
+  view: IntegrationsView;
+  onIntegrationClick?: (integration: MyIntegrationItem) => void;
   searchQuery: string;
   selectedCategory: string;
   setSelectedCategory: (category: string) => void;
@@ -53,6 +67,7 @@ interface IntegrationsListProps {
 }
 
 export const IntegrationsList: React.FC<IntegrationsListProps> = ({
+  view,
   onIntegrationClick,
   searchQuery,
   selectedCategory,
@@ -60,39 +75,64 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
   clearFilters,
 }) => {
   const { openIntegrationModal } = useIntegrationModalActions();
+  const isMine = view === "mine";
   const {
     isPending,
     handleConnect,
+    filteredIntegrations,
     availableCategories,
     createdByYouIntegrations,
-    featuredIntegrations,
     integrationsByCategory,
     searchOrderedCategories,
     integrationsInSelectedCategory,
     isAllCategories,
     showFilteredEmptyState,
     showCatalogEmptyState,
-    showFeatured,
     showCreatedByYou,
   } = useIntegrationsList({
+    view,
     searchQuery,
     selectedCategory,
-    onIntegrationClick,
   });
+  const addable = useAddableApps({
+    enabled: !isMine,
+    searchQuery,
+    selectedCategory,
+  });
+  const categories = sortCategories([
+    ...new Set([
+      ...availableCategories,
+      ...addable.categories.map((summary) => summary.category),
+    ]),
+  ]);
+  const filterRef = useRef<HTMLDivElement>(null);
+  // A category is picked from far down the page: its list starts at the top.
+  const showCategory = (category: string) => {
+    setSelectedCategory(category);
+    filterRef.current?.scrollIntoView({ block: "start" });
+  };
 
   return (
     <div>
-      <div className="my-8">
-        <IntegrationsBanner onAddMcpServer={openIntegrationModal} />
-      </div>
-
-      <div className="mb-6">
-        <CategoryFilter
-          categories={availableCategories}
-          selectedCategory={selectedCategory}
-          onCategoryChange={setSelectedCategory}
-        />
-      </div>
+      {!showCatalogEmptyState && (
+        <>
+          <div className="my-8">
+            <IntegrationsBanner
+              view={view}
+              onAddMcpServer={openIntegrationModal}
+            />
+          </div>
+          {!isMine && (
+            <div className="mb-6 scroll-mt-4" ref={filterRef}>
+              <CategoryFilter
+                categories={categories}
+                selectedCategory={selectedCategory}
+                onCategoryChange={setSelectedCategory}
+              />
+            </div>
+          )}
+        </>
+      )}
 
       {/* The catalog is still loading — placeholders, never the empty state. */}
       {isPending && (
@@ -104,34 +144,48 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
       )}
 
       {/* No Results State */}
-      {showFilteredEmptyState && (
-        <NoIntegrationsFound
-          searchQuery={searchQuery}
-          selectedCategory={selectedCategory}
-          clearFilters={clearFilters}
-        />
-      )}
+      {showFilteredEmptyState &&
+        !addable.isSearching &&
+        addable.apps.length === 0 && (
+          <NoIntegrationsFound
+            searchQuery={searchQuery}
+            selectedCategory={selectedCategory}
+            clearFilters={clearFilters}
+          />
+        )}
 
       {showCatalogEmptyState && (
         <EmptyState
           pose="plug"
-          title="No apps to connect yet"
-          description="New ones show up here."
-        />
+          title="Nothing connected yet"
+          description="Connect an app and GAIA can start working in it."
+          className="min-h-[70vh] justify-center"
+        >
+          <div className="flex flex-wrap justify-center gap-2">
+            <LinkButton href={APP_MARKETPLACE_PATH} variant="primary">
+              Browse marketplace
+            </LinkButton>
+            <GaiaButton variant="default-soft" onPress={openIntegrationModal}>
+              Add MCP server
+            </GaiaButton>
+          </div>
+        </EmptyState>
       )}
 
-      {/* Featured Section */}
-      {showFeatured && (
+      {isMine && (
         <IntegrationSection
-          title="Featured"
-          integrations={featuredIntegrations}
-          chipColor="primary"
+          title="Your apps"
+          integrations={
+            searchQuery.trim()
+              ? filteredIntegrations
+              : filteredIntegrations.toSorted(byConnectionStateThenName)
+          }
           onConnect={handleConnect}
           onIntegrationClick={onIntegrationClick}
         />
       )}
 
-      {showCreatedByYou && (
+      {!isMine && showCreatedByYou && !searchQuery.trim() && (
         <IntegrationSection
           title="Created by You"
           integrations={createdByYouIntegrations}
@@ -140,23 +194,23 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
         />
       )}
 
-      {isAllCategories ? (
-        // Excludes "created_by_you" (shown above) and "custom" (shown there when
-        // createdBy is set). Assumes every user-created integration has createdBy —
-        // if missing, it would appear in both sections.
-        searchOrderedCategories.map((category) => (
-          <IntegrationSection
-            key={category}
-            title={getCategoryLabel(category)}
-            integrations={integrationsByCategory[category] ?? []}
-            onConnect={handleConnect}
-            onIntegrationClick={onIntegrationClick}
-          />
-        ))
-      ) : (
-        <IntegrationSection
-          title={getCategoryLabel(selectedCategory)}
-          integrations={integrationsInSelectedCategory}
+      {!isMine && !isPending && (
+        <MarketplaceSections
+          addable={addable}
+          builtInByCategory={Object.fromEntries(
+            searchOrderedCategories.map((category) => [
+              category,
+              integrationsByCategory[category] ?? [],
+            ]),
+          )}
+          builtInListed={
+            isAllCategories
+              ? filteredIntegrations
+              : integrationsInSelectedCategory
+          }
+          isSearch={searchQuery.trim() !== ""}
+          category={isAllCategories ? null : selectedCategory}
+          onCategoryChange={showCategory}
           onConnect={handleConnect}
           onIntegrationClick={onIntegrationClick}
         />

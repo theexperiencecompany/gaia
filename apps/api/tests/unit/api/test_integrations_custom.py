@@ -229,9 +229,7 @@ class TestUpdateCustomIntegration:
     async def test_happy_path(self, client: AsyncClient) -> None:
         with patch(f"{_CUSTOM}.update_custom_integration", new_callable=AsyncMock) as mock_update:
             mock_update.return_value = _integration()
-            resp = await client.patch(
-                f"{BASE}/i1", json={"name": "Renamed Tool", "is_public": True}
-            )
+            resp = await client.patch(f"{BASE}/i1", json={"name": "Renamed Tool"})
 
         assert resp.status_code == 200
         body = resp.json()

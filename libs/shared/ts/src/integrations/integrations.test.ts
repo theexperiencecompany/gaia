@@ -16,6 +16,9 @@ const item = (over: Partial<MyIntegrationItem>): MyIntegrationItem => ({
   source: "platform",
   managedBy: "composio",
   status: "not_connected",
+  connectionState: "disconnected",
+  connectMethods: [],
+  disconnectRemoves: false,
   ...over,
 });
 
@@ -47,8 +50,8 @@ it("puts what needs the user first, then connected, then the rest by name", () =
   const order = [
     item({ id: "zoom", name: "Zoom" }),
     item({ id: "asana", name: "Asana" }),
-    item({ id: "gmail", name: "Gmail", status: "connected" }),
-    item({ id: "notion", name: "Notion", status: "expired" }),
+    item({ id: "gmail", name: "Gmail", connectionState: "connected" }),
+    item({ id: "notion", name: "Notion", connectionState: "expired" }),
   ].sort(byConnectionStateThenName);
   expect(order.map(({ id }) => id)).toEqual([
     "notion",

@@ -189,3 +189,19 @@ def test_the_longest_mutant_starts_first(workspace: Path, monkeypatch: pytest.Mo
     order = [line.split()[0] for line in log.read_text().splitlines() if "__mutmut_" in line]
     assert order == sorted(order, reverse=True), output
     assert set(order) == {"quick", "slow"}
+
+
+def test_a_mutant_that_breaks_the_test_setup_is_killed(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The same tests run without the mutant, so it is the mutant that stopped them."""
+    monkeypatch.setenv("RUN_LOG", str(workspace / "ran.log"))
+    (workspace / "tests/conftest.py").write_text(
+        "import pytest\nfrom app.m import double\n\n\n"
+        "def pytest_configure():\n"
+        "    if double(3) != 6:\n        raise pytest.UsageError('no setup')\n"
+    )
+
+    output = _mutate(workspace, monkeypatch, _request("m"))
+
+    assert set(_statuses(workspace).values()) == {"killed"}, output

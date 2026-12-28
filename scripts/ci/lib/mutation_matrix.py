@@ -385,9 +385,14 @@ def _py_files(root: Path) -> tuple[Path, ...]:
     return tuple(sorted(root.rglob("*.py")))
 
 
+# "app.services.feature_" "flags" is one string to Python.
+_ADJACENT_LITERALS = re.compile(rb"""(["'])\s*(?:\\\n\s*)?[rRuU]?\1""")
+
+
 @cache
 def _contents(path: Path) -> bytes:
-    return path.read_bytes()
+    """Return the file's bytes with adjacent string literals joined."""
+    return _ADJACENT_LITERALS.sub(b"", path.read_bytes())
 
 
 def _references(path: Path, module: str) -> bool:

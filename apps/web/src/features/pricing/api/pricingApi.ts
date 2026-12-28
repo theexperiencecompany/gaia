@@ -64,6 +64,8 @@ class PricingApi {
   ): Promise<PaymentVerificationResponse> {
     return api.post("/api/v1/payments/verify-payment", {
       body: subscriptionId ? { subscription_id: subscriptionId } : {},
+      // Asked again until it answers; the page says so if it never does.
+      silent: true,
     });
   }
 
