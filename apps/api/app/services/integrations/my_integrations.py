@@ -117,7 +117,7 @@ async def _get_cached_my_integrations_snapshot(user_id: str) -> MyIntegrationsRe
         get_user_integrations(user_id),
         get_tool_categories(),
     )
-    return _build_my_integrations_response(added, category_counts)
+    return _build_my_integrations_response(user_id, added, category_counts)
 
 
 def _platform_item(
@@ -157,6 +157,7 @@ def _platform_item(
 
 
 def _build_my_integrations_response(
+    user_id: str,
     added: UserIntegrationsListResponse,
     category_counts: dict[str, int],
 ) -> MyIntegrationsResponse:
@@ -204,7 +205,7 @@ def _build_my_integrations_response(
                 slug=integ.slug,
                 tool_count=len(integ.tools),
                 is_public=integ.is_public,
-                created_by=integ.created_by,
+                created_by=user_id if integ.created_by == user_id else None,
                 published_at=integ.published_at,
                 clone_count=integ.clone_count,
                 creator=CommunityIntegrationCreator.model_validate(integ.creator)

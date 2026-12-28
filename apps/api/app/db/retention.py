@@ -21,13 +21,14 @@ from app.constants.payments import (
     CLAIMED_STATUS,
     CLAIMED_WEBHOOK_RETENTION,
     PROCESSED_WEBHOOK_RETENTION,
+    SPENT_APPLE_PURCHASE_RETENTION,
 )
 from app.constants.retention import BOT_SESSION_RETENTION, USAGE_RECORD_RETENTION
 from app.constants.scouts import SIGNAL_MEMORY_RETENTION
 from app.constants.waits import WAIT_TTL_SECONDS
 from app.db.postgresql import Base
 from app.db.tables.automation import ToolReadOnlyVerdictRow, WaitRow
-from app.db.tables.billing import ProcessedWebhookRow
+from app.db.tables.billing import ProcessedWebhookRow, SpentApplePurchaseRow
 from app.db.tables.briefings import EmailVerdictRow, PendingBriefItemRow, SignalMemoryRow
 from app.db.tables.browser_sandbox import BrowserProfileRow
 from app.db.tables.conversations import BotSessionRow
@@ -69,6 +70,7 @@ RETENTIONS: tuple[Retention, ...] = (
         only=ProcessedWebhookRow.status == CLAIMED_STATUS,
     ),
     Retention(SignalMemoryRow, "last_seen", SIGNAL_MEMORY_RETENTION),
+    Retention(SpentApplePurchaseRow, "period_start", SPENT_APPLE_PURCHASE_RETENTION),
     Retention(ToolReadOnlyVerdictRow, "classified_at", TOOL_READ_ONLY_VERDICT_TTL),
     Retention(UsageSnapshotRow, "created_at", USAGE_RECORD_RETENTION),
     Retention(WaitRow, "created_at", timedelta(seconds=WAIT_TTL_SECONDS)),

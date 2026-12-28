@@ -48,10 +48,10 @@ def test_a_creator_with_no_user_row_is_unknown() -> None:
     }
 
 
-def test_a_joined_user_row_names_the_creator() -> None:
+def test_a_joined_user_row_names_the_creator_without_their_account_id() -> None:
     info = WorkflowCreatorInfo(name="Ada", picture="https://example.com/a.png")
     assert format_creator(_row(_A_USER, _A_USER, info)) == {
-        "id": _A_USER,
+        "id": None,
         "name": "Ada",
         "avatar": "https://example.com/a.png",
     }

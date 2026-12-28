@@ -92,7 +92,6 @@ async def create_workflow(
         user={"id": user.user_id},
         workflow=WorkflowContext(
             operation="create",
-            title=request.title,
             trigger_type=str(request.trigger_config.type) if request.trigger_config else None,
         ),
     )
@@ -124,7 +123,6 @@ async def create_workflow(
         log.set(
             workflow=WorkflowContext(
                 id=str(workflow.id),
-                title=workflow.title,
                 steps_count=len(workflow.steps) if workflow.steps else None,
                 trigger_type=trigger_type,
             ),
@@ -426,6 +424,7 @@ async def deactivate_workflow(
 
 
 @router.post("/workflows/{workflow_id}/regenerate-steps")
+@tiered_rate_limit("workflow_generation")
 async def regenerate_workflow_steps(
     workflow_id: str,
     request: RegenerateStepsRequest,
@@ -541,7 +540,6 @@ async def create_workflow_from_todo(
         log.set(
             workflow=WorkflowContext(
                 id=str(workflow.id),
-                title=workflow.title,
                 steps_count=len(workflow.steps) if workflow.steps else None,
             ),
             outcome="success",
@@ -788,13 +786,18 @@ async def get_public_workflow(request: Request, workflow_ref: str) -> WorkflowRe
         # Never expose private custom integration ids or trigger registration ids on a public view.
         view.integration_ids = []
         view.trigger_config = public_trigger_config(workflow.trigger_config)
+        # Nor the owner's account id, or what their own runs left behind.
+        view.user_id = None
+        view.created_by = None
+        view.source_todo_id = None
+        view.error_message = None
+        view.last_executed_at = None
 
         log.set(
             public_workflow={
                 "id": workflow.id,
                 "slug": workflow.slug,
                 "creator_id": workflow.created_by,
-                "creator_name": creator["name"],
                 "step_count": len(workflow.steps) if workflow.steps else 0,
             }
         )
@@ -815,6 +818,7 @@ async def get_public_workflow(request: Request, workflow_ref: str) -> WorkflowRe
 
 
 @router.post("/workflows/generate-prompt")
+@tiered_rate_limit("workflow_generation")
 async def generate_workflow_prompt_endpoint(
     request: GenerateWorkflowPromptRequest,
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
@@ -875,7 +879,6 @@ async def get_workflow(
 
         log.set(
             workflow=WorkflowContext(
-                title=workflow.title,
                 steps_count=len(workflow.steps)
                 if hasattr(workflow, "steps") and workflow.steps
                 else None,

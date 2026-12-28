@@ -16,12 +16,13 @@ def format_creator(row: PublicWorkflowRow) -> WorkflowCreator:
     """Build the public creator card: GAIA Team for a system-owned workflow, else its joined creator.
 
     A creator with no users row (none recorded, or a deleted account) reads as UNKNOWN_CREATOR_NAME.
+    The card is public, so a person's account id is never on it.
     """
     if row.user_id is None:
         return {"id": SYSTEM_CREATOR_ID, "name": SYSTEM_CREATOR_NAME, "avatar": None}
     info = row.creator_info
     return {
-        "id": row.created_by,
+        "id": None,
         "name": info.name if info and info.name else UNKNOWN_CREATOR_NAME,
         "avatar": info.picture if info else None,
     }

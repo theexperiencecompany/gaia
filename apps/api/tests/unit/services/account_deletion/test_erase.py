@@ -76,6 +76,7 @@ def rows() -> Iterator[SimpleNamespace]:
             accounts_sharing=AsyncMock(return_value="shared"),
         ),
         subscriptions=SimpleNamespace(list_for_user=AsyncMock(return_value=["sub"])),
+        spent=SimpleNamespace(spend_all_of=AsyncMock()),
         reports=SimpleNamespace(delete_by_reporter=AsyncMock()),
         integrations=SimpleNamespace(delete_private_of=AsyncMock()),
         emails=SimpleNamespace(delete_emails_naming=AsyncMock()),
@@ -93,6 +94,7 @@ def rows() -> Iterator[SimpleNamespace]:
             support_request_repository=seams.support,
             deleted_account_summary_repository=seams.summaries,
             subscription_repository=seams.subscriptions,
+            spent_apple_purchase_repository=seams.spent,
             link_report_repository=seams.reports,
             integration_repository=seams.integrations,
             outbox_repository=seams.emails,
@@ -172,6 +174,7 @@ async def test_the_rows_give_way_to_one_summary(rows: SimpleNamespace, redis: Ma
         rows.users.lock,
         rows.deletions.get,
         rows.subscriptions.list_for_user,
+        rows.spent.spend_all_of,
         rows.reports.delete_by_reporter,
         rows.integrations.delete_private_of,
         rows.users.delete,
@@ -219,6 +222,7 @@ async def test_an_account_another_run_erased_writes_no_second_summary(
     with patch.object(erase, "STEPS", ()):
         await erase_account(USER)
     rows.summaries.create.assert_not_awaited()
+    rows.spent.spend_all_of.assert_not_awaited()
     rows.users.delete.assert_not_awaited()
 
 

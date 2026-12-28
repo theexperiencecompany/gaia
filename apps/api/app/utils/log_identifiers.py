@@ -1,4 +1,6 @@
-"""Hashed identifiers for wide-event fields that would otherwise carry PII."""
+"""Hashed identifiers and input-free text for wide-event fields that would otherwise carry PII."""
+
+from pydantic import ValidationError
 
 from app.config.settings import settings
 from shared.py.logging import hash_log_identifier, text_shape
@@ -34,3 +36,10 @@ def hash_link_viewer(ip: str, user_agent: str) -> str:
 def user_text_shape(text: str) -> TextShape:
     """Shape of a user's query or message for a log field, keyed like every other log hash."""
     return text_shape(text, _log_hash_secret())
+
+
+def loggable_error(exc: Exception) -> str:
+    """Return an exception's message; a validation error's names its fields, never the input it quotes."""
+    if isinstance(exc, ValidationError):
+        return exc.json(include_input=False, include_url=False)
+    return str(exc)

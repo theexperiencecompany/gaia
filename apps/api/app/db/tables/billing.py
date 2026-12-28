@@ -198,3 +198,21 @@ class ProcessedWebhookRow(Base):
             postgresql_where=column("status") == CLAIMED_STATUS,
         ),
     )
+
+
+class SpentApplePurchaseRow(Base):
+    """The Apple purchases of erased accounts, so none gives Pro twice. Never name an account here."""
+
+    __tablename__ = "spent_apple_purchases"
+
+    original_transaction_id: Mapped[str] = mapped_column(
+        Text, nullable=False, **external_id(IdIssuer.APPLE)
+    )
+    #: The start of the last paid period that is spent; a later one is money nobody has used.
+    period_start: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
+
+    __table_args__ = (
+        PrimaryKeyConstraint("original_transaction_id"),
+        not_blank("original_transaction_id"),
+        Index("ix_spent_apple_purchases_period_start", "period_start"),
+    )

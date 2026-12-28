@@ -38,6 +38,7 @@ from app.constants.db import RETIRED_TABLES
 from app.db.role_timeouts import LOGIN_ROLE, RoleSettings, role_timeout_statements, role_timeouts
 from app.db.schema_migrations import validate_constraints
 from app.db.tables.account_deletions import AccountDeletionRow
+from app.db.tables.billing import SpentApplePurchaseRow
 from app.db.tables.broadcasts import AudienceRow, BroadcastRecipientRow, BroadcastRow
 from app.db.tables.connected_apps import (
     ConnectedAppClientRow,
@@ -86,6 +87,7 @@ NATIVE_TABLES = frozenset(
         "user_mascots",
         AccountDeletionRow.__tablename__,
         DeletedAccountSummaryRow.__tablename__,
+        SpentApplePurchaseRow.__tablename__,
         DailyProductTotalRow.__tablename__,
         "user_why_left",
         AudienceRow.__tablename__,
@@ -127,8 +129,10 @@ GLOBAL_TABLES = frozenset(
         "provider_credentials",
         # Provider webhook deliveries, claimed before the user is known.
         "processed_webhooks",
-        # What outlives an erased account, naming nobody: its anonymous row, and each day's counts.
+        # What outlives an erased account, naming nobody: its anonymous row, the Apple
+        # purchases it used, and each day's counts.
         DeletedAccountSummaryRow.__tablename__,
+        SpentApplePurchaseRow.__tablename__,
         DailyProductTotalRow.__tablename__,
         # Written by the founders, for many people; who gets one is a row of each person's own.
         AudienceRow.__tablename__,

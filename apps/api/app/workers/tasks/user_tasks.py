@@ -83,12 +83,11 @@ async def check_inactive_users(ctx: ArqJobContext) -> str:  # noqa: ARG001 -- co
                 continue
             await _owe_inactive_email(user)
             email_count += 1
-            log.set(sent_to_email=user.email)
         except Exception as e:
             email_failures += 1
             log.error(
                 f"{LogTag.WORKER} Failed to send email",
-                email=user.email,
+                user_id=user.id,
                 error=str(e),
                 error_type=type(e).__name__,
             )

@@ -4,6 +4,7 @@ The expected digests are the fixed cross-language vectors pinned in
 libs/shared/py/tests/test_logging.py against hashLogIdentifier in the bots.
 """
 
+from pydantic import BaseModel, ValidationError
 import pytest
 
 from app.config.settings import settings
@@ -11,6 +12,7 @@ from app.utils.log_identifiers import (
     hash_link_viewer,
     hash_platform_user_id,
     hash_short_link_slug,
+    loggable_error,
     user_text_shape,
 )
 from shared.py.logging import hash_log_identifier
@@ -93,3 +95,22 @@ class TestUserTextShape:
             "length": 9,
             "hash": _DIGEST_OF_123456789_UNDER_THE_TEST_LOG_SALT,
         }
+
+
+class _Step(BaseModel):
+    order: int
+
+
+class TestLoggableError:
+    def test_a_validation_error_names_the_field_and_not_its_input(self) -> None:
+        with pytest.raises(ValidationError) as raised:
+            _Step.model_validate({"order": "call the clinic"})
+
+        logged = loggable_error(raised.value)
+
+        assert '"order"' in logged
+        assert "call the clinic" not in logged
+        assert "errors.pydantic.dev" not in logged
+
+    def test_any_other_error_keeps_its_message(self) -> None:
+        assert loggable_error(TimeoutError("no reply in 5s")) == "no reply in 5s"
