@@ -38,3 +38,23 @@ class TestRenamedStoredToolsWarning:
         assert warning["msg"] == (
             f"{LogTag.TOOL} Stored MCP tool list holds renames; those tools are not listed"
         )
+
+
+@pytest.mark.unit
+class TestStoredToolsSayWhichAsk:
+    async def test_a_listed_and_an_unlisted_write_ask_and_a_read_does_not(self) -> None:
+        registry = MagicMock()
+        registry.get_all_category_objects.return_value = {}
+        names = ["GMAIL_SEND_EMAIL", "GMAIL_CREATE_FILTER", "GMAIL_FETCH_EMAILS"]
+        stored = [StoredIntegrationTool(name=name, description="") for name in names]
+        with (
+            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry)),
+            patch(f"{MODULE}.get_integration_tools", new=AsyncMock(return_value=stored)),
+        ):
+            listed = await get_integration_tool_list("gmail")
+
+        assert {tool.name: tool.destructive for tool in listed} == {
+            "GMAIL_SEND_EMAIL": True,
+            "GMAIL_CREATE_FILTER": True,
+            "GMAIL_FETCH_EMAILS": False,
+        }

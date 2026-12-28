@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import ItemsView, Iterator, Mapping, Sequence, ValuesView
+from collections.abc import ItemsView, Iterable, Iterator, Mapping, Sequence, ValuesView
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast, override
 
@@ -805,7 +805,9 @@ class ToolRegistry:
             ),
             risk=CategoryRisk(
                 read_tools=None,
-                destructive_tools=integration_destructive_tools(toolkit_name),
+                destructive_tools=integration_destructive_tools(
+                    toolkit_name, [tool.name for tool in tools]
+                ),
             ),
         )
 
@@ -1107,18 +1109,18 @@ class ToolRegistry:
         return [tool.name for tool in tools]
 
 
-def integration_destructive_tools(name: str) -> set[str] | None:
-    """Curated HIL destructive tools for an integration, matched by id or (for
-    Composio) toolkit. ``None`` (uncurated) leaves the tools unclassified so the
-    HIL LLM classifier resolves them at gate time (fail closed)."""
+def integration_destructive_tools(name: str, tool_names: Iterable[str]) -> set[str] | None:
+    """Return which of an integration's tools ask the user first, or None when nobody reviewed it.
+
+    name is its id or its Composio toolkit. None leaves the tools unclassified, so the HIL
+    LLM classifier resolves them at gate time (fail closed).
+    """
     for integration in all_integrations():
         toolkit = integration.composio_config.toolkit if integration.composio_config else None
         if integration.id == name or (toolkit and toolkit.lower() == name.lower()):
-            return (
-                None
-                if integration.destructive_tools is None
-                else set(integration.destructive_tools)
-            )
+            if integration.destructive_tools is None:
+                return None
+            return {tool_name for tool_name in tool_names if integration.asks_first(tool_name)}
     return None
 
 

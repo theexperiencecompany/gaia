@@ -1038,6 +1038,7 @@ class TestToolRegistryAsync:
         fake_tools = [
             _make_mock_tool("GMAIL_SEND_EMAIL"),
             _make_mock_tool("GMAIL_FETCH_EMAILS"),
+            _make_mock_tool("GMAIL_CREATE_FILTER"),
         ]
         mock_composio_service = MagicMock()
         mock_composio_service.get_tools = AsyncMock(return_value=fake_tools)
@@ -1063,11 +1064,12 @@ class TestToolRegistryAsync:
             "is_delegated": True,
             "internal": False,
         }
-        # GMAIL_SEND_EMAIL is in the curated destructive set for the toolkit and
-        # GMAIL_FETCH_EMAILS is not; None for either means "ask the classifier".
+        # GMAIL_SEND_EMAIL is on the toolkit's list, GMAIL_CREATE_FILTER asks by its name
+        # and GMAIL_FETCH_EMAILS does not ask; None for either means "ask the classifier".
         assert {tool.name: tool.destructive for tool in category.tools} == {
             "GMAIL_SEND_EMAIL": True,
             "GMAIL_FETCH_EMAILS": False,
+            "GMAIL_CREATE_FILTER": True,
         }
 
     async def test_register_provider_tools_skips_existing_category(self):
