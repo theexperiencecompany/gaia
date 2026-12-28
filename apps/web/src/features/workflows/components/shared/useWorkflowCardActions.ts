@@ -125,6 +125,9 @@ export function useWorkflowCardActions({
         toast.success("Workflow created successfully!", { id: toastId });
         selectWorkflow(result.workflow, { autoSend: variant === "suggestion" });
         onActionComplete?.();
+      } else {
+        // The request already said why; only its own spinner is left to stop.
+        toast.dismiss(toastId);
       }
     } catch (error) {
       toast.error("Error creating workflow", { id: toastId });

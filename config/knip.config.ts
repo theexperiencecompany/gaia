@@ -115,6 +115,10 @@ const config: KnipConfig = {
     // in the rendered page through Playwright, never imported.
     "apps/api/tests/integration/render/edition_reading_rules.js",
 
+    // Connector runner preload: docker_runner.py bakes it into the call image and Node loads it
+    // with --require, never imported as a module.
+    "apps/api/app/services/connectors/scripts/*.cjs",
+
     // Agent-lab sandbox files: read by agents_home.py render_vendored() and written
     // into every lab sandbox at setup, never imported — so knip reads them as unused files.
     "apps/api/app/services/agent_lab/*.js",
@@ -143,6 +147,10 @@ const config: KnipConfig = {
     // The artifact playground and its sample programs, consumed only by the
     // /dev/artifacts page (page.dev.tsx, ignored above).
     "apps/web/src/features/artifacts/dev/**",
+
+    // The fixture transport is installed only by the /dev/connectors gallery (ignored
+    // above); it lives in lib/api because only that directory may touch the axios client.
+    "apps/web/src/lib/api/fixtureTransport.ts",
 
     // BuiltForEveryone: landing "positioning" section, parked — its dynamic
     // import and render are commented out in app/[locale]/(landing)/client.tsx.

@@ -141,6 +141,17 @@ async def test_bearer_connect_stores_the_token_and_reports_what_it_connected(
     }
 
 
+def test_a_shipped_connectors_card_names_no_install_and_no_command() -> None:
+    service.build_integrations_config.cache_clear()
+
+    config = service.build_integrations_config()
+
+    cards = [item.connector for item in config.integrations if item.connector]
+
+    assert cards
+    assert all(card.installs == [] and card.command is None for card in cards)
+
+
 @pytest.mark.asyncio
 async def test_an_inaccessible_integration_returns_the_exact_error_without_starting() -> None:
     resolved = ResolvedIntegration(

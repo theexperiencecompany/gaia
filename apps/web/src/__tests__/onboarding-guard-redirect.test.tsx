@@ -53,6 +53,8 @@ describe("useOnboardingGuard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     clearPendingCheckout();
+    sessionStorage.clear();
+    window.history.replaceState(null, "", "/");
     useEntitlement.mockReturnValue("entitled");
     usePathname.mockReturnValue("/onboarding");
   });
@@ -158,4 +160,62 @@ describe("useOnboardingGuard", () => {
       expect(redirect).not.toHaveBeenCalled();
     },
   );
+
+  const interruptAt = (path: string) => {
+    window.history.replaceState(null, "", path);
+    usePathname.mockReturnValue(path.split("?")[0]);
+    useCurrentUser.mockReturnValue({
+      email: "a@b.com",
+      onboarding: { completed: false },
+    });
+    renderHook(() => useOnboardingGuard());
+    usePathname.mockReturnValue("/onboarding");
+    useCurrentUser.mockReturnValue(completedUser("conv-123"));
+  };
+
+  it.each([
+    "/auth/link-platform?platform=telegram&token=t",
+    "/connected-apps/consent?request=r",
+    "/integrations?connect=slack",
+  ])("takes a new person back to %s once onboarding is done", (link) => {
+    interruptAt(link);
+
+    renderHook(() => useOnboardingGuard());
+
+    expect(redirect).toHaveBeenLastCalledWith("/c/conv-123", "replace");
+    expect(redirect).toHaveBeenCalledWith(link, "replace");
+  });
+
+  it("opens the first chat for somebody who was only looking around", () => {
+    interruptAt("/dashboard");
+
+    renderHook(() => useOnboardingGuard());
+
+    expect(redirect).not.toHaveBeenCalledWith("/dashboard", "replace");
+    expect(redirect).toHaveBeenLastCalledWith("/c/conv-123", "replace");
+  });
+
+  it("opens the first chat, not an expired link, after a slow onboarding", () => {
+    vi.useFakeTimers();
+    interruptAt("/integrations?connect=slack");
+    vi.advanceTimersByTime(10 * 60 * 1000);
+    redirect.mockClear();
+
+    renderHook(() => useOnboardingGuard());
+
+    expect(redirect).toHaveBeenCalledExactlyOnceWith("/c/conv-123", "replace");
+    vi.useRealTimers();
+  });
+
+  it("lets somebody who never finished signing up reach their account", () => {
+    usePathname.mockReturnValue("/settings/account");
+    useCurrentUser.mockReturnValue({
+      email: "a@b.com",
+      onboarding: { completed: false },
+    });
+
+    renderHook(() => useOnboardingGuard());
+
+    expect(redirect).not.toHaveBeenCalled();
+  });
 });

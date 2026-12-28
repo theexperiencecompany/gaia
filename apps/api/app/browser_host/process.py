@@ -35,10 +35,15 @@ class EngineLaunchError(RuntimeError):
 
 
 async def spawn_engine(argv: list[str], env: dict[str, str] | None) -> asyncio.subprocess.Process:
-    """Start an engine process with its output discarded."""
-    return await asyncio.create_subprocess_exec(
-        *argv, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-    )
+    """Start an engine process with its output discarded; a missing binary names its path."""
+    try:
+        return await asyncio.create_subprocess_exec(
+            *argv, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        )
+    except FileNotFoundError as missing:
+        raise FileNotFoundError(
+            missing.errno, f"engine binary not found: {argv[0]} (check OBSCURA_BIN / CHROMIUM_BIN)"
+        ) from missing
 
 
 async def until_published(

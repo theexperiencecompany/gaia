@@ -13,6 +13,8 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi import FastAPI, Request, Response
+from fastapi.dependencies.models import Dependant
+from fastapi.routing import iter_route_contexts
 from httpx import ASGITransport, AsyncClient
 import pytest
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -169,6 +171,41 @@ def test_a_phone_reaches_the_plans_without_a_plan(path: str) -> None:
     assert is_free_path(path)
 
 
+def _asked_of_anyone(dependant: Dependant) -> bool:
+    """Whether nothing the route depends on reads who is calling."""
+    names = {getattr(d.call, "__name__", "") for d in dependant.dependencies}
+    reads_caller = any("user" in name or name == "require_mailroom" for name in names)
+    return not reads_caller and all(_asked_of_anyone(d) for d in dependant.dependencies)
+
+
+def test_what_a_signed_out_visitor_can_read_never_asks_a_signed_in_one_to_pay(
+    gated_app: FastAPI,
+) -> None:
+    """Signing in must not close a page: every read that needs no user is free for one without a plan."""
+    # Fetched by Composio's servers with a token in the address, never with a session.
+    never_signed_in = "/api/v1/files/s/"
+    walled = {
+        context.path
+        for context in iter_route_contexts(gated_app.routes)
+        if context.path
+        and "GET" in (context.methods or ())
+        and isinstance(dependant := getattr(context, "dependant", None), Dependant)
+        and _asked_of_anyone(dependant)
+        and not context.path.startswith(never_signed_in)
+        and not is_free_path(context.path.replace("{", "").replace("}", ""))
+    }
+
+    assert walled == set()
+
+
+def test_the_marketplace_opens_to_a_signed_in_visitor_and_adding_an_app_stays_paid() -> None:
+    lists = ("config", "community", "apps", "apps/categories", "public-pages")
+
+    assert all(is_free_path(f"/api/v1/integrations/{path}") for path in lists)
+    assert not is_free_path("/api/v1/integrations/public/{integration_id}/add")
+    assert not is_free_path("/api/v1/integrations/me")
+
+
 def test_allowlist_snapshot(gated_app: FastAPI) -> None:
     """A prefix frees a whole subtree; adding a route under /api/v1/payments would quietly ship un-monetised without this."""
     free = sorted({path for _, path in _routes(gated_app) if is_free_path(path)})
@@ -190,6 +227,8 @@ def test_allowlist_snapshot(gated_app: FastAPI) -> None:
         "/api/v1/bot/stop",
         "/api/v1/bot/transcribe",
         "/api/v1/bot/unlink",
+        "/api/v1/briefings/editions/key/variant",
+        "/api/v1/briefings/stamps/slug.webp",
         "/api/v1/browser/live/code/decision",
         "/api/v1/browser/live/code/reopen",
         "/api/v1/browser/replays/code",
@@ -204,8 +243,18 @@ def test_allowlist_snapshot(gated_app: FastAPI) -> None:
         "/api/v1/device/servers",
         "/api/v1/device/servers/server_key",
         "/api/v1/device/token",
+        "/api/v1/integrations/apps",
+        "/api/v1/integrations/apps/categories",
+        "/api/v1/integrations/community",
+        "/api/v1/integrations/config",
         "/api/v1/integrations/connect-link",
         "/api/v1/integrations/connect-link/preview",
+        "/api/v1/integrations/marketplace",
+        "/api/v1/integrations/marketplace/integration_id",
+        "/api/v1/integrations/public-pages",
+        "/api/v1/integrations/public/identifier",
+        "/api/v1/integrations/public/identifier/workflows",
+        "/api/v1/integrations/search",
         "/api/v1/l/slug",
         "/api/v1/l/slug/content-token",
         "/api/v1/l/slug/download",
@@ -282,7 +331,9 @@ def test_allowlist_snapshot(gated_app: FastAPI) -> None:
         "/api/v1/user/name",
         "/api/v1/user/timezone",
         "/api/v1/webhook/composio",
+        "/api/v1/workflows/community",
         "/api/v1/workflows/explore",
+        "/api/v1/workflows/public/workflow_ref",
         "/health",
         "/health/ready",
     ]

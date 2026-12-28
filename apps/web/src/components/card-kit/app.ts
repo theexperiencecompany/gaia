@@ -10,6 +10,8 @@ import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
 
 export { calendarApi } from "@/features/calendar/api/calendarApi";
 export { chatApi as approvalsApi } from "@/features/chat/api/chatApi";
+export { ConnectorConnect } from "@/features/integrations/components/ConnectorConnect";
+export { InlineTerminal } from "@/features/integrations/components/ConnectorTerminal";
 export { useIntegrationLookup } from "@/features/integrations/hooks/useIntegrationLookup";
 export { mailApi } from "@/features/mail/api/mailApi";
 export { supportApi } from "@/features/support/api/supportApi";
@@ -30,8 +32,11 @@ export { useSessionFile, useSessionFiles } from "./files";
 export {
   InstanceSetupNotice,
   useAddCommunityIntegration,
+  useConnectIntegration,
+  useConnectorAccount,
   useIntegrationPages,
   useIntegrations,
+  useRefreshIntegrations,
 } from "./integrations";
 export { useArrowKeys } from "./keys";
 export { McpApp } from "./mcp-app";

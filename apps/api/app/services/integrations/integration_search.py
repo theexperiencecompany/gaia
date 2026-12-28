@@ -9,7 +9,11 @@ between tiers.
 
 import asyncio
 
-from app.config.oauth_config import find_integration_by_name
+from app.config.oauth_config import (
+    MCP_DIRECTORY,
+    find_integration_by_name,
+    get_integration_by_id,
+)
 from app.constants.integrations import (
     MAX_INTEGRATION_SEARCH_RESULTS,
     MAX_MY_INTEGRATIONS_RESULTS,
@@ -27,6 +31,13 @@ from app.services.composio.toolkit_catalog import (
     cached_toolkits,
     primary_category,
     search_toolkits,
+    takes_users_key,
+)
+from app.services.integrations.addable_apps import AddableApp, directory_app
+from app.services.integrations.catalog_lookup import (
+    catalog_connectors_named,
+    request_words,
+    surface_rank,
 )
 from app.services.integrations.community_service import list_community_integrations
 from app.services.integrations.my_integrations import get_my_integrations
@@ -70,8 +81,25 @@ def match_integration(items: list[MyIntegrationItem], name: str) -> MyIntegratio
     return next((item for item in by_priority if item.id == platform.id), None)
 
 
-def _own_hit(item: MyIntegrationItem) -> FoundIntegration:
-    return FoundIntegration(
+def _one_per_provider(
+    items: list[MyIntegrationItem], query: str
+) -> list[tuple[MyIntegrationItem, list[str]]]:
+    """Pair the best item per provider for query with the ids of the others it stands for."""
+    words = request_words(query)
+    ranked = sorted(items, key=lambda item: surface_rank(item.id, item.name, words))
+    leads: dict[str, tuple[MyIntegrationItem, list[str]]] = {}
+    for item in ranked:
+        integration = get_integration_by_id(item.id)
+        provider = integration.provider_key if integration else item.id
+        if provider in leads:
+            leads[provider][1].append(item.id)
+        else:
+            leads[provider] = (item, [])
+    return list(leads.values())
+
+
+def _own_hit(item: MyIntegrationItem, alternatives: list[str]) -> FoundIntegration:
+    hit = FoundIntegration(
         id=item.id,
         name=item.name,
         description=one_line(item.description),
@@ -81,6 +109,9 @@ def _own_hit(item: MyIntegrationItem) -> FoundIntegration:
         slug=item.slug,
         icon_url=item.icon_url,
     )
+    if alternatives:
+        hit["alternatives"] = alternatives
+    return hit
 
 
 def _public_hit(item: CommunityIntegrationItem) -> FoundIntegration:
@@ -93,6 +124,19 @@ def _public_hit(item: CommunityIntegrationItem) -> FoundIntegration:
         status="not_added",
         slug=item.slug,
         icon_url=item.icon_url,
+    )
+
+
+def _directory_hit(app: AddableApp) -> FoundIntegration:
+    return FoundIntegration(
+        id=app.slug,
+        name=app.name,
+        description=app.description,
+        category=app.item.category,
+        source="platform",
+        status="not_added",
+        slug=app.slug,
+        icon_url=app.item.icon_url,
     )
 
 
@@ -123,6 +167,8 @@ async def _composio_toolkits(
         toolkit
         for toolkit in search_toolkits(await cached_toolkits(), query, None)
         if not toolkit.no_auth
+        # One that asks for a key loses to the connector GAIA ships for it.
+        and (not takes_users_key(toolkit) or not catalog_connectors_named(toolkit.slug))
         and toolkit.slug.lower() not in exclude_ids
         and toolkit.name.lower() not in exclude_names
     ]
@@ -133,8 +179,8 @@ async def _composio_toolkits(
 async def find_integrations(user_id: str, query: str) -> FindIntegrationsResult:
     """Find the user's own integrations, plus ones they could add when query is not blank.
 
-    Own integrations come first (connected first), then marketplace hits, then
-    Composio catalogue toolkits. Errors from the marketplace or the catalogue
+    Own integrations come first (connected first), then marketplace hits, companies'
+    own servers from the MCP directory, then Composio catalogue toolkits. Errors from the marketplace or the catalogue
     propagate: an empty answer would read as "nothing exists".
     """
     mine = (await get_my_integrations(user_id)).integrations
@@ -145,31 +191,46 @@ async def find_integrations(user_id: str, query: str) -> FindIntegrationsResult:
         if item.available
         and matches(f"{item.id} {item.name} {item.category} {item.description}".lower())
     ]
+    # A query names one thing: a provider reachable several ways (its integration, its CLI)
+    # is one hit, the way the request reads, naming the others as alternatives.
+    # Listing everything keeps every integration.
+    own_hits = _one_per_provider(own, query) if query.strip() else [(item, []) for item in own]
     # Connected first: if a cap ever bites, what gets dropped is an integration
     # the user has not set up, never one they can already use.
-    own.sort(key=lambda item: item.status != IntegrationStatus.CONNECTED)
-    own_shown = own[:MAX_MY_INTEGRATIONS_RESULTS]
-    hits = [_own_hit(item) for item in own_shown]
-    truncated = len(own) > len(own_shown)
+    own_hits.sort(key=lambda hit: hit[0].status != IntegrationStatus.CONNECTED)
+    own_shown = own_hits[:MAX_MY_INTEGRATIONS_RESULTS]
+    hits = [_own_hit(item, alternatives) for item, alternatives in own_shown]
+    truncated = len(own_hits) > len(own_shown)
 
     if not query.strip():
         return FindIntegrationsResult(integrations=hits, truncated=truncated, query=query)
 
     owned_ids = {item.id.lower() for item in mine}
-    owned_names = {item.name.lower() for item in mine}
+    servers = [
+        app
+        for app in search_toolkits([directory_app(i) for i in MCP_DIRECTORY], query, None)
+        if app.slug not in owned_ids
+    ]
+    servers_shown = servers[:MAX_SUGGESTED_FOR_LLM]
+    # The company's own server stands for its Composio toolkit.
+    listed_names = {name.lower() for name in (*(i.name for i in mine), *(a.name for a in servers))}
     public, toolkits = await asyncio.gather(
         match_public_integrations(
             query, exclude_ids=owned_ids, limit=MAX_INTEGRATION_SEARCH_RESULTS + 1
         ),
-        _composio_toolkits(query, exclude_ids=owned_ids, exclude_names=owned_names),
+        _composio_toolkits(query, exclude_ids=owned_ids, exclude_names=listed_names),
     )
     public_shown = public[:MAX_INTEGRATION_SEARCH_RESULTS]
     hits.extend(_public_hit(item) for item in public_shown)
+    hits.extend(_directory_hit(app) for app in servers_shown)
     listed_ids = {item.integration_id.lower() for item in public_shown}
     new_toolkits = [toolkit for toolkit in toolkits if toolkit.slug.lower() not in listed_ids]
     toolkits_shown = new_toolkits[:MAX_SUGGESTED_FOR_LLM]
     hits.extend(_composio_hit(toolkit) for toolkit in toolkits_shown)
     truncated = (
-        truncated or len(public) > len(public_shown) or len(new_toolkits) > len(toolkits_shown)
+        truncated
+        or len(public) > len(public_shown)
+        or len(servers) > len(servers_shown)
+        or len(new_toolkits) > len(toolkits_shown)
     )
     return FindIntegrationsResult(integrations=hits, truncated=truncated, query=query)

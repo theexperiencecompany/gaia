@@ -46,7 +46,11 @@ describe("TextBubble with a card that throws while rendering", () => {
       // The bubble draws the cards the server folded into its timeline.
       timeline: {
         steps: [],
-        cards: CRASHING_CARD.map((card) => ({ key: card.tool_name, card })),
+        cards: CRASHING_CARD.map((card) => ({
+          key: card.tool_name,
+          after_text: false,
+          card,
+        })),
         progress: null,
       },
     });

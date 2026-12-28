@@ -25,6 +25,7 @@ import { marketplacePath } from "@/features/integrations/lib/marketplaceSlug";
 import {
   getAllCommunityIntegrations,
   getNativeIntegrations,
+  getWrittenPages,
 } from "@/features/integrations/lib/serverMarketplaceApi";
 import { FEATURES } from "@/features/landing/data/featuresData";
 import { getAllPersonaSlugs } from "@/features/personas/data/personasData";
@@ -198,12 +199,13 @@ async function getCommunityWorkflowPages(
 async function getIntegrationPages(
   baseUrl: string,
 ): Promise<MetadataRoute.Sitemap> {
-  const [integrations, native] = await Promise.all([
+  const [integrations, native, written] = await Promise.all([
     getAllCommunityIntegrations(),
     getNativeIntegrations(),
+    getWrittenPages(),
   ]);
   const directoryPages = laterHubPageParams(
-    marketplaceDirectoryPages(native, integrations),
+    marketplaceDirectoryPages(native, integrations, written),
   ).map(({ page }) => ({
     url: `${baseUrl}${hubPagePath(MARKETPLACE_PATH, Number(page))}`,
     changeFrequency: "weekly" as const,
@@ -353,18 +355,34 @@ async function getIntegrationComboPages(
 }
 
 /**
- * Native (platform) integration pages — first-party integrations served at
+ * Native (platform) integration pages, and every other app with a page of its own, served at
  * /marketplace/{slug}, distinct from the community integrations in shard 4.
  */
 async function getNativeIntegrationPages(
   baseUrl: string,
 ): Promise<MetadataRoute.Sitemap> {
-  const integrations = await getNativeIntegrations();
-  return integrations.map((integration) => ({
-    url: `${baseUrl}${marketplacePath(integration.slug)}`,
-    changeFrequency: "weekly" as const,
-    priority: 0.8,
-  }));
+  const [integrations, written] = await Promise.all([
+    getNativeIntegrations(),
+    getWrittenPages(),
+  ]);
+  const nativeIds = new Set(integrations.map((app) => app.integrationId));
+  return [
+    ...integrations.map((integration) => ({
+      url: `${baseUrl}${marketplacePath(integration.slug)}`,
+      changeFrequency: "weekly" as const,
+      priority: 0.8,
+    })),
+    ...written.flatMap(({ integrationId, updatedAt }) =>
+      nativeIds.has(integrationId)
+        ? []
+        : {
+            url: `${baseUrl}${marketplacePath(integrationId)}`,
+            lastModified: new Date(updatedAt),
+            changeFrequency: "monthly" as const,
+            priority: 0.6,
+          },
+    ),
+  ];
 }
 
 export async function getSitemapEntries(

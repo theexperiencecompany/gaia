@@ -121,6 +121,25 @@ class TestStandingPermissions:
         stored = (present(await repo.get(user.id))).hil_preferences
         assert present(stored).tool_overrides == {f"tool-{n}": n % 2 == 0 for n in range(5)}
 
+    async def test_dropping_a_connectors_allows_leaves_its_asks_and_everyone_elses_rules(
+        self,
+    ) -> None:
+        user, other = await _user(), await _user()
+        # "_" in an id is a character, not a wildcard that reaches connector:cX1.
+        kept = {"connector:c_1:pr merge": True, "connector:cX1:pr create": False, "tool": False}
+        for key, ask in {**kept, "connector:c_1:pr create": False}.items():
+            await repo.set_hil_tool_override(user.id, key, ask)
+        await repo.set_hil_tool_override(other.id, "connector:c_1:pr create", False)
+        # Read first, so a stale cached copy would show.
+        await repo.get(user.id)
+
+        await repo.drop_hil_allows(user.id, "connector:c_1:")
+
+        mine = present((present(await repo.get(user.id))).hil_preferences)
+        theirs = present((present(await repo.get(other.id))).hil_preferences)
+        assert mine.tool_overrides == kept
+        assert theirs.tool_overrides == {"connector:c_1:pr create": False}
+
     async def test_removal_returns_the_permission_once(self) -> None:
         user = await _user()
         held = await repo.add_standing_permission(user.id, _permission("send", "yes"))

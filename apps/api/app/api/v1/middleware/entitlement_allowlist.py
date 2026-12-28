@@ -14,6 +14,8 @@ aliases that are themselves prefixes of everything live in FREE_EXACT_PATHS
 and are matched whole.
 """
 
+import re
+
 from app.constants.connected_apps import AUTHORIZATION_SERVER_PATHS
 from app.constants.mcp import MCP_OAUTH_CALLBACK_PATH
 from app.constants.nurture import WHY_LEFT_PATH
@@ -21,7 +23,37 @@ from app.constants.nurture import WHY_LEFT_PATH
 # The health router also answers on these two; as prefixes they would free every path,
 # so they are compared for equality. The OAuth endpoints run before any session exists,
 # and /authorize carries the API cookie: gated, a free user would get a 402, not consent.
-FREE_EXACT_PATHS: frozenset[str] = frozenset({"/", "/api/v1/"}) | AUTHORIZATION_SERVER_PATHS
+FREE_EXACT_PATHS: frozenset[str] = (
+    frozenset({"/", "/api/v1/", "/favicon.ico"})
+    | AUTHORIZATION_SERVER_PATHS
+    | {
+        # What a signed-out visitor sees of the marketplace; adding an app beside it stays paid.
+        "/api/v1/integrations/config",
+        "/api/v1/integrations/community",
+        "/api/v1/integrations/apps",
+        "/api/v1/integrations/apps/categories",
+        "/api/v1/integrations/public-pages",
+        "/api/v1/integrations/search",
+        "/api/v1/integrations/marketplace",
+        "/api/v1/workflows/community",  # the use-case pages' published workflows
+    }
+)
+
+# Open to a signed-out visitor too, one item each; {} is exactly one path segment, so what
+# sits below (adding the app, POST /integrations/public/{id}/add) stays paid.
+FREE_PATH_TEMPLATES: tuple[str, ...] = (
+    "/api/v1/integrations/marketplace/{}",
+    "/api/v1/integrations/public/{}",
+    "/api/v1/integrations/public/{}/workflows",
+    "/api/v1/workflows/public/{}",
+    # Pictures in briefs people were already sent, signed by the token in their address.
+    "/api/v1/briefings/editions/{}/{}",
+    "/api/v1/briefings/stamps/{}",
+    # Shared files on the content host, authorised by their own link.
+    "/api/v1/usercontent/{}",
+    "/api/v1/usercontent/{}/thumb.jpg",
+)
+_FREE_TEMPLATE = re.compile("|".join(t.replace("{}", "[^/]+") for t in FREE_PATH_TEMPLATES))
 
 # Ordered roughly by "why is this free": infrastructure, auth, payment, public,
 # self-authenticating callbacks. Each entry carries the reason it must stay open.
@@ -102,4 +134,8 @@ FREE_PATH_PREFIXES: tuple[str, ...] = (
 
 def is_free_path(path: str) -> bool:
     """Whether path is exempt from the paid-only gate."""
-    return path in FREE_EXACT_PATHS or path.startswith(FREE_PATH_PREFIXES)
+    return (
+        path in FREE_EXACT_PATHS
+        or path.startswith(FREE_PATH_PREFIXES)
+        or _FREE_TEMPLATE.fullmatch(path) is not None
+    )

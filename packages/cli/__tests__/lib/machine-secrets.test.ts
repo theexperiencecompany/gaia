@@ -1,9 +1,18 @@
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
 import { describe, expect, it } from "vitest";
+import { parseEnvFileValues } from "../../src/lib/env-writer.js";
 import {
   collectMachineSecrets,
+  ensureApiMachineSecrets,
   generateMachineSecret,
   parseAssignedEnvKeys,
 } from "../../src/lib/machine-secrets.js";
+
+const HEX_SECRET = /^[0-9a-f]{64}$/;
+// Fernet.generate_key(): 32 random bytes as padded url-safe base64, what the API's key ring decodes.
+const FERNET_KEY = /^[A-Za-z0-9_-]{43}=$/;
 
 describe("generateMachineSecret", () => {
   it("returns 64 hex chars (openssl rand -hex 32 equivalent)", () => {
@@ -50,12 +59,16 @@ describe("collectMachineSecrets", () => {
       "EMAIL_UNSUBSCRIBE_SECRET",
       "GAIA_BOT_API_KEY",
       "INSTANCE_SECRET",
+      "MCP_ENCRYPTION_KEY",
       "SANDBOX_EXECUTE_TOKEN_SECRET",
       "SHARE_GRANT_SECRET",
     ]);
-    for (const value of Object.values(secrets)) {
-      expect(value).toMatch(/^[0-9a-f]{64}$/);
+    const { MCP_ENCRYPTION_KEY: credentialKey, ...hexSecrets } = secrets;
+    for (const value of Object.values(hexSecrets)) {
+      expect(value).toMatch(HEX_SECRET);
     }
+    expect(credentialKey).toMatch(FERNET_KEY);
+    expect(Buffer.from(credentialKey ?? "", "base64url")).toHaveLength(32);
   });
 
   it("merge-don't-clobber: preserves pre-existing secrets", () => {
@@ -73,8 +86,10 @@ describe("collectMachineSecrets", () => {
     expect(Object.keys(secrets)).toEqual([
       "EMAIL_UNSUBSCRIBE_SECRET",
       "SANDBOX_EXECUTE_TOKEN_SECRET",
+      "MCP_ENCRYPTION_KEY",
     ]);
-    expect(secrets.EMAIL_UNSUBSCRIBE_SECRET).toMatch(/^[0-9a-f]{64}$/);
+    expect(secrets.EMAIL_UNSUBSCRIBE_SECRET).toMatch(HEX_SECRET);
+    expect(secrets.MCP_ENCRYPTION_KEY).toMatch(FERNET_KEY);
   });
 
   it("never adds an instance secret to an existing install's .env", () => {
@@ -91,8 +106,33 @@ describe("collectMachineSecrets", () => {
       "BOT_SESSION_TOKEN_SECRET",
       "EMAIL_UNSUBSCRIBE_SECRET",
       "GAIA_BOT_API_KEY",
+      "MCP_ENCRYPTION_KEY",
       "SANDBOX_EXECUTE_TOKEN_SECRET",
       "SHARE_GRANT_SECRET",
     ]);
+  });
+});
+
+describe("ensureApiMachineSecrets", () => {
+  it("gives an install a secret its release needs, keeping every value it has", () => {
+    const repoPath = fs.mkdtempSync(path.join(os.tmpdir(), "gaia-secrets-"));
+    const apiDir = path.join(repoPath, "apps", "api");
+    fs.mkdirSync(apiDir, { recursive: true });
+    const { MCP_ENCRYPTION_KEY: _absent, ...existing } =
+      collectMachineSecrets(null);
+    fs.writeFileSync(
+      path.join(apiDir, ".env"),
+      Object.entries({ ENV: "selfhost", ...existing })
+        .map(([key, value]) => `${key}=${value}`)
+        .join("\n"),
+    );
+
+    ensureApiMachineSecrets(repoPath);
+
+    const written = parseEnvFileValues(
+      fs.readFileSync(path.join(apiDir, ".env"), "utf-8"),
+    );
+    expect(written).toMatchObject({ ENV: "selfhost", ...existing });
+    expect(written.MCP_ENCRYPTION_KEY).toMatch(FERNET_KEY);
   });
 });

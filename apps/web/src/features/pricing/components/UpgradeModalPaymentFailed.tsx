@@ -3,6 +3,7 @@
 import { ModalBody } from "@heroui/react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import type { PaywallCopy } from "../constants";
+import { AccountSettingsLink } from "./AccountSettingsLink";
 import { LogOutLink } from "./LogOutLink";
 
 interface UpgradeModalPaymentFailedProps {
@@ -28,7 +29,8 @@ export function UpgradeModalPaymentFailed({
       <GaiaButton fullWidth onPress={onFix}>
         {copy.subscribeCta}
       </GaiaButton>
-      <div className="mt-3 flex justify-center">
+      <div className="mt-3 flex justify-center gap-4">
+        <AccountSettingsLink />
         <LogOutLink onLogout={onLogout} />
       </div>
     </ModalBody>

@@ -18,7 +18,10 @@ from app.constants.log_tags import LogTag
 from app.db.repositories.user_integrations import user_integration_repository
 from app.decorators.caching import Cacheable
 from app.services.composio.composio_service import get_composio_service
-from app.services.integrations.user_integrations import get_custom_auth_mcp_ids
+from app.services.integrations.user_integrations import (
+    get_custom_auth_mcp_ids,
+    get_user_integrations,
+)
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from app.utils.exceptions import ProviderNotConfiguredError
 from shared.py.wide_events import OAuthContext, log
@@ -52,6 +55,16 @@ async def _get_cached_integrations_status(user_id: str) -> dict[str, bool]:
     db_status = {
         ui.integration_id: ui.status == IntegrationStatus.CONNECTED for ui in user_integrations
     }
+    if any(ui.approved_connector is not None for ui in user_integrations):
+        # A connector whose spec changed past what the user approved lists as expired.
+        listed = await get_user_integrations(user_id)
+        db_status.update(
+            {
+                item.integration_id: False
+                for item in listed.integrations
+                if item.status == IntegrationStatus.EXPIRED
+            }
+        )
 
     # Track which platform integrations need external verification
     composio_providers = []

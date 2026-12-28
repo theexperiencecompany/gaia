@@ -1,7 +1,7 @@
 import type { CommunityIntegrationItem } from "@gaia/shared/api/generated";
 import {
   ALL_CATEGORIES,
-  INTEGRATION_CATEGORIES,
+  EVERY_CATEGORY_OPTION,
 } from "@gaia/shared/integrations";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
@@ -134,7 +134,7 @@ function Community() {
         onChange={setSearch}
       />
       <CategoryPicker
-        categories={INTEGRATION_CATEGORIES}
+        categories={EVERY_CATEGORY_OPTION}
         selected={category}
         onSelect={setCategory}
       />

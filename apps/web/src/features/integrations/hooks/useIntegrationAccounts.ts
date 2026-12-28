@@ -20,7 +20,10 @@ interface AccountUpdate {
  * Every change can move the primary or end the integration, so it refreshes the
  * whole integrations cache (status, catalog, tools) along with the list.
  */
-export const useIntegrationAccounts = (integrationId: string) => {
+export const useIntegrationAccounts = (
+  integrationId: string,
+  enabled = true,
+) => {
   const queryClient = useQueryClient();
   const queryKey = integrationKeys.accounts(integrationId);
 
@@ -28,6 +31,7 @@ export const useIntegrationAccounts = (integrationId: string) => {
     queryKey,
     queryFn: () => integrationsApi.getIntegrationAccounts(integrationId),
     staleTime: 0,
+    enabled,
   });
 
   const applyResult = (result: IntegrationAccountsResponse) => {

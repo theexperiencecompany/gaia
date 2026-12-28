@@ -4,37 +4,25 @@
  * Synced with backend integration models.
  */
 
-/**
- * Integration category values - synced with backend INTEGRATION_CATEGORIES
- * (apps/api/app/services/integrations/category_inference_service.py)
- */
 import type {
   CommunityIntegrationCreator,
   CommunityIntegrationItem,
+  IntegrationCategory,
+  IntegrationConnectionState,
   IntegrationTool,
+  MyIntegrationItem,
   PublicIntegrationDetailResponse,
 } from "../api/generated";
 
 export type {
   CreateCustomIntegrationRequest,
+  IntegrationCategory,
   IntegrationTool,
   IntegrationToolApproval,
   IntegrationToolsResponse,
   MyIntegrationItem,
   MyIntegrationsResponse,
 } from "../api/generated";
-
-export type IntegrationCategory =
-  | "productivity"
-  | "communication"
-  | "developer"
-  | "analytics"
-  | "finance"
-  | "ai-ml"
-  | "education"
-  | "personal"
-  | "capabilities"
-  | "other";
 
 /**
  * Connection state of one integration for one user. `expired` means it was
@@ -52,7 +40,7 @@ export type { IntegrationConnectionData } from "../api/generated";
 
 export type IntegrationAuthType = "oauth" | "bearer" | "none";
 
-export type IntegrationManagedBy = "composio" | "mcp" | "internal";
+export type IntegrationManagedBy = MyIntegrationItem["managedBy"];
 
 export type IntegrationCreator = CommunityIntegrationCreator;
 
@@ -88,12 +76,14 @@ export type CommunityIntegration = CommunityIntegrationItem;
 export interface IntegrationStatusRecord {
   integrationId: string;
   connected: boolean;
-  /**
-   * The raw backend status. `connected` alone cannot tell a never-connected
-   * integration from one whose grant died, so any surface rendering a CTA reads
-   * this (via `integrationConnectionState`) instead of saying "Connect" for both.
-   */
+  /** The raw backend status. */
   status: IntegrationStatusValue;
+  /**
+   * The state the server decided this integration is in. `connected` alone cannot
+   * tell a never-connected integration from one whose grant died, so any surface
+   * rendering a CTA reads this instead of saying "Connect" for both.
+   */
+  connectionState: IntegrationConnectionState;
   lastConnected?: string;
   error?: string;
   metadata?: Record<string, unknown>;

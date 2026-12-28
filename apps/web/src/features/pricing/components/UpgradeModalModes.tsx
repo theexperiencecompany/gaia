@@ -11,6 +11,7 @@ import {
   type CheckoutPhase,
   isCheckoutSettled,
 } from "../stores/checkoutOverlayStore";
+import { AccountSettingsLink } from "./AccountSettingsLink";
 import { CheckoutConfirming } from "./CheckoutConfirming";
 import { LogOutLink } from "./LogOutLink";
 import { PlanFeature } from "./PlanFeature";
@@ -144,7 +145,7 @@ export function UpgradeModalOffer({
         </GaiaButton>
       )}
 
-      <div className="mx-auto mt-1 flex items-center gap-4">
+      <div className="mt-1 flex items-center justify-center gap-4">
         <LinkButton
           href="/pricing"
           variant="text"
@@ -156,6 +157,7 @@ export function UpgradeModalOffer({
         >
           See all plans
         </LinkButton>
+        <AccountSettingsLink />
         <LogOutLink onLogout={onLogout} />
       </div>
     </ModalBody>

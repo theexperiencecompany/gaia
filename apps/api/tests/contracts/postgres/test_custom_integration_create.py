@@ -4,14 +4,12 @@ from __future__ import annotations
 
 from typing import Literal
 
-from cryptography.fernet import Fernet
 import pytest
 from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
-from app.config.settings import settings
 from app.constants.cache import OAUTH_DISCOVERY_PREFIX, OAUTH_STATE_PREFIX
 from app.constants.integrations import IntegrationStatus
 from app.db.redis import set_cache
@@ -24,6 +22,8 @@ from app.models.integration_models import (
 )
 from app.services.integrations import custom_crud
 from app.services.integrations.user_integrations import add_user_integration
+from app.services.mcp.credential_cipher import CredentialPurpose
+from app.services.mcp.dcr_registration import DCRRegistrationStore
 from app.services.mcp.mcp_client_pool import init_mcp_client_pool
 from app.services.mcp.mcp_token_store import MCPTokenStore, resolve_oauth_state_owner
 from shared.py.ids import new_object_id
@@ -31,11 +31,6 @@ from shared.py.ids import new_object_id
 pytestmark = pytest.mark.usefixtures("pg_engine", "credential_key")
 
 SERVER_URL = "https://mcp.example.com/mcp"
-
-
-@pytest.fixture
-def credential_key(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEY", Fernet.generate_key().decode())
 
 
 async def _custom_integration_rows(engine: AsyncEngine) -> int:
@@ -175,9 +170,12 @@ async def _signed_in_to_a_public_server(
     await _publish(engine, integration_id)
     await add_user_integration(member, integration_id)
     for user_id in (creator, member):
-        store = MCPTokenStore(user_id)
-        await store.store_oauth_tokens(integration_id, f"token-{user_id}", "refresh")
-        await store.store_dcr_client(integration_id, {"client_id": f"client-{user_id}"})
+        await MCPTokenStore(user_id).store_oauth_tokens(
+            integration_id, f"token-{user_id}", "refresh"
+        )
+        await DCRRegistrationStore(user_id).store(
+            integration_id, {"client_id": f"client-{user_id}"}
+        )
         await user_integration_repository.set_status(
             user_id, integration_id, status=IntegrationStatus.CONNECTED
         )
@@ -255,7 +253,10 @@ async def test_an_edit_that_keeps_the_url_keeps_every_credential(
         UpdateCustomIntegrationRequest(name="Renamed", server_url=SERVER_URL),
     )
 
-    assert await MCPTokenStore(member).get_oauth_token(integration_id) == f"token-{member}"
+    assert (
+        await MCPTokenStore(member).get_oauth_token(integration_id, CredentialPurpose.RUN)
+        == f"token-{member}"
+    )
     link = await user_integration_repository.get_for_user(member, integration_id)
     assert link is not None and link.status == IntegrationStatus.CONNECTED
 

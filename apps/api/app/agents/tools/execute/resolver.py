@@ -83,15 +83,34 @@ async def resolve_tool(user_id: str | None, tool_name: str) -> ResolvedTool | No
         return mcp_resolved
 
     # Alias forms (dashes, casing) the model commonly emits.
-    canonical = canonical_tool_name_map(set(registry.get_tool_names())).get(
-        tool_name.replace("-", "_")
-    )
+    canonical = _registry_name_of_alias(registry, tool_name)
     if canonical is not None:
         resolved = _from_registry(registry, canonical)
         if resolved is not None:
             return resolved
 
     return await _materialize_composio_tool(tool_name)
+
+
+def _registry_name_of_alias(registry: ToolRegistry, tool_name: str) -> str | None:
+    return canonical_tool_name_map(set(registry.get_tool_names())).get(tool_name.replace("-", "_"))
+
+
+async def canonical_tool_name(user_id: str | None, tool_name: str) -> str:
+    """Return the name a call runs under, so a rule kept by name holds for run-connector as for run_connector.
+
+    Only an alias of a registry tool costs a resolve; any other name comes back as given.
+    """
+    if "-" not in tool_name:
+        return tool_name  # every registry tool is snake_case, so only a dash can alias one
+    registry = await get_tool_registry()
+    if (
+        registry.get_tool_meta(tool_name) is not None
+        or _registry_name_of_alias(registry, tool_name) is None
+    ):
+        return tool_name
+    resolved = await resolve_tool(user_id, tool_name)
+    return tool_name if resolved is None else resolved.name
 
 
 async def find_tool(user_id: str | None, tool_name: str) -> ResolvedTool | None:

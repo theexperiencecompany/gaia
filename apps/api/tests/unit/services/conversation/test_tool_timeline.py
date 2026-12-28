@@ -7,7 +7,11 @@ from hypothesis import given, strategies as st
 from pydantic import JsonValue
 import pytest
 
-from app.constants.chat import SUBAGENT_GROUP_TOOL_NAME, TOOL_CALLS_CARD
+from app.constants.chat import (
+    INTEGRATION_CONNECTION_CARD,
+    SUBAGENT_GROUP_TOOL_NAME,
+    TOOL_CALLS_CARD,
+)
 from app.services.conversation.tool_timeline import tool_timeline
 from shared.py.conversation_wire import (
     TimelineStepKind,
@@ -213,6 +217,18 @@ def test_no_call_naming_a_message_has_no_progress() -> None:
 
 
 # --- stand-alone cards ---------------------------------------------------------------------------
+
+
+def test_only_the_cards_a_reply_introduces_follow_its_text() -> None:
+    connect: ToolDataEntry = {"tool_name": INTEGRATION_CONNECTION_CARD, "data": {}}
+    other: ToolDataEntry = {"tool_name": "notes", "data": {}}
+
+    shown = tool_timeline([connect, other]).cards
+
+    assert {entry.card["tool_name"]: entry.after_text for entry in shown} == {
+        INTEGRATION_CONNECTION_CARD: True,
+        "notes": False,
+    }
 
 
 def test_grouped_cards_fold_into_one_card_each_ahead_of_the_single_cards() -> None:

@@ -70,7 +70,10 @@ interface CardTool<Data> {
 }
 
 const CARD_TOOLS: { [K in CardToolName]: CardTool<CardToolDataMap[K]> } = {
-  integration_connection_required: { build: buildIntegrationConnectionCards },
+  integration_connection_required: {
+    build: buildIntegrationConnectionCards,
+    isPosted: (data) => !data.connect_sent_in_chat,
+  },
   [APPROVAL_REQUEST_TOOL_NAME]: {
     build: buildApprovalCards,
     isPosted: isApprovalPosted,

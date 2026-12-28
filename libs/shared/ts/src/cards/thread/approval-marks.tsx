@@ -1,4 +1,4 @@
-import { Box, Chip, Text } from "@card-kit";
+import { Box, Chip, TruncatedText } from "@card-kit";
 import type { ApprovalLabels } from "../../chat/approvals";
 import { approvalLabel } from "../../chat/approvals";
 import { ShieldAlertIcon } from "../brand-icons";
@@ -44,7 +44,8 @@ export function ApprovalOutcomeChip({
   const chip = approvalLabel(outcome, APPROVAL_CHIP);
   if (!chip) return null;
   return (
-    <Box className="ml-2 inline-flex min-w-0 items-center gap-1.5">
+    // flex-1 from a zero basis: the feedback takes only the room the tool's label leaves.
+    <Box className="ml-2 inline-flex min-w-0 flex-1 items-center gap-1.5">
       <Chip
         size="sm"
         variant="soft"
@@ -54,9 +55,9 @@ export function ApprovalOutcomeChip({
         <Chip.Label>{chip.label}</Chip.Label>
       </Chip>
       {outcome.feedback && (
-        <Text className="truncate text-3xs text-ink-faint">
+        <TruncatedText className="text-3xs text-ink-faint">
           {outcome.feedback}
-        </Text>
+        </TruncatedText>
       )}
     </Box>
   );

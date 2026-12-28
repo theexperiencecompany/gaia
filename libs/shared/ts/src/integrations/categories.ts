@@ -1,12 +1,8 @@
-/**
- * Integration category utilities
- *
- * Categories are derived dynamically from backend integrations data.
- * This file provides the browse taxonomy, display labels, and utility
- * functions — the single source of truth for category presentation.
- */
+/** How the marketplace and the integrations page name and order the server's categories. */
+import type { IntegrationCategory } from "../api/generated";
+import { toTitleCase } from "../utils/formatters";
 
-export interface IntegrationCategory {
+export interface CategoryOption {
   key: string;
   label: string;
 }
@@ -25,62 +21,82 @@ export const CREATED_BY_YOU = "created_by_you";
  */
 export const DEVICE_INTEGRATION_CATEGORY = "device";
 
-/**
- * Browse taxonomy for the marketplace filter chips.
- */
-export const INTEGRATION_CATEGORIES: IntegrationCategory[] = [
+/** Every category the server files an app under, in the order they are shown. */
+const CATEGORY_LABELS: Record<IntegrationCategory, string> = {
+  "email-calendar": "Email & calendar",
+  communication: "Chat & meetings",
+  tasks: "To-dos & projects",
+  "files-notes": "Files & notes",
+  productivity: "Productivity",
+  social: "Social media",
+  sales: "Sales",
+  marketing: "Marketing",
+  support: "Customer support",
+  finance: "Finance",
+  design: "Design",
+  developer: "Developer",
+  analytics: "Analytics",
+  "ai-ml": "AI & ML",
+  education: "Education",
+  news: "News",
+  places: "Places & shopping",
+  travel: "Travel",
+  health: "Health & fitness",
+  hr: "Hiring & HR",
+  legal: "Legal",
+  personal: "Personal",
+  capabilities: "GAIA's abilities",
+  other: "Other",
+};
+const CATEGORY_ORDER = [CREATED_BY_YOU, ...Object.keys(CATEGORY_LABELS)];
+
+/** A category's name; one the list does not hold (a device's, a custom one) is its own key in words. */
+export function getCategoryLabel(category: string): string {
+  const labels: Partial<Record<string, string>> = CATEGORY_LABELS;
+  return labels[category] ?? toTitleCase(category.replaceAll("_", " "));
+}
+
+/** Whether the server files apps under this one; "all" and "created_by_you" are only filters. */
+export function isIntegrationCategory(
+  category: string,
+): category is IntegrationCategory {
+  return Object.hasOwn(CATEGORY_LABELS, category);
+}
+
+/** Every category there is, for a list the server pages and so cannot be counted here. */
+export const EVERY_CATEGORY_OPTION: CategoryOption[] = [
   { key: ALL_CATEGORIES, label: "All" },
-  { key: "productivity", label: "Productivity" },
-  { key: "communication", label: "Communication" },
-  { key: "developer", label: "Developer" },
-  { key: "analytics", label: "Analytics" },
-  { key: "finance", label: "Finance" },
-  { key: "ai-ml", label: "AI & ML" },
-  { key: "education", label: "Education" },
-  { key: "personal", label: "Personal" },
-  { key: "capabilities", label: "Capabilities" },
-  { key: "other", label: "Other" },
+  ...Object.entries(CATEGORY_LABELS).map(([key, label]) => ({ key, label })),
 ];
 
-/**
- * Get display label for a category ID
- */
-export function getCategoryLabel(categoryId: string): string {
-  return categoryId
-    .split("_")
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
+/** The filter's choices: everything, then each category that has an app in it. */
+export function categoryOptions(
+  integrations: readonly { category: string }[],
+): CategoryOption[] {
+  return [
+    { key: ALL_CATEGORIES, label: "All" },
+    ...sortCategories(getUniqueCategories(integrations)).map((key) => ({
+      key,
+      label: getCategoryLabel(key),
+    })),
+  ];
 }
 
 /**
  * Extract unique categories from integrations data
  */
 export function getUniqueCategories(
-  integrations: { category: string }[],
+  integrations: readonly { category: string }[],
 ): string[] {
   const categories = new Set(integrations.map((i) => i.category));
   return Array.from(categories);
 }
 
-/**
- * Preferred display order for categories (those not listed appear at the end)
- */
-const CATEGORY_DISPLAY_PRIORITY: Record<string, number> = {
-  [CREATED_BY_YOU]: 0,
-  productivity: 1,
-  developer: 2,
-  business: 3,
-  social: 4,
-  communication: 5,
-};
-
-/**
- * Sort categories by display priority
- */
+/** Known categories in their order, then any other. */
 export function sortCategories(categories: string[]): string[] {
-  return [...categories].sort((a, b) => {
-    const priorityA = CATEGORY_DISPLAY_PRIORITY[a] ?? 100;
-    const priorityB = CATEGORY_DISPLAY_PRIORITY[b] ?? 100;
-    return priorityA - priorityB;
-  });
+  const rank = (category: string) => {
+    const index = CATEGORY_ORDER.indexOf(category);
+    return index === -1 ? CATEGORY_ORDER.length : index;
+  };
+  return [...categories].sort((a, b) => rank(a) - rank(b));
 }

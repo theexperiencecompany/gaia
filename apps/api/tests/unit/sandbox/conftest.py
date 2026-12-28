@@ -18,7 +18,7 @@ from app.services.sandbox import lifecycle, pool as pool_module
 
 @pytest.fixture(autouse=True)
 def _e2b_key_seam(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(lifecycle, "_resolved_e2b_api_key", AsyncMock(return_value="test-e2b-key"))
+    monkeypatch.setattr(lifecycle, "resolved_e2b_api_key", AsyncMock(return_value="test-e2b-key"))
 
 
 @pytest.fixture(autouse=True)

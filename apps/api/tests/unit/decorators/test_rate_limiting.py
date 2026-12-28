@@ -1029,7 +1029,7 @@ class TestLimitHitException:
             patch.object(rl, "current_stream_writer", return_value=writer),
             patch("app.decorators.rate_limiting.log") as log,
         ):
-            result = rl._limit_hit_exception(USER_ID, "generate_image", plan, exc)
+            result = rl.limit_hit_exception(USER_ID, "generate_image", plan, exc)
         return result, writer, log, exc
 
     async def test_dict_detail_drives_reset_time_and_card(self) -> None:
@@ -1071,7 +1071,7 @@ class TestLimitHitExceptionDetailFallbacks:
             patch.object(rl, "current_stream_writer", return_value=writer),
             patch("app.decorators.rate_limiting.log"),
         ):
-            result = rl._limit_hit_exception(USER_ID, "generate_image", PlanType.PRO, exc)
+            result = rl.limit_hit_exception(USER_ID, "generate_image", PlanType.PRO, exc)
         return result, writer
 
     async def test_a_reset_time_missing_from_detail_falls_back_to_the_attribute(self) -> None:

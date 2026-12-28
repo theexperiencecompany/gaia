@@ -1,3 +1,6 @@
+/** The marketplace inside the app; /marketplace is the public one. */
+export const APP_MARKETPLACE_PATH = "/integrations/marketplace";
+
 /**
  * Why a bot connect link bounced to /integrations (`?connect_error=`), keyed by
  * the reasons `_connect_link_error` in the API's integrations config routes sends.
@@ -27,6 +30,15 @@ export const AccountOutcome = {
   RECONNECTED: "reconnected",
   ALREADY_CONNECTED: "already_connected",
 } as const;
+
+/** How often a live CLI sign-in is re-read while the user approves it. */
+export const CLI_LOGIN_POLL_MS = 1500;
+
+/** The API's refusal of one more app of the user's own; its fix says how to make room. */
+export const APP_LIMIT_ERROR_CODE = "composio_toolkit_limit_reached";
+
+/** How long the search rests before the server is asked for it. */
+export const APP_SEARCH_DEBOUNCE_MS = 300;
 
 /** Said when the desktop app has opened an app's sign-in in the browser. */
 export const finishInBrowserMessage = (name: string) =>

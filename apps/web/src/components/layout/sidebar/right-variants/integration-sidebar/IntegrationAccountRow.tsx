@@ -17,6 +17,7 @@ import {
 import type { IntegrationAccountResponse } from "@shared/api/generated";
 import { surfaceVariants } from "@shared/cards/surface";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { TruncatedText } from "@/components/shared/TruncatedText";
 
 interface IntegrationAccountRowProps {
   account: IntegrationAccountResponse;
@@ -46,11 +47,13 @@ export function IntegrationAccountRow({
       })}
     >
       <div className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-sm text-ink">{account.displayName}</span>
+        <div className="text-sm text-ink">
+          <TruncatedText>{account.displayName}</TruncatedText>
+        </div>
         {account.nickname && (
-          <span className="truncate text-xs text-ink-faint">
-            {account.label}
-          </span>
+          <div className="text-xs text-ink-faint">
+            <TruncatedText>{account.label}</TruncatedText>
+          </div>
         )}
       </div>
       {account.isPrimary && (

@@ -2,15 +2,16 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
+import { isUnauthorized } from "@/features/auth/hooks/useCurrentUser";
 import { integrationsApi } from "@/features/integrations/api/integrationsApi";
 import { invalidateIntegrationCaches } from "@/features/integrations/api/queryKeys";
 import {
   finishInBrowserMessage,
   integrationPagePath,
 } from "@/features/integrations/constants/connect";
-import { useBearerTokenModal } from "@/features/integrations/hooks/useBearerTokenModal";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import type { PublicIntegrationResponse } from "@/features/integrations/types";
+import { isPlanRequired } from "@/lib/api/outcome";
 import { toast } from "@/lib/toast";
 
 export function useAddIntegration(integration: PublicIntegrationResponse) {
@@ -31,15 +32,25 @@ export function useAddIntegration(integration: PublicIntegrationResponse) {
     }, 1000);
   };
 
-  const bearer = useBearerTokenModal({
-    connect: (id, token) => integrationsApi.addIntegration(id, token),
+  const [isKeyFormOpen, setIsKeyFormOpen] = useState(false);
+  // Built-in integrations use /connect, community ones /public/{id}/add, any other app is added as it connects.
+  const isBuiltIn = isNative && integration.origin === "code";
+  const connectNative = isBuiltIn
+    ? integrationsApi.connectIntegration
+    : integrationsApi.connectAddableApp;
+  const connect = isNative ? connectNative : integrationsApi.addIntegration;
+  const keyForm = {
+    isOpen: isKeyFormOpen,
+    onClose: () => setIsKeyFormOpen(false),
+    integration: { ...integration, id: integration.integrationId },
+    connect,
     onConnected: () => {
       toast.success(`Successfully added ${integration.name}!`);
       setIsAdded(true);
       invalidateIntegrationCaches(queryClient);
       goToIntegration();
     },
-  });
+  };
 
   // The personalized catalog lists every integration; the user "has" one once
   // its status is anything other than not_connected.
@@ -64,14 +75,16 @@ export function useAddIntegration(integration: PublicIntegrationResponse) {
       return;
     }
 
+    if (integration.connectMethods.length > 0) {
+      setIsKeyFormOpen(true);
+      return;
+    }
+
     setIsAdding(true);
     const loadingToast = toast.loading("Adding integration...");
 
     try {
-      // Native integrations use /connect; community ones use /public/{id}/add.
-      const result = isNative
-        ? await integrationsApi.connectIntegration(integration.integrationId)
-        : await integrationsApi.addIntegration(integration.integrationId);
+      const result = await connect(integration.integrationId);
 
       if (result.status === "redirecting") {
         toast.loading("Redirecting to authorize...", { id: loadingToast });
@@ -88,7 +101,7 @@ export function useAddIntegration(integration: PublicIntegrationResponse) {
 
       if (result.status === "bearer_required") {
         toast.dismiss(loadingToast);
-        bearer.open(integration.integrationId, integration.name);
+        setIsKeyFormOpen(true);
         setIsAdding(false);
         return;
       }
@@ -97,9 +110,11 @@ export function useAddIntegration(integration: PublicIntegrationResponse) {
       toast.success(`Successfully added ${result.name}!`);
       setIsAdded(true);
       goToIntegration();
-    } catch {
+    } catch (error) {
       toast.dismiss(loadingToast);
-      toast.error("Failed to add integration.");
+      // Sign-in or the plans already answered those refusals.
+      if (!isPlanRequired(error) && !isUnauthorized(error))
+        toast.error("Failed to add integration.");
       setIsAdding(false);
     }
   };
@@ -108,7 +123,7 @@ export function useAddIntegration(integration: PublicIntegrationResponse) {
     router.push(integrationPagePath(integration.integrationId));
 
   return {
-    bearer,
+    keyForm,
     isNative,
     isAdding,
     isAdded,

@@ -9,12 +9,14 @@ worker, and again on every runtime-config update, so all pods see a save.
 from pydantic import TypeAdapter
 
 from app.agents.prompts.subagent_prompts import composio_toolkit_system_prompt
+from app.config.app_logos import own_logo
 from app.config.oauth_config import (
     OAUTH_INTEGRATIONS,
     get_integration_by_toolkit,
     set_instance_integrations,
 )
 from app.config.settings import settings
+from app.constants.composio_categories import COMPOSIO_CATEGORIES
 from app.constants.log_tags import LogTag
 from app.db.repositories.instance_settings import instance_settings_repository
 from app.db.repositories.integrations import integration_repository
@@ -38,11 +40,12 @@ def build_toolkit_integration(
         id=record.slug,
         name=record.name,
         description=record.description,
-        category=record.category,
+        # A toolkit stored before GAIA had its own categories holds Composio's name.
+        category=COMPOSIO_CATEGORIES.get(record.category.lower(), record.category),
         provider=record.slug,
         managed_by="composio",
         origin=origin,
-        icon_url=record.logo,
+        icon_url=own_logo(record.slug) or record.logo,
         composio_config=ComposioConfig(auth_config_id=auth_config_id, toolkit=record.slug.upper()),
         subagent_config=SubAgentConfig(
             has_subagent=True,

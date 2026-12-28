@@ -1,22 +1,28 @@
-import { useIntegrationCatalog, usesBearerAuth } from "@shared/integrations";
+import { isInUse, useIntegrationCatalog } from "@shared/integrations";
+import { useMemo } from "react";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
+import type { IntegrationsView } from "../components/IntegrationsList";
 import { useIntegrations } from "./useIntegrations";
 
 interface UseIntegrationsListParams {
+  view: IntegrationsView;
   searchQuery: string;
   selectedCategory: string;
-  onIntegrationClick?: (integrationId: string) => void;
 }
 
 export function useIntegrationsList({
+  view,
   searchQuery,
   selectedCategory,
-  onIntegrationClick,
 }: UseIntegrationsListParams) {
   const { integrations, isPending, connectIntegration } = useIntegrations();
   const userId = useCurrentUser()?.user_id;
+  const listed = useMemo(
+    () => (view === "mine" ? integrations.filter(isInUse) : integrations),
+    [view, integrations],
+  );
   const catalog = useIntegrationCatalog({
-    integrations,
+    integrations: listed,
     isPending,
     userId,
     searchQuery,
@@ -24,13 +30,6 @@ export function useIntegrationsList({
   });
 
   const handleConnect = async (integrationId: string) => {
-    const integration = integrations.find((i) => i.id === integrationId);
-    // API-key (bearer) integrations collect their key in the detail sidebar —
-    // open it instead of connecting directly (same as clicking the row).
-    if (integration && usesBearerAuth(integration)) {
-      onIntegrationClick?.(integrationId);
-      return;
-    }
     try {
       await connectIntegration(integrationId);
     } catch (error) {
@@ -38,5 +37,9 @@ export function useIntegrationsList({
     }
   };
 
-  return { ...catalog, isPending, handleConnect };
+  return {
+    ...catalog,
+    isPending,
+    handleConnect,
+  };
 }

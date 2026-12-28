@@ -101,6 +101,7 @@ class WorkReport:
     nothing_for_user: bool = False
     image: ImageData | None = None
     awaits_decision: bool = False
+    asked_by_card: bool = False
     interrupted: bool = False
 
 
@@ -136,6 +137,7 @@ async def record_work_finished(
                 image=report.image,
                 continued_by_decision=continued_by_decision,
                 awaits_decision=report.awaits_decision,
+                asked_by_card=report.asked_by_card,
                 interrupted=report.interrupted,
             )
             async for attempt in TRANSIENT_STORE_RETRY.copy():

@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from app.config.oauth_config import OAUTH_INTEGRATIONS
+from app.config.oauth_config import MCP_DIRECTORY, OAUTH_INTEGRATIONS
 from app.constants.integrations import (
     MAX_INTEGRATION_SEARCH_RESULTS,
     MAX_MY_INTEGRATIONS_RESULTS,
@@ -28,6 +28,12 @@ from tests.helpers import present
 
 MODULE = "app.services.integrations.integration_search"
 USER = "user-1"
+
+
+@pytest.fixture(autouse=True)
+def directory(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Empty the MCP directory: a test about it fills it."""
+    monkeypatch.setattr(f"{MODULE}.MCP_DIRECTORY", ())
 
 
 def _mine(
@@ -104,7 +110,7 @@ def _toolkit(
         name=name or slug.title(),
         description=description,
         logo=None,
-        categories=["finance"],
+        categories=["accounting"],
         auth_schemes=["OAUTH2"],
         composio_managed=managed,
         no_auth=no_auth,
@@ -206,6 +212,30 @@ class TestFindIntegrations:
             ("splitwise", "composio", "not_added"),
         ]
 
+    async def test_a_companys_own_server_is_a_hit_and_stands_for_its_composio_app(
+        self, seams: _Seams, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        server = MCP_DIRECTORY[0].model_copy(
+            update={"id": "splitwise-mcp", "name": "Splitwise", "description": "Split an expense"}
+        )
+        monkeypatch.setattr(f"{MODULE}.MCP_DIRECTORY", (server,))
+        seams.toolkits = [_toolkit("splitwise", name="Splitwise")]
+
+        result = await find_integrations(USER, "expense")
+
+        assert result["integrations"] == [
+            {
+                "id": "splitwise-mcp",
+                "name": "Splitwise",
+                "description": "Split an expense",
+                "category": server.category,
+                "source": "platform",
+                "status": "not_added",
+                "slug": "splitwise-mcp",
+                "icon_url": server.icon_url,
+            }
+        ]
+
     async def test_each_source_maps_every_field_of_its_hit(self, seams: _Seams) -> None:
         seams.mine = [
             _mine(
@@ -230,7 +260,10 @@ class TestFindIntegrations:
         ]
         seams.toolkits = [
             _toolkit("splitwise", name="Splitwise", description="expense\n splitting").model_copy(
-                update={"logo": "https://logos/splitwise.png", "categories": ["finance", "other"]}
+                update={
+                    "logo": "https://logos/splitwise.png",
+                    "categories": ["accounting", "other"],
+                }
             )
         ]
 
@@ -334,6 +367,19 @@ class TestFindIntegrations:
         ]
         assert composio == [("needs-keys", "needs_setup"), ("splitwise", "not_added")]
 
+    async def test_a_toolkit_with_no_sign_in_here_loses_to_the_connector_gaia_ships(
+        self, seams: _Seams
+    ) -> None:
+        seams.toolkits = [
+            _toolkit("hetzner", managed=False),
+            _toolkit("attio"),
+            _toolkit("needs-keys", managed=False),
+        ]
+
+        result = await find_integrations(USER, "expense")
+
+        assert [hit["id"] for hit in result["integrations"]] == ["attio", "needs-keys"]
+
     async def test_composio_hits_skip_ids_the_marketplace_already_listed(
         self, seams: _Seams
     ) -> None:
@@ -428,3 +474,72 @@ class TestFindIntegrations:
 
         with pytest.raises(RuntimeError, match="marketplace down"):
             await find_integrations(USER, "expense")
+
+
+class TestOneHitPerProvider:
+    """Integrations reaching one provider come back as one hit, the rest named as alternatives."""
+
+    async def test_the_better_ranked_one_leads_and_names_the_other(self, seams: _Seams) -> None:
+        seams.mine = [
+            _mine("github-cli", name="GitHub CLI", description="source control gh"),
+            _mine("github", name="GitHub", description="source control repos"),
+            _mine("notion", name="Notion", description="source control pages"),
+        ]
+
+        result = await find_integrations(USER, "source control")
+
+        by_id = {hit["id"]: hit for hit in result["integrations"]}
+        assert list(by_id) == ["github-cli", "notion"]
+        assert by_id["github-cli"]["alternatives"] == ["github"]
+        assert "alternatives" not in by_id["notion"]
+
+    async def test_a_surface_named_only_by_its_display_name_ranks_first(
+        self, seams: _Seams
+    ) -> None:
+        seams.mine = [
+            _mine("ghtool", name="Tool", description="a hub cli"),
+            _mine("hubx", name="Hub CLI", description="gh"),
+        ]
+
+        result = await find_integrations(USER, "hub cli")
+
+        assert [hit["id"] for hit in result["integrations"]] == ["hubx", "ghtool"]
+
+    async def test_a_named_surface_wins_over_the_sibling_ranked_first(self, seams: _Seams) -> None:
+        seams.mine = [
+            _mine("github", name="GitHub", description="repos"),
+            _mine("github-cli", name="GitHub CLI", description="gh"),
+        ]
+
+        result = await find_integrations(USER, "github cli")
+
+        assert [hit["id"] for hit in result["integrations"]] == ["github-cli"]
+        assert result["integrations"][0]["alternatives"] == ["github"]
+
+    async def test_a_surface_named_only_by_its_id_wins(self, seams: _Seams) -> None:
+        seams.mine = [
+            _mine("github", name="Code host", description="github cli"),
+            _mine("github-cli", name="Terminal", description="github cli"),
+        ]
+
+        result = await find_integrations(USER, "github cli")
+
+        assert [hit["id"] for hit in result["integrations"]] == ["github-cli"]
+
+    async def test_a_catalogue_id_wins_over_the_connector_ranked_first(self, seams: _Seams) -> None:
+        seams.mine = [
+            _mine("github-cli", name="GitHub CLI", description="gh"),
+            _mine("github", name="GitHub", description="repos"),
+        ]
+
+        result = await find_integrations(USER, "github")
+
+        assert [hit["id"] for hit in result["integrations"]] == ["github"]
+        assert result["integrations"][0]["alternatives"] == ["github-cli"]
+
+    async def test_listing_everything_keeps_every_sibling(self, seams: _Seams) -> None:
+        seams.mine = [_mine("github"), _mine("github-cli")]
+
+        result = await find_integrations(USER, "")
+
+        assert sorted(hit["id"] for hit in result["integrations"]) == ["github", "github-cli"]

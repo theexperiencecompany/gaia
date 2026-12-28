@@ -57,61 +57,30 @@ vi.mock("@tanstack/react-virtual", async () => {
   };
 });
 
-vi.mock("@/features/integrations/api/integrationsApi", () => {
+vi.mock("@/features/integrations/api/integrationsApi", async () => {
+  const { makeMyIntegration } = await import("./fixtures/integration");
   const getMyIntegrations = vi.fn(async () => ({
     integrations: [
-      {
-        id: "github",
+      makeMyIntegration("github", {
         name: "GitHub",
-        description: "Code hosting",
         category: "developer",
-        source: "platform",
-        managedBy: "composio",
         status: "connected",
-        requiresAuth: true,
-        authType: "oauth",
-        isFeatured: false,
-        displayPriority: 1,
-        available: true,
+        connectionState: "connected",
         toolCount: 3,
-        cloneCount: 0,
-        creator: null,
-      },
-      {
-        id: "notion",
+      }),
+      makeMyIntegration("notion", {
         name: "Notion",
-        description: "Notes and docs",
-        category: "productivity",
-        source: "platform",
-        managedBy: "composio",
         status: "created",
-        requiresAuth: true,
-        authType: "oauth",
-        isFeatured: false,
-        displayPriority: 1,
-        available: true,
+        connectionState: "pending",
         toolCount: 2,
-        cloneCount: 0,
-        creator: null,
-      },
-      {
-        id: "gmailcalendar",
+      }),
+      makeMyIntegration("gmailcalendar", {
         name: "Gmail / Calendar",
-        description: "Email and calendar",
-        category: "productivity",
-        source: "platform",
-        managedBy: "composio",
         status: "expired",
+        connectionState: "expired",
         expiredAt: "2026-08-01T00:00:00Z",
-        requiresAuth: true,
-        authType: "oauth",
-        isFeatured: false,
-        displayPriority: 1,
-        available: true,
         toolCount: 4,
-        cloneCount: 0,
-        creator: null,
-      },
+      }),
     ],
     total: 3,
   }));

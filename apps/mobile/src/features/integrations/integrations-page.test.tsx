@@ -1,4 +1,5 @@
 import type { MyIntegrationItem } from "@gaia/shared/api/generated";
+import { integrationConnectionState } from "@gaia/shared/utils";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   act,
@@ -45,6 +46,9 @@ const item = (
   source: "platform",
   managedBy: "composio",
   status: "not_connected",
+  connectionState: integrationConnectionState(over.status ?? "not_connected"),
+  connectMethods: [],
+  disconnectRemoves: false,
   available: true,
   ...over,
 });

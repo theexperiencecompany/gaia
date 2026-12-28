@@ -9,6 +9,8 @@ import { copyWithFeedback } from "@/lib/clipboard";
 
 interface CopyButtonProps {
   textToCopy: string;
+  /** What the button's accessible name says it copies. */
+  label?: string;
   variant?: GaiaButtonVariant;
   size?: ButtonProps["size"];
   className?: string;
@@ -19,6 +21,7 @@ interface CopyButtonProps {
 
 export default function CopyButton({
   textToCopy,
+  label = "Copy to clipboard",
   variant = "default-soft",
   size = "sm",
   className = "",
@@ -51,7 +54,7 @@ export default function CopyButton({
       size={size}
       onPress={handleCopy}
       className={className}
-      aria-label={copied ? "Copied" : "Copy to clipboard"}
+      aria-label={copied ? "Copied" : label}
     >
       {copied ? (
         <CheckmarkCircle01Icon className="h-4 w-4" />

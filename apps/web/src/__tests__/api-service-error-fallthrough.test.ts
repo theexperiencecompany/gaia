@@ -32,8 +32,7 @@ const handledPaywall = () =>
     },
   });
 
-/** A 402 the interceptor deliberately left unhandled — a shape it does not
- *  recognise, or a request made from a page that mounts no interceptor. */
+/** A 402 the interceptor deliberately left unhandled: a shape it does not recognise. */
 const unhandledPaywall = () =>
   Object.assign(new Error("Request failed with status code 402"), {
     isAxiosError: true,
@@ -51,6 +50,17 @@ describe("apiService error toasts", () => {
     await expect(apiService.get("/gated")).rejects.toThrow();
 
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("stays quiet when a public page's own read needs a plan, and not when a click does", async () => {
+    const paywall = { ...handledPaywall(), handled: false };
+    request.mockRejectedValue(paywall);
+
+    await expect(apiService.get("/gated")).rejects.toThrow();
+    expect(toast.error).not.toHaveBeenCalled();
+
+    await expect(apiService.post("/gated")).rejects.toThrow();
+    expect(toast.error).toHaveBeenCalledWith("Subscribe");
   });
 
   it("toasts a 402 nobody handled instead of swallowing it", async () => {

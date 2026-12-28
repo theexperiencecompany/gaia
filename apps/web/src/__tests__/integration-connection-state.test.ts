@@ -1,10 +1,9 @@
 /**
  * The render-layer mapping behind the integrations Reconnect affordance.
  *
- * `integrationConnectionState` is what stops a dead connection from rendering
- * as "Connected" (the bug) or as a first-time "Connect" (which hides that it
- * broke). It is shared by the web list/card and the mobile row, so it is
- * tested here — the only vitest project that collects `libs/shared/ts`.
+ * The server sends every integration's `connectionState`; `integrationConnectionState`
+ * is the status-only fallback the mobile row still reads. It is tested here, the
+ * only vitest project that collects `libs/shared/ts`.
  */
 import {
   CONNECT_ACTION_LABEL,
@@ -65,7 +64,7 @@ describe("connectionPromptState", () => {
     expect(connectionPromptState({ expired: true }, "connected")).toBe(
       "expired",
     );
-    expect(connectionPromptState({ expired: true }, "not_connected")).toBe(
+    expect(connectionPromptState({ expired: true }, "disconnected")).toBe(
       "expired",
     );
     expect(
@@ -75,8 +74,8 @@ describe("connectionPromptState", () => {
     ).toBe("Reconnect");
   });
 
-  it("falls back to the live status when the payload is not expired", () => {
-    expect(connectionPromptState({ expired: false }, "not_connected")).toBe(
+  it("falls back to the server's state when the payload is not expired", () => {
+    expect(connectionPromptState({ expired: false }, "disconnected")).toBe(
       "disconnected",
     );
     expect(connectionPromptState({ expired: false }, "expired")).toBe(
@@ -88,10 +87,10 @@ describe("connectionPromptState", () => {
   });
 
   it("treats a message streamed before the flag existed as a first-time connect", () => {
-    expect(connectionPromptState({}, "not_connected")).toBe("disconnected");
-    expect(
-      PROMPT_ACTION_LABEL[connectionPromptState({}, "not_connected")],
-    ).toBe("Connect");
+    expect(connectionPromptState({}, "disconnected")).toBe("disconnected");
+    expect(PROMPT_ACTION_LABEL[connectionPromptState({}, "disconnected")]).toBe(
+      "Connect",
+    );
   });
 
   it("asks to add an account on an integration that is already connected", () => {
@@ -104,6 +103,12 @@ describe("connectionPromptState", () => {
         connectionPromptState({ add_account: true }, "connected")
       ],
     ).toBe("Add account");
+  });
+
+  it("reads an integration missing from the list as a first-time connect", () => {
+    expect(PROMPT_ACTION_LABEL[connectionPromptState({}, undefined)]).toBe(
+      "Connect",
+    );
   });
 
   it("lets an expired payload win over an add-account one", () => {
