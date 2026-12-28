@@ -231,7 +231,7 @@ async def finish_while_alive(alive: asyncio.Task[None], finish: Awaitable[None])
                     saving.cancel()
                     await asyncio.wait({saving})
                     raise
-                beating = False
+                beating = False  # pragma: no mutate — read only as truthiness
                 while running.cancelling() > cancels_before:
                     running.uncancel()
     finally:

@@ -62,7 +62,7 @@ from app.utils import liveness
 from shared.py.analytics import Dedupe
 from shared.py.wide_events import log
 from tests._harness.loop_clock import LoopClock
-from tests._harness.waits import quiet
+from tests._harness.waits import never, quiet
 from tests.helpers import captured_wide_event
 
 CONVERSATION = "conv-1"
@@ -1014,6 +1014,35 @@ class TestLivenessRenewal:
         await asyncio.sleep(0)
         assert ended == ["cancelled"]
         assert alive.cancelled() or alive.cancelling()
+
+    async def test_a_cancel_after_the_beats_give_up_was_taken_stops_the_finish(self, redis) -> None:
+        """The beat gives up once: whatever cancels the run next is a deadline or an abort."""
+        ended: list[str] = []
+
+        async def _finish() -> None:
+            try:
+                await never()
+            finally:
+                ended.append("cancelled")
+
+        async def _run() -> None:
+            await eq.finish_while_alive(gives_up, _finish())
+
+        run = asyncio.create_task(_run())
+
+        async def _gives_up() -> None:
+            await quiet()
+            run.cancel()
+
+        gives_up = asyncio.create_task(_gives_up())
+        await gives_up
+        await quiet()
+        assert not run.done()
+
+        run.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await run
+        assert ended == ["cancelled"]
 
     @pytest.mark.regression
     async def test_a_stopping_process_lets_a_finish_under_way_end_however_often_it_is_cancelled(

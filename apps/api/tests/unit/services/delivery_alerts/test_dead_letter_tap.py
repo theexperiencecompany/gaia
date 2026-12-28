@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from aio_pika.abc import AbstractIncomingMessage
 from pydantic import ValidationError
 import pytest
-from tests._harness.waits import never
+from tests._harness.waits import never, quiet
 from tests.helpers import WideEventRecorder, captured_wide_event
 
 from app.constants.chat import ConversationSource
@@ -276,11 +276,22 @@ class TestRun:
 
 async def test_the_tap_listens_until_it_is_stopped_and_never_holds_a_shutdown_open() -> None:
     ctx: dict[str, object] = {}
+    connections: list[object] = []
+
+    async def listens(holder: object) -> None:
+        connections.append(holder)
+        await never()
+
     with (
         patch.object(dead_letter_tap.settings, "RABBITMQ_URL", "amqp://broker"),
-        patch.object(dead_letter_tap, "_run", never),
+        patch.object(dead_letter_tap, "_run", listens),
     ):
         start_dead_letter_tap(ctx)
+        running = ctx[dead_letter_tap.DEAD_LETTER_TAP_CTX_KEY]
+        assert isinstance(running, dead_letter_tap._RunningTap)
+        await quiet()
+        # The connection the listener opens is the one the stop closes.
+        assert connections == [running.holder]
         names = {task.get_name() for task in asyncio.all_tasks()}
         async with asyncio.timeout(1):
             assert await drain_background_tasks(30) == 0

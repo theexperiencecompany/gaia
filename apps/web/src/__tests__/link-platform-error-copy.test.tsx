@@ -10,20 +10,22 @@
  */
 
 import { ApiError } from "@shared/api";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const post = vi.fn();
 const get = vi.fn();
 
-vi.mock("@tanstack/react-query", () => ({
-  useIsRestoring: () => false,
-}));
-
 vi.mock("canvas-confetti", () => ({ default: vi.fn() }));
 
 vi.mock("@/features/auth/hooks/useAuth", () => ({
   useAuth: () => ({ isAuthenticated: true }),
+}));
+
+vi.mock("@/features/auth/hooks/useCurrentUser", () => ({
+  useConfirmedEmail: () => undefined,
 }));
 
 vi.mock("@/lib/api/typed", () => ({
@@ -43,9 +45,17 @@ import { useLinkPlatform } from "@/features/auth/hooks/useLinkPlatform";
 const apiError = (status: number, data: unknown) =>
   ApiError.fromBody(status, data);
 
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={new QueryClient()}>
+    {children}
+  </QueryClientProvider>
+);
+
 async function link(rejection: unknown) {
   post.mockRejectedValue(rejection);
-  const { result } = renderHook(() => useLinkPlatform("discord", "tok_1"));
+  const { result } = renderHook(() => useLinkPlatform("discord", "tok_1"), {
+    wrapper,
+  });
 
   await act(async () => {
     await result.current.handleLink();

@@ -549,6 +549,11 @@ class TestCronValidate:
         assert data["error"] == message
         assert data["reason"] == reason
 
+    @pytest.mark.regression
+    async def test_a_signed_out_caller_is_refused(self, unauthed_client: AsyncClient) -> None:
+        resp = await unauthed_client.get(f"{API}/cron/validate", params={"expression": "0 9 * * *"})
+        assert resp.status_code == 401
+
     async def test_cron_validate_missing_expression(self, client: AsyncClient) -> None:
         resp = await client.get(f"{API}/cron/validate")
         assert resp.status_code == 422
