@@ -275,7 +275,6 @@ async def connect_addable_app(
             message="The app was added but could not be opened",
             why=f"Toolkit {integration_id!r} is stored but not in this pod's catalog",
             fix="Reload the page and connect it from your apps",
-            status_code=500,
             code="composio_toolkit_not_loaded",
         )
     return await _connect_resolved(user.user_id, resolved, body, request)

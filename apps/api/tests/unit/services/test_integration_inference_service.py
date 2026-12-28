@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.constants import integrations as integration_constants
+from app.constants.integrations import IntegrationCategory
 from app.models.integration_models import Integration, StoredIntegrationTool
 from app.models.mcp_config import MCPConfig
 from app.models.oauth_models import IntegrationContent, IntegrationFAQ, IntegrationHowItWorksStep
@@ -155,6 +156,8 @@ class TestInferIntegrationCategory:
         prompt = mock_llm.invoke.await_args.args[1][0].content
         assert "My Tool" in prompt
         assert "x.example" in prompt  # domain extracted from server_url
+        first, second, *_ = IntegrationCategory
+        assert f"{first}, {second}, " in prompt
         # The label becomes ``agent_name`` on the llm_call wide event, which is
         # how this lane's auxiliary COGS is split from the other one-shots.
         assert mock_llm.invoke.await_args.kwargs["label"] == "integration_category"

@@ -28,7 +28,7 @@ class DirectoryServer(NamedTuple):
 
 def _read_directory() -> tuple[DirectoryServer, ...]:
     servers: list[DirectoryServer] = []
-    with _DIRECTORY_FILE.open(encoding="utf-8") as lines:
+    with _DIRECTORY_FILE.open("rb") as lines:
         for line in lines:
             server_id, name, domain, category, description, url, requires_auth = json.loads(line)
             servers.append(

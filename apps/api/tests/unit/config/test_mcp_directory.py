@@ -1,21 +1,71 @@
 """The MCP directory: resolved like the catalog, but in no list, prompt or index before it is connected."""
 
 from collections import Counter
+import json
+from pathlib import Path
 import re
 from urllib.parse import urlsplit
 
+import pytest
+
 from app.agents.core.subagents.registry import get_subagent_by_id, providers_named_in
+from app.agents.prompts.subagent_prompts import mcp_server_system_prompt
+from app.config import mcp_directory
+from app.config.mcp_catalog import McpServer
+from app.config.mcp_directory import DirectoryServer
 from app.config.oauth_config import (
     MCP_DIRECTORY,
+    _mcp_server_integration,
     all_integrations,
     get_integration_by_id,
     known_integrations,
 )
+from app.constants.integrations import IntegrationCategory
 from app.db.vector.tool_catalog import _subagent_pointer_docs
+from app.models.mcp_config import MCPConfig, SubAgentConfig
+from app.models.oauth_models import OAuthIntegration
 
 _IDS = {integration.id for integration in MCP_DIRECTORY}
 # What a marketplace card fits without wrapping twice.
 _DESCRIPTION_MAX_CHARS = 90
+ACME = McpServer("acme-mcp", "Acmé", "acme.dev", "Find orders", "https://mcp.acme.dev/mcp")
+
+
+def test_a_line_of_the_file_is_one_server(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    file = tmp_path / "servers.jsonl"
+    line = [ACME.id, ACME.name, ACME.domain, "sales", ACME.description, ACME.url, False]
+    file.write_text(json.dumps(line, ensure_ascii=False) + "\n", encoding="utf-8")
+    monkeypatch.setattr(mcp_directory, "_DIRECTORY_FILE", file)
+
+    assert mcp_directory._read_directory() == (
+        DirectoryServer(ACME, IntegrationCategory.SALES, False),
+    )
+
+
+def test_a_server_becomes_an_integration_with_its_own_subagent() -> None:
+    assert _mcp_server_integration(ACME, IntegrationCategory.SALES) == OAuthIntegration(
+        id="acme-mcp",
+        name="Acmé",
+        description="Find orders",
+        category="sales",
+        provider="acme-mcp",
+        provider_domain="acme.dev",
+        managed_by="mcp",
+        icon_url="https://www.google.com/s2/favicons?domain=acme.dev&sz=256",
+        origin="code",
+        mcp_config=MCPConfig(server_url="https://mcp.acme.dev/mcp", requires_auth=True),
+        subagent_config=SubAgentConfig(
+            has_subagent=True,
+            agent_name="acme-mcp_agent",
+            tool_space="acme-mcp",
+            domain="Acmé",
+            capabilities="searching and reading what is in Acmé. Find orders",
+            use_cases="working with Acmé",
+            system_prompt=mcp_server_system_prompt("Acmé", "Find orders"),
+        ),
+    )
+    drawn = _mcp_server_integration(ACME._replace(id="alfredcamera-mcp"), IntegrationCategory.SALES)
+    assert drawn.icon_url == "/images/apps/alfredcamera-mcp.webp"
 
 
 def test_every_server_is_a_distinct_safe_integration_that_resolves() -> None:

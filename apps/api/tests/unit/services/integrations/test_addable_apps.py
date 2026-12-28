@@ -9,6 +9,7 @@ import pytest
 
 from app.config.oauth_config import MCP_DIRECTORY, set_instance_integrations
 from app.constants.integrations import IntegrationCategory, IntegrationStatus
+from app.constants.providers import CredentialProviderName
 from app.models.composio_toolkit_models import ToolkitRecord
 from app.models.integration_models import UserIntegration
 from app.schemas.integrations.composio_setup import ComposioToolkit
@@ -72,7 +73,7 @@ def rows(monkeypatch: pytest.MonkeyPatch) -> list[UserIntegration]:
     monkeypatch.setattr(
         service.user_integration_repository,
         "list_for_user",
-        AsyncMock(return_value=added),
+        AsyncMock(side_effect=lambda user_id: added if user_id == USER else []),
     )
     return added
 
@@ -126,6 +127,43 @@ async def test_an_app_is_listed_as_a_not_connected_integration(
         "https://logos.composio.dev/api/copper",
     )
     assert (item.managed_by, item.available, item.tool_count) == ("composio", True, 7)
+    assert (item.requires_auth, item.auth_type, item.slug) == (True, "oauth", "copper")
+
+
+def test_a_companys_own_server_is_an_app_to_add_with_everything_its_card_shows() -> None:
+    server = MCP_DIRECTORY[0]
+
+    app = service.directory_app(server)
+
+    assert app.categories == (server.category,)
+    assert (app.item.requires_auth, app.item.auth_type) == (True, "oauth")
+    assert (app.item.slug, app.item.icon_url) == (server.id, server.icon_url)
+    assert server.icon_url
+
+
+async def test_an_app_the_catalog_has_under_another_name_is_not_offered_again(
+    cached: AsyncMock, rows: list[UserIntegration]
+) -> None:
+    same_id = MCP_DIRECTORY[0].model_copy(update={"id": "copper", "name": "Sales records"})
+    same_toolkit = build_toolkit_integration(
+        ToolkitRecord(slug="pipedrive", name="Deals", description="", auth_scheme="OAUTH2"),
+        origin="instance",
+    ).model_copy(update={"id": "deals"})
+    set_instance_integrations([same_id, same_toolkit])
+    try:
+        assert await _page() == (["figjam", "enabled"], 2)
+    finally:
+        set_instance_integrations([])
+
+
+async def test_the_categories_leave_out_what_the_user_already_added(
+    cached: AsyncMock, rows: list[UserIntegration]
+) -> None:
+    rows.append(_row("copper"))
+
+    _, sales = (await service.addable_app_categories(USER)).categories
+
+    assert [i.id for i in sales.first] == ["pipedrive", "enabled"]
 
 
 async def test_search_and_category_filter_on_the_server_and_total_counts_every_match(
@@ -177,19 +215,21 @@ async def test_one_name_is_listed_once_without_a_key_and_never_beside_the_built_
 async def test_without_a_composio_key_the_page_is_empty_and_composio_is_not_asked(
     cached: AsyncMock, rows: list[UserIntegration], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(service, "resolve_provider_config", AsyncMock(return_value=None))
+    key = AsyncMock(return_value=None)
+    monkeypatch.setattr(service, "resolve_provider_config", key)
 
     page = await service.addable_apps(USER, "", None, 0, 50)
 
     assert (page.items, page.total) == ([], 0)
     assert (await service.addable_app_categories(USER)).categories == []
+    key.assert_awaited_with(CredentialProviderName.COMPOSIO)
     cached.assert_not_awaited()
 
 
 async def test_a_companys_own_server_is_listed_first_and_stands_for_its_composio_app(
     cached: AsyncMock, rows: list[UserIntegration], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    server = MCP_DIRECTORY[0].model_copy(update={"id": "copper-mcp", "name": "Copper"})
+    server = MCP_DIRECTORY[0].model_copy(update={"id": "copper-mcp", "name": "Copper MCP"})
     monkeypatch.setattr(service, "MCP_DIRECTORY", (server,))
 
     page = await service.addable_apps(USER, "", None, 0, 50)

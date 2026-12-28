@@ -5916,7 +5916,9 @@ class TestPersistAndIndexToolsExact:
         index = AsyncMock()
         with (
             patch("app.services.mcp.mcp_client.index_tools_to_store", new_callable=AsyncMock),
-            patch("app.services.mcp.mcp_client.get_catalog_store", new_callable=AsyncMock),
+            patch(
+                "app.services.mcp.mcp_client.get_catalog_store", new_callable=AsyncMock
+            ) as get_store,
             patch("app.services.mcp.mcp_client.index_custom_mcp_as_subagent", index),
         ):
             await MCPClient(user_id=USER_ID)._index_platform_mcp_tools(
@@ -5926,6 +5928,10 @@ class TestPersistAndIndexToolsExact:
         requests = [call.kwargs["request"] for call in index.await_args_list]
         assert [request.integration_id for request in requests] == pointed_to
         assert all(request.name == "Stripe" and request.tools for request in requests)
+        assert all(
+            call.kwargs["store"] is get_store.return_value and call.kwargs["request"].description
+            for call in index.await_args_list
+        )
 
     async def test_a_connect_after_oauth_ends_its_running_setup_instead_of_re_announcing(self):
         client = MCPClient(user_id=USER_ID)

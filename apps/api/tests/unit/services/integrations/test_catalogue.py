@@ -50,5 +50,23 @@ def test_every_written_page_belongs_to_an_app_and_says_what_it_is() -> None:
     ids = {app.integration_id for app in catalogue_sync.catalogue_apps()}
     pages = catalogue_sync.read_pages()
 
+    assert len(pages) > 2000
     assert set(pages) - ids == set()
     assert [i for i, page in pages.items() if not (page.headline and page.intro)] == []
+
+
+@pytest.mark.parametrize(
+    ("app_id", "icon"),
+    [
+        ("alfredcamera-mcp", "/images/apps/alfredcamera-mcp.webp"),
+        ("44api", "/images/apps/44api.webp"),
+        ("copper", "https://logos.composio.dev/api/copper"),
+    ],
+    ids=["a company's server", "Composio's with our logo", "Composio's with its own"],
+)
+def test_an_apps_row_holds_its_logo_and_its_page(app_id: str, icon: str) -> None:
+    app = next(a for a in catalogue_sync.catalogue_apps() if a.integration_id == app_id)
+
+    assert app.icon_url == icon
+    assert app.content is not None
+    assert app.content == catalogue_sync.read_pages()[app_id]

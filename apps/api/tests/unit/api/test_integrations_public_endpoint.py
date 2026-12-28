@@ -1,6 +1,6 @@
 """Tests for app/api/v1/endpoints/integrations/public.py."""
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from httpx import AsyncClient
 import pytest
@@ -21,7 +21,6 @@ from app.models.mcp_config import ComposioConfig, MCPConfig
 from app.models.oauth_models import IntegrationContent
 from app.models.workflow_models import PublicWorkflowRow
 from app.schemas.integrations.responses import ConnectIntegrationResponse
-from app.services.integrations import addable_apps
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import IntegrationConnected
 from tests.conftest import FAKE_USER
@@ -68,12 +67,6 @@ def written_page(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(integration_repository, "page_content", AsyncMock(return_value=PAGE))
 
 
-@pytest.fixture
-def no_composio_apps(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Composio answers with an empty catalog, so an address names a directory app or nothing."""
-    monkeypatch.setattr(addable_apps, "cached_toolkits", AsyncMock(return_value=[]))
-
-
 @pytest.mark.usefixtures("written_page", "no_composio_apps")
 class TestGetPublicIntegration:
     """Tests for GET /integrations/public/{identifier}."""
@@ -109,6 +102,7 @@ class TestGetPublicIntegration:
         with (
             patch(f"{_PUBLIC}.integration_repository") as repo,
             patch(f"{_PUBLIC}.get_integration_tools", AsyncMock(return_value=[tool])) as get_tools,
+            patch(f"{_PUBLIC}.log") as log,
         ):
             repo.get_public_by_slug = AsyncMock(return_value=None)
             repo.get_public_by_id_prefix = AsyncMock(return_value=None)
@@ -119,6 +113,7 @@ class TestGetPublicIntegration:
         assert [(t["name"], t["description"]) for t in page["tools"]] == [
             ("find_flights", "Find flights")
         ]
+        assert log.set.call_args_list[-1] == call(integration_name=server.name, outcome="success")
         get_tools.assert_awaited_once_with(server.id)
         repo.page_content.assert_awaited_once_with(server.id)
 
