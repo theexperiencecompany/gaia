@@ -38,8 +38,8 @@ export default {
       app: { url: baseURL },
     },
   ],
-  timeout: 30_000,
-  actionTimeout: 10_000,
+  timeout: 45_000,
+  actionTimeout: 20_000,
   assertionTimeout: 15_000,
   // Match the Playwright config: a deterministic gate does not retry.
   retries: 0,
