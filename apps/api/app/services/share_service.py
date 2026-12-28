@@ -30,6 +30,7 @@ from app.constants.files import (
     SHARE_GRANT_TTL_SECONDS,
 )
 from app.models.share_models import ShareGrantPayload
+from app.services.remembered_files import require_open_to_current_run
 from app.services.storage.juicefs import (
     JuiceFSUnavailable,
     open_user_file,
@@ -105,6 +106,7 @@ def mint_share_url(
         )
     _assert_secure_host()
     rel = to_workspace_relative_path(workspace_path)
+    require_open_to_current_run(user_id, rel)
     open_user_file(user_id, rel).close()
     filename = PurePosixPath(rel).name
     payload = ShareGrantPayload(

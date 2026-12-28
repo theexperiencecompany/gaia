@@ -28,13 +28,18 @@ from typing import BinaryIO
 
 from langchain_core.runnables.config import RunnableConfig
 
-from app.agents.tools.coding._context import canonical_rel, get_session_id, get_user_id
+from app.agents.tools.coding._context import (
+    canonical_rel,
+    get_session_id,
+    get_user_id,
+)
 from app.constants.log_tags import LogTag
 from app.constants.offload import (
     FILTER_MAX_MEMORY_BYTES,
     FILTER_TIMEOUT_SECONDS,
     MAX_FILTER_OUTPUT_CHARS,
 )
+from app.services.remembered_files import require_open_path
 from app.services.storage import open_user_file
 from shared.py.wide_events import log
 
@@ -115,7 +120,8 @@ async def run_file_filter(
     """
     try:
         user_id = get_user_id(config)
-        _abs_path, rel = canonical_rel(path, session_id=get_session_id(config))
+        abs_path, rel = canonical_rel(path, session_id=get_session_id(config))
+        await require_open_path(config, abs_path)
     except ValueError as e:
         return f"Error: {e}"
 

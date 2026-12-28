@@ -14,6 +14,7 @@ data state and the documents handed to the repository, not mock call counts.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -153,6 +154,14 @@ class TestConversationCreationConsistency:
 class TestConversationDeletionCleanup:
     """Verify single and bulk deletion remove all associated data, user-scoped."""
 
+    @pytest.fixture(autouse=True)
+    def no_stored_files(self) -> Iterator[None]:
+        with patch(
+            "app.services.conversation_service.conversation_blob_urls",
+            AsyncMock(return_value=set()),
+        ):
+            yield
+
     async def test_delete_conversation_removes_document(self) -> None:
         """Deleting a conversation must delete via the repository, scoped to the owner."""
         conv_id = str(uuid4())
@@ -167,7 +176,7 @@ class TestConversationDeletionCleanup:
                 AsyncMock(),
             ),
             patch(
-                "app.services.conversation_service._cleanup_checkpoint_threads",
+                "app.services.conversation_service.delete_checkpoint_threads",
                 AsyncMock(),
             ),
         ):
@@ -209,7 +218,7 @@ class TestConversationDeletionCleanup:
             ),
             patch("app.services.conversation_service.revoke_conversation_links", revoke_links),
             patch(
-                "app.services.conversation_service._cleanup_checkpoint_threads",
+                "app.services.conversation_service.delete_checkpoint_threads",
                 AsyncMock(),
             ),
         ):

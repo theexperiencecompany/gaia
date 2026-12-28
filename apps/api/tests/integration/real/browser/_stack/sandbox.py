@@ -19,6 +19,7 @@ import os
 from pathlib import Path
 import signal
 import tempfile
+from typing import TypedDict, Unpack
 
 from e2b import CommandExitException
 
@@ -109,20 +110,22 @@ class _Files:
         target.write_text(data)
 
 
+class _Options(TypedDict, total=False):
+    """The keywords of E2B's commands.run the runner uses; user names nobody here, the host has one."""
+
+    background: bool
+    stdin: bool
+    envs: dict[str, str]
+    on_stdout: Callable[[str], None]
+    timeout: float | None
+    user: str | None
+
+
 class _Commands:
     def __init__(self, sandbox: HostSandbox) -> None:
         self._sandbox = sandbox
 
-    async def run(
-        self,
-        cmd: str,
-        *,
-        background: bool = False,
-        stdin: bool = False,
-        envs: dict[str, str] | None = None,
-        on_stdout: Callable[[str], None] | None = None,
-        timeout: float | None = 60,
-    ) -> CommandResult | _Handle:
+    async def run(self, cmd: str, **options: Unpack[_Options]) -> CommandResult | _Handle:
         process = await asyncio.create_subprocess_exec(
             "bash",
             "-c",
@@ -132,16 +135,16 @@ class _Commands:
                 **os.environ,
                 "HOME": str(self._sandbox.root),
                 _RUNTIME_DIR_ENV: str(self._sandbox.runtime_dir),
-                **(envs or {}),
+                **(options.get("envs") or {}),
             },
-            stdin=asyncio.subprocess.PIPE if stdin else asyncio.subprocess.DEVNULL,
+            stdin=asyncio.subprocess.PIPE if options.get("stdin") else asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             start_new_session=True,
         )
-        if background:
-            return _Handle(process, on_stdout)
-        async with asyncio.timeout(timeout or None):
+        if options.get("background"):
+            return _Handle(process, options.get("on_stdout"))
+        async with asyncio.timeout(options.get("timeout", 60) or None):
             out, err = await process.communicate()
         result = CommandResult(out.decode(errors="replace"), err.decode(errors="replace"), 0)
         if process.returncode:

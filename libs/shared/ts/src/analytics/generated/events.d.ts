@@ -641,6 +641,8 @@ export interface EventProperties {
     "is_system_generated": boolean;
     "is_onboarding_demo"?: boolean;
     "system_purpose"?: string;
+    "is_temporary"?: boolean;
+    "uses_memory"?: boolean;
   };
   "chat:conversation_deleted": {
     "actor": "user" | "staff" | "agent";

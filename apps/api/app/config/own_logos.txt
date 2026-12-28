@@ -130,6 +130,7 @@ deepl-mcp
 delighted
 devolens
 dext-mcp
+digitalocean-api
 digitalocean_mcp
 diorama-mcp
 directiq

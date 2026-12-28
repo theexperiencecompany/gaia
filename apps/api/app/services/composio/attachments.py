@@ -27,6 +27,7 @@ from app.constants.email import (
     EMAIL_ATTACHMENT_FAIL_WHY,
 )
 from app.models.mail_models import AttachmentReference, ComposioAttachment
+from app.services.remembered_files import require_open_to_current_run
 from app.services.storage.juicefs import open_user_file, to_workspace_relative_path
 from app.utils.errors import AppError
 from app.utils.url_safety import assert_public_http_url_sync
@@ -52,6 +53,7 @@ def upload_file_reference(
     client = get_composio_service().composio.client
     if ref.workspace_path:
         rel = to_workspace_relative_path(ref.workspace_path)
+        require_open_to_current_run(user_id, rel)
         # Composio opens a file by its name, so it gets a private copy of the one we opened.
         # That one is in the user's own folder, so Composio's denylist/allowlist for untrusted
         # paths is redundant.

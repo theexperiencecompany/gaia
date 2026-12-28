@@ -32,14 +32,14 @@ from __future__ import annotations
 import ast
 from collections import Counter
 from collections.abc import Iterable
-from concurrent.futures import ProcessPoolExecutor
-import multiprocessing
+from functools import partial
 import os
 from pathlib import Path
 import sys
-from typing import Literal
+from typing import Literal, TypedDict
 
 from _common import iter_python_files, walk
+from _file_facts import Extraction, file_facts
 from _ratchet import REPO_ROOT, RatchetRule, run_ratchet
 
 RULE = "typed-boundaries"
@@ -264,51 +264,6 @@ def _union_arms(annotation: ast.expr) -> list[ast.expr]:
     return [annotation]
 
 
-def _typeddict_aliases(trees: list[ast.AST], names: set[str]) -> set[str]:
-    """Module-level ``X = A | B`` aliases whose every arm but None is one of ``names``."""
-    found: set[str] = set()
-    for tree in trees:
-        for node in getattr(tree, "body", []):
-            if not (
-                isinstance(node, ast.Assign)
-                and len(node.targets) == 1
-                and isinstance(node.targets[0], ast.Name)
-            ):
-                continue
-            arms = [
-                arm
-                for arm in _union_arms(node.value)
-                if not (isinstance(arm, ast.Constant) and arm.value is None)
-            ]
-            if arms and all(
-                isinstance(arm, ast.Name | ast.Attribute) and _base_name(arm) in names
-                for arm in arms
-            ):
-                found.add(node.targets[0].id)
-    return found
-
-
-def _next_typeddicts(
-    trees: list[ast.AST], classes: list[ast.ClassDef], names: set[str]
-) -> set[str]:
-    """TypedDicts one step past ``names``: their subclasses and unions of them."""
-    subclasses = {
-        node.name
-        for node in classes
-        if node.name not in names and any(_base_name(base) in names for base in node.bases)
-    }
-    return subclasses | (_typeddict_aliases(trees, names - {"TypedDict"}) - names)
-
-
-def typeddict_names(trees: list[ast.AST]) -> set[str]:
-    """Every TypedDict class name in ``trees``, subclasses and union aliases included, plus the external ones."""
-    classes = [node for tree in trees for node in walk(tree) if isinstance(node, ast.ClassDef)]
-    names: set[str] = {"TypedDict", *EXTERNAL_TYPEDDICTS, *_imported_external_typeddicts(trees)}
-    while found := _next_typeddicts(trees, classes, names):
-        names.update(found)
-    return names - {"TypedDict"}
-
-
 def _typevar_bounds(nodes: Iterable[ast.AST]) -> list[tuple[str, ast.expr | None]]:
     """(name, bound) of each ``X = TypeVar(...)`` among ``nodes``."""
     return [
@@ -343,18 +298,6 @@ def _typeddict_bound_typevars(tree: ast.Module, typeddicts: set[str]) -> set[str
         if bound is None or _base_name(bound) not in typeddicts
     }
     return typed - other
-
-
-def _imported_external_typeddicts(trees: list[ast.AST]) -> set[str]:
-    """Local names bound by ``from M import N [as A]`` where ``M.N`` is a listed library TypedDict."""
-    return {
-        alias.asname or alias.name
-        for tree in trees
-        for node in walk(tree)
-        if isinstance(node, ast.ImportFrom) and node.module
-        for alias in node.names
-        if f"{node.module}.{alias.name}" in EXTERNAL_TYPEDDICT_PATHS
-    }
 
 
 def _base_name(base: ast.AST) -> str:
@@ -572,75 +515,52 @@ def _string_key_reads(tree: ast.AST, typeddicts: set[str]) -> list[int]:
     ]
 
 
-def _scan_chunk(
-    args: tuple[list[Path], set[str]],
-) -> dict[tuple[str, str], list[int]]:
-    paths, typeddicts = args
-    chunk_out: dict[tuple[str, str], list[int]] = {}
-    for path in paths:
-        relative = path.resolve().relative_to(REPO_ROOT).as_posix()
-        if any(relative == entry or relative.startswith(entry) for entry in BOUNDARY_MODULES):
-            continue
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        for rule, lines in (
-            (LOOSE_ANNOTATION, _loose_annotations(tree)),
-            (
-                STRING_KEY_READ,
-                _string_key_reads(tree, typeddicts | _typeddict_bound_typevars(tree, typeddicts)),
-            ),
+class _Clues(TypedDict):
+    """What one file says about which names are TypedDicts."""
+
+    classes: list[tuple[str, list[str]]]
+    #: Module-level union aliases, with the names of their arms.
+    aliases: list[tuple[str, list[str]]]
+    #: Local names of the library TypedDicts it imports.
+    external: list[str]
+
+
+def _typeddict_clues(path: Path) -> _Clues:
+    clues: _Clues = {"classes": [], "aliases": [], "external": []}
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    for node in tree.body:
+        if (
+            isinstance(node, ast.Assign)
+            and len(node.targets) == 1
+            and isinstance(node.targets[0], ast.Name)
         ):
-            if lines:
-                chunk_out[(relative, rule)] = sorted(lines)
-    return chunk_out
+            arms = [
+                arm
+                for arm in _union_arms(node.value)
+                if not (isinstance(arm, ast.Constant) and arm.value is None)
+            ]
+            if arms and all(isinstance(arm, ast.Name | ast.Attribute) for arm in arms):
+                clues["aliases"].append((node.targets[0].id, [_base_name(arm) for arm in arms]))
+    for node in walk(tree):
+        if isinstance(node, ast.ClassDef):
+            clues["classes"].append((node.name, [_base_name(b) for b in node.bases]))
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            clues["external"] += [
+                alias.asname or alias.name
+                for alias in node.names
+                if f"{node.module}.{alias.name}" in EXTERNAL_TYPEDDICT_PATHS
+            ]
+    return clues
 
 
-def _extract_typeddict_clues(
-    paths: list[Path],
-) -> tuple[list[tuple[str, list[str]]], list[tuple[str, list[str]]], set[str]]:
-    """Collect (class_name, base_names), module-level union aliases, and imported external TypedDicts."""
+def _typeddicts_from(clues: Iterable[_Clues]) -> set[str]:
     classes: list[tuple[str, list[str]]] = []
     aliases: list[tuple[str, list[str]]] = []
-    external: set[str] = set()
-    for path in paths:
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        for node in tree.body:
-            if (
-                isinstance(node, ast.Assign)
-                and len(node.targets) == 1
-                and isinstance(node.targets[0], ast.Name)
-            ):
-                arms = [
-                    arm
-                    for arm in _union_arms(node.value)
-                    if not (isinstance(arm, ast.Constant) and arm.value is None)
-                ]
-                if arms and all(isinstance(arm, ast.Name | ast.Attribute) for arm in arms):
-                    aliases.append((node.targets[0].id, [_base_name(arm) for arm in arms]))
-        for node in walk(tree):
-            if isinstance(node, ast.ClassDef):
-                classes.append((node.name, [_base_name(b) for b in node.bases]))
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                for alias in node.names:
-                    if f"{node.module}.{alias.name}" in EXTERNAL_TYPEDDICT_PATHS:
-                        external.add(alias.asname or alias.name)
-    return classes, aliases, external
-
-
-def _typeddicts_from_files(all_paths: list[Path], workers: int) -> set[str]:
-    if workers > 1 and len(all_paths) >= 64:
-        chunk_size = max(1, (len(all_paths) + workers - 1) // workers)
-        chunks = [all_paths[i : i + chunk_size] for i in range(0, len(all_paths), chunk_size)]
-        with ProcessPoolExecutor(
-            max_workers=workers, mp_context=multiprocessing.get_context("fork")
-        ) as pool:
-            parts = list(pool.map(_extract_typeddict_clues, chunks))
-    else:
-        parts = [_extract_typeddict_clues(all_paths)]
-    classes = [item for part in parts for item in part[0]]
-    aliases = [item for part in parts for item in part[1]]
     names: set[str] = {"TypedDict", *EXTERNAL_TYPEDDICTS}
-    for part in parts:
-        names.update(part[2])
+    for clue in clues:
+        classes += clue["classes"]
+        aliases += clue["aliases"]
+        names.update(clue["external"])
     while True:
         subclasses = {
             name for name, bases in classes if name not in names and any(b in names for b in bases)
@@ -656,29 +576,49 @@ def _typeddicts_from_files(all_paths: list[Path], workers: int) -> set[str]:
     return names - {"TypedDict"}
 
 
+def _violating_lines(path: Path, typeddicts: set[str]) -> dict[str, list[int]]:
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    by_rule = {
+        LOOSE_ANNOTATION: _loose_annotations(tree),
+        STRING_KEY_READ: _string_key_reads(
+            tree, typeddicts | _typeddict_bound_typevars(tree, typeddicts)
+        ),
+    }
+    return {rule: sorted(lines) for rule, lines in by_rule.items() if lines}
+
+
+def _is_boundary(relative: str) -> bool:
+    return any(relative == entry or relative.startswith(entry) for entry in BOUNDARY_MODULES)
+
+
 def scan(
     files: list[Path], shape_sources: list[Path] | None = None
 ) -> dict[tuple[str, str], list[int]]:
     """Every violating line per (file, rule), for the files given; shape_sources only declare TypedDicts."""
-    cpu = os.cpu_count() or 1
-    workers = (
-        min(cpu, 8)
-        if len(files) >= 64 and cpu >= 2 and "fork" in multiprocessing.get_all_start_methods()
-        else 1
+    workers = min(os.cpu_count() or 1, 8)
+    clues = file_facts(
+        Extraction("typeddicts", _typeddict_clues),
+        [*files, *(shape_sources or [])],
+        REPO_ROOT,
+        workers=workers,
     )
-    all_paths = [*files, *(shape_sources or [])]
-    typeddicts = _typeddicts_from_files(all_paths, workers)
-    if workers == 1:
-        return _scan_chunk((files, typeddicts))
-    chunk_size = max(1, (len(files) + workers * 2 - 1) // (workers * 2))
-    tasks = [(files[i : i + chunk_size], typeddicts) for i in range(0, len(files), chunk_size)]
-    out: dict[tuple[str, str], list[int]] = {}
-    with ProcessPoolExecutor(
-        max_workers=workers, mp_context=multiprocessing.get_context("fork")
-    ) as pool:
-        for part in pool.map(_scan_chunk, tasks):
-            out.update(part)
-    return out
+    typeddicts = _typeddicts_from(clues.values())
+    relative = {path: path.resolve().relative_to(REPO_ROOT).as_posix() for path in files}
+    found = file_facts(
+        Extraction(
+            "typed-boundaries",
+            partial(_violating_lines, typeddicts=typeddicts),
+            context="\n".join(sorted(typeddicts)),
+        ),
+        [path for path in files if not _is_boundary(relative[path])],
+        REPO_ROOT,
+        workers=workers,
+    )
+    return {
+        (relative[path], rule): lines
+        for path, by_rule in found.items()
+        for rule, lines in by_rule.items()
+    }
 
 
 def _current_violations() -> dict[tuple[str, str], int]:

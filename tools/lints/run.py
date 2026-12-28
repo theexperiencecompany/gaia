@@ -127,6 +127,11 @@ _WHOLE_APP_RULES = frozenset(
         "unit_required",
     }
 )
+# Rules that derive the same index from the app: run by one worker, which builds it once.
+_SHARED_INDEX = (
+    ("unit_required", "after_commit_effects"),
+    ("dead_columns", "repository_mapping", "dead_model_fields"),
+)
 # changes.sh's answer when the rules or the CI harness changed: read every file.
 FULL_SCAN = "__FULL__"
 # Each worker copies the trees it touches: 8 peaked at 3.8 GB and were no faster.
@@ -179,6 +184,19 @@ def _run_task(task: _Task) -> _TaskResult:
             ),
         )
     return _TaskResult(task.module, task.chunk, violations, None)
+
+
+def _run_batch(batch: list[_Task]) -> list[_TaskResult]:
+    return [_run_task(task) for task in batch]
+
+
+def _batches(tasks: list[_Task]) -> list[list[_Task]]:
+    """Put the tasks that share an index in one worker's turn, and first: they are the longest."""
+    shared = [[task for task in tasks if task.module in group] for group in _SHARED_INDEX]
+    together = {module for group in _SHARED_INDEX for module in group}
+    return [batch for batch in shared if batch] + [
+        [task] for task in tasks if task.module not in together
+    ]
 
 
 def _worker_count(file_count: int) -> int:
@@ -323,9 +341,9 @@ def main(argv: list[str]) -> int:
             # Syntax trees hold no cycles, so a collection frees nothing.
             initializer=gc.disable,
         ) as pool:
-            outcomes = list(pool.map(_run_task, tasks))
+            outcomes = [done for batch in pool.map(_run_batch, _batches(tasks)) for done in batch]
     else:
-        outcomes = [_run_task(task) for task in tasks]
+        outcomes = _run_batch(tasks)
 
     results: dict[str, list[_TaskResult]] = {}
     for outcome in outcomes:

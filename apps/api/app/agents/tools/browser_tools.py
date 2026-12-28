@@ -56,6 +56,7 @@ from app.services.browser.run_rules import as_written, refused, unreachable, use
 from app.services.browser.sandbox_runner import navigation_cell, prepare_sandbox, start_cell_runner
 from app.services.browser.sinks import stream_sink
 from app.services.browser.store import BrowserToolCall
+from app.services.remembered_files import memories_off
 from app.templates.docstrings.browser_docs import (
     BROWSER_CLOSE,
     BROWSER_HANDOFF,
@@ -88,6 +89,7 @@ def _owner(config: RunnableConfig) -> BrowserOwner:
         # With no words of theirs, the request is a title GAIA gave after what it read.
         said_by_user=(*said, *filter(None, [configurable.get("user_request")])) if said else (),
         unattended=configurable.get("execution_mode") == "background",
+        memories_off=memories_off(config),
     )
 
 
@@ -178,7 +180,13 @@ async def browser_open(
         shown = cards.show_session(browser, task)
         if created:
             await asyncio.gather(
-                shown, start_cell_runner(owner.user_id, owner.conversation_id, browser.host)
+                shown,
+                start_cell_runner(
+                    owner.user_id,
+                    owner.conversation_id,
+                    browser.host,
+                    hide_memories=owner.memories_off,
+                ),
             )
         else:
             await shown

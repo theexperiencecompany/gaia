@@ -4,6 +4,8 @@ Every access is by the business file_id (UNIQUE) scoped to the owning user; the 
 (ObjectId) is incidental but surfaces as id because the update endpoint still returns it.
 """
 
+from collections.abc import Sequence
+
 from sqlalchemy import exists, or_, select, update as sql_update
 
 from app.db.gaps import found_first
@@ -36,6 +38,16 @@ class FilesRepository(UserScopedPostgresRepository[FileDocument, FileUpdate]):
     async def urls_for_user(self, user_id: str) -> list[str]:
         """Return where every file the user uploaded is stored."""
         return await self._distinct("url", FileRow.user_id == user_id)
+
+    async def urls_in_conversations(
+        self, user_id: str, conversation_ids: Sequence[str]
+    ) -> list[str]:
+        """Return where every file the user uploaded into these conversations is stored."""
+        return await self._distinct(
+            "url",
+            FileRow.user_id == user_id,
+            FileRow.conversation_id.in_(list(conversation_ids)),
+        )
 
     async def page_lacking_vectors(
         self, after_id: str | None, *, limit: int, user_id: str | None, model: str

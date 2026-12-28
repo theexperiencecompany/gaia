@@ -29,10 +29,12 @@ from app.services.agent_lab.agents_home import (
     build_agents_setup_command,
 )
 from app.services.sandbox import lifecycle, local_sandbox, script_run
+from app.services.sandbox.hidden_memories import hide_memories
 from app.services.sandbox.lifecycle import acquire_sandbox
 from app.services.sandbox.local_sandbox import (
     LOCAL_SANDBOX_IMAGE,
     LocalDockerSandbox,
+    MemorylessDockerSandbox,
     get_local_sandbox,
     pop_local_sandbox,
 )
@@ -441,3 +443,98 @@ async def test_an_ephemeral_container_ends_itself_when_its_lifetime_runs_out() -
         return not (await sandbox._container_state()).exists
 
     await until(gone, "the container ending itself", within=30)
+
+
+# --------------------------------------------------------------------------
+# a temporary chat with memories off
+# --------------------------------------------------------------------------
+
+
+async def test_the_memoryless_container_shares_the_users_files_but_not_their_memories(
+    sbx: LocalDockerSandbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The volume is not visible from the host, so the covered folders are made from inside it.
+    monkeypatch.setattr(MemorylessDockerSandbox, "_make_covered_dirs", lambda self: None)
+    await sbx.commands.run(
+        "mkdir memory gaia-tasks && echo secret > memory/user.md && echo mine > note.txt"
+        " && ln -s /workspace/memory link",
+        cwd="/workspace",
+    )
+    blind = MemorylessDockerSandbox(sbx.user_id)
+    try:
+        await blind.ensure_started()
+        seen = await blind.commands.run(
+            "cat note.txt; ls -A memory gaia-tasks link/; touch memory/x 2>&1 || true",
+            cwd="/workspace",
+        )
+    finally:
+        await blind.kill()
+
+    assert seen.stdout.startswith("mine\n")
+    assert "user.md" not in seen.stdout
+    assert "touch: cannot touch" in seen.stdout
+    kept = await sbx.commands.run("cat memory/user.md", cwd="/workspace")
+    assert kept.stdout == "secret\n"
+
+
+async def _in_e2b_like_container(script: str) -> str:
+    """Run a script as root in a container that, like an E2B sandbox, may make mount namespaces."""
+    proc = await asyncio.create_subprocess_exec(
+        *("docker", "run", "--rm", "--privileged", "--entrypoint", "bash", LOCAL_SANDBOX_IMAGE),
+        *("-c", f"useradd user && {script}"),
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.STDOUT,
+    )
+    stdout, _ = await proc.communicate()
+    return stdout.decode()
+
+
+async def test_a_hidden_command_sees_no_memories_and_everyone_else_still_does() -> None:
+    files = (
+        "mkdir -p /workspace/memory /workspace/s /mnt/jfs/memory && cd /workspace/s"
+        " && echo secret | tee ../memory/user.md > /mnt/jfs/memory/user.md && ln -s ../memory link"
+        " && chown -R user /workspace"
+    )
+    probe = hide_memories("id -un; pwd; ls -A ../memory link/ /mnt/jfs; echo out > made; exit 3")
+    out = await _in_e2b_like_container(
+        f"{files}; ({probe}); echo exit=$?; cat made ../memory/user.md; "
+        f"cd /workspace/memory; ({hide_memories('ls -A; echo end')})"
+    )
+    assert out.splitlines() == [
+        *("user", "/workspace/s", "../memory:", "", "/mnt/jfs:", "", "link/:"),
+        *("exit=3", "out", "secret", "end"),
+    ]
+
+
+async def test_a_command_whose_memories_cannot_be_hidden_does_not_run() -> None:
+    out = await _in_e2b_like_container(
+        f"mkdir -p /workspace && touch /workspace/memory; ({hide_memories('echo ran')}); echo exit=$?"
+    )
+    assert "ran" not in out.splitlines()
+    assert out.splitlines()[-1] == "exit=1"
+
+
+async def test_a_hidden_command_cannot_read_them_through_another_chats_command() -> None:
+    peek = "cat /proc/[0-9]*/root/workspace/memory/user.md 2>/dev/null; echo peeked"
+    out = await _in_e2b_like_container(
+        "mkdir -p /workspace/memory && echo secret > /workspace/memory/user.md"
+        " && chown -R user /workspace && cd /workspace && setpriv --reuid=user --regid=user"
+        " --init-groups sleep 60 & sleep 1; cd /workspace;"
+        f" setpriv --reuid=user --regid=user --init-groups bash -c '{peek}' | sort -u;"
+        f" ({hide_memories(peek)})"
+    )
+    # An ordinary command can, so the peek itself works.
+    assert out.splitlines() == ["peeked", "secret", "peeked"]
+
+
+async def test_a_hidden_command_holds_no_right_to_uncover_them() -> None:
+    script = (
+        "grep -cE '^Cap(Inh|Prm|Eff|Amb):.*[1-9a-f]' /proc/self/status;"
+        " umount /workspace/memory 2>/dev/null || echo refused;"
+        " unshare -Urm sh -c 'umount /workspace/memory; ls -A /workspace/memory' 2>/dev/null; echo end"
+    )
+    out = await _in_e2b_like_container(
+        "mkdir -p /workspace/memory && echo secret > /workspace/memory/user.md"
+        f" && chown -R user /workspace; ({hide_memories(script)})"
+    )
+    assert out.splitlines() == ["0", "refused", "end"]

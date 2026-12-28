@@ -20,6 +20,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TypedDict
 
+from app.agents.workspace.paths import GAIA_TASKS_DIRNAME
 from app.services.storage._vfs_common import (
     GUIDE_FILENAME,
     INDEX_FILENAME,
@@ -49,7 +50,6 @@ from app.services.storage.workspace_path import WorkspacePath
 
 # --- Path constants ---------------------------------------------------------
 
-GAIA_TASKS_DIRNAME = "gaia-tasks"
 GAIA_TASKS_MARKER = ".gaia/gaia-tasks.v"
 GAIA_TASKS_PER_DOC_MARKER_DIR = ".gaia/gaia-tasks"
 CANVAS_FILENAME = "canvas.md"
@@ -273,7 +273,6 @@ def _remove_stale_folders(tasks_root: WorkspacePath, expected: set[str]) -> None
 # (catalog_signature, read_marker, write_marker) live in _vfs_common —
 # import them from there, not via this module.
 __all__ = [
-    "GAIA_TASKS_DIRNAME",
     "GAIA_TASKS_MARKER",
     "GAIA_TASKS_PER_DOC_MARKER_DIR",
     "GaiaTaskBodies",

@@ -647,7 +647,10 @@ class TestCreatePostgresEngine:
         ):
             create_postgres_engine("postgresql://u:p@h/db?sslmode=require")
 
-        assert create.call_args.kwargs["connect_args"] == {"ssl": "require"}
+        assert create.call_args.kwargs["connect_args"] == {
+            "ssl": "require",
+            "max_cached_statement_lifetime": 0,
+        }
 
     def test_text_bound_to_a_statement_is_cleaned_of_nul_before_it_runs(self) -> None:
         engine = create_postgres_engine("postgresql://u:p@h/db")

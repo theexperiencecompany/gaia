@@ -44,10 +44,11 @@ from e2b import (
 )
 from e2b.sandbox.filesystem.filesystem import FileType
 
-from app.agents.workspace.paths import SKILLS_DIRNAME
+from app.agents.workspace.paths import REMEMBERED_DIRNAMES, SKILLS_DIRNAME
 from app.constants.log_tags import LogTag
 from app.constants.sandbox import (
     LOCAL_EPHEMERAL_SANDBOX_CONTAINER_PREFIX,
+    LOCAL_MEMORYLESS_SANDBOX_CONTAINER_SUFFIX,
     LOCAL_SANDBOX_CONTAINER_PREFIX,
     LOCAL_SANDBOX_CPUS,
     LOCAL_SANDBOX_EXEC_TIMEOUT_GRACE_SECONDS,
@@ -87,6 +88,7 @@ __all__ = [
     "EphemeralDockerSandbox",
     "LocalDockerSandbox",
     "LocalSandboxError",
+    "MemorylessDockerSandbox",
     "NotFoundException",
     "TimeoutException",
     "container_name_for",
@@ -776,6 +778,34 @@ class LocalDockerSandbox:
     @property
     def files(self) -> FilesFacade:
         return LocalDockerSandbox.FilesFacade(self)
+
+
+class MemorylessDockerSandbox(LocalDockerSandbox):
+    """The user's files with an empty folder over each one GAIA remembers them in, for acquire_sandbox."""
+
+    @property
+    @override
+    def container_name(self) -> str:
+        return f"{super().container_name}{LOCAL_MEMORYLESS_SANDBOX_CONTAINER_SUFFIX}"
+
+    @override
+    async def _residence_args(self) -> list[str]:
+        residence_args = await super()._residence_args()
+        await asyncio.to_thread(self._make_covered_dirs)
+        covers = [
+            arg
+            for name in REMEMBERED_DIRNAMES
+            for arg in (
+                "--mount",
+                f"type=tmpfs,dst={LOCAL_SANDBOX_WORKSPACE_MOUNT}/{name},tmpfs-size=4096,tmpfs-mode=0555",
+            )
+        ]
+        return [*residence_args, *covers]
+
+    def _make_covered_dirs(self) -> None:
+        """Create the covered folders as the API's user; the daemon would leave them to root."""
+        for name in REMEMBERED_DIRNAMES:
+            (user_workspace_path(self.user_id) / name).mkdir()
 
 
 class EphemeralDockerSandbox(LocalDockerSandbox):

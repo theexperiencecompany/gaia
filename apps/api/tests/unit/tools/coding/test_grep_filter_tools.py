@@ -290,6 +290,21 @@ async def test_run_file_filter_happy_path(tmp_path: Path) -> None:
     assert out.strip() == "2:ERROR boom"
 
 
+async def test_run_file_filter_asks_whether_the_run_may_open_the_path_it_resolved() -> None:
+    gate = AsyncMock(side_effect=ValueError("closed"))
+    with patch.object(_filter, "require_open_path", gate):
+        out = await run_file_filter(
+            config=CONFIG,
+            args=[],
+            path="/workspace/memory/../memory/user.md",
+            spec=FilterSpec(
+                binary="grep", ok_returncodes=(0,), empty_message="", error_label="grep"
+            ),
+        )
+    assert out == "Error: closed"
+    gate.assert_awaited_once_with(CONFIG, "/workspace/memory/user.md")
+
+
 async def test_run_file_filter_resolves_relative_paths_against_the_session_dir() -> None:
     """A relative path must join the caller's session root, not /workspace, or every tool reads the wrong file."""
     mock_resolve = MagicMock(side_effect=FileNotFoundError("ignored"))

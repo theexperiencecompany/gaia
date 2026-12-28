@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-
+import { temporaryChats } from "@/features/chat/live/temporaryChat";
 import { useReportFirstChatOpened } from "@/features/onboarding/hooks/useReportFirstChatOpened";
 import { conversationActions } from "@/services/syncService";
 import { useChatStore } from "@/stores/chatStore";
@@ -30,7 +30,13 @@ export const useActiveConversation = (convoIdParam: string): void => {
     if (voiceModeActive && !convoIdParam && storeDiscoveredId) {
       setActiveConversationId(storeDiscoveredId);
     } else {
-      conversationActions.open(convoIdParam || null).catch((error: unknown) => {
+      if (convoIdParam) temporaryChats.end();
+      // Under /c the temporary chat still going comes back, after a reload or another page.
+      const opened =
+        convoIdParam ||
+        temporaryChats.useTemporaryChatStore.getState().chat?.id ||
+        null;
+      conversationActions.open(opened).catch((error: unknown) => {
         console.error("[chat] failed to mark as read:", error);
       });
     }

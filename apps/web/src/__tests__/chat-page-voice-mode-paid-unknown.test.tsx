@@ -189,7 +189,10 @@ vi.mock("@/stores/composerStore", () => ({
   useComposerStore: Object.assign(
     (selector: (s: unknown) => unknown) =>
       selector({ selectedWorkflow: null, workflowAutoSend: false }),
-    { getState: () => ({ clearSelectedWorkflow: vi.fn() }) },
+    {
+      getState: () => ({ clearSelectedWorkflow: vi.fn() }),
+      setState: vi.fn(),
+    },
   ),
 }));
 

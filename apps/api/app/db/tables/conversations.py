@@ -23,7 +23,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped
 
-from app.constants.chat import ConversationSource
+from app.constants.chat import ConversationSource, TemporaryChat
 from app.constants.hil import CONNECTED_APP_OWNER, BackgroundOwner
 from app.constants.platform_links import Platform
 from app.db.postgresql import Base
@@ -85,6 +85,14 @@ class ConversationRow(Base):
     connected_app_grant_id: Mapped[str | None] = mapped_column(
         Text, comment="The connected app's grant whose ask opened the conversation; set once"
     )
+    temporary: Mapped[str | None] = mapped_column(
+        Text,
+        comment="Set once on a chat that is never listed or learned from and is deleted when it"
+        " ends: whether GAIA may read the user's memories in it",
+    )
+    temporary_ended_at: Mapped[datetime | None] = mapped_column(
+        AwareDateTime(), comment="When a temporary chat ended; it is deleted once its work is done"
+    )
     artifacts: Mapped[list[dict[str, object]]] = mapped_column(
         jsonb(),
         nullable=False,
@@ -140,6 +148,10 @@ class ConversationRow(Base):
         ),
         one_of("source", members(ConversationSource)),
         one_of("system_purpose", members(SystemPurpose)),
+        one_of("temporary", members(TemporaryChat)),
+        CheckConstraint(
+            "temporary_ended_at IS NULL OR temporary IS NOT NULL", name="only_temporary_ends"
+        ),
         PrimaryKeyConstraint("conversation_id"),
         # The target of the entries' (conversation_id, user_id) key: an entry's owner is its conversation's.
         UniqueConstraint("conversation_id", "user_id"),
@@ -162,6 +174,11 @@ class ConversationRow(Base):
             "ix_conversations_connected_app_grant_id_user_id", "connected_app_grant_id", "user_id"
         ),
         Index("ix_conversations_sweep_due", "conversation_id", postgresql_where=SWEEP_DUE),
+        Index(
+            "ix_conversations_temporary_activity_at",
+            "activity_at",
+            postgresql_where=sql_text("temporary IS NOT NULL"),
+        ),
     )
 
 

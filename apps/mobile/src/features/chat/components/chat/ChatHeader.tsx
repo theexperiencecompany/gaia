@@ -1,15 +1,21 @@
 import { useEffect } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import Animated, {
   interpolateColor,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
 } from "react-native-reanimated";
-import { PencilEdit02Icon, SidebarLeft01Icon } from "@/components/icons";
+import {
+  Clock04Icon,
+  PencilEdit02Icon,
+  SidebarLeft01Icon,
+} from "@/components/icons";
 import { GaiaSlot, SLOT_SIZES } from "@/features/chat/gaia/slots";
+import type { TemporaryStage } from "@/features/chat/temporary/useTemporaryStage";
 import { FloatingHeader } from "@/ui/FloatingHeader";
 import { GlassIconButton } from "@/ui/GlassIconButton";
+import { GlassSurface } from "@/ui/glass";
 import { haptics } from "@/ui/haptics";
 import { fonts, themedStyles, useColors } from "@/ui/theme";
 
@@ -48,6 +54,30 @@ function Name({ name, isAlone }: { name: string; isAlone: boolean }) {
   );
 }
 
+/** Ends the temporary chat on screen, where a new chat is otherwise started. */
+function EndChatButton({ onPress }: { onPress: () => void }) {
+  const styles = useStyles();
+  return (
+    <Pressable
+      testID="chat-end-button"
+      accessibilityRole="button"
+      accessibilityLabel="End temporary chat"
+      hitSlop={8}
+      onPress={() => {
+        haptics.tap();
+        onPress();
+      }}
+      style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
+    >
+      <GlassSurface interactive style={styles.end}>
+        <Text style={styles.endLabel} maxFontSizeMultiplier={1.2}>
+          End
+        </Text>
+      </GlassSurface>
+    </Pressable>
+  );
+}
+
 interface ChatHeaderProps {
   /** What GAIA is called. */
   name: string;
@@ -58,6 +88,8 @@ interface ChatHeaderProps {
   onOpenWardrobe: () => void;
   onOpenSidebar: () => void;
   onNewChat: () => void;
+  /** Absent where a chat cannot be made temporary. */
+  temporary?: TemporaryStage;
 }
 
 /** The two round buttons over the thread, and GAIA with its name between them. */
@@ -68,8 +100,10 @@ export function ChatHeader({
   onOpenWardrobe,
   onOpenSidebar,
   onNewChat,
+  temporary,
 }: ChatHeaderProps) {
   const styles = useStyles();
+  const isTemporary = temporary?.isOpen === true;
   return (
     <FloatingHeader>
       <View style={styles.side}>
@@ -93,18 +127,35 @@ export function ChatHeader({
           style={styles.gaia}
         >
           <GaiaSlot name="header" />
-          <Name name={name} isAlone={isAway} />
+          <Name name={isTemporary ? "Temporary chat" : name} isAlone={isAway} />
         </Pressable>
       ) : (
         <View style={styles.gaia} />
       )}
       <View style={styles.side}>
-        <GlassIconButton
-          icon={PencilEdit02Icon}
-          accessibilityLabel="New chat"
-          testID="chat-new-button"
-          onPress={onNewChat}
-        />
+        {temporary && isTemporary ? (
+          <EndChatButton onPress={temporary.onEnd} />
+        ) : (
+          <View style={styles.buttons}>
+            {temporary && !hasGaia ? (
+              <GlassIconButton
+                icon={Clock04Icon}
+                accessibilityLabel={
+                  temporary.next ? "Make it an ordinary chat" : "Temporary chat"
+                }
+                testID="chat-temporary-button"
+                isOn={temporary.next !== null}
+                onPress={temporary.onToggle}
+              />
+            ) : null}
+            <GlassIconButton
+              icon={PencilEdit02Icon}
+              accessibilityLabel="New chat"
+              testID="chat-new-button"
+              onPress={onNewChat}
+            />
+          </View>
+        )}
       </View>
     </FloatingHeader>
   );
@@ -113,6 +164,15 @@ export function ChatHeader({
 const useStyles = themedStyles((colors) => ({
   // The buttons are level with GAIA, not with GAIA and its name.
   side: { height: SLOT_SIZES.header, justifyContent: "center" },
+  buttons: { flexDirection: "row", gap: 10 },
+  end: {
+    height: 44,
+    borderRadius: 22,
+    paddingHorizontal: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  endLabel: { color: colors.text, fontFamily: fonts.semibold, fontSize: 15 },
   gaia: { flex: 1, alignItems: "center" },
   name: {
     height: NAME_LINE,

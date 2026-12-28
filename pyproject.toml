@@ -798,6 +798,8 @@ harness = [
   "pytest-rerunfailures",
   # tools/lints/test_docstring_coverage.py runs the interrogate the lint group pins.
   "interrogate==1.7.0",
+  # tools/lints/cached_vulture.py subclasses it; the lint group pins it.
+  "vulture==2.16",
 ]
 # What the CI scripts that run inside the API's environment import; that environment installs them.
 harness-in-api = [
@@ -817,4 +819,5 @@ lint = [
   "import-linter==2.6",
   "pip-audit==2.10.1",
   "ty==1.5.0",
+  "vulture==2.16",
 ]

@@ -40,7 +40,7 @@ from app.services.composio.attachments import upload_file_reference
 from app.services.files.sandbox import UploadMirror, delete_upload, mirror_upload
 from app.services.links.targets.workspace_file import SPEC as WORKSPACE_FILE
 from app.services.sandbox.legacy_workspace_migration import migrate_legacy_sandbox_workspace
-from app.services.sandbox.local_sandbox import _make_mount_sources
+from app.services.sandbox.local_sandbox import MemorylessDockerSandbox, _make_mount_sources
 from app.services.share_service import mint_share_url, redeem_share_grant
 from app.services.storage import (
     delete_session_dir,
@@ -443,6 +443,10 @@ DOORS: dict[str, tuple[Door, tuple[str, ...]]] = {
     "local_sandbox_mounts": (
         lambda _: _now(_make_mount_sources(OWNER)),
         ("skills", ".system"),
+    ),
+    "covered_folders": (
+        lambda _: _now(MemorylessDockerSandbox(OWNER)._make_covered_dirs()),
+        ("memory", "gaia-tasks"),
     ),
 }
 

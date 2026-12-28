@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 import io
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import shutil
 from typing import Protocol, TypedDict, assert_never, cast
@@ -690,6 +690,18 @@ async def delete_owner_blobs(owner_id: str, urls: Collection[str]) -> None:
     await CloudinaryBlobStore().delete_urls(urls)
     if settings.LINK_CONTENT_BUCKET:
         await _r2_link_content_store().delete_owner(owner_id)
+
+
+async def delete_blobs_at(owner_id: str, urls: Collection[str]) -> None:
+    """Delete an owner's files stored at these URLs."""
+    served = _served_blob_store()
+    if served is None:
+        await CloudinaryBlobStore().delete_urls(urls)
+        return
+    for url in urls:
+        # A URL of any other host is not ours and is left alone.
+        if _blob_route_url(owner_id, "") in url:
+            await served.delete(owner_id, PurePosixPath(url).name)
 
 
 async def ensure_blob_store_ready() -> None:

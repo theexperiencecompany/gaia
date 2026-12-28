@@ -40,6 +40,7 @@ from app.services.sandbox.local_sandbox import (
     EphemeralDockerSandbox,
     LocalDockerSandbox,
     LocalSandboxError,
+    MemorylessDockerSandbox,
     container_name_for,
     get_local_sandbox,
     pop_local_sandbox,
@@ -556,7 +557,9 @@ def _mount_specs(run: list[str]) -> list[dict[str, str]]:
     return specs
 
 
-async def _create(recorder: SpawnRecorder, user_id: str) -> list[str]:
+async def _create(
+    recorder: SpawnRecorder, user_id: str, kind: type[LocalDockerSandbox] = LocalDockerSandbox
+) -> list[str]:
     recorder._responses = [
         FakeProcess(stderr=b"No such object", returncode=1),
         _image_present(),
@@ -564,7 +567,7 @@ async def _create(recorder: SpawnRecorder, user_id: str) -> list[str]:
         FakeProcess(returncode=0),
         _inspect_response(),
     ]
-    await _sandbox(user_id).ensure_started()
+    await kind(user_id).ensure_started()
     return next(argv for argv in recorder.argvs if argv[:2] == ["docker", "run"])
 
 
@@ -610,6 +613,27 @@ async def test_a_users_sandbox_mounts_only_that_users_subtree(
         "/workspace/.system",
     ]
     assert not any("userA" in arg for arg in run)
+
+
+async def test_the_memoryless_container_covers_the_memory_folders_and_mounts_the_rest(
+    recorder: SpawnRecorder, workspace_root: Path
+) -> None:
+    ordinary = await _create(recorder, "userB")
+    recorder.argvs.clear()
+    (workspace_root / "users/userB/memory").mkdir()
+    run = await _create(recorder, "userB", MemorylessDockerSandbox)
+
+    assert run[run.index("--name") + 1] == f"{ordinary[ordinary.index('--name') + 1]}-no-memories"
+    mounts = len(_mount_specs(ordinary))
+    assert _mount_specs(run)[:mounts] == _mount_specs(ordinary)
+    assert _mount_specs(run)[mounts:] == [
+        {"type": "tmpfs", "dst": dst, "tmpfs-size": "4096", "tmpfs-mode": "0555"}
+        for dst in ("/workspace/memory", "/workspace/gaia-tasks")
+    ]
+    assert run[run.index("--restart") + 1] == "unless-stopped"
+    # The daemon would create a missing one as root, and GAIA could never write there again.
+    assert (workspace_root / "users/userB/memory").is_dir()
+    assert (workspace_root / "users/userB/gaia-tasks").is_dir()
 
 
 async def test_the_mounted_subpaths_exist_before_docker_run(
