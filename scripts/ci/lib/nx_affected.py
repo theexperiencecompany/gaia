@@ -117,6 +117,8 @@ class Check:
     # A whole test suite reached by nearly every change: a push runs it only when a changed
     # path starts with one of these (its own code); CI runs it whenever nx reaches it.
     local_paths: tuple[str, ...] = ()
+    # It reads the branch's commits, not only its files: a new commit is a new input.
+    reads_commits: bool = False
 
     def runs_on(self, event: str, branch: str | None) -> bool:
         """Say whether it runs on this event and branch."""
@@ -187,6 +189,7 @@ class CiMetadata(TypedDict, total=False):
     local: str
     why_not_local: str
     local_paths: list[str]
+    reads_commits: bool
 
 
 class TargetMetadata(TypedDict, total=False):
@@ -209,6 +212,7 @@ class Target(TypedDict, total=False):
     metadata: TargetMetadata
     parallelism: bool
     dependsOn: list[object]
+    inputs: list[object]
 
 
 class NodeData(TypedDict, total=False):
@@ -282,8 +286,27 @@ def checks() -> dict[str, Check]:
                 local=ci.get("local"),
                 why_not_local=ci.get("why_not_local"),
                 local_paths=tuple(ci.get("local_paths", ())),
+                reads_commits=ci.get("reads_commits", False),
             )
     return found
+
+
+def env_inputs() -> list[str]:
+    """Name every environment variable nx.json or a target declares as an input."""
+    names: set[str] = set()
+    pending: list[object] = [json.loads((REPO_ROOT / "nx.json").read_text())]
+    pending += [
+        t.get("inputs", []) for n in _graph().values() for t in n["data"]["targets"].values()
+    ]
+    while pending:
+        value = pending.pop()
+        if isinstance(value, dict):
+            if isinstance(name := value.get("env"), str):
+                names.add(name)
+            pending.extend(value.values())
+        elif isinstance(value, list):
+            pending.extend(value)
+    return sorted(names)
 
 
 def tracked_files() -> list[str]:

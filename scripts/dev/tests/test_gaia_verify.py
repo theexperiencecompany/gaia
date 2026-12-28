@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from dataclasses import replace
+import json
 import os
 from pathlib import Path
 import shutil
@@ -22,6 +24,16 @@ nx_affected = gaia_verify.nx_affected
 NX_AFFECTED_PY = Path(nx_affected.__file__)
 TASK = "ci:file-size"
 CHANGED = "apps/bots/src/report,format.mjs"
+CHECK = nx_affected.Check(
+    task=TASK,
+    job="lint-node",
+    check="file-size",
+    area="node",
+    events=None,
+    branch=None,
+    reuse=True,
+    runner="nx",
+)
 
 
 @pytest.fixture(autouse=True)
@@ -51,8 +63,15 @@ def _repo_with_the_change(root: Path) -> None:
     subprocess.run(["git", "init", "-q", str(root)], check=True)
     subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "base"], check=True)
     subprocess.run([*git, "update-ref", "refs/remotes/origin/master", "HEAD"], check=True)
+    (root / ".git/info/exclude").write_text(f"{gaia_verify.LOG_ROOT}/\n")
     (root / CHANGED).parent.mkdir(parents=True)
     (root / CHANGED).write_text("one")
+
+
+def _commit_the_change(root: Path) -> None:
+    git = ("git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.com")
+    subprocess.run([*git, "add", CHANGED], check=True)
+    subprocess.run([*git, "commit", "-qm", "the change"], check=True)
 
 
 def run_ci_local(
@@ -60,24 +79,13 @@ def run_ci_local(
     tmp_path: Path,
     *argv: str,
     selects: list[str | None] | None = None,
-    local_paths: tuple[str, ...] = (),
     while_it_runs: Callable[[], None] = lambda: None,
     status: str = "success",
+    check: nx_affected.Check = CHECK,
 ) -> dict[str, str]:
     """Run main() over a branch that changed one .mjs file; return what each check that ran was handed."""
     _repo_with_the_change(tmp_path)
     monkeypatch.chdir(tmp_path)
-    check = nx_affected.Check(
-        task=TASK,
-        job="lint-node",
-        check="file-size",
-        area="node",
-        events=None,
-        branch=None,
-        reuse=True,
-        runner="nx",
-        local_paths=local_paths,
-    )
     reasons = [{"kind": "input-file", "file": CHANGED, "pattern": "{workspaceRoot}/**/*.mjs"}]
     monkeypatch.setattr(nx_affected, "checks", lambda: {TASK: check})
 
@@ -87,7 +95,7 @@ def run_ci_local(
         return nx_affected.Selection({TASK: reasons})
 
     monkeypatch.setattr(nx_affected, "select", fake_select)
-    monkeypatch.setattr(gaia_verify, "changed_files", lambda _root, _base: [CHANGED])
+    monkeypatch.setattr(nx_affected, "env_inputs", lambda: ["GAIA_TS_CHECKER"])
     monkeypatch.setattr(gaia_verify, "_nx_parallel", lambda _root: 1)
     monkeypatch.setenv("GH_BASE", "origin/master")
     handed: dict[str, str] = {}
@@ -178,6 +186,8 @@ def test_an_edit_to_a_file_the_check_reads_runs_it_again(
 def test_a_deleted_file_runs_the_check_again(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    _repo_with_the_change(tmp_path)
+    _commit_the_change(tmp_path)
     run_ci_local(monkeypatch, tmp_path)
     (tmp_path / CHANGED).unlink()
     assert TASK in run_ci_local(monkeypatch, tmp_path)
@@ -198,15 +208,66 @@ def test_a_file_edited_while_the_check_ran_is_not_called_passed(
     assert TASK in run_ci_local(monkeypatch, tmp_path)
 
 
+def test_a_check_that_reads_the_environment_runs_again_when_it_changed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    run_ci_local(monkeypatch, tmp_path)
+    monkeypatch.setenv("GAIA_TS_CHECKER", "tsc")
+    assert TASK in run_ci_local(monkeypatch, tmp_path)
+
+
+def test_the_secret_scan_runs_again_once_the_scanned_file_is_committed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Gitleaks reads base..HEAD: it passes on a secret nothing has committed yet."""
+    scan = replace(CHECK, reads_commits=True)
+    assert TASK in run_ci_local(monkeypatch, tmp_path, check=scan)
+    assert run_ci_local(monkeypatch, tmp_path, check=scan) == {}
+    _commit_the_change(tmp_path)
+    assert TASK in run_ci_local(monkeypatch, tmp_path, check=scan)
+
+
+def test_gitleaks_is_marked_as_reading_commits() -> None:
+    targets = json.loads((REPO_ROOT / "tools/ci/project.json").read_text())["targets"]
+    assert targets["gitleaks"]["metadata"]["ci"]["reads_commits"] is True
+
+
+def test_a_file_that_became_changed_during_the_run_keeps_the_pass_from_being_kept(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The check may have read it, and its key names only the files changed at the start."""
+    other = tmp_path / "other.txt"
+    run_ci_local(monkeypatch, tmp_path, while_it_runs=lambda: other.write_text("x") and None)
+    other.unlink()
+    assert TASK in run_ci_local(monkeypatch, tmp_path)
+
+
+@pytest.mark.parametrize("forced", [("--fresh",), ("--only", "file-size")])
+def test_a_forced_run_that_fails_takes_the_earlier_pass_away(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, forced: tuple[str, ...]
+) -> None:
+    run_ci_local(monkeypatch, tmp_path)
+    run_ci_local(monkeypatch, tmp_path, *forced, status="failure")
+    assert TASK in run_ci_local(monkeypatch, tmp_path)
+
+
 def test_a_suite_runs_locally_only_when_its_own_code_changed(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Regression: every push ran the 5-minute harness suite and the 8-minute protocol models."""
-    assert run_ci_local(monkeypatch, tmp_path, local_paths=("scripts/",)) == {}
-    assert TASK in run_ci_local(
-        monkeypatch, tmp_path, "--only", "file-size", local_paths=("scripts/",)
+    assert (
+        run_ci_local(monkeypatch, tmp_path, check=replace(CHECK, local_paths=("scripts/",))) == {}
     )
-    assert TASK in run_ci_local(monkeypatch, tmp_path, "--fresh", local_paths=("apps/bots/",))
+    assert TASK in run_ci_local(
+        monkeypatch,
+        tmp_path,
+        "--only",
+        "file-size",
+        check=replace(CHECK, local_paths=("scripts/",)),
+    )
+    assert TASK in run_ci_local(
+        monkeypatch, tmp_path, "--fresh", check=replace(CHECK, local_paths=("apps/bots/",))
+    )
 
 
 def _checkout_without_node_modules(tmp_path: Path) -> Path:

@@ -8,6 +8,7 @@ import comment_slop
 import dead_columns
 import pytest
 import run
+import table_registry
 
 CHANGED = Path("/repo/apps/api/app/changed.py")
 UNCHANGED = Path("/repo/apps/api/app/unchanged.py")
@@ -47,3 +48,8 @@ def test_walk_yields_what_ast_walk_yields_and_again_from_its_kept_list() -> None
     expected = list(ast.walk(tree))
     assert list(walk(tree)) == expected
     assert list(walk(tree)) == expected
+
+
+def test_an_edit_to_the_table_registry_judges_the_unchanged_table_modules() -> None:
+    """Dropping a module from the registry fails that module's file, which did not change."""
+    assert run._scope(table_registry, TREE, frozenset({CHANGED})) == TREE
