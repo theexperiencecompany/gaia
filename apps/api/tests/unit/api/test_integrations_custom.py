@@ -114,7 +114,6 @@ class TestCreateCustomIntegration:
         assert request_model.name == "My Tool"
         assert request_model.server_url == "https://mcp.example.com"
         assert request_model.requires_auth is False
-        assert request_model.is_public is False
         assert request_model.bearer_token == "tok-123"
         assert mcp_client is mock_mcp.return_value
 
@@ -246,7 +245,7 @@ class TestUpdateCustomIntegration:
         assert integration_id == "i1"
         assert isinstance(request_model, UpdateCustomIntegrationRequest)
         assert request_model.name == "Renamed Tool"
-        assert request_model.is_public is True
+        assert "is_public" not in request_model.model_dump()
 
     @pytest.mark.asyncio
     async def test_not_owner_returns_404(self, client: AsyncClient) -> None:

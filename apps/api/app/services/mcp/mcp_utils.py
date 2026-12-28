@@ -231,8 +231,8 @@ def wrap_tool_with_null_filter(
         log.debug(
             f"{LogTag.MCP} MCP tool call args filtered",
             name=tool.name,
-            kwargs=kwargs,
-            filtered_kwargs=filtered_kwargs,
+            sent=sorted(filtered_kwargs),
+            dropped=sorted(kwargs.keys() - filtered_kwargs.keys()),
         )
         try:
             return await original_arun(**filtered_kwargs)

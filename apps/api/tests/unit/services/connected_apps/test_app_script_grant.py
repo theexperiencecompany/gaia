@@ -55,6 +55,7 @@ def _app_bearer(user_id: str, grant_id: str) -> str:
             run_id="run-1",
             scoped_tool_names=None,
             effect=None,
+            apps_read_only=False,
             app=AppRun(grant_id=grant_id),
         ),
         ttl_seconds=60,

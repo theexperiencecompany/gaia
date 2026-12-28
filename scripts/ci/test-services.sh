@@ -211,12 +211,15 @@ _pg_dir_hash() {
 _pg_image_spec() { echo "${POSTGRES_IMAGE}@$(_pg_dir_hash)"; }
 
 _pg_spec() {
-  echo "$(_pg_image_spec)|perjob|${POSTGRES_PORT}|max_connections=${PERJOB_PG_MAX_CONNECTIONS}|autovacuum=off|tmpfs=2g"
+  echo "$(_pg_image_spec)|perjob|${POSTGRES_PORT}|max_connections=${PERJOB_PG_MAX_CONNECTIONS}|autovacuum=off|tmpfs=2g|auth=trust"
 }
 
 start_postgres() {
+  # Trust auth on loopback-only ephemeral test Postgres skips ~35-70 ms of PBKDF2
+  # SCRAM-SHA-256 CPU on every test connection and fault-injected protocol reconnect.
   _run_labelled "$PG_NAME" "$(_pg_spec)" \
     -e POSTGRES_USER=gaia -e POSTGRES_PASSWORD=gaia -e POSTGRES_DB=gaia_test \
+    -e POSTGRES_HOST_AUTH_METHOD=trust \
     -e PGDATA=/var/lib/postgresql/data/pgdata \
     --tmpfs /var/lib/postgresql/data:rw,noexec,nosuid,size=2g \
     -p "127.0.0.1:${POSTGRES_PORT}:5432" "$POSTGRES_IMAGE" \
@@ -619,20 +622,25 @@ delete_rabbitmq_vhosts() {
 # The definitions that make the lane vhost (none for the default /) and its workers', guest
 # allowed everything on each: one import, not two rabbitmqctl calls per vhost.
 rabbitmq_vhost_definitions() {
-  local lane_vhost="$1" base="$2"
+  local lane_vhost="$1" base="$2" workers="$RABBITMQ_WORKER_VHOSTS"
+  [ "${GAIA_RABBITMQ_SKIP_WORKER_VHOSTS:-0}" = "1" ] && workers=0
   python3 -c 'import json, sys
 lane, base, workers = sys.argv[1], sys.argv[2], int(sys.argv[3])
 names = ([lane] if lane else []) + [f"{base}_gw{n}" for n in range(workers)]
 grant = {"user": "guest", "configure": ".*", "write": ".*", "read": ".*"}
 print(json.dumps({"vhosts": [{"name": n} for n in names],
                   "permissions": [{**grant, "vhost": n} for n in names]}))' \
-    "$lane_vhost" "$base" "$RABBITMQ_WORKER_VHOSTS"
+    "$lane_vhost" "$base" "$workers"
 }
 
 # Recreate the lane vhost and its workers' empty: a vhost a cancelled job left keeps
 # its queues and their contents, so each is deleted before it is made again.
 provision_rabbitmq_vhosts() {
   local lane_vhost="$1" base="$2" definitions tries=0 status
+  if [ "${GAIA_RABBITMQ_SKIP_WORKER_VHOSTS:-0}" = "1" ] && [ -z "$lane_vhost" ]; then
+    echo "RabbitMQ: default vhost ready (worker vhosts skipped)"
+    return 0
+  fi
   definitions="$(rabbitmq_vhost_definitions "$lane_vhost" "$base")"
   # A rabbitmqctl call can still fail right after `up` (the readiness probe already
   # declared a vhost, but a lane's import is bigger). Retry briefly.

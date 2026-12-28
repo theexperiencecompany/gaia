@@ -8,8 +8,8 @@ import pytest
 
 from app.agents.core.agent_utils import format_tool_call_entry
 from app.agents.core.subagents.call_record import successful_call_lines
-from app.agents.tools.core.shown_args import shown_tool_args
-from app.constants.browser import BrowserTool
+from app.agents.tools.core.shown_args import shown_args, shown_tool_args
+from app.constants.browser import SECRET_MASK, BrowserTool
 from app.constants.execute import EXECUTE_TOOL_NAME
 
 PASSWORD = "hunter2-Correct-Horse"
@@ -169,3 +169,10 @@ def test_a_secret_map_that_does_not_parse_does_not_hide_the_one_after_it() -> No
 
     assert PASSWORD not in str(shown)
     assert shown["broken"] == "[hidden]"
+
+
+def test_a_map_that_is_no_secret_map_is_kept_only_once_the_args_are_validated() -> None:
+    args = {"fields": {"priority": {"value": "High"}}}
+
+    assert shown_args(args, validated=True) == args
+    assert shown_args(args) == {"fields": SECRET_MASK}

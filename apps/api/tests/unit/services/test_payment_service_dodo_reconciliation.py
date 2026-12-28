@@ -34,6 +34,8 @@ from tests.unit.services.conftest import SAMPLE_USER_DOC, _set_user
 SERVICE_MODULE = "app.services.payments.payment_service"
 ACTIVATION_MODULE = "app.services.payments.subscription_events"
 
+pytestmark = pytest.mark.usefixtures("mock_webhook_plan_repository")
+
 # Activation queues the Inbox desk; keep that off the real Redis.
 
 USER_ID = "507f1f77bcf86cd799439011"

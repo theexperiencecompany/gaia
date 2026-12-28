@@ -581,7 +581,6 @@ async def test_a_no_auth_server_connects_and_reports_its_tool_count(
     request = seams.create_connect.await_args.args[1]
     assert request.server_url == URL
     assert request.bearer_token is None
-    assert request.is_public is False
 
 
 async def test_a_no_auth_server_without_a_tool_count_reports_zero(seams: SimpleNamespace) -> None:

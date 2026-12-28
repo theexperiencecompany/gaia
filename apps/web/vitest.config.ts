@@ -44,7 +44,9 @@ export default defineConfig({
     // Node frees a finished file's memory only near its heap limit, which it sizes to the
     // machine: gigabytes. A worker needs about 250 MB, so one that outgrows this has a leak.
     execArgv: ["--max-old-space-size=512"],
-    maxWorkers: Math.min(MAX_WORKERS, Math.max(availableParallelism() - 1, 1)),
+    maxWorkers: process.env.CI
+      ? Math.min(MAX_WORKERS, availableParallelism())
+      : Math.min(MAX_WORKERS, Math.max(availableParallelism() - 1, 1)),
     // Per project: parallel nx test tasks sharing the root cache race to clear it (ENOTEMPTY).
     fsModuleCachePath: "node_modules/.vitest-cache",
     // A VM context per file reuses the process and its compiled modules: 80 s for a

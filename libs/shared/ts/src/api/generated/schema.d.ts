@@ -7682,7 +7682,10 @@ export interface components {
             /** Size Bytes */
             size_bytes: number;
         };
-        /** ArtifactInfo */
+        /**
+         * ArtifactInfo
+         * @description A single listed artifact/upload: relative path, size, mtime, MIME type.
+         */
         ArtifactInfo: {
             /** Content Type */
             content_type: string | null;
@@ -10698,11 +10701,6 @@ export interface components {
             category?: string;
             /** Description */
             description?: string | null;
-            /**
-             * Is Public
-             * @default false
-             */
-            is_public?: boolean;
             /** Name */
             name: string;
             /**
@@ -10860,10 +10858,11 @@ export interface components {
             product_id: string;
             /**
              * Quantity
-             * @description Quantity of subscriptions
+             * @description Always 1: a plan covers one person
              * @default 1
+             * @constant
              */
-            quantity?: number;
+            quantity?: 1;
             /** @description Where in the product this checkout was started */
             source?: components["schemas"]["CheckoutSource"] | null;
         };
@@ -22365,8 +22364,6 @@ export interface components {
             auth_type?: ("none" | "oauth" | "bearer") | null;
             /** Description */
             description?: string | null;
-            /** Is Public */
-            is_public?: boolean | null;
             /** Name */
             name?: string | null;
             /** Requires Auth */
@@ -22582,8 +22579,6 @@ export interface components {
          * @description Request model for updating an existing workflow.
          */
         UpdateWorkflowRequest: {
-            /** Activated */
-            activated?: boolean | null;
             delivery?: components["schemas"]["WorkflowDelivery"] | null;
             /** @description Where a 'now' result is sent; explicit null sends it where the user is reached */
             delivery_channel?: components["schemas"]["NotificationChannel"] | null;
@@ -33263,9 +33258,14 @@ export interface operations {
     mcp_mcp_oauth_callback: {
         parameters: {
             query: {
+                /** @description Missing when the server answers an error */
                 code?: string | null;
+                /** @description OAuth error code */
                 error?: string | null;
+                /** @description OAuth error description */
                 error_description?: string | null;
+                /** @description The answering authorization server (RFC 9207) */
+                iss?: string | null;
                 state: string;
             };
             header?: never;
@@ -33628,6 +33628,15 @@ export interface operations {
             };
             /** @description User ID not found */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description The server does not offer the tool or does not declare it read-only */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

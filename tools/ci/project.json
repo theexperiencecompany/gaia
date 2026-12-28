@@ -1124,7 +1124,7 @@
     "import-cost": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "python3 tools/lints/check_import_cost.py --report"
+        "command": "python3 tools/lints/check_import_cost.py --report --entry-points-only"
       },
       "cache": false,
       "inputs": [
