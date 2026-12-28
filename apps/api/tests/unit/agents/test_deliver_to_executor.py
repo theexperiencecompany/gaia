@@ -581,7 +581,7 @@ async def test_work_handed_over_while_the_process_stops_is_run_by_the_next_one(f
 
     spawn.assert_not_called()
     conversation_id, item = last_await(queued).args
-    assert (conversation_id, item["task"], item["resumes"]) == (CONVERSATION, TASK, False)
+    assert (conversation_id, item["task"], item["resumes"]) == (CONVERSATION, TASK, True)
     # The hold it took on the chat passes to that run.
     holder = await get_lock_holder(CONVERSATION)
     assert holder is not None

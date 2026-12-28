@@ -2,8 +2,9 @@
 
 import asyncio
 from collections.abc import Callable, Coroutine
+from enum import StrEnum
 from types import CoroutineType
-from typing import TypeVar, cast
+from typing import TypeVar, assert_never, cast
 from weakref import WeakSet
 
 from app.constants.startup import BACKGROUND_CANCEL_SECONDS
@@ -16,6 +17,22 @@ from shared.py.wide_events import (
 
 T = TypeVar("T")
 
+
+class IfCut(StrEnum):
+    """What becomes of a task its process ends before it finished; whoever spawns one must say.
+
+    Every process ends: a deploy lets tasks finish for SHUTDOWN_DRAIN_SECONDS, a crash for none.
+    """
+
+    #: Nobody misses it: short, and redone or not needed when it never happened.
+    LOST = "lost"
+    #: The next process goes on with it: it hands itself on at a stop request, and a record
+    #: written before it started lets a sweep pick it up after a crash.
+    GOES_ON = "goes_on"
+    #: Never finishes on its own (a heartbeat, a listener): a stopping process does not wait for it.
+    ENDLESS = "endless"
+
+
 # asyncio.create_task holds only a weak reference, so an unreferenced
 # fire-and-forget task can be GC'd before it finishes; this set strong-refs
 # each task until its done-callback discards it.
@@ -27,13 +44,13 @@ _endless_tasks: WeakSet[asyncio.Task[object]] = WeakSet()
 def spawn_background_task(
     coro: Coroutine[object, object, T],
     *,
+    if_cut: IfCut,
     name: str | None = None,
     on_done: Callable[[asyncio.Task[T]], None] | None = None,
-    endless: bool = False,
 ) -> asyncio.Task[T]:
     """Schedule coro as a fire-and-forget task kept alive until it finishes; the single canonical way to run a detached coroutine.
 
-    Requires a running event loop (raises RuntimeError otherwise, like asyncio.create_task). An exception the task raises emits a failed background_task event named name (the coroutine's name when unset) under the spawner's trace id; on_done runs as an additional done-callback for whatever else the caller needs from the outcome. A shutdown lets the task finish unless it is endless: a heartbeat or a loop.
+    Requires a running event loop (raises RuntimeError otherwise, like asyncio.create_task). An exception the task raises emits a failed background_task event named name (the coroutine's name when unset) under the spawner's trace id; on_done runs as an additional done-callback for whatever else the caller needs from the outcome. if_cut says what a process ending under the task means for its work.
     """
     task_name = name or cast("CoroutineType[object, object, T]", coro).__qualname__
     try:
@@ -44,8 +61,13 @@ def spawn_background_task(
         coro.close()
         raise
     guard_task(task)
-    if endless:
-        _endless_tasks.add(task)
+    match if_cut:
+        case IfCut.ENDLESS:
+            _endless_tasks.add(task)
+        case IfCut.LOST | IfCut.GOES_ON:
+            pass
+        case _:
+            assert_never(if_cut)
     task.add_done_callback(_failure_reporter(task_name, get_trace_id()))
     if on_done is not None:
         task.add_done_callback(on_done)

@@ -1026,6 +1026,16 @@ def resume_subagent(ctx: SubagentExecutionContext) -> SubagentExecutionContext:
     return replace(ctx, initial_state=None)
 
 
+async def thread_took_task(ctx: SubagentExecutionContext, task_id: str | None) -> bool:
+    """Return whether the newest checkpoint on the thread is from a run of this task.
+
+    The checkpoint is the task's own arrival, so no crash can fall between the two.
+    """
+    snapshot = await ctx.subagent_graph.aget_state(cast(RunnableConfig, ctx.config))
+    kept: AgentConfigurable = cast(AgentConfigurable, snapshot.metadata or {})
+    return task_id is not None and kept.get("executor_task_id") == task_id
+
+
 async def thread_messages(ctx: SubagentExecutionContext) -> list[AnyMessage]:
     """Read back the messages this run's thread holds right now (see thread_state)."""
     state: State = await thread_state(ctx)

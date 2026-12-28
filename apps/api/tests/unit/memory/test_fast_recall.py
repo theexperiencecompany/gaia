@@ -29,7 +29,7 @@ from app.embeddings.engine import start_query_embedding
 from app.memory import fast_recall, pg_store, retrieval as memory_retrieval
 from app.memory.engine import memory_engine
 from app.models.memory_models import MemoryEntry, MemorySearchResult
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from tests.helpers import WideEventRecorder
 
 QUERY = "where do I live"
@@ -94,8 +94,10 @@ async def _lane(semantic: AsyncMock, *, budget: float) -> AsyncGenerator[_Lane]:
     """Patch the lane's sources; on exit, cancel and await any step still running."""
     steps: list[asyncio.Task[_Rows]] = []
 
-    def spawn(coro: Coroutine[object, object, _Rows], *, name: str) -> asyncio.Task[_Rows]:
-        task = spawn_background_task(coro, name=name)
+    def spawn(
+        coro: Coroutine[object, object, _Rows], *, name: str, if_cut: IfCut
+    ) -> asyncio.Task[_Rows]:
+        task = spawn_background_task(coro, name=name, if_cut=if_cut)
         steps.append(task)
         return task
 
