@@ -99,7 +99,9 @@ async def delete_edition(owner_id: str, key: str) -> None:
     """Delete every variant of an edition, once its brief is past its retention."""
     store = link_content_store()
     for variant in EditionVariant:
+        # pragma: no mutate start — every served store discards the resource type
         await store.delete(owner_id, _blob(key, variant), resource_type=_RESOURCE_TYPE)
+        # pragma: no mutate end
 
 
 async def _signer() -> URLSafeSerializer | None:

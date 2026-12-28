@@ -103,7 +103,7 @@ class TestApiGenerateImage:
                 return_value={"secure_url": "https://cdn.example.com/image.png"},
             ),
         ):
-            result = await api_generate_image("sunset", "user-1", improve_prompt=True)
+            result = await api_generate_image("sunset", "user-1")
 
         assert "sunset" in refine.call_args.kwargs["prompt"]
         assert refine.call_args.kwargs["user_id"] == "user-1"
@@ -150,6 +150,29 @@ class TestApiGenerateImage:
         key = result.url.rsplit("/", 1)[-1]
         meta = (tmp_path / "user-1" / key / "meta.json").read_text()
         assert LocalBlobMeta.model_validate_json(meta).kind is BlobKind.GENERATED_IMAGE
+
+    async def test_an_image_that_cannot_be_recorded_is_not_left_stored(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(settings, "ENV", "selfhost")
+        monkeypatch.setattr(settings, "LOCAL_FILE_STORAGE_PATH", str(tmp_path))
+        monkeypatch.setattr("app.services.blob_store._is_mountpoint", lambda _p: True)
+        with (
+            patch(
+                "app.services.image_service.generate_image",
+                new_callable=AsyncMock,
+                return_value=b"png",
+            ),
+            patch(
+                "app.services.image_service.file_repository.create",
+                new_callable=AsyncMock,
+                side_effect=OSError("the chat is gone"),
+            ),
+            pytest.raises(HTTPException),
+        ):
+            await api_generate_image("a cat", "user-1", improve_prompt=False)
+
+        assert list(tmp_path.glob("user-1/*")) == []
 
     async def test_generates_image_without_prompt_improvement(self):
         with (

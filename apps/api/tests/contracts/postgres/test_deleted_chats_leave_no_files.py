@@ -16,6 +16,8 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 from fastapi import HTTPException, UploadFile
+from langchain_core.runnables import RunnableConfig
+from langgraph.checkpoint.base import empty_checkpoint
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -31,6 +33,8 @@ from app.agents.tools.image_tool import generate_image
 from app.config.settings import settings
 from app.constants.browser import BrowserSessionStatus
 from app.constants.chat import SUBAGENT_GROUP_TOOL_NAME
+from app.constants.files import CLOUDINARY_IMAGE, BlobKind
+from app.constants.media import PNG_MIME
 from app.constants.outbox import OUTBOX_MAX_ATTEMPTS, OutboxOutcome
 from app.constants.todos import ONBOARDING_LABEL
 from app.db.repositories.browser_tasks import browser_task_repository
@@ -45,6 +49,7 @@ from app.models.user_models import AuthenticatedUser
 from app.schemas.browser import BrowserStepSnapshot
 from app.services import conversation_service
 from app.services.account_deletion.erase import STEPS
+from app.services.blob_store import blob_store
 from app.services.browser import screenshots
 from app.services.browser.screenshots import publish_step_screenshot
 from app.services.browser.sinks import card_entry
@@ -181,6 +186,28 @@ class Chat:
     async def three_images(self) -> None:
         await self.images(3)
 
+    async def image_without_its_own_record(self) -> None:
+        """Show an image made before the files table recorded them: only the chat's log names it."""
+        url = await blob_store().put(
+            self.owner,
+            f"generated_image_old_{self.id}",
+            PNG,
+            resource_type=CLOUDINARY_IMAGE,
+            kind=BlobKind.GENERATED_IMAGE,
+            content_type=PNG_MIME,
+        )
+        await self.log.append(
+            self.id,
+            self.owner,
+            WorkFinished(
+                id=f"old:{self.id}",
+                task_id=f"old:{self.id}",
+                outcome=WorkOutcome.DONE,
+                report="Here it is.",
+                image=ImageData(url=url, prompt="a logo"),
+            ),
+        )
+
     async def screenshot(self) -> None:
         url = present(await publish_step_screenshot(PNG, f"session-{self.id}", 1))
         await browser_task_repository.create(
@@ -229,6 +256,7 @@ KINDS: dict[str, Callable[[Chat], Awaitable[None]]] = {
     "uploaded document": Chat.document,
     "image GAIA made": Chat.one_image,
     "images a later one replaced": Chat.three_images,
+    "image named only in the chat": Chat.image_without_its_own_record,
     "picture of a browser step": Chat.screenshot,
     "picture of a browser step gone from the history": Chat.screenshot_no_longer_in_the_history,
 }
@@ -280,6 +308,56 @@ async def test_deleting_a_chat_deletes_each_kind_of_file_it_had(
     await _run_what_is_owed()
 
     assert stores.left() == set()
+
+
+async def test_deleting_one_chat_keeps_every_file_of_the_users_other_chats(
+    stores: Stores, owner: str, open_chat: OpenChat
+) -> None:
+    kept, deleted = await open_chat(owner), await open_chat(owner)
+    await kept.every_kind()
+    theirs = stores.left()
+    await deleted.every_kind()
+
+    await delete_conversation(deleted.id, AuthenticatedUser(user_id=owner))
+    await _run_what_is_owed()
+
+    assert stores.left() == theirs
+
+
+async def _remember(checkpointer: CheckpointerManager, chat: str) -> RunnableConfig:
+    """Leave the chat's agent a checkpoint; return where it is."""
+    where: RunnableConfig = {"configurable": {"thread_id": chat, "checkpoint_ns": ""}}
+    await checkpointer.get_checkpointer().aput(where, empty_checkpoint(), {}, {})
+    return where
+
+
+async def test_a_store_that_fails_holds_back_only_its_own_files_and_is_reported(
+    stores: Stores,
+    owner: str,
+    open_chat: OpenChat,
+    pg_engine: AsyncEngine,
+    checkpointer: CheckpointerManager,
+) -> None:
+    chat, other = await open_chat(owner), await open_chat(owner)
+    await chat.every_kind()
+    folder = stores.folder(owner, chat.id)
+    folder.mkdir(parents=True, exist_ok=True)
+    remembered = await _remember(checkpointer, chat.id)
+    kept = await _remember(checkpointer, other.id)
+
+    stores.cloud.down = True
+    await delete_conversation(chat.id, AuthenticatedUser(user_id=owner))
+    await _run_what_is_owed()
+
+    saver = checkpointer.get_checkpointer()
+    assert not folder.exists()
+    assert await saver.aget_tuple(remembered) is None
+    assert await saver.aget_tuple(kept) is not None
+    async with pg_engine.connect() as connection:
+        errors = await connection.scalars(
+            text("SELECT last_error FROM outbox WHERE status = 'pending'")
+        )
+        assert [error for error in errors if "Deleted chats left something behind" in error]
 
 
 @pytest.mark.regression
@@ -343,9 +421,13 @@ async def test_starting_onboarding_over_deletes_the_files_of_the_chats_it_delete
     todo = await todo_repository.create(
         TodoDocument(user_id=owner, title="Try GAIA", labels=[ONBOARDING_LABEL])
     )
-    await Chat(
-        await get_or_create_todo_conversation(owner, todo.id, todo.title), owner, log
-    ).every_kind()
+    second = await todo_repository.create(
+        TodoDocument(user_id=owner, title="Ask GAIA", labels=[ONBOARDING_LABEL])
+    )
+    for seeded in (todo, second):
+        await Chat(
+            await get_or_create_todo_conversation(owner, seeded.id, seeded.title), owner, log
+        ).every_kind()
     demo = await open_chat(owner)
     await demo.every_kind()
     async with pg_engine.begin() as connection:

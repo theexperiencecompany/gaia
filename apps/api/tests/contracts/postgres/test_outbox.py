@@ -33,6 +33,7 @@ from app.db.repositories.subscriptions import subscription_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.email_models import EmailMessage
 from app.models.outbox_models import (
+    DeletedChats,
     OutboundEmail,
     OutboxDocument,
     OutboxPayload,
@@ -703,3 +704,27 @@ async def test_a_day_is_used_up_by_the_emails_settled_in_it_and_those_still_to_g
         )
 
     assert await outbox_repository.emails_using_day(datetime(2026, 12, 25, tzinfo=UTC)) == 3
+
+
+async def test_what_an_account_still_owes_for_its_deleted_chats_is_only_its_own_unfinished_rows(
+    pg_engine: AsyncEngine, make_user: MakeUser
+) -> None:
+    user, someone_else = await make_user(new_object_id()), await make_user(new_object_id())
+
+    def owed(owner: str, chat: str) -> list[Owed]:
+        return [Owed(payload=DeletedChats(user_id=owner, conversation_ids=[chat]), key=chat)]
+
+    for owner, chat in ((user, "done"), (user, "waiting"), (user, "given-up")):
+        await outbox_repository.add(owed(owner, chat), user_id=owner)
+    await outbox_repository.add(owed(someone_else, "theirs"), user_id=someone_else)
+    await outbox_repository.add(_support_emails("T-1"), user_id=user)
+    async with pg_engine.begin() as connection:
+        for chat, status in (("done", "done"), ("given-up", "failed")):
+            await connection.execute(
+                text("UPDATE outbox SET status = :status WHERE key = :chat"),
+                {"status": status, "chat": chat},
+            )
+
+    found = await outbox_repository.unfinished_deleted_chats(user)
+
+    assert sorted(chat for row in found for chat in row.conversation_ids) == ["given-up", "waiting"]

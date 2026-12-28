@@ -10,8 +10,6 @@ import io
 from unittest.mock import MagicMock, patch
 
 CLOUD = "gaia-cloud"
-#: Assets one listing page holds (500 for real); small, so a test can pass it.
-LISTING_PAGE = 2
 
 
 def asset_url(resource_type: str, public_id: str) -> str:
@@ -46,27 +44,6 @@ class FakeCloudinary:
             raise OSError("cloudinary is down")
         gone = self.assets.pop((resource_type, public_id), None)
         return {"result": "not found" if gone is None else "ok"}
-
-    def resources(
-        self, *, resource_type: str, max_results: int, next_cursor: str = "0", **only: str
-    ) -> dict[str, object]:
-        """List a page of the assets of one type, as the Admin API does."""
-        assert (only, max_results) == ({"type": "upload"}, 500)
-        listed = [asset for asset in self.assets if asset[0] == resource_type]
-        start = int(next_cursor)
-        page = {
-            "resources": [
-                {
-                    "public_id": public_id,
-                    "secure_url": asset_url(resource_type, public_id),
-                    "created_at": self.assets[resource_type, public_id].isoformat(),
-                    "bytes": 10,
-                }
-                for _, public_id in listed[start : start + LISTING_PAGE]
-            ]
-        }
-        more = start + LISTING_PAGE < len(listed)
-        return {**page, "next_cursor": str(start + LISTING_PAGE)} if more else page
 
     @contextmanager
     def behind_the_sdk(self) -> Generator[None]:

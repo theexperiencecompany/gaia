@@ -125,10 +125,11 @@ async def delete_step_screenshots(urls: Collection[str]) -> None:
 
 
 async def _delete(base: str, url: str) -> None:
+    # pragma: no mutate start — the setting's name is for an error a configured base rules out
+    bucket = configured(settings.R2_BUCKET, "R2_BUCKET")
+    # pragma: no mutate end
     await asyncio.to_thread(
-        _r2_client().delete_object,
-        Bucket=configured(settings.R2_BUCKET, "R2_BUCKET"),
-        Key=url.removeprefix(f"{base}/"),
+        _r2_client().delete_object, Bucket=bucket, Key=url.removeprefix(f"{base}/")
     )
 
 

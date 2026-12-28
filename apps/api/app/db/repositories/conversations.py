@@ -35,7 +35,7 @@ from sqlalchemy import (
     true,
     update as sql_update,
 )
-from sqlalchemy.dialects.postgresql import JSONB, JSONPATH, insert as pg_insert
+from sqlalchemy.dialects.postgresql import JSONPATH, insert as pg_insert
 from sqlalchemy.engine import RowMapping
 
 from app.constants.chat import (
@@ -294,9 +294,7 @@ class ConversationRepository(
 
         The chat shows a step for good, while its task's row can be deleted from the user's history.
         """
-        shown = func.jsonb_path_query(
-            ConversationEntryRow.tool_data, _STEP_SCREENSHOTS, type_=JSONB
-        )
+        shown = func.jsonb_path_query(ConversationEntryRow.tool_data, _STEP_SCREENSHOTS)
         where = [
             ConversationEntryRow.user_id == user_id,
             ConversationEntryRow.tool_data.is_not(None),

@@ -749,7 +749,7 @@ async def delete_owner_blobs(owner_id: str, urls: Collection[str]) -> None:
     if served is not None:
         await served.delete_owner(owner_id)
         return
-    await CloudinaryBlobStore().delete_urls(owner_id, urls)
+    await CloudinaryBlobStore().delete_urls(owner_id, urls)  # pragma: no mutate -- no owner kept
     if settings.LINK_CONTENT_BUCKET:
         await _r2_link_content_store().delete_owner(owner_id)
 
