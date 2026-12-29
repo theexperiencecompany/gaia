@@ -498,6 +498,49 @@ def test_score_returns_empty_on_errored_run_and_grades_valid_runs() -> None:
 # ---------------------------------------------------------------------------
 
 
+def _stub_transport_pipeline(
+    monkeypatch: pytest.MonkeyPatch, *, gold_letter: str, query_ts: datetime
+) -> tuple[list[str], list[datetime], dict[str, AsyncMock]]:
+    call_order: list[str] = []
+    clock_dates: list[datetime] = []
+
+    def _rec(name: str, result: Any = None) -> AsyncMock:
+        async def _fn(*_args: Any, **_kwargs: Any) -> Any:
+            call_order.append(name)
+            return result
+
+        return AsyncMock(side_effect=_fn)
+
+    mocks = {
+        "ensure": AsyncMock(),
+        "ingest": _rec("ingest", query_ts),
+        "consolidate": _rec("consolidate"),
+        "count": _rec("count", 14),
+        "recall": _rec(
+            "recall", ["## About the user\n- Practices yoga daily", "[fact] Practices yoga daily"]
+        ),
+        "answer": AsyncMock(
+            return_value=(gold_letter, f"Matched yoga preference.\n\nFinal Answer: {gold_letter}")
+        ),
+        "delete": AsyncMock(),
+    }
+    for attr, key in (
+        ("_ensure_backend", "ensure"),
+        ("_ingest_sessions", "ingest"),
+        ("_consolidate_core_profile", "consolidate"),
+        ("_count_stored_facts", "count"),
+        ("_recall_notes", "recall"),
+        ("_answer_mcq", "answer"),
+    ):
+        monkeypatch.setattr(pmem, attr, mocks[key])
+    monkeypatch.setattr("scripts.memory_benchmark.users.delete_user", mocks["delete"])
+    monkeypatch.setattr(
+        "scripts.memory_benchmark.replay.set_benchmark_now",
+        lambda dt: clock_dates.append(dt),
+    )
+    return call_order, clock_dates, mocks
+
+
 @respx.mock
 async def test_transport_wires_ingestion_recall_answer_and_teardown(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -516,44 +559,31 @@ async def test_transport_wires_ingestion_recall_answer_and_teardown(
     suite = PersonaMemSuite(cfg, cache_dir=tmp_path / "cache", per_category=1, seed=7)
     case = suite.load_cases(cfg)[0]
     gold_letter = case.expected["personamem"]["correct_letter"]
-
-    ensure_mock = AsyncMock()
     query_ts = datetime(2026, 1, 15, 12, 0, tzinfo=UTC)
-    ingest_mock = AsyncMock(return_value=query_ts)
-    recall_mock = AsyncMock(return_value=["[fact] Practices yoga daily"])
-    answer_mock = AsyncMock(
-        return_value=(gold_letter, f"Matched yoga preference.\n\nFinal Answer: {gold_letter}")
-    )
-    delete_mock = AsyncMock()
-    clock_dates: list[datetime] = []
-
-    monkeypatch.setattr(pmem, "_ensure_backend", ensure_mock)
-    monkeypatch.setattr(pmem, "_ingest_sessions", ingest_mock)
-    monkeypatch.setattr(pmem, "_recall_notes", recall_mock)
-    monkeypatch.setattr(pmem, "_answer_mcq", answer_mock)
-    monkeypatch.setattr("scripts.memory_benchmark.users.delete_user", delete_mock)
-    monkeypatch.setattr(
-        "scripts.memory_benchmark.replay.set_benchmark_now",
-        lambda dt: clock_dates.append(dt),
+    call_order, clock_dates, mocks = _stub_transport_pipeline(
+        monkeypatch, gold_letter=gold_letter, query_ts=query_ts
     )
 
     run = await suite.transport(case, cfg, tracker, provider)
 
     assert run.error is None
-    assert ensure_mock.await_count == 1
-    assert ingest_mock.await_count == 1
+    assert all(
+        mocks[k].await_count == 1
+        for k in ("ensure", "ingest", "consolidate", "count", "recall", "answer")
+    )
+    assert call_order == ["ingest", "consolidate", "count", "recall"]
     # Verify explicit persona system prompt never entered ingested sessions.
-    ingested_sessions = ingest_mock.call_args.args[1]
+    ingested_sessions = mocks["ingest"].call_args.args[1]
     assert len(ingested_sessions) == 1
     assert all(m["role"] != "system" for s in ingested_sessions for m in s)
     assert clock_dates == [query_ts]
-    assert recall_mock.await_count == 1
-    assert answer_mock.await_count == 1
+    delete_mock = mocks["delete"]
     assert delete_mock.await_count == 1
     assert run.end_state is not None
     assert run.end_state["predicted_letter"] == gold_letter
     assert run.end_state["sessions_ingested"] == 1
-    assert run.end_state["recalled_notes_count"] == 1
+    assert run.end_state["stored_facts_count"] == 14
+    assert run.end_state["recalled_notes_count"] == 2
     assert suite.score(case, run) == {"personamem_exact": 1.0}
 
 
@@ -580,6 +610,8 @@ async def test_transport_cleans_up_user_when_answer_fails(
     monkeypatch.setattr(
         pmem, "_ingest_sessions", AsyncMock(return_value=datetime(2026, 1, 15, tzinfo=UTC))
     )
+    monkeypatch.setattr(pmem, "_consolidate_core_profile", AsyncMock())
+    monkeypatch.setattr(pmem, "_count_stored_facts", AsyncMock(return_value=3))
     monkeypatch.setattr(pmem, "_recall_notes", AsyncMock(return_value=[]))
     monkeypatch.setattr(pmem, "_answer_mcq", AsyncMock(side_effect=RuntimeError("llm boom")))
     monkeypatch.setattr("scripts.memory_benchmark.users.delete_user", delete_mock)
@@ -589,3 +621,62 @@ async def test_transport_cleans_up_user_when_answer_fails(
         await suite.transport(case, cfg, tracker, provider)
 
     assert delete_mock.await_count == 1
+
+
+async def test_consolidate_core_profile_rewrites_user_and_memory_docs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.constants.memory import MemoryDocType
+    from app.memory.engine import memory_engine
+
+    consolidate_mock = AsyncMock(return_value=[MemoryDocType.USER_MD, MemoryDocType.MEMORY_MD])
+    monkeypatch.setattr(memory_engine, "consolidate", consolidate_mock)
+
+    await pmem._consolidate_core_profile("user-42")
+
+    consolidate_mock.assert_awaited_once_with(
+        "user-42",
+        [MemoryDocType.USER_MD, MemoryDocType.MEMORY_MD],
+    )
+
+
+async def test_recall_notes_prepends_core_context_when_present(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from app.memory.engine import memory_engine
+
+    monkeypatch.setattr(
+        memory_engine,
+        "get_core_context",
+        AsyncMock(return_value="## About the user\n- Enjoys architecture tours.\n"),
+    )
+    monkeypatch.setattr(
+        memory_engine, "recall", AsyncMock(return_value=SimpleNamespace(memories=[]))
+    )
+    monkeypatch.setattr(memory_engine, "recall_episodes", AsyncMock(return_value=[]))
+    monkeypatch.setattr(memory_engine, "recall_chats", AsyncMock(return_value=[]))
+
+    notes = await pmem._recall_notes("user-42", "What tours should I take?")
+
+    assert notes == ["## About the user\n- Enjoys architecture tours."]
+
+
+async def test_recall_notes_omits_blank_core_context(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from app.memory.engine import memory_engine
+
+    monkeypatch.setattr(memory_engine, "get_core_context", AsyncMock(return_value="   \n"))
+    monkeypatch.setattr(
+        memory_engine, "recall", AsyncMock(return_value=SimpleNamespace(memories=[]))
+    )
+    monkeypatch.setattr(memory_engine, "recall_episodes", AsyncMock(return_value=[]))
+    monkeypatch.setattr(memory_engine, "recall_chats", AsyncMock(return_value=[]))
+
+    notes = await pmem._recall_notes("user-42", "What tours should I take?")
+
+    assert notes == []

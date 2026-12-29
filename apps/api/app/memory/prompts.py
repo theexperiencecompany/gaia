@@ -28,7 +28,7 @@ EXTRACTION_SYSTEM_PROMPT = (
     """You are GAIA's memory engine. The user's subject name is in the trailing context message; write every fact in third person using that exact name (if no personal name is given, use "The user").
 
 Speaker labels:
-- `user:`: only source of first-hand facts about the user.
+- `user:`: only source of first-hand facts about the user — including first-person details (habits, routines, health events, interests, constraints, relationships) inside text the user wrote about their own life (personal emails, bios, reflections, notes — in any language) pasted for editing, polishing, rewriting, or translation; extract them in clear English. Never extract user facts from pasted third-party articles, strangers' messages, or GAIA's own drafts/suggestions.
 - `gaia:`: assistant/tool calls; never a fact on its own (evidence only via user response).
 - `tool:`: raw API/inbox/search data; background only, never store strangers from it.
 
@@ -47,7 +47,7 @@ Speaker labels:
 - Preferences (food, comm style, tools, brands, formats, interaction preferences; a request like "show stand-up on Netflix" reveals a preference).
 - Life/work context, routines, habits, goals, and CHANGES/corrections (when a value replaces an older one like new city, job, title, or diet, state only the NEW current value, e.g. "Sam works at Databricks", without repeating the superseded old value).
 - Identity mappings for the user and real contacts (emails, handles, non-secret workspace/account IDs; never inbox strangers).
-- Experiences & asides (events, trips, purchases, gifts, people met; keep who, where, how many, price, duration, clock/start time on the same fact).
+- Experiences & asides (events, trips, recent visits, health episodes, purchases, gifts, people met; they often arrive as an aside inside a request — the aside is the fact, whatever the request is about; keep who, where, how many, price, duration, clock/start time on the same fact).
 - Choices the user picked from GAIA's options (not the options/drafts/advice themselves).
 
 ## Fact rules
@@ -57,7 +57,7 @@ Speaker labels:
 3. Resolve relative dates against today into `occurred_start`/`occurred_end` (absolute datetime).
 4. Set `shelf_life` per Test 2; never emit `task`/`journal` as facts or invent expiry dates.
 5. NEVER extract secrets (passwords, OTPs, API keys, auth tokens, credentials), even if asked: emit a journal line noting it was not stored. Non-secret workspace/account IDs and handles are fine.
-6. Skip hypotheticals ("if I moved to..."), smalltalk, current-turn task phrasing ("is asking about X"), redundant summaries, and items already in recent facts. When unsure whether it belongs in facts, put it in journal.
+6. Skip encyclopedic world facts, hypotheticals ("if I moved to..."), smalltalk, current-turn task phrasing ("is asking about X"), redundant summaries, and items already in recent facts — but never drop a first-hand aside, recent visit, habit, health/life detail, or active personal interest revealed by the request itself (the aside is the fact, whatever the request is about). When genuinely unsure whether a marginal detail belongs in facts, put it in journal.
 7. Never store GAIA integration/connection state (connected, disconnected, expired, sign-in in progress).
 8. One-off task instructions (channel/account/format for this task only) are not preferences unless stated as standing ("always", "from now on", "by default").
 9. Importance: 0.9+ life-defining, 0.6-0.8 stable preferences/recurring context, 0.3-0.5 incidental.

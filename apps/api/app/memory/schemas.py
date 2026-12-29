@@ -139,7 +139,10 @@ class ExtractedMemoryBatch(BaseModel):
     )
     episode_entries: list[str] = Field(
         default_factory=list,
-        description="3-8 terse past-tense diary lines (user actions + GAIA outcomes).",
+        description=(
+            "0-2 terse past-tense diary lines for significant user outcomes, "
+            "decisions, or life events (empty if none)."
+        ),
     )
     agenda_updates: list[AgendaUpdate] = Field(
         default_factory=list,

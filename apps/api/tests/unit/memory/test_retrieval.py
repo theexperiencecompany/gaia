@@ -1636,6 +1636,7 @@ class TestSaidBefore:
         lookup = AsyncMock(return_value=near)
         embed = AsyncMock(return_value=[0.7])
         with (
+            patch.object(memory_chats, "has_passages", new=AsyncMock(return_value=True)),
             patch.object(retrieval, "embed_query", new=embed),
             patch.object(memory_chats, "nearest_said", new=lookup),
         ):
@@ -1652,6 +1653,7 @@ class TestSaidBefore:
     async def test_a_failing_embedder_costs_the_words_and_not_the_turn(self) -> None:
         lookup = AsyncMock()
         with (
+            patch.object(memory_chats, "has_passages", new=AsyncMock(return_value=True)),
             patch.object(retrieval, "embed_query", new=AsyncMock(side_effect=TimeoutError)),
             patch.object(memory_chats, "nearest_said", new=lookup),
         ):

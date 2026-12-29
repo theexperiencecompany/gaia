@@ -723,7 +723,7 @@ async def _ensure_backend(tracker: EvalCostTracker, provider: ProviderConfig) ->
             from app.config.settings import settings
             from app.db.redis import redis_cache
             from app.embeddings.engine import embed_batch
-            from app.memory import ingestion
+            from app.memory import ingestion, management
             from app.models.payment_models import PlanType
             from app.services.payments.payment_service import payment_service
             from scripts.memory_benchmark.extraction_meter import meter_extraction
@@ -767,6 +767,7 @@ async def _ensure_backend(tracker: EvalCostTracker, provider: ProviderConfig) ->
             patch.object(payment_service, "get_cached_plan_type", _pro_plan).start()
             patch.object(ingestion, "schedule_consolidation", _noop_consolidation).start()
             patch.object(ingestion, "schedule_memory_vfs_sync", return_value=None).start()
+            patch.object(management, "schedule_memory_vfs_sync", return_value=None).start()
             _BACKEND_PATCHED = True
 
         if provider.lane == "custom":
@@ -804,21 +805,43 @@ async def _ingest_sessions(user_id: str, sessions: list[list[dict[str, str]]]) -
     return BASE_DATE + timedelta(days=len(sessions))
 
 
+async def _consolidate_core_profile(user_id: str) -> None:
+    """Consolidate user.md and memory.md once after history ingestion."""
+    from app.constants.memory import MemoryDocType
+    from app.memory.engine import memory_engine
+
+    await memory_engine.consolidate(
+        user_id,
+        [MemoryDocType.USER_MD, MemoryDocType.MEMORY_MD],
+    )
+
+
+async def _count_stored_facts(user_id: str) -> int:
+    """Return the count of live facts stored for user_id after ingestion."""
+    from app.memory import pg_store
+
+    return await pg_store.count_live_memories(user_id)
+
+
 async def _recall_notes(user_id: str, query: str) -> list[str]:
-    """Retrieve memories via GAIA's exact read path (facts, episodes, chat passages)."""
+    """Retrieve memories via GAIA's exact read path (core profile, facts, episodes, chat passages)."""
     from app.agents.tools.memory_tools import chat_note
     from app.memory.engine import memory_engine
     from app.memory.mappers import entry_to_note
 
+    core_context = (await memory_engine.get_core_context(user_id)).strip()
     # Positional (user_id, query): @Cacheable key generator reads args[0]/args[1].
     recalled = await memory_engine.recall(user_id, query, limit=20)
     episode_hits = await memory_engine.recall_episodes(user_id, query, limit=12)
     chats = await memory_engine.recall_chats(user_id, query)
-    return (
+    notes = (
         [entry_to_note(m) for m in recalled.memories]
         + [f"(journal {hit.date.isoformat()}) {hit.text}" for hit in episode_hits[:12]]
         + [chat_note(chat) for chat in chats]
     )
+    if core_context:
+        notes.insert(0, core_context)
+    return notes
 
 
 async def _answer_mcq(
@@ -1002,6 +1025,8 @@ class PersonaMemSuite(Suite):
             with analytics_context(worker_context(Trigger.SYSTEM)):
                 query_at = await _ingest_sessions(user_id, sessions)
                 set_benchmark_now(query_at)
+                await _consolidate_core_profile(user_id)
+                stored_facts_count = await _count_stored_facts(user_id)
                 notes = await _recall_notes(user_id, record["user_query"])
                 predicted_letter, response_text = await _answer_mcq(record, notes, user_id)
         finally:
@@ -1024,6 +1049,7 @@ class PersonaMemSuite(Suite):
                 "personamem_exact": 1.0 if correct else 0.0,
                 "category": record["category"],
                 "sessions_ingested": len(sessions),
+                "stored_facts_count": stored_facts_count,
                 "recalled_notes_count": len(notes),
             },
             text=response_text,
