@@ -267,12 +267,12 @@ Bot receives message → adapter builds `CommandContext` → unified `BotCommand
 - `apps/voice-agent/src/agent.py` — LiveKit worker. Uses:
   - **STT** — `livekit.plugins.deepgram` (Deepgram).
   - **TTS** — `livekit.plugins.elevenlabs` (ElevenLabs).
-  - **VAD** — `livekit.plugins.silero` (Silero VAD).
-  - **Turn detection** — `livekit.plugins.turn_detector.multilingual.MultilingualModel`.
+  - **VAD** — `livekit.agents.inference.VAD` (Silero, in LiveKit's native library).
+  - **Turn detection** — `livekit.agents.inference.TurnDetector` `v1`, hosted by LiveKit; no model runs in the worker.
   - **Noise cancellation** — `livekit.plugins.noise_cancellation`.
   - **AgentSession** — streams chat responses from the backend over HTTP, pipes to TTS.
 - `apps/voice-agent/src/config.py` — voice worker config.
-- `apps/voice-agent/src/__main__.py` — CLI entrypoint: `start` or `download-files`.
+- `apps/voice-agent/src/__main__.py` — CLI entrypoint: `start`.
 - **Wake word** — `libs/wake-word/` (`@gaia/wake-word`): `src/core` (3-stage openWakeWord pipeline), `src/web` (onnxruntime-web + AudioWorklet + React hook), `src/native` (onnxruntime-react-native), `models/` (mel + embedding + VAD + classifier ONNX), `training/` (Piper TTS + LibriSpeech negatives + MPS training). 122 KB ONNX, ~80ms time-to-wake.
 
 The voice worker is **just a transport** — speech in, speech out. All reasoning still goes through the comms → executor chain via HTTP.

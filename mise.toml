@@ -146,9 +146,9 @@ dir = "apps/desktop"
 run = "pnpm install"
 
 [tasks."setup:voice-agent"]
-description = "Install voice agent dependencies + download models"
+description = "Install voice agent dependencies"
 dir = "apps/voice-agent"
-run = "uv sync && uv run python -m src download-files"
+run = "uv sync"
 
 [tasks."setup:deps"]
 description = "Install all project dependencies"
