@@ -44,7 +44,7 @@ export const MEDIA_READ_TIMEOUT_MS = 30_000;
  * Max bytes a backend-originated artifact may be to deliver on each platform.
  * Conservative per-platform document caps — over these, the bot sends a short
  * "too large" note instead of attempting an upload the platform would reject
- * (which would dead-letter with no user feedback). The artifact download itself
+ * (which would fail with no user feedback). The artifact download itself
  * is capped at 100 MB (GaiaClient.downloadArtifact) to match the largest cap
  * below, so every per-platform limit here is fully effective.
  */

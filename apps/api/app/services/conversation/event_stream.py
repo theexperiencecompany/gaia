@@ -77,9 +77,9 @@ def _key(conversation_id: str) -> str:
     return f"{EVENTS_KEY_PREFIX}{conversation_id}"
 
 
-# Trims to the retention only while no reply is being written, so a reload mid-reply replays every delta it showed.
 _Streamed = TypeVar("_Streamed")
 
+# Trims to the retention only while no reply is being written, so a reload mid-reply replays every delta it showed.
 _PUBLISH = """
 if ARGV[4] == 'open' then
   redis.call('SET', KEYS[2], '1', 'EX', ARGV[3])
