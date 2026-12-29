@@ -94,6 +94,9 @@ permissions:
   contents: read
 
 env:
+  # git gives up on a download that stalls for 20 s, so checkout's own retry runs.
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "20"
   NX_NO_CLOUD: "true"
   # The event every step and script acts on: a push to a gitea-mq batch or
   # merge branch is a merge-queue run, so it is `merge_group`, exactly like

@@ -18,6 +18,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # git gives up on a download that stalls for 20 s, so checkout's own retry runs.
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "20"
+
 jobs:
   # Builds both images from the checkout (`gaia up --build`) unless image_tag
   # names a published tag. The stub runs on the runner's private address.
