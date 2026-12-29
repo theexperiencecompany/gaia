@@ -589,6 +589,9 @@ def _run_worker_cli() -> None:
 def start_worker() -> None:
     """Start the voice agent worker, with the Infisical secrets in its environment."""
     inject_infisical_secrets()
+    # livekit-agents >=1.8 preloads a ~440 MB local end-of-turn model in thread mode unless
+    # disabled; applied after Infisical injection so an explicit Infisical override still wins.
+    os.environ.setdefault("LIVEKIT_AGENTS_PRELOAD_LOCAL_INFERENCE", "0")
     _run_worker_cli()
 
 
