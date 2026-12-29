@@ -66,6 +66,7 @@ from app.services.todos.desk_mail_buckets import desk_bucketed_views
 from app.services.tools.tools_warmup import warmup_tools_cache
 from app.services.workspace_sync import init_system_subtree, resync_stale_user_workspaces
 from app.utils.concurrency import capture_running_loop
+from app.utils.memory_trim import return_freed_memory
 from shared.py.wide_events import log, spawn_logged_task
 
 
@@ -89,10 +90,12 @@ def _freeze_startup_objects() -> None:
     """Take everything startup built out of garbage collection; it lives as long as the process.
 
     A full collection walks every object on the event loop: over a million of them stalled
-    every reply for half a second, a few times an hour.
+    every reply for half a second, a few times an hour. Trimming glibc's heap right after hands
+    freed startup scratch buffers back to the OS instead of letting them sit in swap.
     """
     gc.collect()
     gc.freeze()
+    return_freed_memory()
 
 
 def _initialize_in_background(

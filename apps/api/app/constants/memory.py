@@ -69,6 +69,10 @@ MODEL_PYTHON = os.getenv("MEMORY_MODEL_PYTHON") or str(
 )
 # Calls a model process works on at once, so one long batch of embeddings does not hold up a query.
 MODEL_PROCESS_THREADS = 4
+# Idle model processes (~115 MB for the reranker) exit after this many quiet seconds and restart on demand.
+MODEL_PROCESS_IDLE_TIMEOUT_S = 600.0
+# Minutes of each hour when the API runs a background GC + glibc malloc_trim pass (off :00/:05 bursts).
+MEMORY_TRIM_CRON_MINUTES: tuple[int, ...] = (3, 8, 13, 18, 23, 28, 33, 38, 43, 48, 53, 58)
 # jina-reranker-v1-turbo-en (~150MB) measurably beats ms-marco-MiniLM on
 # implicit conversational queries: top-3 gold rank 4/6 vs 2/6 at the same ~30ms.
 RERANKER_MODEL_NAME = "jinaai/jina-reranker-v1-turbo-en"

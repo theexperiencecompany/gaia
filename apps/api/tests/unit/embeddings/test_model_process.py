@@ -151,6 +151,159 @@ class TestAModelProcess:
 
         assert running._process.wait(timeout=20) == 0
 
+    def test_idle_process_exits_cleanly_and_respawns_on_next_call(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("PYTHONPATH", str(API_DIR))
+        log = MagicMock()
+        monkeypatch.setattr(model_process, "log", log)
+        process = ModelProcess("test", lambda: MODEL, idle_timeout_s=0.15)
+        try:
+            first_pid = process.call("pid")
+            first_running = process._running
+            assert first_running is not None
+            timer = first_running._idle_timer
+            assert timer is not None
+            assert timer.daemon is True
+
+            assert first_running._ended.wait(5)
+            assert first_running._process.wait(5) == 0
+            assert first_running.ended is True
+
+            # Wait until reader thread finishes logging clean idle shutdown.
+            deadline = 50
+            while log.info.call_count < 2 and deadline > 0:
+                threading.Event().wait(0.02)
+                deadline -= 1
+
+            log.error.assert_not_called()
+            stop_call = log.info.call_args_list[-1]
+            assert "idle timeout" in stop_call.args[0]
+            assert stop_call.kwargs == {"model_process": "test"}
+
+            second_pid = process.call("pid")
+            assert second_pid != first_pid
+        finally:
+            running = process._running
+            if running is not None and running._process.stdin is not None:
+                running._process.stdin.close()
+                running._process.wait(8)
+
+    def test_in_flight_call_cancels_and_defers_idle_shutdown(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("PYTHONPATH", str(API_DIR))
+        process = ModelProcess("test", lambda: MODEL, idle_timeout_s=0.2)
+        try:
+            first_pid = process.call("pid")
+            running = process._running
+            assert running is not None
+            assert running.send("echo").result(8) == "echo"
+            slow = _call(process, "wait")
+            # A second call settling while `slow` is still waiting must not arm the idle timer.
+            assert process.call("still busy") == "still busy"
+            assert running._idle_timer is None
+            # Sleep longer than the idle timeout while a call is in flight.
+            threading.Event().wait(0.35)
+            assert not running.ended
+            assert _call(process, "release").result(8) == "released"
+            assert slow.result(8) == "waited"
+            assert process.call("pid") == first_pid
+        finally:
+            running = process._running
+            if running is not None and running._process.stdin is not None:
+                running._process.stdin.close()
+                running._process.wait(8)
+
+    def test_idle_close_skips_when_a_call_is_waiting_and_respawns_after_idle_close(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("PYTHONPATH", str(API_DIR))
+        process = ModelProcess("test", lambda: MODEL, idle_timeout_s=60.0)
+        try:
+            first_pid = process.call("pid")
+            running = process._running
+            assert running is not None
+
+            # While a call is waiting, _close_if_idle must be a no-op.
+            slow = _call(process, "wait")
+            threading.Event().wait(0.05)
+            running._close_if_idle()
+            assert not running.ended
+            assert _call(process, "release").result(8) == "released"
+            assert slow.result(8) == "waited"
+
+            # Once idle, _close_if_idle marks the process closed: try_send returns None,
+            # send fails cleanly, and ModelProcess.call respawns a fresh worker.
+            # Reproduce the exact race where call() selects running just before _close_if_idle fires.
+            original_try_send = running.try_send
+            calls_seen = 0
+
+            def raced_try_send(payload: object) -> Future[object] | None:
+                nonlocal calls_seen
+                calls_seen += 1
+                running._close_if_idle()
+                return original_try_send(payload)
+
+            monkeypatch.setattr(running, "try_send", raced_try_send)
+            second_pid = process.call("pid")
+            assert calls_seen == 1
+            assert running.ended is True
+            assert original_try_send("pid") is None
+            with pytest.raises(ModelProcessError, match="^the test process ended before it"):
+                running.send("pid").result(8)
+            assert second_pid != first_pid
+        finally:
+            running = process._running
+            if running is not None and running._process.stdin is not None:
+                running._process.stdin.close()
+                running._process.wait(8)
+
+    def test_idle_close_ignores_broken_pipe_on_stdin_close(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("PYTHONPATH", str(API_DIR))
+        process = ModelProcess("test", lambda: MODEL, idle_timeout_s=60.0)
+        try:
+            process.call("pid")
+            running = process._running
+            assert running is not None
+            real_stdin = running._process.stdin
+            assert real_stdin is not None
+            broken = MagicMock()
+            broken.close.side_effect = BrokenPipeError("child already exited")
+            running._process.stdin = broken
+
+            running._close_if_idle()
+
+            assert running.ended is True
+            broken.close.assert_called_once_with()
+            real_stdin.close()
+            running._process.wait(8)
+        finally:
+            running = process._running
+            if running is not None and running._process.poll() is None:
+                running._process.kill()
+                running._process.wait(8)
+
+    def test_nonzero_exit_after_idle_flag_still_logs_error(
+        self, model: ModelProcess, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        log = MagicMock()
+        monkeypatch.setattr(model_process, "log", log)
+        model.call("pid")
+        running = model._running
+        assert running is not None
+        running._closing_idle.set()
+        running._process.kill()
+        assert running._ended.wait(5)
+        deadline = 50
+        while log.error.call_count < 1 and deadline > 0:
+            threading.Event().wait(0.02)
+            deadline -= 1
+        assert log.error.call_count == 1
+        assert log.error.call_args.kwargs["exit_code"] != 0
+
 
 @pytest.mark.unit
 def test_what_a_model_process_says_on_the_wire(monkeypatch: pytest.MonkeyPatch) -> None:
