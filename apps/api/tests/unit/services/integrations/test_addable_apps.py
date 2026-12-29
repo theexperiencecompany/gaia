@@ -12,7 +12,12 @@ from app.constants.integrations import IntegrationCategory, IntegrationStatus
 from app.constants.providers import CredentialProviderName
 from app.helpers.slug_helpers import generate_integration_slug
 from app.models.composio_toolkit_models import ToolkitRecord
-from app.models.integration_models import CreatorInfo, IntegrationWithCreator, UserIntegration
+from app.models.integration_models import (
+    CreatorInfo,
+    IntegrationWithCreator,
+    UserIntegration,
+    WrittenPage,
+)
 from app.models.mcp_config import MCPConfig
 from app.schemas.integrations.composio_setup import ComposioToolkit
 from app.schemas.integrations.responses import SimilarApp
@@ -471,3 +476,38 @@ async def test_a_published_app_the_user_added_is_no_longer_offered(
     rows.append(_row("pub-1"))
 
     assert await _page(query="ledger") == ([], 0)
+
+
+def _written(integration_id: str) -> WrittenPage:
+    return WrittenPage(
+        integration_id=integration_id,
+        name=integration_id,
+        description="",
+        updated_at=datetime(2026, 12, 29, tzinfo=UTC),
+    )
+
+
+@pytest.mark.parametrize(
+    ("failure", "listed"),
+    [
+        pytest.param(None, ["gmail", "copper", "server"], id="composio answers"),
+        pytest.param(
+            AppError(message="Composio is unreachable"),
+            ["gmail", "copper", "server", "sentfromai"],
+            id="composio is down",
+        ),
+    ],
+)
+async def test_a_page_whose_app_composio_withdrew_is_not_listed(
+    cached: AsyncMock, monkeypatch: pytest.MonkeyPatch, failure: Exception | None, listed: list[str]
+) -> None:
+    """2026-12-29: the sitemap sent search engines to /marketplace/sentfromai, a 404."""
+    server = MCP_DIRECTORY[0].model_copy(update={"id": "server"})
+    monkeypatch.setattr(service, "MCP_DIRECTORY", (server,))
+    pages = [_written(i) for i in ("gmail", "copper", "server", "sentfromai")]
+    monkeypatch.setattr(
+        service.integration_repository, "written_pages", AsyncMock(return_value=pages)
+    )
+    cached.side_effect = failure
+
+    assert [page.integration_id for page in await service.pages_offered()] == listed

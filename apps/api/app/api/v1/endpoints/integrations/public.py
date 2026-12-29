@@ -39,7 +39,12 @@ from app.schemas.integrations.responses import (
     WrittenPagesResponse,
 )
 from app.services.analytics_service import capture
-from app.services.integrations.addable_apps import AddableApp, app_at_page, apps_like
+from app.services.integrations.addable_apps import (
+    AddableApp,
+    app_at_page,
+    apps_like,
+    pages_offered,
+)
 from app.services.integrations.integration_connection_service import (
     initiate_integration_connection,
 )
@@ -141,7 +146,7 @@ async def get_public_integration(
 async def list_written_pages() -> WrittenPagesResponse:
     """List every app with a page of its own, for the sitemap and the A to Z."""
     log.set(operation="list_written_pages")
-    pages = await integration_repository.written_pages()
+    pages = await pages_offered()
     log.set(result_count=len(pages), outcome="success")
     return WrittenPagesResponse(pages=pages)
 
