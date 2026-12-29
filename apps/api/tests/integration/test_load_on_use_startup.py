@@ -16,6 +16,7 @@ import json, sys
 import tests.offline_env, tests.model_libraries
 tests.model_libraries.stand_in_for_missing_libraries()
 import app.main
+from prometheus_client import REGISTRY
 
 CONTAINERS = (dict, list, set)
 # The limiter files each limit under its handler's name, as the handler is defined: never late.
@@ -25,7 +26,7 @@ def ours():
     return [(n, m) for n, m in list(sys.modules.items()) if m and n.split(".")[0] in ("app", "shared")]
 
 def sizes():
-    found = {}
+    found = {f"metric {name}": 1 for name in REGISTRY._names_to_collectors}
     for name, module in ours():
         for key, value in list(vars(module).items()):
             if key.startswith("__"):
@@ -55,6 +56,7 @@ while True:
         break
 after = sizes()
 grew = [key for key in before if after.get(key) != before[key] and not key.endswith(WITH_ITS_HANDLER)]
+grew += [key for key in after if key.startswith("metric ") and key not in before]
 print(json.dumps({"at_start": at_start, "in_all": len(sys.modules), "broken": broken, "grew": grew, "emails": emails}))
 """
 
