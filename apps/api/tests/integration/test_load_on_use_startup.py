@@ -1,14 +1,30 @@
 """What the server leaves unloaded at start-up still loads, and nothing needed it loaded sooner."""
 
+import importlib.util
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+from typing import cast
 
 import pytest
 
 API_DIR = Path(__file__).resolve().parents[2]
+REPO_ROOT = API_DIR.parents[1]
+
+
+def load_memory_budgets() -> dict[str, int | float]:
+    """Load the ratcheted memory ceilings from scripts/ci/lib/memory_budgets.py."""
+    budgets_file = REPO_ROOT / "scripts" / "ci" / "lib" / "memory_budgets.py"
+    spec = importlib.util.spec_from_file_location("gaia_memory_budgets", budgets_file)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return cast(dict[str, int | float], module.MEMORY_BUDGETS)
+
+
+_MEMORY_BUDGETS = load_memory_budgets()
 
 #: Heavy SDK trees that must stay unloaded across `import app.main` (boot before first feature use).
 FORBIDDEN_AT_BOOT = (
@@ -25,11 +41,11 @@ FORBIDDEN_AT_BOOT = (
     "playwright",
 )
 
-#: Ratcheted ceiling on modules loaded by `import app.main` (measured ~1,583 on Python 3.15).
-BOOT_MODULES_BUDGET = 1900
+#: Ratcheted ceiling on modules loaded by `import app.main` (owned by scripts/ci/lib/memory_budgets.py).
+BOOT_MODULES_BUDGET = int(_MEMORY_BUDGETS["api:boot_modules"])
 
-#: Ratcheted ceiling on Linux VmRSS (MB) after `import app.main` (measured ~130-165 MB on Python 3.15).
-BOOT_RSS_BUDGET_MB = 220
+#: Ratcheted ceiling on Linux VmRSS (MB) after `import app.main` (owned by scripts/ci/lib/memory_budgets.py).
+BOOT_RSS_BUDGET_MB = float(_MEMORY_BUDGETS["api:boot_rss_mb"])
 
 #: Builds the app as the server does, then loads everything that waited and reports what that changed.
 PROBE = """
