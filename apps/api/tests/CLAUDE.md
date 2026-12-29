@@ -74,7 +74,7 @@ behavior belongs in `test:real`, not in the default run.
 - **Hermetic paths**: never hardcode `~` or absolute paths — the `_hermetic_environment` fence owns env (it blanks real credentials at session start); any env a test needs is provisioned by fixtures, not read from the developer's machine.
 - **Fixtures catalog** — search before you build:
   - `tests/conftest.py` — env fence, `client` / `unauthed_client` (ASGITransport), `fake_user` / `fake_user_2`, `fake_redis` (per-test fakeredis behind `redis_cache`; any tier whose code path touches Redis without a real-services fixture)
-  - `tests/helpers.py` — `create_fake_llm`, `create_fake_llm_with_tool_calls`, auth middlewares, `worker_redis_url` / `worker_database_url` / `worker_rabbitmq_url`
+  - `tests/helpers.py` — `create_fake_llm`, `create_fake_llm_with_tool_calls`, auth middlewares, `worker_redis_url` / `worker_database_url`
   - `tests/_harness/worker_redis.py` — `worker_redis`, the async Redis client on this worker's database and Pub/Sub channels; `WorkerRedis.wait_for_listener`, for before a publish
   - `tests/_harness/waits.py` — every way to wait: `until` (poll something outside the loop, with what never came and what was last seen), `quiet` (every other task has run as far as it can), `never` (a provider that hangs), `listened`. The one file that sleeps: `tests/meta/test_no_fixed_sleeps.py` refuses a sleep anywhere else
   - `tests/_harness/loop_clock.py` — `LoopClock`, an event-loop clock only the test moves, for a deadline that must pass at a chosen moment
@@ -144,7 +144,7 @@ through the real sandbox runner and browser-use on this machine in place of E2B
 two-origin fixture site the hosts may reach through `BROWSER_HOST_ALLOW_PRIVATE_ORIGINS`
 (refused in production), puts the self-host Caddyfile in front of the API so a user's live
 view and links work only where a deployed proxy forwards them, and judges each scenario on
-the Telegram user's transcript read off the outbound queue. Its models are scripted, so it
+the Telegram user's transcript as the bot delivered it. Its models are scripted, so it
 proves plumbing and promises, never model judgement: the page check's judge answers every
 held step as harmless there. `mise eval:browser` runs the same scenarios on the real
 models, billed and opt-in, never a CI gate.

@@ -785,11 +785,7 @@ describe("handleIncomingMessage link codes", () => {
       offerLinkCode: vi
         .fn()
         .mockResolvedValue({ account_email: "di***@example.com" }),
-      redeemLinkCode: vi.fn().mockResolvedValue({
-        linked: true,
-        delivered: true,
-        first_contact: [],
-      }),
+      redeemLinkCode: vi.fn().mockResolvedValue({ linked: true }),
     };
     (adapter as unknown as { gaia: unknown }).gaia = gaia;
     const code = "Ab3-_xY9zQ1234567890wE";

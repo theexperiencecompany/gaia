@@ -3,9 +3,8 @@ from enum import Enum, StrEnum
 
 from pydantic import BaseModel, Field, computed_field
 
-# The channel vocabulary lives in app.constants.chat, a leaf, so
-# app.constants.outbound can derive the outbound queue set without the model
-# stack. Re-exported here because this is the import site consumers use.
+# The channel vocabulary lives in app.constants.chat, a leaf. Re-exported here because
+# this is the import site consumers use.
 from app.constants.chat import (
     BOT_CONVERSATION_SOURCES,
     SYNC_MAX_CONVERSATIONS,

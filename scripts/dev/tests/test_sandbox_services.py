@@ -7,7 +7,7 @@ import subprocess
 
 SCRIPT = Path(__file__).resolve().parents[1] / "sandbox-services.sh"
 
-FAKE_TOOLS = ("redis-server", "rabbitmq-server", "psql")
+FAKE_TOOLS = ("redis-server", "psql")
 
 
 def _install_apt_services(tmp_path: Path, *, cluster: str | None, vector: bool) -> list[str]:

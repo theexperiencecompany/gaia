@@ -41,7 +41,6 @@ export DEV_AUTH_BYPASS_EMAIL="${DEV_USER:?DEV_USER did not resolve from mise.tom
 # Backing services from sandbox-services.sh.
 export POSTGRES_URL="postgresql://postgres:postgres@localhost:5432/postgres"  # pragma: allowlist secret
 export REDIS_URL="redis://localhost:6379/0"
-export RABBITMQ_URL="amqp://guest:guest@localhost:5672/"
 
 # Required by settings validation; all fake.
 # shellcheck source=scripts/ci/lib/fixture-env.sh

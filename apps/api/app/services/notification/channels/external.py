@@ -12,7 +12,11 @@ from dataclasses import dataclass
 from typing import override
 from urllib.parse import urlsplit
 
-from app.agents.core.background.platform_chat import ProactiveMessage, post_to_platform_chat
+from app.agents.core.background.platform_chat import (
+    ChatPost,
+    ProactiveMessage,
+    post_to_platform_chat,
+)
 from app.config.settings import settings
 from app.constants.notifications import (
     DeliveryChannelType,
@@ -30,7 +34,6 @@ from app.models.notification.notification_models import (
 )
 from app.services.delivery.chat_channel import channel_for
 from app.services.notification.channels.base import ChannelAdapter
-from app.services.outbound_delivery import OutboundResult
 from app.utils.auth_utils import build_user_context
 
 
@@ -127,13 +130,11 @@ class ExternalPlatformAdapter(ChannelAdapter[ExternalPayload]):
                 links=content.links,
             ),
         )
-        if result is OutboundResult.PUBLISHED:
+        if result is ChatPost.PUBLISHED:
             return self._success()
-        if result is OutboundResult.DEFERRED:
+        if result is ChatPost.DEFERRED:
             # Held for quiet hours; a scheduled job posts it when they end.
             return ChannelDeliveryStatus(
                 channel_type=self.channel_type, status=NotificationStatus.PENDING
             )
-        if result is OutboundResult.FAILED:
-            return self._error(f"{self.channel_type}: outbound post failed")
         return self._skipped(f"{self.channel_type}: not linked or nothing to send")

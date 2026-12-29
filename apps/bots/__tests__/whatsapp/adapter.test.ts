@@ -437,11 +437,7 @@ describe("WhatsAppAdapter - handleIncomingMessage", () => {
       offerLinkCode: vi
         .fn()
         .mockResolvedValue({ account_email: "di***@example.com" }),
-      redeemLinkCode: vi.fn().mockResolvedValue({
-        linked: true,
-        delivered: true,
-        first_contact: [],
-      }),
+      redeemLinkCode: vi.fn().mockResolvedValue({ linked: true }),
       getFrontendUrl: () => "https://gaia.test",
       getPricingUrl: () => "https://gaia.test/pricing",
     };
@@ -485,8 +481,8 @@ describe("WhatsAppAdapter - handleIncomingMessage", () => {
       "whatsapp",
       "15551234567",
     );
-    // The API delivers the first contact on the outbound queue, so a bubble
-    // from here would duplicate it, and the yes is not a turn to answer.
+    // The API logs the first contact in the chat and the bot follows it there, so
+    // a bubble from here would duplicate it, and the yes is not a turn to answer.
     expect(mockSendText).toHaveBeenCalledTimes(1);
     expect(postAndFollowSpy).not.toHaveBeenCalled();
   });

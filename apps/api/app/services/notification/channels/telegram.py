@@ -1,8 +1,4 @@
-"""Telegram notification channel adapter.
-
-Publishes the message to the Telegram outbound queue; the Telegram bot process
-consumes it, converts to Telegram HTML, and sends.
-"""
+"""Telegram notification channel adapter: posts into the user's Telegram chat, which the Telegram bot delivers."""
 
 from typing import override
 
@@ -11,7 +7,7 @@ from app.services.notification.channels.external import ExternalPlatformAdapter
 
 
 class TelegramChannelAdapter(ExternalPlatformAdapter):
-    """Publishes notifications to the user's linked Telegram account's queue."""
+    """Publishes notifications to the user's linked Telegram account."""
 
     @property
     @override

@@ -66,7 +66,7 @@ const BOT_SRC_DIRS = [
   "apps/bots/telegram/src",
   "apps/bots/whatsapp/src",
   "apps/bots/imessage/src",
-  // Scanned for registrations too: process handlers, the AMQP consumer and the
+  // Scanned for registrations too: process handlers and the
   // shared HTTP routes live here, and skipping it scored that surface a false 100.
   "libs/shared/ts/src/bots",
 ];
@@ -127,9 +127,6 @@ const REGISTRATION_METHODS = new Map([
   // a middleware throws and nobody caught arrives here and nowhere else.
   ["catch", "error-handler"],
   ["error", "error-handler"],
-  // AMQP: `channel.consume(queue, handler)` is the outbound worker's real
-  // registration — the same shape as a platform handler, one layer down.
-  ["consume", "worker"],
 ]);
 /** Receivers (with a leading `this.` stripped) whose registrations count. */
 const REGISTRATION_RECEIVERS = new Set([
@@ -336,7 +333,7 @@ function handlerArgument(call) {
   return null;
 }
 
-/** Platform SDK, process and AMQP registrations in one file. */
+/** Platform SDK and process registrations in one file. */
 function discoverRegistrations(sf) {
   const entries = [];
   const visit = (node) => {

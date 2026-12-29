@@ -34,7 +34,6 @@ from app.constants.startup import (
 )
 from app.core.lazy_loader import providers
 from app.db.postgresql import init_postgresql_engine
-from app.db.rabbitmq import declare_outbound_topology_on_startup, init_rabbitmq_publisher
 from app.db.redis import redis_cache
 from app.db.vector.catalog_provider import initialize_catalog_store
 from app.helpers.lifespan_helpers import (
@@ -44,7 +43,6 @@ from app.helpers.lifespan_helpers import (
     close_langfuse,
     close_mcp_client_pool,
     close_postgresql_async,
-    close_publisher_async,
     close_reminder_scheduler,
     close_websocket_async,
     close_workflow_scheduler,
@@ -139,7 +137,6 @@ def register_lazy_providers() -> None:
 
     registrations: tuple[Callable[[], object], ...] = (
         init_postgresql_engine,
-        init_rabbitmq_publisher,
         register_llm_providers,
         init_openrouter_model_catalog,
         build_graphs,
@@ -204,12 +201,6 @@ async def unified_startup() -> asyncio.Event:
         # falls back to per-user copies. Awaits the mount internally.
         StartupService(init_system_subtree, "system_subtree", required=False),
     ]
-
-    # Outbound bot-message queues must exist before any executor reply or
-    # reminder is published.
-    eager_services.append(
-        StartupService(declare_outbound_topology_on_startup, "outbound_topology", required=True)
-    )
 
     eager_services.append(
         StartupService(
@@ -299,7 +290,6 @@ async def unified_shutdown() -> None:
         (close_checkpointer_manager, "checkpointer_manager"),
         (close_mcp_client_pool, "mcp_client_pool"),
         (close_langfuse, "langfuse"),
-        (close_publisher_async, "publisher"),
         (close_websocket_async, "websocket"),
     ]
 

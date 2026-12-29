@@ -17,7 +17,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.api.v1.middleware.auth import PostHogRequestContextMiddleware
 from app.constants.analytics import POSTHOG_SESSION_HEADER
-from app.constants.outbound import OUTBOUND_QUEUES
+from app.constants.conversation import BOT_WAKE_CHANNEL
+from app.db.redis import redis_cache
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.files import file_repository
@@ -36,7 +37,6 @@ from app.models.conversation_log_models import (
 from app.models.conversation_send_models import ActiveBotConversation
 from app.models.files_models import FileDocument
 from app.models.user_models import AuthenticatedUser
-from app.schemas.outbound import OutboundMessageEnvelope
 from app.services.bot_service import BotService
 from app.services.conversation.bot_followers import list_active_bot_conversations
 from app.services.conversation.bot_wake import BotWakingFrames
@@ -280,16 +280,13 @@ async def test_a_retried_notice_in_a_bot_chat_is_logged_once_and_wakes_its_bot_o
         "telegram", platform_user_id, None, user, is_dm=True
     )
     install_runtime_ports(replace(runtime_ports(), frames=BotWakingFrames(RedisStreamFrames())))
-    publisher = AsyncMock()
     reminder_notice = Notice(
         id=f"notice:n-{uuid4().hex[:8]}",
         text="Your reminder: call the bank",
         origin="reminder",
     )
-    with patch(
-        "app.services.outbound_delivery.get_rabbitmq_publisher",
-        AsyncMock(return_value=publisher),
-    ):
+    published = AsyncMock(wraps=redis_cache.client.publish)
+    with patch.object(redis_cache.client, "publish", published):
         for _ in range(2):  # the ARQ job retried after the Notice was already logged
             await accept(runtime_ports(), bot_chat, user.user_id, reminder_notice)
 
@@ -299,15 +296,9 @@ async def test_a_retried_notice_in_a_bot_chat_is_logged_once_and_wakes_its_bot_o
         if isinstance(logged.entry, Notice)
     ]
     assert [notice.text for _, notice in notices] == ["Your reminder: call the bank"]
-    [(queue, body)] = [call.args for call in publisher.publish_outbound.call_args_list]
-    envelope = OutboundMessageEnvelope.model_validate_json(body)
-    assert queue == OUTBOUND_QUEUES[ConversationSource.TELEGRAM]
-    assert (envelope.text, envelope.attachment, envelope.destination_id) == (
-        None,
-        None,
-        platform_user_id,
-    )
-    assert envelope.follow == ActiveBotConversation(
+    channel = BOT_WAKE_CHANNEL.format(platform="telegram")
+    [body] = [call.args[1] for call in published.call_args_list if call.args[0] == channel]
+    assert ActiveBotConversation.model_validate_json(body) == ActiveBotConversation(
         conversation_id=bot_chat,
         platform_user_id=platform_user_id,
         channel_id=None,
@@ -325,17 +316,12 @@ async def test_a_bot_restarted_mid_delivery_resumes_from_its_delivered_cursor_an
         "telegram", platform_user_id, None, user, is_dm=True
     )
     install_runtime_ports(replace(runtime_ports(), frames=BotWakingFrames(RedisStreamFrames())))
-    publisher = AsyncMock()
     reminder_notice = Notice(
         id=f"notice:n-{uuid4().hex[:8]}",
         text="Your reminder: call the bank",
         origin="reminder",
     )
-    with patch(
-        "app.services.outbound_delivery.get_rabbitmq_publisher",
-        AsyncMock(return_value=publisher),
-    ):
-        await accept(runtime_ports(), bot_chat, user.user_id, reminder_notice)
+    await accept(runtime_ports(), bot_chat, user.user_id, reminder_notice)
 
     async def following() -> list[ActiveBotConversation]:
         active = await list_active_bot_conversations("telegram")
@@ -395,10 +381,7 @@ async def test_a_bot_message_follows_from_what_its_session_still_owes(sends: Sen
         text="Your reminder: call the bank",
         origin="reminder",
     )
-    with patch(
-        "app.services.outbound_delivery.get_rabbitmq_publisher", AsyncMock(return_value=AsyncMock())
-    ):
-        await accept(runtime_ports(), bot_chat, user.user_id, reminder_notice)
+    await accept(runtime_ports(), bot_chat, user.user_id, reminder_notice)
     [notice] = [
         logged
         for logged in await runtime_ports().log.read_after(bot_chat, user.user_id, 0)
@@ -441,12 +424,9 @@ async def test_a_reaction_the_bot_has_not_placed_stays_owed_past_its_cursor_unti
         bot_chat, user.user_id, sent.message_id, Reaction(emoji="👍", by=ReactionBy.CHAT_MODEL)
     )
     assert reacted is not None
-    with patch(
-        "app.services.outbound_delivery.get_rabbitmq_publisher", AsyncMock(return_value=AsyncMock())
-    ):
-        await runtime_ports().frames.publish(
-            bot_chat, EntryUpdatedFrame(seq=reacted.seq, entry=reacted.entry)
-        )
+    await runtime_ports().frames.publish(
+        bot_chat, EntryUpdatedFrame(seq=reacted.seq, entry=reacted.entry)
+    )
 
     async def following() -> list[ActiveBotConversation]:
         active = await list_active_bot_conversations("telegram")

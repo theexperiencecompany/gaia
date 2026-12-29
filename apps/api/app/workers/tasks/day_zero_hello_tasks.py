@@ -11,7 +11,11 @@ from datetime import UTC, datetime, timedelta
 
 from pydantic import BaseModel, Field
 
-from app.agents.core.background.platform_chat import ProactiveMessage, post_to_platform_chat
+from app.agents.core.background.platform_chat import (
+    ChatPost,
+    ProactiveMessage,
+    post_to_platform_chat,
+)
 from app.agents.llm.client import ainvoke_structured, metered_config
 from app.agents.prompts.briefing_prompts import build_day_zero_hello_prompt
 from app.constants.notifications import ProactiveMessageClass
@@ -35,7 +39,6 @@ from app.services.briefing.goals import format_goal_block, stated_goals
 from app.services.briefing.run_times import next_brief_lands, user_brief_slots
 from app.services.conversation.runtime import runtime_ports
 from app.services.delivery.chat_channel import ChatChannel, channel_for
-from app.services.outbound_delivery import OutboundResult
 from app.utils.auth_utils import build_user_context
 from app.utils.errors import ConversationNotFoundError
 from app.utils.user_display import display_first_name
@@ -139,7 +142,7 @@ async def _write_and_send(
             message_class=ProactiveMessageClass.USER_TRIGGERED,
         ),
     )
-    if result is not OutboundResult.PUBLISHED:
+    if result is not ChatPost.PUBLISHED:
         # Nothing landed, so leave the once-ever flag unset: a later relink can still greet them.
         log.set(skipped="publish_skipped")
         return f"skip {user_id}: publish skipped ({channel.source.value})"

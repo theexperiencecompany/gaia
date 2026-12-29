@@ -9,6 +9,7 @@ import asyncio
 from collections import Counter
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import TypeVar
 
 from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter, ValidationError
 
@@ -77,6 +78,8 @@ def _key(conversation_id: str) -> str:
 
 
 # Trims to the retention only while no reply is being written, so a reload mid-reply replays every delta it showed.
+_Streamed = TypeVar("_Streamed")
+
 _PUBLISH = """
 if ARGV[4] == 'open' then
   redis.call('SET', KEYS[2], '1', 'EX', ARGV[3])
@@ -478,7 +481,7 @@ async def event_lines(
     keepalive is an SSE comment, never a data line.
     """
     patched = PatchedWire()
-    async for frame in _until(stopping, frames):
+    async for frame in until_stopped(stopping, frames):
         if await disconnected():
             return
         if frame is None:
@@ -488,9 +491,9 @@ async def event_lines(
         yield f"data: {patched.line(shown)}\n\n"
 
 
-async def _until(
-    stopping: asyncio.Event, frames: AsyncGenerator[ScreenStreamFrame | None]
-) -> AsyncIterator[ScreenStreamFrame | None]:
+async def until_stopped(
+    stopping: asyncio.Event, frames: AsyncGenerator[_Streamed]
+) -> AsyncIterator[_Streamed]:
     """Yield frames until stopping is set, cutting off the read it is blocked in."""
     stopped = asyncio.ensure_future(stopping.wait())
     following = asyncio.ensure_future(anext(frames))

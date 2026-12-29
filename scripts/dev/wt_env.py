@@ -1,4 +1,4 @@
-"""Write .env.worktree: this worktree's own ports, Postgres database, Redis and RabbitMQ vhost.
+"""Write .env.worktree: this worktree's own ports, Postgres database and Redis.
 
 The main checkout keeps the defaults (8000/3000, the shared GAIA database). A linked
 worktree gets a slot no other worktree holds, and every port, name and URL derives from it.
@@ -113,8 +113,6 @@ class Allocation:
             lines += [
                 f"POSTGRES_URL={postgres_url_for(os.environ.get('POSTGRES_URL', DEV_POSTGRES_URL), name)}",
                 f"REDIS_URL=redis://localhost:{ports['WT_REDIS_PORT']}/0",
-                f"RABBITMQ_VHOST={name}",
-                f"RABBITMQ_URL=amqp://guest:guest@localhost:5672/{name}",  # pragma: allowlist secret
             ]
         return lines
 

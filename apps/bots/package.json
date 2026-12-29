@@ -15,7 +15,6 @@
     "@grammyjs/runner": "^2.0.3",
     "@grammyjs/types": "^3.28.0",
     "@types/ws": "^8.18.1",
-    "amqplib": "^0.10.9",
     "discord.js": "^14.26.5",
     "grammy": "^1.44.0",
     "hono": "^4.13.27",

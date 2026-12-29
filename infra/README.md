@@ -19,7 +19,7 @@ repo: this repo is public, and prod's shape is not.
 
 ### Services
 
-Includes PostgreSQL, Redis and RabbitMQ.
+Includes PostgreSQL and Redis.
 
 ### Nx Commands
 

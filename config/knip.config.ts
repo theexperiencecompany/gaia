@@ -446,7 +446,6 @@ const config: KnipConfig = {
         // Test-only: `vi.mock(...)` in __tests__ must resolve the same module id the bot
         // source imports, which the isolated linker requires apps/bots to declare; tests are
         // excluded from the reference graph above, so knip can't see that use.
-        "amqplib",
         "grammy",
         "@grammyjs/runner",
       ],

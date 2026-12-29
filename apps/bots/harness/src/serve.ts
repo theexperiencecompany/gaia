@@ -5,9 +5,9 @@
  * A test drives a whole conversation through it the way a person drives the real
  * bot: messages arrive one at a time, between other things the person does (a
  * live page, a Done), and everything the bot shows, the follower's step photos and
- * the outbound queue's deliveries included, is recorded to the transcript as it
- * happens. One process for every user, like the real bot: it is the one consumer
- * of the platform's outbound queue.
+ * what GAIA sends on its own included, is recorded to the transcript as it
+ * happens. One process for every user, like the real bot: it is the one process
+ * that follows what the platform's bot owes.
  *
  *   POST /messages {platformUserId, text, channelId?}  202 once the message is posted
  *   POST /settle                                       200 once every followed

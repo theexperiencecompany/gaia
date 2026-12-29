@@ -33,8 +33,6 @@ export const BOT_FAILURE_REASON = {
   SERVER_ERROR: "server_error",
   TIMEOUT: "timeout",
   BACKEND_UNREACHABLE: "backend_unreachable",
-  /** An outbound envelope dead-lettered before any send: unparseable, invalid or empty. */
-  ENVELOPE_REJECTED: "envelope_rejected",
   /** An outbound file over the platform's size cap; the user got a note instead. */
   FILE_TOO_LARGE: "file_too_large",
   UNKNOWN: "unknown",

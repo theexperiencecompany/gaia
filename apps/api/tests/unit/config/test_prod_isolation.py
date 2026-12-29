@@ -220,7 +220,6 @@ _SELFHOST_INFRA_FIELDS = {
     # minimal `gaia up` boot.
     "POSTGRES_URL",
     "REDIS_URL",
-    "RABBITMQ_URL",
     "AGENT_SECRET",
     "BOT_SESSION_TOKEN_SECRET",
     "EMAIL_UNSUBSCRIBE_SECRET",

@@ -2,22 +2,21 @@ name: Setup Python test environment
 description: >
   Prepare the runner to execute the API pytest suite against live services:
   sync Python deps with uv, install headless Chromium when requested, and start
-  PostgreSQL/Redis/RabbitMQ containers on the local Docker daemon. A job that also
+  PostgreSQL/Redis containers on the local Docker daemon. A job that also
   needs Node runs setup-node-pnpm beside it.
 
 inputs:
   services:
     description: >
-      Start the Postgres/Redis/RabbitMQ containers. tests/unit + tests/meta pass without any of them
+      Start the Postgres/Redis containers. tests/unit + tests/meta pass without any of them
       (verified: 10,542 passed, 0 errors, no containers), so the unit lane
       passes "false" and skips ~30-40s of boot plus four containers' RAM.
     required: false
     default: "true"
   services-only:
     description: >
-      Optional comma-separated subset of postgres,redis,rabbitmq to boot when
-      services is "true" (e.g. "postgres,redis" skips RabbitMQ boot and vhosts).
-      Empty boots all three.
+      Optional comma-separated subset of postgres,redis to boot when
+      services is "true". Empty boots both.
     required: false
     default: ""
   models:

@@ -6,10 +6,8 @@ This is what makes a broadcast raised anywhere — another replica's request
 handler, an ARQ worker, a scheduler — reach a user regardless of which replica
 the load balancer parked their socket on.
 
-It replaced a durable RabbitMQ queue that carried the same messages. A queue is
-competing-consumers: with more than one replica each broadcast went to exactly
-one of them, so a user connected to any other replica silently received nothing.
-Nothing is lost by dropping the durability, because a broadcast is only ever
+A queue would not do: its consumers compete, so with more than one replica each
+broadcast reaches only one of them. Nothing is kept, because a broadcast is only ever
 meaningful to a socket that is connected *now* — a message held for a replica
 that is down would have no socket to land on when it came back.
 """

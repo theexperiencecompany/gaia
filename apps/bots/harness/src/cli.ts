@@ -89,41 +89,28 @@ function printUsage(): void {
       "         {platformUserId, text, channelId?} sends as that user, POST /settle",
       "         answers once every followed conversation is idle.",
       "  --emulate on run: play the scenario on this platform instead of its own.",
-      "  --settle <ms>: keep the outbound consumer alive this long after each",
+      "  --settle <ms>: keep the harness following this long after each",
       "                 reply stream closes, so a background-executor answer",
       "                 published afterwards lands in the transcript. SIGTERM",
       "                 while settling ends the window early, transcript intact.",
-      "  --no-outbound:   do not consume the platform's outbound queue. For a",
+      "  --no-outbound:   do not follow what the platform's bot owes. For a",
       "                 message into a conversation another sender is already",
-      '                 consuming for (a "done" or "stop" mid-run): two',
-      "                 consumers split the deliveries between them.",
+      '                 following (a "done" or "stop" mid-run): the newer',
+      "                 process would take over its deliveries.",
       "",
       "  platforms: discord | slack | telegram | whatsapp",
     ].join("\n"),
   );
 }
 
-/**
- * Warns loudly about each reason a backend-originated (proactive) message would
- * be missing from the transcript: no broker to consume from, or no settle window
- * to consume it in.
- */
-function warnIfOutboundInvisible(settleMs: number): void {
-  if (!process.env.RABBITMQ_URL) {
-    log(
-      "WARNING: RABBITMQ_URL is not set — the outbound consumer is disabled, so " +
-        "backend-originated (proactive) messages will NOT appear as outbound-delivery events.",
-    );
-    return;
-  }
-  if (settleMs <= 0) {
-    log(
-      "WARNING: --settle is 0 — the consumer is torn down the moment the reply " +
-        "stream closes. A turn that hands off to the background executor publishes " +
-        "its real answer SECONDS LATER, so it will be missing here and drained into " +
-        "a later run's transcript instead. Pass --settle 20000 for handoff turns.",
-    );
-  }
+/** Warns that a message GAIA sends on its own after the reply is missed without a settle window. */
+function warnIfNotSettling(settleMs: number): void {
+  if (settleMs > 0) return;
+  log(
+    "WARNING: --settle is 0 — the harness stops the moment the conversation is idle, " +
+      "so a message GAIA sends on its own after that is missing here and lands in a " +
+      "later run's transcript instead. Pass --settle 20000 to wait for one.",
+  );
 }
 
 /** Parses `--settle <ms>`; rejects anything that is not a non-negative number. */
@@ -175,8 +162,8 @@ async function runSend(args: ParsedArgs): Promise<number> {
 
   const apiUrl = resolveApiUrl(args.flags.api);
   const settleMs = parseSettleMs(args.flags.settle);
-  const consumesOutbound = args.flags["no-outbound"] !== "true";
-  if (consumesOutbound) warnIfOutboundInvisible(settleMs);
+  const followsOwed = args.flags["no-outbound"] !== "true";
+  if (followsOwed) warnIfNotSettling(settleMs);
   log(`Emulating ${emulate} as ${email} against ${apiUrl}`);
 
   const result: SendResult = await sendOneShot({
@@ -186,7 +173,7 @@ async function runSend(args: ParsedArgs): Promise<number> {
     message,
     channelId: args.flags.channel,
     settleMs,
-    consumesOutbound,
+    followsOwed,
     outPath: args.flags.out,
   });
 
@@ -279,7 +266,7 @@ async function runSingleScenario(params: {
           ...parsed,
           emulate: emulate ?? parsed.emulate,
         };
-        warnIfOutboundInvisible(settleOverride ?? loaded.settleMs ?? 0);
+        warnIfNotSettling(settleOverride ?? loaded.settleMs ?? 0);
         log(`Running scenario "${loaded.name}" (emulate ${loaded.emulate})`);
         const runResult: ScenarioResult = await runScenario(
           loaded,

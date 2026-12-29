@@ -213,7 +213,7 @@ async def _link_platform_account(
     user_id: str, config: PlatformOAuthConfig, platform_user_id: str, profile: dict[str, str | None]
 ) -> None:
     try:
-        completion = await complete_platform_link(
+        link = await complete_platform_link(
             user_id, config.platform, platform_user_id, profile=profile or None
         )
     except AppError as e:
@@ -241,7 +241,7 @@ async def _link_platform_account(
         actor=user_id,
         resource=hash_platform_user_id(platform_user_id),
         provider=config.platform,
-        is_new_link=completion.link.is_new_link,
+        is_new_link=link.is_new_link,
     )
 
 

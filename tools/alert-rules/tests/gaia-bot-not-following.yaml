@@ -1,0 +1,47 @@
+# gaia-bot-not-following: fires when a platform has no bot with an open stream from the API for 5m.
+rule_files: [../gaia-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: gaia-bot-not-following fires for the platform whose bot is cut off
+    interval: 1m
+    input_series:
+      - series: 'gaia_bot_following{job="bots",instance="telegram-bot:3202",platform="telegram"}'
+        values: '1x5 0x25'
+      - series: 'gaia_bot_following{job="bots",instance="discord-bot:3200",platform="discord"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: gaia-bot-not-following
+        exp_alerts:
+          - exp_labels:
+              severity: 'critical'
+              service: 'bots'
+              incident: 'availability'
+              platform: 'telegram'
+            exp_annotations:
+              description: >-
+                Reminders, briefs and finished work are not reaching users on this platform. Nothing is lost: each chat's undelivered messages are kept in Postgres and go out once the bot connects. Read the bot's conversations_to_follow events for why the API refuses or drops it.
+              runbook_url: 'https://internal.lab.heygaia.io/production/runbooks/gaia-bot-not-following'
+
+  - name: gaia-bot-not-following stays quiet while a deploy runs a replaced bot beside the new one
+    interval: 1m
+    input_series:
+      - series: 'gaia_bot_following{job="bots",instance="old:3202",platform="telegram"}'
+        values: '0x30'
+      - series: 'gaia_bot_following{job="bots",instance="new:3202",platform="telegram"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: gaia-bot-not-following
+        exp_alerts: []
+
+  - name: gaia-bot-not-following stays quiet through an API restart
+    interval: 1m
+    input_series:
+      - series: 'gaia_bot_following{job="bots",instance="telegram-bot:3202",platform="telegram"}'
+        values: '1x5 0x3 1x22'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: gaia-bot-not-following
+        exp_alerts: []

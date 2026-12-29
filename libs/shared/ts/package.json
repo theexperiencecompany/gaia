@@ -68,7 +68,6 @@
     "@infisical/sdk": "^5.0.2",
     "@modelcontextprotocol/sdk": "^1.32.0",
     "@rive-app/webgl2": "^2.61.0",
-    "amqplib": "^0.10.9",
     "axios": "^1.21.0",
     "cronstrue": "^3.24.0",
     "date-fns": "^4.4.0",
@@ -95,7 +94,6 @@
   },
   "devDependencies": {
     "@tanstack/react-query": "^5.101.2",
-    "@types/amqplib": "^0.10.8",
     "@types/mdast": "^4.0.4",
     "@types/node": "^24.13.3",
     "@types/react": "^19.2.17",

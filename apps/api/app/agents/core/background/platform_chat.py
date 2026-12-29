@@ -13,6 +13,7 @@ so no caller knows about quiet hours.
 """
 
 from datetime import datetime
+from enum import StrEnum
 import hashlib
 
 from pydantic import BaseModel, ConfigDict
@@ -33,13 +34,22 @@ from app.services.bot_service import BotService
 from app.services.conversation.log import accept
 from app.services.conversation.runtime import runtime_ports
 from app.services.delivery.chat_channel import ChatChannel
-from app.services.outbound_delivery import OutboundResult
 from app.services.quiet_hours import quiet_hours_end
 from app.utils.message_breaks import split_for_caption, split_message_bubbles
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.queue import enqueue_worker_job
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
 from shared.py.wide_events import log
+
+
+class ChatPost(StrEnum):
+    """What became of a proactive message; a post that fails raises."""
+
+    PUBLISHED = "published"
+    #: There was nothing to say.
+    SKIPPED = "skipped"
+    #: Held for the user's quiet hours: a scheduled job posts it when they end.
+    DEFERRED = "deferred"
 
 
 class ProactiveMessage(ArqPayload):
@@ -84,7 +94,7 @@ def _captioned(bubbles: list[str]) -> list[str]:
 
 async def post_to_platform_chat(
     *, user: AuthenticatedUser, channel: ChatChannel, message: ProactiveMessage
-) -> OutboundResult:
+) -> ChatPost:
     """Log message as a Notice in the user's DM on channel's platform.
 
     A message the user's quiet hours hold is scheduled for their end (DEFERRED);
@@ -92,7 +102,7 @@ async def post_to_platform_chat(
     """
     bubbles = split_message_bubbles(message.text)
     if not bubbles:
-        return OutboundResult.SKIPPED
+        return ChatPost.SKIPPED
     deliver_at = await _quiet_hours_end(user.user_id, message.message_class)
     if deliver_at is not None:
         await _schedule(
@@ -104,7 +114,7 @@ async def post_to_platform_chat(
             ),
             deliver_at,
         )
-        return OutboundResult.DEFERRED
+        return ChatPost.DEFERRED
 
     conversation_id = await BotService.get_or_create_session(
         platform=channel.source.value,
@@ -131,7 +141,7 @@ async def post_to_platform_chat(
         bubbles=len(bubbles),
         image=message.image_url is not None,
     )
-    return OutboundResult.PUBLISHED
+    return ChatPost.PUBLISHED
 
 
 async def _quiet_hours_end(user_id: str, message_class: ProactiveMessageClass) -> datetime | None:

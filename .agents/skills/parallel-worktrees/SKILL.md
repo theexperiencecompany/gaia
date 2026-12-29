@@ -6,10 +6,10 @@ description: Use when running several GAIA branches at once with worktrunk (`wt`
 # Parallel Worktrees (worktrunk + mise)
 
 Run multiple GAIA branches side by side. Each worktree gets its own copy of the
-repo, its own gitignored env files, its own dev ports, Postgres database, Redis and
-RabbitMQ vhost, so `mise dev` (or `mise dev --sim`) in one worktree never collides
-with another. The shared Docker containers (Postgres, RabbitMQ) are used by
-all worktrees at once, each split per worktree by database or vhost.
+repo, its own gitignored env files, its own dev ports, Postgres database and
+Redis, so `mise dev` (or `mise dev --sim`) in one worktree never collides
+with another. The shared Postgres container is used by
+all worktrees at once, with a database for each.
 
 `wt` is pinned in `mise.toml [tools]` (`github:max-sixty/worktrunk`), so every clone
 has it. Run it via the mise shim (`wt ...`) or `mise exec -- wt ...`.
@@ -79,13 +79,12 @@ the shared `postgres` database. The main checkout keeps today's defaults.
 | Discord / Slack / Telegram / WhatsApp / iMessage bot | `BOT_<NAME>_PORT` | `3001..3005 + offset` | 3200..3204 |
 | Private Redis | `WT_REDIS_PORT`, `REDIS_URL` | `6383 + offset` | shared :6379 |
 | Postgres database | `POSTGRES_URL` | `…/gaia_wt<offset>` | `…/postgres` |
-| RabbitMQ vhost | `RABBITMQ_VHOST`, `RABBITMQ_URL` | `gaia_wt<offset>` | `/` |
 
 Each range ends in its own last digit, so no two slots share a port. `nx run
 docker:docker:up` (`scripts/dev/docker-up.sh`) starts the private Redis as compose
-project `gaia-wt<offset>` and creates the vhost; it starts the shared containers
+project `gaia-wt<offset>`; it starts the shared containers
 with `--no-recreate`, so a boot from one worktree never restarts another's
-Postgres or RabbitMQ.
+Postgres.
 
 `NEXT_PUBLIC_API_BASE_URL` is exported into the process env, which Next.js ranks
 above `apps/web/.env.local` (Next's load order puts `process.env` first), so the
@@ -108,9 +107,9 @@ run a bot in a non-main worktree, stop it in the other worktree first. To point 
 bot's `dev` target serves its health/webhook server on this worktree's
 `BOT_<NAME>_PORT`.
 
-## Own database, Redis and vhost per worktree
+## Own database and Redis per worktree
 
-Each linked worktree writes to its own Postgres database, Redis and RabbitMQ vhost,
+Each linked worktree writes to its own Postgres database and Redis,
 so two worktrees can run `mise e2e:web` or two sim stacks at once without wiping
 each other's seeded user or taking each other's ARQ jobs. Still shared: the Postgres
 server (one database per worktree). Drop a worktree's database with `mise run sim:down --purge`.

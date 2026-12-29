@@ -46,7 +46,7 @@ async def main() -> int:
     scheduler = Scheduler()
     greeting, analytics, day_zero = AsyncMock(), AsyncMock(), AsyncMock()
     with (
-        patch.object(completion, "notify_account_linked", greeting),
+        patch.object(completion, "_greet", greeting),
         patch.object(completion, "schedule_account_sync"),
         patch.object(completion, "complete_onboarding_on_platform_link", AsyncMock()),
         patch.object(completion, "capture", analytics),

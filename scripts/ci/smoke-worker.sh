@@ -100,15 +100,25 @@ for entry in "${ROUTES[@]}"; do
   fail=1
 done
 
+# A worker that died mid-check leaves its reason only in this log.
+show_worker() {
+  kill -0 "$PID" 2>/dev/null || echo "::error::the worker is no longer running"
+  echo "worker log, last 40 lines:"
+  tail -40 "$LOG"
+  if command -v free >/dev/null; then free -m; fi
+}
+
 export SMOKE_BASE_URL="$BASE_URL"
 # Run Chrome and Safari sequentially (each uses workers: 2) so two browser engines
 # never compete with the tmpfs build tree for the 16 GB runner's RAM.
 if ! pnpm exec e2e run --config e2e.worker.config.ts --target chrome; then
   echo "::error::the browser check failed on the booted worker"
+  show_worker
   fail=1
 fi
 if ! pnpm exec e2e run --config e2e.worker.config.ts --target safari tests/worker/gaia-files.e2e.ts; then
   echo "::error::the check in Safari's engine failed on the booted worker"
+  show_worker
   fail=1
 fi
 

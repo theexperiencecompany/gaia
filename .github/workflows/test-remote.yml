@@ -1,5 +1,5 @@
 # `mise test:remote <test files>`: the given API test files on a GitHub-hosted runner with
-# the services the integration slice gets (Postgres, Redis, RabbitMQ, Chromium, Node),
+# the services the integration slice gets (Postgres, Redis, Chromium, Node),
 # for a machine that cannot run them. scripts/dev/test_remote.py dispatches it, finds
 # the run by `dispatch_id` in the run name, and reads the verdict it uploads.
 name: test-remote
