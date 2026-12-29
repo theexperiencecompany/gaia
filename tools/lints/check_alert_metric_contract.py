@@ -78,6 +78,12 @@ EXPORTER_METRIC_ALLOWLIST: frozenset[str] = frozenset(
         "node_memory_MemTotal_bytes",  # node_exporter
         "container_start_time_seconds",  # cadvisor
         "container_oom_events_total",  # cadvisor
+        # growth approved by aryanranderiya on 2026-12-29: swap-aware memory and swap-thrashing alerts
+        "container_memory_rss",  # cadvisor
+        # growth approved by aryanranderiya on 2026-12-29: swap-aware memory and swap-thrashing alerts
+        "container_memory_swap",  # cadvisor
+        # growth approved by aryanranderiya on 2026-12-29: swap-aware memory and swap-thrashing alerts
+        "container_memory_failures_total",  # cadvisor
         "redis_up",  # redis_exporter: its own connect result
         "redis_memory_used_bytes",  # redis_exporter
         "redis_memory_max_bytes",  # redis_exporter
