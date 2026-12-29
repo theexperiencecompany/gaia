@@ -23,7 +23,7 @@ IMPORTED_FOR_EFFECT = (
 )
 
 
-ImportRule = Callable[[str, str, tuple[str, ...] | None], bool]
+ImportRule = Callable[[str | None, str, tuple[str, ...] | None], bool]
 
 
 class LazyImports(Protocol):
@@ -43,8 +43,10 @@ def _within(module: str, packages: tuple[str, ...]) -> bool:
     return any(module == package or module.startswith(f"{package}.") for package in packages)
 
 
-def waits(importing: str, imported: str, _names: tuple[str, ...] | None) -> bool:
-    """Return whether an import may wait for its first use."""
+def waits(importing: str | None, imported: str, _names: tuple[str, ...] | None) -> bool:
+    """Return whether an import may wait for its first use; importing is None in code with no module, as an email template's."""
+    if importing is None:
+        return False
     if _within(importing, WAITING_LIBRARIES):
         return True
     if not _within(importing, ("app", "shared")):

@@ -7,22 +7,10 @@ registration assertion dispatches a real request instead of inspecting
 app.routes. app.main.py was at 0% coverage.
 """
 
-from collections.abc import Iterator
 from unittest.mock import patch
 
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
-import pytest
-
-from app.load_on_use import interpreter
-
-
-@pytest.fixture(autouse=True)
-def imports_load_up_front_again() -> Iterator[None]:
-    """Undo what importing app.main did to this process: every later import would wait for its first use."""
-    yield
-    interpreter.set_lazy_imports("normal")
-    interpreter.set_lazy_imports_filter(None)
 
 
 def test_app_main_constructs_the_app() -> None:

@@ -39,6 +39,10 @@ def sizes():
     return found
 
 at_start, before, broken = len(sys.modules), sizes(), []
+
+from app.services.email.service import jinja_env
+emails = [jinja_env.get_template(name).name for name in jinja_env.list_templates(extensions=["html"])]
+
 while True:
     loaded = len(sys.modules)
     for name, module in ours():
@@ -51,7 +55,7 @@ while True:
         break
 after = sizes()
 grew = [key for key in before if after.get(key) != before[key] and not key.endswith(WITH_ITS_HANDLER)]
-print(json.dumps({"at_start": at_start, "in_all": len(sys.modules), "broken": broken, "grew": grew}))
+print(json.dumps({"at_start": at_start, "in_all": len(sys.modules), "broken": broken, "grew": grew, "emails": emails}))
 """
 
 
@@ -72,4 +76,5 @@ def test_everything_that_waits_loads_and_registers_nothing_late() -> None:
     report = json.loads(finished.stdout.splitlines()[-1])
     assert report["broken"] == []
     assert report["grew"] == []
+    assert report["emails"] != []
     assert report["at_start"] < report["in_all"] / 2

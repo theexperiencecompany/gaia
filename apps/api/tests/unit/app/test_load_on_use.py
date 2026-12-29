@@ -25,9 +25,11 @@ from app.load_on_use import waits
         # A package's own __init__ imports what it wants loaded.
         ("app.embeddings", "app.embeddings.engine", False),
         ("", "app.db.redis", False),
+        # Code run with no module of its own, as Jinja runs a compiled email template.
+        (None, "jinja2.runtime", False),
     ],
 )
-def test_which_imports_wait(importing: str, imported: str, expected: bool) -> None:
+def test_which_imports_wait(importing: str | None, imported: str, expected: bool) -> None:
     importlib.import_module("app.embeddings")  # the package the last case but one asks about
 
     assert waits(importing, imported, None) is expected
