@@ -1129,6 +1129,22 @@ class TestDefaults:
         assert loader.strategy is MissingKeyStrategy.ERROR
         assert loader.is_global_context is False
         assert loader.auto_initialize is False
+        assert loader.warmup is True
+
+    async def test_warmup_all_skips_providers_with_warmup_false(self):
+        registry = ProviderRegistry()
+        called: list[str] = []
+        cold_name = _uid("cold")
+        warm_name = _uid("warm")
+        # Register cold before warm so skipping a cold provider still warms later ones.
+        registry.register(cold_name, lambda: called.append(cold_name) or cold_name, warmup=False)
+        registry.register(warm_name, lambda: called.append(warm_name) or warm_name, warmup=True)
+
+        await registry.warmup_all()
+
+        assert called == [warm_name]
+        assert registry.get(cold_name) == cold_name
+        assert called == [warm_name, cold_name]
 
     def test_a_bare_loader_refuses_when_unconfigured(self):
         with pytest.raises(ConfigurationError, match="is not configured: no key"):

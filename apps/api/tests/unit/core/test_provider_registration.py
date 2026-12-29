@@ -330,10 +330,16 @@ def nothing_frozen() -> Iterator[None]:
 class TestStartupLeavesGarbageCollection:
     """A full collection over everything startup built stalled every reply for half a second."""
 
-    async def test_after_a_blocking_boot(self, auto_init_spy: AsyncMock) -> None:
+    async def test_after_a_blocking_boot(
+        self, auto_init_spy: AsyncMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        trimmed = MagicMock(return_value=True)
+        monkeypatch.setattr(provider_registration, "return_freed_memory", trimmed)
+
         await unified_startup()
 
         assert gc.get_freeze_count() > 0
+        trimmed.assert_called_once_with()
 
     async def test_after_the_background_warmup_of_a_non_blocking_boot(
         self, auto_init_spy: AsyncMock, monkeypatch: pytest.MonkeyPatch

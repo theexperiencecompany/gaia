@@ -1,0 +1,37 @@
+# gaia-voice-memory-high — fires when voice-agent-worker RSS + swap exceeds 400 MiB for 30m.
+rule_files: [../gaia-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: gaia-voice-memory-high fires when total memory stays above 400 MiB for 30m
+    interval: 1m
+    input_series:
+      - series: 'container_memory_rss{name="gaia-prod_voice-agent-worker.1.abc"}'
+        values: '471859200x40'
+      - series: 'container_memory_swap{name="gaia-prod_voice-agent-worker.1.abc"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: gaia-voice-memory-high
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: voice
+            exp_annotations:
+              description: >-
+                The voice worker stays under 100 MiB idle and ~300 MiB on a call. Staying above 400 MiB for 30 minutes means a call leaked state, a local inference runner loaded eagerly, or idle threads stopped shutting down cleanly.
+              runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-voice-memory-high
+              __dashboardUid__: gaia-containers
+              __panelId__: '12'
+
+  - name: gaia-voice-memory-high stays quiet when worker sits under 400 MiB
+    interval: 1m
+    input_series:
+      - series: 'container_memory_rss{name="gaia-prod_voice-agent-worker.1.abc"}'
+        values: '104857600x40'
+      - series: 'container_memory_swap{name="gaia-prod_voice-agent-worker.1.abc"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: gaia-voice-memory-high
+        exp_alerts: []

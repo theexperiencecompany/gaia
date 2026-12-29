@@ -20,7 +20,11 @@ from app.constants.providers import CredentialProviderName
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.helpers.integration_helpers import normalize_server_url
-from app.models.integration_models import IntegrationResponse, IntegrationWithCreator
+from app.models.integration_models import (
+    IntegrationResponse,
+    IntegrationWithCreator,
+    WrittenPage,
+)
 from app.models.oauth_models import OAuthIntegration
 from app.schemas.integrations.composio_setup import ComposioToolkit
 from app.schemas.integrations.responses import (
@@ -255,6 +259,27 @@ async def app_at_page(page_slug: str) -> AddableApp | None:
     if server is not None:
         return directory_app(server)
     return next((a for a in await _composio_catalog() if _page_slug(a.slug) == page_slug), None)
+
+
+async def pages_offered() -> list[WrittenPage]:
+    """Return the written pages of apps still offered here: a page outlives an app Composio withdraws.
+
+    While Composio cannot be reached they are all returned, since none is known to be gone.
+    """
+    pages = await integration_repository.written_pages()
+    try:
+        composio = await _composio_catalog()
+    except (AppError, composio_client.APIError) as e:
+        log.error(
+            f"{LogTag.COMPOSIO} Listing every written page without knowing which apps are gone",
+            error_type=type(e).__name__,
+            error=str(e),
+        )
+        return pages
+    offered = {i.id for i in (*all_integrations(), *MCP_DIRECTORY)} | {app.slug for app in composio}
+    listed = [page for page in pages if page.integration_id in offered]
+    log.set_ns("written_pages", withdrawn=len(pages) - len(listed))
+    return listed
 
 
 async def apps_like(integration_id: str) -> list[SimilarApp]:

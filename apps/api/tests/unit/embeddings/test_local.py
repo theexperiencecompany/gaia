@@ -8,6 +8,7 @@ import pytest
 
 from app.constants.memory import (
     LOCAL_EMBEDDING_MODEL,
+    MODEL_PROCESS_IDLE_TIMEOUT_S,
     MODEL_PYTHON,
     RERANK_MAX_CHARS,
     RERANKER_MODEL_NAME,
@@ -106,6 +107,12 @@ class TestWhatAModelIsAsked:
                 "documents": [fact[:RERANK_MAX_CHARS], "short fact"],
             }
         ]
+
+
+@pytest.mark.unit
+def test_local_model_processes_configure_idle_timeout() -> None:
+    assert local._embedder._idle_timeout_s == MODEL_PROCESS_IDLE_TIMEOUT_S
+    assert local._reranker._idle_timeout_s == MODEL_PROCESS_IDLE_TIMEOUT_S
 
 
 @pytest.mark.unit

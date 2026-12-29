@@ -65,3 +65,10 @@ def test_worker_settings_schedules_the_vector_catch_up() -> None:
 
     assert "fill_missing_vectors" in _registered_names()
     assert "cron:fill_missing_vectors" in {job.name for job in settings.cron_jobs}
+
+
+def test_worker_settings_schedules_the_periodic_memory_trim() -> None:
+    """Registered as a cron job so freed glibc heap pages return to the OS after bursts."""
+    settings = _worker_settings()
+
+    assert "cron:trim_freed_memory_task" in {job.name for job in settings.cron_jobs}

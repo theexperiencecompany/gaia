@@ -134,7 +134,11 @@ class OpenRouterModelCatalog:
 OPENROUTER_MODEL_CATALOG_PROVIDER = "openrouter_model_catalog"
 
 
-@lazy_provider(name=OPENROUTER_MODEL_CATALOG_PROVIDER, strategy=MissingKeyStrategy.ERROR)
+@lazy_provider(
+    name=OPENROUTER_MODEL_CATALOG_PROVIDER,
+    strategy=MissingKeyStrategy.ERROR,
+    warmup=False,
+)
 def init_openrouter_model_catalog() -> OpenRouterModelCatalog:
     """Register the catalog as a sync provider.
 

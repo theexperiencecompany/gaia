@@ -1,0 +1,34 @@
+# gaia-swap-thrashing — fires when a container exceeds 200 major page faults/sec for 15m.
+rule_files: [../gaia-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: gaia-swap-thrashing fires when major page faults stay above 200/s for 15m
+    interval: 1m
+    input_series:
+      - series: 'container_memory_failures_total{failure_type="pgmajfault", scope="container", name="gaia-prod_gaia-backend.1.abc"}'
+        values: '0+18000x30'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: gaia-swap-thrashing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: host
+              swarm_service: gaia-prod_gaia-backend
+            exp_annotations:
+              description: >-
+                Sustained major page faults mean hot working-set pages are being faulted back from zswap or disk swap on every request, adding tail latency. Check /sys/module/zswap/parameters/shrinker_enabled (must be N) and whether the cold-memory reclaim target is below the container's active working set.
+              runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-swap-thrashing
+              __dashboardUid__: gaia-containers
+              __panelId__: '13'
+
+  - name: gaia-swap-thrashing stays quiet under normal occasional faults
+    interval: 1m
+    input_series:
+      - series: 'container_memory_failures_total{failure_type="pgmajfault", scope="container", name="gaia-prod_gaia-backend.1.abc"}'
+        values: '0+600x30'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: gaia-swap-thrashing
+        exp_alerts: []

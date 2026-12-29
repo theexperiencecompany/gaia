@@ -1,0 +1,37 @@
+# gaia-backend-total-memory-high — fires when gaia-backend RSS + swap exceeds 1 GiB for 30m.
+rule_files: [../gaia-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: gaia-backend-total-memory-high fires when RAM plus swap stays above 1 GiB for 30m
+    interval: 1m
+    input_series:
+      - series: 'container_memory_rss{name="gaia-prod_gaia-backend.1.abc"}'
+        values: '268435456x40'
+      - series: 'container_memory_swap{name="gaia-prod_gaia-backend.1.abc"}'
+        values: '939524096x40'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: gaia-backend-total-memory-high
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: api
+            exp_annotations:
+              description: >-
+                The backend container's combined RAM and swap footprint has exceeded 1 GiB for 30 minutes, indicating a memory leak or heavy eager-import regression hidden behind cold-memory reclaim. Check "True Memory Footprint (RSS + Swap)" and container smaps/zswap to see whether heap or swap is climbing.
+              runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-backend-total-memory-high
+              __dashboardUid__: gaia-containers
+              __panelId__: '12'
+
+  - name: gaia-backend-total-memory-high stays quiet under 1 GiB total footprint
+    interval: 1m
+    input_series:
+      - series: 'container_memory_rss{name="gaia-prod_gaia-backend.1.abc"}'
+        values: '209715200x40'
+      - series: 'container_memory_swap{name="gaia-prod_gaia-backend.1.abc"}'
+        values: '314572800x40'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: gaia-backend-total-memory-high
+        exp_alerts: []

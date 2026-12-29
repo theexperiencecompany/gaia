@@ -137,6 +137,7 @@ class DeliveryAlertsSlack:
         settings.SLACK_DELIVERY_ALERTS_CHANNEL_ID,
     ],
     strategy=MissingKeyStrategy.WARN,
+    warmup=False,
     warning_message="Slack delivery alerts not configured. Delivery failures will be logged but not posted.",
 )
 def init_delivery_alerts_slack() -> DeliveryAlertsSlack:
