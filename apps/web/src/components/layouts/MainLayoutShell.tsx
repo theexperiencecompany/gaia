@@ -23,7 +23,6 @@ import {
 } from "@/components/navigation/SkipToContentLink";
 import SuspenseLoader from "@/components/shared/SuspenseLoader";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
-import { Toaster } from "@/components/ui/Toaster";
 import { ImpersonationBanner } from "@/features/auth/components/ImpersonationBanner";
 import { UNPAID_APP_ROUTES } from "@/features/auth/constants";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
@@ -50,6 +49,10 @@ import { useKeyConnectStore } from "@/stores/keyConnectStore";
 import { useLayoutSidebar } from "@/stores/layoutStore";
 import { useMaintenanceStore } from "@/stores/maintenanceStore";
 import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
+
+const Toaster = clientLazy(() =>
+  import("@/components/ui/Toaster").then((m) => ({ default: m.Toaster })),
+);
 
 const AccountLockedScreen = clientLazy(() =>
   import("@/features/auth/components/AccountLockedScreen").then((m) => ({

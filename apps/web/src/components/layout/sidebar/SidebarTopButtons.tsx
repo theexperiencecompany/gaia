@@ -17,6 +17,7 @@ import { ChevronLeft } from "@/components/shared/icons";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { ShortcutKeysDisplay } from "@/config/keyboardShortcuts";
 import { getNavigationShortcut } from "@/config/keyboardShortcutsData";
+import { handleClientChatLinkClick } from "@/features/chat/utils/chatNavigation";
 import { paywallCopyFor } from "@/features/pricing/constants";
 import { useIsPaid } from "@/features/pricing/hooks/useIsPaid";
 import { usePaywallAction } from "@/features/pricing/hooks/usePaywallAction";
@@ -134,11 +135,14 @@ export default function SidebarTopButtons() {
                   tone={isRouteActive(route) ? "body" : "muted"}
                   hoverTone={isRouteActive(route) ? "none" : "body"}
                   className="w-full justify-start text-sm"
-                  onClick={() => {
+                  onClick={(event) => {
                     track("navigation:sidebar_clicked", {
                       destination: route,
                       label,
                     });
+                    if (route === "/c") {
+                      handleClientChatLinkClick(event, null);
+                    }
                   }}
                 >
                   <div className="flex w-full items-center gap-2">

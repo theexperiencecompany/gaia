@@ -3,12 +3,16 @@ import { del } from "idb-keyval";
 import { useRouter } from "next/navigation";
 import { useCallback } from "react";
 import { DESKTOP_LOGIN_PATH } from "@/features/auth/constants";
-import { temporaryChats } from "@/features/chat/live/temporaryChat";
 import { useElectron } from "@/hooks/useElectron";
 import { resetUser } from "@/lib/analytics";
-import { db } from "@/lib/db/chatDb";
 import { authApi } from "../api/authApi";
 import { loginHref } from "../utils/loginHref";
+
+const loadLogoutChatDeps = () =>
+  Promise.all([
+    import("@/features/chat/live/temporaryChat"),
+    import("@/lib/db/chatDb"),
+  ]);
 
 export const useLogout = () => {
   const queryClient = useQueryClient();
@@ -16,6 +20,7 @@ export const useLogout = () => {
   const { isElectron } = useElectron();
 
   const clearAllStorage = useCallback(async () => {
+    const [{ temporaryChats }, { db }] = await loadLogoutChatDeps();
     temporaryChats.end();
     // 1. Close all database connections first
     try {

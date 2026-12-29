@@ -2,10 +2,14 @@
 
 import { Suspense } from "react";
 
-import { Toaster } from "@/components/ui/Toaster";
 import { usePublicSiteRefusals } from "@/hooks/api/usePublicSiteRefusals";
 import GlobalAuth from "@/hooks/providers/GlobalAuth";
 import GlobalInterceptor from "@/hooks/providers/GlobalInterceptor";
+import { clientLazy } from "@/lib/clientLazy";
+
+const Toaster = clientLazy(() =>
+  import("@/components/ui/Toaster").then((m) => ({ default: m.Toaster })),
+);
 
 /** What the public site runs without showing: the session, results of a connect, and toasts. */
 export default function LandingBackground() {

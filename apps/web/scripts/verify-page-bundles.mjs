@@ -41,14 +41,14 @@ const PAGES = [
   { page: "en/signup", maxScriptKB: 300 },
   // Authenticated app routes: keep settings panels lazy, card-kit heavy
   // renderers split, and heavy page deps off initial scripts.
-  { page: "en/c", maxScriptKB: 860, app: true },
-  { page: "en/settings/account", maxScriptKB: 680, app: true },
-  { page: "en/pins", maxScriptKB: 680, app: true },
-  { page: "en/workflows", maxScriptKB: 735, app: true },
-  { page: "en/briefings", maxScriptKB: 715, app: true },
-  { page: "en/integrations", maxScriptKB: 820, app: true },
-  { page: "en/todos", maxScriptKB: 865, app: true },
-  { page: "en/dashboard", maxScriptKB: 900, app: true },
+  { page: "en/c", maxScriptKB: 760, app: true, strictApp: true },
+  { page: "en/settings/account", maxScriptKB: 615, app: true, strictApp: true },
+  { page: "en/pins", maxScriptKB: 620, app: true, strictApp: true },
+  { page: "en/workflows", maxScriptKB: 675, app: true },
+  { page: "en/briefings", maxScriptKB: 650, app: true, strictApp: true },
+  { page: "en/integrations", maxScriptKB: 780, app: true },
+  { page: "en/todos", maxScriptKB: 820, app: true, strictApp: true },
+  { page: "en/dashboard", maxScriptKB: 885, app: true },
 ];
 
 /** Source-map paths that must never be in a landing page's eager scripts. */
@@ -78,6 +78,20 @@ const APP_FORBIDDEN_SOURCES = [
   { label: "katex", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?katex\// },
   { label: "ModelSelectorDevControls", pattern: /ModelSelectorDevControls/ },
   { label: "agentation", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?agentation\// },
+  { label: "@radix-ui/react-accordion", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?@radix-ui\/react-accordion\// },
+  { label: "@radix-ui/react-tooltip", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?@radix-ui\/react-tooltip\// },
+  { label: "@radix-ui/react-context-menu", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?@radix-ui\/react-context-menu\// },
+];
+
+/**
+ * Heavy page-specific packages that must stay off `/en/c` and `/en/settings/account`
+ * (still legitimately used by `/en/workflows` or `/en/integrations`).
+ */
+const CHAT_FORBIDDEN_SOURCES = [
+  { label: "cronstrue", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?cronstrue\// },
+  { label: "fuse.js", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?fuse\.js\// },
+  { label: "@radix-ui/react-dropdown-menu", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?@radix-ui\/react-dropdown-menu\// },
+  { label: "@radix-ui/react-avatar", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?@radix-ui\/react-avatar\// },
 ];
 
 /** Selectors that must never be in a landing page's render-blocking CSS. */
@@ -106,7 +120,7 @@ function fail(page, label, detail) {
   if (!failures.has(key)) failures.set(key, `${key} (${detail})`);
 }
 
-for (const { page, maxScriptKB, app } of PAGES) {
+for (const { page, maxScriptKB, app, strictApp } of PAGES) {
   const htmlPath = join(PRERENDER_DIR, `${page}.html`);
   if (!existsSync(htmlPath)) {
     fail(page, "no prerendered HTML", htmlPath);
@@ -130,7 +144,11 @@ for (const { page, maxScriptKB, app } of PAGES) {
   console.log(`[verify-page-bundles] /${page}: ${scriptKB} KB of JavaScript (limit ${maxScriptKB})`);
   if (scriptKB > maxScriptKB) fail(page, "too much JavaScript", `${scriptKB} KB, limit ${maxScriptKB} KB`);
 
-  const forbidden = app ? APP_FORBIDDEN_SOURCES : FORBIDDEN_SOURCES;
+  const forbidden = app
+    ? strictApp
+      ? [...APP_FORBIDDEN_SOURCES, ...CHAT_FORBIDDEN_SOURCES]
+      : APP_FORBIDDEN_SOURCES
+    : FORBIDDEN_SOURCES;
   for (const script of scripts) {
     for (const source of chunkSources(staticFile(script))) {
       for (const { label, pattern } of forbidden) {

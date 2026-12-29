@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { desktopApi } from "@/features/download/api/desktopApi";
 import type { DesktopRelease } from "@/features/download/types";
+import { useIdleReady } from "@/hooks/useIdleReady";
 import type {
   DesktopArch,
   DesktopOS,
@@ -224,6 +225,7 @@ function useLatestDesktopRelease(): {
   release: DesktopRelease | null;
   isLoading: boolean;
 } {
+  const idleReady = useIdleReady();
   const [release, setRelease] = useState<DesktopRelease | null>(
     () => readFreshCachedRelease() ?? null,
   );
@@ -232,6 +234,7 @@ function useLatestDesktopRelease(): {
   );
 
   useEffect(() => {
+    if (!idleReady) return;
     let active = true;
     void fetchLatestDesktopRelease()
       .then((value) => {
@@ -243,7 +246,7 @@ function useLatestDesktopRelease(): {
     return () => {
       active = false;
     };
-  }, []);
+  }, [idleReady]);
 
   return { release, isLoading };
 }

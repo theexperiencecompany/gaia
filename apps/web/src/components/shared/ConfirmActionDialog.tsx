@@ -6,8 +6,15 @@ import { fillVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { useLogout } from "@/features/auth/hooks/useLogout";
 import { chatApi } from "@/features/chat/api/chatApi";
-import { db } from "@/lib/db/chatDb";
-import { batchSyncConversations } from "@/services/syncService";
+
+async function clearDeviceChatStorage() {
+  const [{ db }, { batchSyncConversations }] = await Promise.all([
+    import("@/lib/db/chatDb"),
+    import("@/services/syncService"),
+  ]);
+  await db.clearAll();
+  await batchSyncConversations();
+}
 
 export type ConfirmAction = "logout" | "clear_chats" | null;
 //  | "delete_account"
@@ -59,9 +66,7 @@ export function ConfirmActionDialog({
             try {
               router.push("/c");
               await chatApi.deleteAllConversations();
-              await db.clearAll();
-              // Sync from API to get fresh state after clearing
-              await batchSyncConversations();
+              await clearDeviceChatStorage();
             } catch (error) {
               console.error("Error clearing chats:", error);
             }

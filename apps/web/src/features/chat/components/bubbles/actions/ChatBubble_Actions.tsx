@@ -8,10 +8,10 @@ import {
   ThumbsUpIcon,
 } from "@icons";
 import { replyQuote } from "@shared/conversation";
-import { useParams } from "next/navigation";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { chatApi } from "@/features/chat/api/chatApi";
 import { useTemporaryChatStore } from "@/features/chat/live/temporaryChat";
+import { useActiveChatRouteId } from "@/features/chat/utils/chatNavigation";
 import { copyWithFeedback } from "@/lib/clipboard";
 import { toast } from "@/lib/toast";
 import { syncSingleConversation } from "@/services/syncService";
@@ -36,7 +36,7 @@ export default function ChatBubble_Actions({
   onRetry,
   isRetrying = false,
 }: Readonly<ChatBubbleActionsProps>) {
-  const { id: convoIdParam } = useParams<{ id: string }>();
+  const convoIdParam = useActiveChatRouteId();
   // A temporary chat has no pins to keep, and nothing of it is rated.
   const isKept = useTemporaryChatStore((state) => state.chat === null);
   const canRate = isKept && messageRole === "assistant";

@@ -240,10 +240,14 @@ async function main() {
   await page.waitForTimeout(400);
 
   const reopenEventUrls = [];
+  const reopenRscUrls = [];
   const onEventReq = (req) => {
     const url = req.url();
     if (url.includes(`/api/v1/conversations/${conv1}/events`)) {
       reopenEventUrls.push(url.replace(/^https?:\/\/[^/]+/, ""));
+    }
+    if (url.includes("_rsc=")) {
+      reopenRscUrls.push(url.replace(/^https?:\/\/[^/]+/, ""));
     }
   };
   page.on("request", onEventReq);
@@ -264,6 +268,11 @@ async function main() {
   assert(
     resumedWithAfter,
     `Warm chat reopen uses SSE ?after=<head> cursor (observed: ${JSON.stringify(reopenEventUrls)})`,
+  );
+
+  assert(
+    reopenRscUrls.length === 0,
+    `Warm chat switch fires 0 Next.js _rsc requests (observed: ${JSON.stringify(reopenRscUrls)})`,
   );
 
   assert(

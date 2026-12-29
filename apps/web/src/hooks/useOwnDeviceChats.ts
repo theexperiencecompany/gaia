@@ -1,7 +1,5 @@
 import { useEffect } from "react";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
-import { db } from "@/lib/db/chatDb";
-import { batchSyncConversations } from "@/services/syncService";
 
 /** The account the chats saved in this browser belong to. */
 const CHATS_OWNER_KEY = "gaia_chats_owner";
@@ -9,11 +7,15 @@ const CHATS_OWNER_KEY = "gaia_chats_owner";
 async function claimDeviceChats(userId: string): Promise<void> {
   const owner = localStorage.getItem(CHATS_OWNER_KEY);
   if (owner === userId) return;
-  if (owner !== null) await db.clearAll();
+  if (owner !== null) {
+    const { db } = await import("@/lib/db/chatDb");
+    await db.clearAll();
+  }
   // Only once they are gone, so a clear cut short is tried again on the next load.
   localStorage.setItem(CHATS_OWNER_KEY, userId);
   if (owner === null) return;
   // The list sync may have stored this account's chats before the clear.
+  const { batchSyncConversations } = await import("@/services/syncService");
   await batchSyncConversations({ background: true });
 }
 

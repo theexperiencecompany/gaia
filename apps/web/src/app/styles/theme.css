@@ -59,8 +59,6 @@
   /* Animations */
   --animate-shine: shine 1s linear infinite;
   --animate-shine-border: shine-border var(--duration, 14s) infinite linear;
-  --animate-accordion-down: accordion-down 0.2s ease-out;
-  --animate-accordion-up: accordion-up 0.2s ease-out;
   --animate-shimmer: shimmer 2s linear infinite;
   --animate-icon-sway: icon-sway 3.2s ease-in-out infinite;
   --animate-scale-in: scale-in 0.4s ease-out forwards;

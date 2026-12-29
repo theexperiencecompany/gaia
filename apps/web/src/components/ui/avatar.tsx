@@ -1,48 +1,85 @@
 "use client";
 
-import * as AvatarPrimitive from "@radix-ui/react-avatar";
-import type * as React from "react";
+import Image from "next/image";
+import * as React from "react";
 
 import { cn } from "@/lib/utils";
 
-function Avatar({
-  className,
-  ...props
-}: React.ComponentProps<typeof AvatarPrimitive.Root>) {
+const AvatarStatusContext = React.createContext<{
+  loaded: boolean;
+  setLoaded: (loaded: boolean) => void;
+}>({
+  loaded: false,
+  setLoaded: () => undefined,
+});
+
+function Avatar({ className, ...props }: React.ComponentProps<"span">) {
+  const [loaded, setLoaded] = React.useState(false);
+  const value = React.useMemo(() => ({ loaded, setLoaded }), [loaded]);
   return (
-    <AvatarPrimitive.Root
-      data-slot="avatar"
-      className={cn(
-        "relative flex size-8 shrink-0 overflow-hidden rounded-full",
-        className,
-      )}
-      {...props}
-    />
+    <AvatarStatusContext.Provider value={value}>
+      <span
+        data-slot="avatar"
+        className={cn(
+          "relative flex size-8 shrink-0 overflow-hidden rounded-full",
+          className,
+        )}
+        {...props}
+      />
+    </AvatarStatusContext.Provider>
   );
+}
+
+interface AvatarImageProps {
+  src?: string | undefined;
+  alt?: string | undefined;
+  className?: string | undefined;
+  onLoad?: React.ReactEventHandler<HTMLImageElement> | undefined;
+  onError?: React.ReactEventHandler<HTMLImageElement> | undefined;
 }
 
 function AvatarImage({
   className,
-  ...props
-}: React.ComponentProps<typeof AvatarPrimitive.Image>) {
+  src,
+  alt = "",
+  onLoad,
+  onError,
+}: AvatarImageProps) {
+  const { setLoaded } = React.useContext(AvatarStatusContext);
+  const [erroredSrc, setErroredSrc] = React.useState<string | null>(null);
+
+  if (!src || erroredSrc === src) return null;
+
   return (
-    <AvatarPrimitive.Image
+    <Image
       data-slot="avatar-image"
-      className={cn("aspect-square size-full", className)}
-      {...props}
+      src={src}
+      alt={alt}
+      fill
+      unoptimized
+      sizes="40px"
+      onLoad={(e) => {
+        setLoaded(true);
+        onLoad?.(e);
+      }}
+      onError={(e) => {
+        setLoaded(false);
+        setErroredSrc(src);
+        onError?.(e);
+      }}
+      className={cn("aspect-square size-full object-cover", className)}
     />
   );
 }
 
-function AvatarFallback({
-  className,
-  ...props
-}: React.ComponentProps<typeof AvatarPrimitive.Fallback>) {
+function AvatarFallback({ className, ...props }: React.ComponentProps<"span">) {
+  const { loaded } = React.useContext(AvatarStatusContext);
+  if (loaded) return null;
   return (
-    <AvatarPrimitive.Fallback
+    <span
       data-slot="avatar-fallback"
       className={cn(
-        "bg-muted flex size-full items-center justify-center rounded-full",
+        "bg-tint flex size-full items-center justify-center rounded-full",
         className,
       )}
       {...props}

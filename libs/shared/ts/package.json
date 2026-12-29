@@ -20,6 +20,8 @@
     "./chat": "./src/chat/index.ts",
     "./chat/fixtures": "./src/chat/fixtures.ts",
     "./conversation": "./src/conversation/index.ts",
+    "./conversation/list": "./src/conversation/list.ts",
+    "./conversation/list.types": "./src/conversation/list.types.ts",
     "./conversation/live": "./src/conversation/live.ts",
     "./conversation/testing": "./src/conversation/testing.ts",
     "./constants/*": "./src/constants/*.ts",

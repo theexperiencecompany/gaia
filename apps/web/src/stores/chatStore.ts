@@ -1,18 +1,19 @@
 import {
-  type ConversationListState,
   conversationListSlice,
   selectConversationArtifacts,
-} from "@shared/conversation/live";
+} from "@shared/conversation/list";
+import type { ConversationListState } from "@shared/conversation/list.types";
 import { useEffect } from "react";
 import { create } from "zustand";
 import type { IConversation } from "@/lib/db/chatDb";
-import { db, dbEventEmitter } from "@/lib/db/chatDb";
 import type {
   ReplyToMessageData,
   SelectedCalendarEventData,
 } from "@/stores/composerStore.types";
 import type { WorkflowData } from "@/types/features/workflowTypes";
 import type { FileData } from "@/types/shared/fileTypes";
+
+const loadChatDb = () => import("@/lib/db/chatDb");
 
 // Optimistic message for new conversations (before conversation ID is assigned)
 // These are stored in Zustand only to avoid IndexedDB pollution if not cleared properly
@@ -81,6 +82,7 @@ const startHydration = async () => {
   hydrationStarted = true;
 
   try {
+    const { db } = await loadChatDb();
     const conversations = await db.getAllConversations();
 
     useChatStore.getState().setConversations(conversations);
@@ -113,36 +115,30 @@ if (typeof window !== "undefined") {
 export const useConversationArtifacts = (conversationId: string) =>
   useChatStore(selectConversationArtifacts(conversationId));
 
-// Event-driven synchronization with IndexedDB
-// Hydration happens at module load (above), this just sets up event listeners
-export const useChatStoreSync = () => {
-  useEffect(() => {
-    // Event handlers for real-time updates from IndexedDB
+function subscribeToChatDb(): () => void {
+  const handleConversationAdded = (conversation: IConversation) => {
+    useChatStore.getState().upsertConversations([conversation]);
+  };
+  const handleConversationUpdated = (conversation: IConversation) => {
+    useChatStore.getState().upsertConversations([conversation]);
+  };
+  const handleConversationsUpsertedBulk = (conversations: IConversation[]) => {
+    useChatStore.getState().upsertConversations(conversations);
+  };
+  const handleConversationDeleted = (conversationId: string) => {
+    useChatStore.getState().removeConversation(conversationId);
+  };
+  const handleConversationsDeletedBulk = (conversationIds: string[]) => {
+    for (const id of conversationIds) {
+      useChatStore.getState().removeConversation(id);
+    }
+  };
 
-    const handleConversationAdded = (conversation: IConversation) => {
-      useChatStore.getState().upsertConversations([conversation]);
-    };
+  let active = true;
+  let detach: (() => void) | undefined;
 
-    const handleConversationUpdated = (conversation: IConversation) => {
-      useChatStore.getState().upsertConversations([conversation]);
-    };
-
-    const handleConversationsUpsertedBulk = (
-      conversations: IConversation[],
-    ) => {
-      useChatStore.getState().upsertConversations(conversations);
-    };
-
-    const handleConversationDeleted = (conversationId: string) => {
-      useChatStore.getState().removeConversation(conversationId);
-    };
-
-    const handleConversationsDeletedBulk = (conversationIds: string[]) => {
-      conversationIds.forEach((id) => {
-        useChatStore.getState().removeConversation(id);
-      });
-    };
-
+  void loadChatDb().then(({ dbEventEmitter }) => {
+    if (!active) return;
     dbEventEmitter.on("conversationAdded", handleConversationAdded);
     dbEventEmitter.on("conversationUpdated", handleConversationUpdated);
     dbEventEmitter.on("conversationDeleted", handleConversationDeleted);
@@ -155,7 +151,7 @@ export const useChatStoreSync = () => {
       handleConversationsDeletedBulk,
     );
 
-    return () => {
+    detach = () => {
       dbEventEmitter.off("conversationAdded", handleConversationAdded);
       dbEventEmitter.off("conversationUpdated", handleConversationUpdated);
       dbEventEmitter.off("conversationDeleted", handleConversationDeleted);
@@ -168,5 +164,16 @@ export const useChatStoreSync = () => {
         handleConversationsDeletedBulk,
       );
     };
-  }, []);
+  });
+
+  return () => {
+    active = false;
+    detach?.();
+  };
+}
+
+// Event-driven synchronization with IndexedDB
+// Hydration happens at module load (above), this just sets up event listeners
+export const useChatStoreSync = () => {
+  useEffect(() => subscribeToChatDb(), []);
 };

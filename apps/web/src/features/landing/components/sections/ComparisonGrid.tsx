@@ -4,7 +4,6 @@ import { Tooltip } from "@heroui/react";
 import { ArrowRight02Icon, Cancel01Icon, Tick02Icon } from "@icons";
 import Image from "next/image";
 import { SiteLink } from "@/components/seo/SiteLink";
-import { getImageDimensions } from "@/lib/imageDimensions";
 
 import LargeHeader from "../shared/LargeHeader";
 
@@ -179,15 +178,13 @@ function BrandLogo({
   alt: string;
 }>) {
   if (competitor.logo.type === "image") {
-    const { width, height } = getImageDimensions(competitor.logo.src);
-
     return (
       <div className="relative h-7 w-7 overflow-hidden rounded-md">
         <Image
           src={competitor.logo.src}
           alt={alt}
-          width={width}
-          height={height}
+          width={28}
+          height={28}
           className="absolute inset-0 h-full w-full object-contain p-0.5"
           sizes="28px"
           unoptimized
