@@ -88,6 +88,9 @@ concurrency:
   queue: max
 
 env:
+  # git gives up on a download that stalls for 20 s, so checkout's own retry runs.
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "20"
   # Public origin whose /health (and /bots/<name>/health) the deploy checks.
   PROD_ORIGIN: https://api.heygaia.io
   # Public web origin the post-deploy smoke reads pages from (the Cloudflare Worker).

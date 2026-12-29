@@ -16,6 +16,7 @@ from livekit.agents import (
     CloseReason,
     ErrorEvent,
     JobContext,
+    JobExecutorType,
     JobProcess,
     MetricsCollectedEvent,
     RoomInputOptions,
@@ -23,10 +24,10 @@ from livekit.agents import (
     UserStateChangedEvent,
     WorkerOptions,
     cli,
+    inference,
     metrics,
 )
-from livekit.plugins import deepgram, elevenlabs, noise_cancellation, silero
-from livekit.plugins.turn_detector.multilingual import MultilingualModel
+from livekit.plugins import deepgram, elevenlabs, noise_cancellation
 
 from shared.py.analytics import PostHogAnalytics, UserId
 from shared.py.analytics.catalog.voice import VoiceSessionEnded, VoiceSessionStarted
@@ -39,8 +40,8 @@ from src.config import bootstrap_settings, get_settings
 from src.constants import (
     MIN_ENDPOINTING_DELAY_S,
     PROMETHEUS_METRICS_PORT,
-    PROMETHEUS_MULTIPROC_DIR,
     VOICE_SESSION_ANALYTICS,
+    WARM_JOB_THREADS,
     LogTag,
 )
 from src.conversation import VoiceConversation, VoiceTurnAgent
@@ -57,35 +58,23 @@ os.environ.setdefault("GAIA_SERVICE_NAME", "voice-agent-worker")
 configure_file_logging(Path(__file__).parent.parent / "logs")
 
 
-# evlog-map-disable-next-line wide-event -- sync per-fork bootstrap; no event loop for a boundary
+# evlog-map-disable-next-line wide-event -- sync per-job bootstrap; no event loop for a boundary
 def prewarm(proc: JobProcess) -> None:
-    """
-    Run once per JobProcess at startup — before any room is assigned.
-
-    LiveKit uses forkserver on Linux: each JobProcess is a fresh interpreter.
-    Bootstrapping settings here guarantees exactly one Infisical network call per
-    process, not one per room. VAD is also loaded here so room-join latency is
-    not affected by model I/O. MultilingualModel is created per-room in entrypoint()
-    because its constructor requires a job context.
-    """
+    """Prepare one job's thread before a room is assigned to it, so joining a room loads nothing."""
     t0 = time.monotonic()
 
     settings = bootstrap_settings()
     proc.userdata["settings"] = settings
     settings_ms = ms_since(t0)
 
-    # One PostHog client per JobProcess, for the same reason settings live here:
-    # LiveKit forks a fresh interpreter per process, and a per-room client would
-    # spawn a consumer thread per call. No-ops when the project token is absent.
+    # One PostHog client per job, shut down with it. No-ops when the project token is absent.
     proc.userdata["analytics"] = PostHogAnalytics()
     create_voice_session_series()
 
     t_vad = time.monotonic()
-    proc.userdata["vad"] = silero.VAD.load()
+    proc.userdata["vad"] = inference.VAD()
     vad_ms = ms_since(t_vad)
 
-    # MultilingualModel cannot be instantiated here — its __init__ calls
-    # get_job_context().inference_executor which only exists inside entrypoint().
     log.info(
         f"{LogTag.AGENT} prewarm done",
         phase="prewarm_done",
@@ -291,8 +280,7 @@ def _register_session_logging(
                     tokens_used=summary.llm_prompt_tokens + summary.llm_completion_tokens,
                 ),
             )
-        # One job per process, and LiveKit exits it through multiprocessing,
-        # which skips atexit: without this the queued batch is dropped.
+        # The client is this job's own: it sends its queued batch and stops its thread here.
         await asyncio.to_thread(analytics.shutdown)
 
     ctx.add_shutdown_callback(log_session_end)
@@ -481,7 +469,9 @@ async def entrypoint(ctx: JobContext) -> None:
         session: AgentSession[None] = AgentSession(
             stt=deepgram.STT(model="nova-3", language="multi"),
             tts=tts,
-            turn_detection=MultilingualModel(),
+            # LiveKit's hosted model: the local one held 400 MB. When it can't be reached,
+            # a turn ends on silence alone (MIN_ENDPOINTING_DELAY_S).
+            turn_detection=inference.TurnDetector(version="v1", local_fallback=False),
             vad=ctx.proc.userdata["vad"],
             min_endpointing_delay=MIN_ENDPOINTING_DELAY_S,
             use_tts_aligned_transcript=True,
@@ -576,7 +566,7 @@ async def entrypoint(ctx: JobContext) -> None:
 
 
 def _run_worker_cli() -> None:
-    """Hand control to LiveKit's CLI, which owns the start/dev/download-files commands."""
+    """Hand control to LiveKit's CLI, which owns the start and dev commands."""
     cli.run_app(
         WorkerOptions(
             entrypoint_fnc=entrypoint,
@@ -584,34 +574,20 @@ def _run_worker_cli() -> None:
             # Named → explicit dispatch only: the worker joins just the rooms
             # its API minted for this name, never another environment's.
             agent_name=voice_agent_name(get_settings().ENV),
+            # A thread per call: a process per call held about 200 MB each, four of them idle.
+            job_executor_type=JobExecutorType.THREAD,
+            num_idle_processes=WARM_JOB_THREADS,
             # Worker metrics (lk_agents_active_job_count, lk_agents_worker_load,
-            # ...) at :{port}/metrics for the Prometheus scrape job. The
-            # multiproc dir aggregates metrics from forked job processes.
+            # ...) at :{port}/metrics for the Prometheus scrape job.
             prometheus_port=PROMETHEUS_METRICS_PORT,
-            prometheus_multiproc_dir=PROMETHEUS_MULTIPROC_DIR,
         )
     )
 
 
 def start_worker() -> None:
-    """Start the voice agent worker.
-
-    Injects Infisical secrets once in the host process before LiveKit's
-    forkserver is initialised so every JobProcess inherits them.
-    """
+    """Start the voice agent worker, with the Infisical secrets in its environment."""
     inject_infisical_secrets()
     _run_worker_cli()
 
 
-def download_files() -> None:
-    """Pre-download plugin model files (turn detector, etc.) into the local cache.
-
-    Required before the worker can run turn detection: the MultilingualModel loads
-    with local_files_only=True at inference time and never fetches at runtime.
-    No secrets needed — this only fetches public model files — so Infisical is not
-    injected, which lets it run at Docker-build time.
-    """
-    _run_worker_cli()
-
-
-__all__ = ["prewarm", "entrypoint", "start_worker", "download_files"]
+__all__ = ["prewarm", "entrypoint", "start_worker"]
