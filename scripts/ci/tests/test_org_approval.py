@@ -414,3 +414,35 @@ def test_rebased_gitea_mq_batch_resolves_admin_approved_pr_and_rejects_unapprove
         unapproved_gh.close()
     assert denied.returncode == 1, denied.stdout + denied.stderr
     assert "#3100" in denied.stdout
+
+    # Multi-PR batch: an unrelated squashed commit carrying (#3102) on another file must not
+    # shadow PR #3100's approval for app.py.
+    (repo / "other.py").write_text("x = 1\n")
+    _git(repo, "add", "other.py")
+    _git(repo, "commit", "-qm", "fix(voice): unrelated squashed pr (#3102)")
+    multi_gh = _MockGitHub(
+        {},
+        {3100: [_comment("founder", "/approve-ignores")], 3102: []},
+        frozenset({"founder"}),
+        queued_prs=[
+            *queued,
+            {
+                "number": 3102,
+                "title": "fix(voice): unrelated squashed pr",
+                "files": ["other.py"],
+                "commits": ["fix(voice): unrelated squashed pr"],
+            },
+        ],
+    )
+    try:
+        multi_ok = subprocess.run(
+            [sys.executable, str(SCRIPT), "growth", "--base", "master", "--root", str(repo)],
+            env={**base_env, "GITHUB_API_URL": multi_gh.url},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    finally:
+        multi_gh.close()
+    assert multi_ok.returncode == 0, multi_ok.stdout + multi_ok.stderr
+    assert "org member(s): founder" in multi_ok.stdout
