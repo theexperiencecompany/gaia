@@ -1,6 +1,7 @@
 """ARQ worker settings configuration."""
 
 from collections.abc import Callable, Coroutine
+import os
 import socket
 from typing import Any, ClassVar
 
@@ -8,6 +9,7 @@ from arq.cron import CronJob
 from arq.worker import Function
 
 from app.config.arq_redis import arq_redis_settings
+from app.config.deployment import DeploymentKind
 from app.config.settings import settings
 
 #: The cap on one job, enforced by the task envelope (app.workers.task_envelope)
@@ -18,6 +20,18 @@ WORKER_JOB_TIMEOUT_SECONDS = 1800  # 30 minutes
 #: timeout, which reads as a clean cancel; the grace lets the envelope's deadline
 #: fire first and the task's cancel cleanup finish, so ARQ's is only a backstop.
 ARQ_BACKSTOP_GRACE_SECONDS = 60
+#: Idle Redis poll interval: 0.5s in production/sim for responsiveness, 2.0s in
+#: interactive local dev so 4 in-process queue workers don't wake 8 times/sec idle.
+DEV_POLL_DELAY_SECONDS = 2.0
+DEFAULT_POLL_DELAY_SECONDS = 0.5
+
+
+def worker_poll_delay() -> float:
+    """Return the ARQ poll delay: relaxed in interactive local dev, snappy in prod and sim."""
+    if settings.deployment.kind is DeploymentKind.DEVELOPMENT and not os.getenv("GAIA_SIM_MODE"):
+        return DEV_POLL_DELAY_SECONDS
+    return DEFAULT_POLL_DELAY_SECONDS
+
 
 #: What a worker registers: an arq Function, or a task wrapped by arq_task.
 WorkerFunction = Function | Callable[..., Coroutine[Any, Any, str]]
@@ -41,6 +55,7 @@ class WorkerSettings:
     # queue grows unbounded. PER PROCESS: scale via ARQ_MAX_JOBS, not more workers.
     max_jobs = settings.ARQ_MAX_JOBS
     job_timeout = WORKER_JOB_TIMEOUT_SECONDS + ARQ_BACKSTOP_GRACE_SECONDS
+    poll_delay = worker_poll_delay()
     keep_result = 0  # Don't keep results in Redis
     log_results = True
     health_check_interval = 30  # seconds

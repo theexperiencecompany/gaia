@@ -3,7 +3,6 @@
 import { Badge, Popover, Tabs, Tooltip } from "@heroui/react";
 import { NotificationIcon } from "@icons";
 import { formatDay } from "@shared/utils";
-import dynamic from "next/dynamic";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { overlayVariants } from "@/components/shared/controlVariants";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -14,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import { useNotifications } from "@/features/notification/hooks/useNotifications";
 import { track } from "@/lib/analytics";
+import { clientLazy } from "@/lib/clientLazy";
 import { whenIdle } from "@/lib/idle";
 import { NotificationStatus } from "../../../types/features/notificationTypes";
 import { NotificationConnectBanner } from "./NotificationConnectBanner";
@@ -25,13 +25,13 @@ interface NotificationCenterProps {
 
 // The bell sits in every page header; its cards (markdown, whole briefings) load once the page is idle.
 const loadCard = () =>
-  import("@shared/cards/NotificationCard").then(
-    (module) => module.NotificationCard,
-  );
-const NotificationCard = dynamic(loadCard, {
-  ssr: false,
-  loading: () => <Skeleton className="h-20 w-full rounded-2xl" />,
-});
+  import("@shared/cards/NotificationCard").then((module) => ({
+    default: module.NotificationCard,
+  }));
+const NotificationCard = clientLazy(
+  loadCard,
+  <Skeleton className="h-20 w-full rounded-2xl" />,
+);
 
 const PANEL_TABS = tabsVariants({
   variant: "solid",
@@ -47,7 +47,8 @@ export function NotificationCenter({
   const [isMarkingAllRead, setIsMarkingAllRead] = useState(false);
 
   useEffect(() => {
-    whenIdle(loadCard, { timeoutMs: 10_000, fallbackDelayMs: 4_000 });
+    if (process.env.NODE_ENV === "development") return;
+    return whenIdle(loadCard, { timeoutMs: 10_000, fallbackDelayMs: 4_000 });
   }, []);
 
   const notificationOptions = useMemo(

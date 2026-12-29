@@ -1,9 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { usePathname, useRouter } from "next/navigation";
-import { createElement, useCallback, useEffect, useRef } from "react";
+import { useRouter } from "next/navigation";
+import { createElement, useCallback, useEffect } from "react";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
-import { MarkdownRenderer } from "@/features/chat";
 import { notificationKeys } from "@/features/notification/api/queryKeys";
+import { clientLazy } from "@/lib/clientLazy";
 import { toast } from "@/lib/toast";
 import { isSafeInternalPath } from "@/lib/url-safety";
 import { wsManager } from "@/lib/websocket/WebSocketManager";
@@ -16,6 +16,10 @@ import {
   ActionType,
   NotificationType,
 } from "@/types/features/notificationTypes";
+
+const ToastMarkdown = clientLazy(
+  () => import("@/features/chat/components/interface/MarkdownRenderer"),
+);
 
 /** Every notification push the server sends; each one means the list changed. */
 const NOTIFICATION_EVENTS = [
@@ -81,7 +85,7 @@ function showDeliveredToast(notification: NotificationView, router: AppRouter) {
   toastFn(notification.content.title, {
     // The body is markdown, as the notification card renders it: links, lists, emphasis.
     description: notification.content.body
-      ? createElement(MarkdownRenderer, {
+      ? createElement(ToastMarkdown, {
           content: notification.content.body,
           className: "text-sm",
           hideCodeToolbar: true,
@@ -122,12 +126,6 @@ export function useNotificationWebSocket() {
   const isAuthenticated = !!user?.email;
   const queryClient = useQueryClient();
   const router = useRouter();
-  const pathname = usePathname();
-  // Ref keeps handleMessage stable so the ws listener isn't re-registered.
-  const pathnameRef = useRef(pathname);
-  useEffect(() => {
-    pathnameRef.current = pathname;
-  });
 
   const handleMessage = useCallback(
     (msg: unknown) => {
@@ -136,7 +134,8 @@ export function useNotificationWebSocket() {
       void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
       if (message.type === "notification.delivered" && message.notification) {
         const isOnboarding =
-          pathnameRef.current?.includes("/onboarding") ?? false;
+          typeof window !== "undefined" &&
+          window.location.pathname.includes("/onboarding");
         handleDeliveredNotification(message.notification, router, isOnboarding);
       }
     },

@@ -1,34 +1,99 @@
 "use client";
 
 import type React from "react";
-
-import AccountSettings from "@/features/settings/components/AccountSettings";
-import { BriefingsSettings } from "@/features/settings/components/BriefingsSettings";
-import BrowserSettings from "@/features/settings/components/BrowserSettings";
-import { ComposioSetupSettings } from "@/features/settings/components/ComposioSetupSettings";
-import ConnectedAppsSettings from "@/features/settings/components/ConnectedAppsSettings";
-import DesktopSettings from "@/features/settings/components/DesktopSettings";
-import DevicesSettings from "@/features/settings/components/DevicesSettings";
-import ExperimentalFeaturesSettings from "@/features/settings/components/ExperimentalFeaturesSettings";
-import { IntegrationInstructionsSettings } from "@/features/settings/components/IntegrationInstructionsSettings";
-import LinkedAccountsSettings from "@/features/settings/components/LinkedAccountsSettings";
-import { MascotSettings } from "@/features/settings/components/MascotSettings";
-import { MembersSettings } from "@/features/settings/components/MembersSettings";
-import MemorySettings from "@/features/settings/components/MemorySettings";
-import MobileSettings from "@/features/settings/components/MobileSettings";
-import NotificationSettings from "@/features/settings/components/NotificationSettings";
-import { PostmarksSettings } from "@/features/settings/components/PostmarksSettings";
-import PreferencesSettings from "@/features/settings/components/PreferencesSettings";
-import ProfileCardSettings from "@/features/settings/components/ProfileCardSettings";
-import { ProvidersSettings } from "@/features/settings/components/ProvidersSettings";
 import type { ModalAction } from "@/features/settings/components/SettingsMenu";
-import SkillsSettings from "@/features/settings/components/SkillsSettings";
-import { SubscriptionSettings } from "@/features/settings/components/SubscriptionSettings";
-import UsageSettings from "@/features/settings/components/UsageSettings";
-import VoiceSettings from "@/features/settings/components/VoiceSettings";
+import { clientLazy } from "@/lib/clientLazy";
 import type { SettingsSection } from "./sectionKeys";
 
 type SetModalAction = React.Dispatch<React.SetStateAction<ModalAction | null>>;
+
+// Lazy-load each settings panel via `clientLazy` so visiting one tab only
+// loads and compiles that section instead of all 23.
+const AccountSettings = clientLazy(
+  () => import("@/features/settings/components/AccountSettings"),
+);
+const BriefingsSettings = clientLazy(() =>
+  import("@/features/settings/components/BriefingsSettings").then((m) => ({
+    default: m.BriefingsSettings,
+  })),
+);
+const BrowserSettings = clientLazy(
+  () => import("@/features/settings/components/BrowserSettings"),
+);
+const ComposioSetupSettings = clientLazy(() =>
+  import("@/features/settings/components/ComposioSetupSettings").then((m) => ({
+    default: m.ComposioSetupSettings,
+  })),
+);
+const ConnectedAppsSettings = clientLazy(
+  () => import("@/features/settings/components/ConnectedAppsSettings"),
+);
+const DesktopSettings = clientLazy(
+  () => import("@/features/settings/components/DesktopSettings"),
+);
+const DevicesSettings = clientLazy(
+  () => import("@/features/settings/components/DevicesSettings"),
+);
+const ExperimentalFeaturesSettings = clientLazy(
+  () => import("@/features/settings/components/ExperimentalFeaturesSettings"),
+);
+const IntegrationInstructionsSettings = clientLazy(() =>
+  import("@/features/settings/components/IntegrationInstructionsSettings").then(
+    (m) => ({ default: m.IntegrationInstructionsSettings }),
+  ),
+);
+const LinkedAccountsSettings = clientLazy(
+  () => import("@/features/settings/components/LinkedAccountsSettings"),
+);
+const MascotSettings = clientLazy(() =>
+  import("@/features/settings/components/MascotSettings").then((m) => ({
+    default: m.MascotSettings,
+  })),
+);
+const MembersSettings = clientLazy(() =>
+  import("@/features/settings/components/MembersSettings").then((m) => ({
+    default: m.MembersSettings,
+  })),
+);
+const MemorySettings = clientLazy(
+  () => import("@/features/settings/components/MemorySettings"),
+);
+const MobileSettings = clientLazy(
+  () => import("@/features/settings/components/MobileSettings"),
+);
+const NotificationSettings = clientLazy(
+  () => import("@/features/settings/components/NotificationSettings"),
+);
+const PostmarksSettings = clientLazy(() =>
+  import("@/features/settings/components/PostmarksSettings").then((m) => ({
+    default: m.PostmarksSettings,
+  })),
+);
+const PreferencesSettings = clientLazy(
+  () => import("@/features/settings/components/PreferencesSettings"),
+);
+const ProfileCardSettings = clientLazy(
+  () => import("@/features/settings/components/ProfileCardSettings"),
+);
+const ProvidersSettings = clientLazy(() =>
+  import("@/features/settings/components/ProvidersSettings").then((m) => ({
+    default: m.ProvidersSettings,
+  })),
+);
+const SkillsSettings = clientLazy(
+  () => import("@/features/settings/components/SkillsSettings"),
+);
+const SubscriptionSettings = clientLazy(() =>
+  import("@/features/settings/components/SubscriptionSettings").then((m) => ({
+    default: m.SubscriptionSettings,
+  })),
+);
+const UsageSettings = clientLazy(
+  () => import("@/features/settings/components/UsageSettings"),
+);
+const VoiceSettings = clientLazy(
+  () => import("@/features/settings/components/VoiceSettings"),
+);
 
 interface SectionComponentProps {
   readonly section: SettingsSection;

@@ -4,7 +4,10 @@ import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client
 import { type ReactNode, useState } from "react";
 import { CURRENT_USER_QUERY_KEY } from "@/features/auth/hooks/useCurrentUser";
 import { getQueryClient } from "@/lib/queryClient";
-import { createIDBPersister } from "./queryPersister";
+import {
+  createIDBPersister,
+  DEFAULT_PERSIST_THROTTLE_MS,
+} from "./queryPersister";
 
 /**
  * How long a persisted `["current-user"]` entry may be replayed on reload. It
@@ -31,7 +34,9 @@ export default function QueryProvider({
   // Setup indexedDB for storage of cached queries. Created once so the
   // persister's disabled latch survives re-renders — a fresh persister per
   // render would reset it and retry IndexedDB after the first failure.
-  const [persister] = useState(() => createIDBPersister());
+  const [persister] = useState(() =>
+    createIDBPersister("reactQuery", DEFAULT_PERSIST_THROTTLE_MS),
+  );
 
   return (
     <PersistQueryClientProvider

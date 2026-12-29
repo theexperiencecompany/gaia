@@ -6,7 +6,13 @@
  * so a reader fed by a polling interval stays stale and fails here. Fidelity:
  * events are dispatched from script in jsdom, not by a real browser.
  */
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SlashCommandMatch } from "@/features/chat/hooks/useSlashCommands";
@@ -150,7 +156,8 @@ describe("composer slash-command dropdown open state", () => {
 
   // The textarea's own Escape goes to useComposerSubmit (HeroUI's textarea stops
   // propagation); the chip's window listener covers focus in the dropdown or elsewhere.
-  it("keeps the selected tool on the Escape that closes the dropdown, and removes it on the next one", () => {
+  it("keeps the selected tool on the Escape that closes the dropdown, and removes it on the next one", async () => {
+    vi.useRealTimers();
     act(() => {
       useComposerStore.getState().setSelectedTool("web_search", "search");
     });
@@ -158,9 +165,12 @@ describe("composer slash-command dropdown open state", () => {
     expect(screen.queryByText("Web Search")).not.toBeNull();
 
     fireEvent.change(textarea, { target: { value: "/" } });
-    const dropdown = document.querySelector(".slash-command-dropdown");
-    expect(dropdown).not.toBeNull();
-    fireEvent.keyDown(dropdown as Element, { key: "Escape" });
+    const dropdown = await waitFor(() => {
+      const el = document.querySelector(".slash-command-dropdown");
+      expect(el).not.toBeNull();
+      return el as Element;
+    });
+    fireEvent.keyDown(dropdown, { key: "Escape" });
     expect(toolsButton()?.getAttribute("aria-pressed")).toBe("false");
     expect(useComposerStore.getState().selectedTool).toBe("web_search");
 

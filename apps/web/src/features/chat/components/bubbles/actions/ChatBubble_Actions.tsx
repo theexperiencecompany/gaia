@@ -15,7 +15,7 @@ import { useTemporaryChatStore } from "@/features/chat/live/temporaryChat";
 import { copyWithFeedback } from "@/lib/clipboard";
 import { toast } from "@/lib/toast";
 import { syncSingleConversation } from "@/services/syncService";
-import { useReplyToMessage } from "@/stores/composerStore";
+import { useComposerStore } from "@/stores/composerStore";
 
 interface ChatBubbleActionsProps {
   loading: boolean;
@@ -37,13 +37,16 @@ export default function ChatBubble_Actions({
   isRetrying = false,
 }: Readonly<ChatBubbleActionsProps>) {
   const { id: convoIdParam } = useParams<{ id: string }>();
-  const { setReplyToMessage } = useReplyToMessage();
   // A temporary chat has no pins to keep, and nothing of it is rated.
   const isKept = useTemporaryChatStore((state) => state.chat === null);
   const canRate = isKept && messageRole === "assistant";
 
   const handleReply = () => {
-    setReplyToMessage(replyQuote({ id: message_id, text, role: messageRole }));
+    useComposerStore
+      .getState()
+      .setReplyToMessage(
+        replyQuote({ id: message_id, text, role: messageRole }),
+      );
   };
 
   const copyToClipboard = async () => {

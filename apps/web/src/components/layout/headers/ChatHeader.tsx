@@ -2,7 +2,6 @@
 
 import { Kbd } from "@heroui/react";
 import { BubbleChatAddIcon, PinIcon, SearchIcon } from "@icons";
-import ModelSelectorDevControls from "@/components/layout/headers/ModelSelectorDevControls";
 import {
   SidebarHeaderButton,
   SidebarHeaderLink,
@@ -12,6 +11,16 @@ import { prepareNewChat } from "@/features/chat/utils/newChatNavigation";
 import { NotificationCenter } from "@/features/notification/components/NotificationCenter";
 import { TodoChatBackLink } from "@/features/todo/components/TodoChatBackLink";
 import { usePlatform } from "@/hooks/ui/usePlatform";
+import { clientLazy } from "@/lib/clientLazy";
+
+// Dev-only model picker: gated on NODE_ENV so production builds tree-shake it
+// (along with DEV_MODEL_OPTIONS and HeroUI Select/ListBox) out of ChatHeader.
+const ModelSelectorDevControls =
+  process.env.NODE_ENV === "development"
+    ? clientLazy(
+        () => import("@/components/layout/headers/ModelSelectorDevControls"),
+      )
+    : null;
 
 function preloadCommandMenu() {
   void import("@/features/search/components/CommandMenu");
@@ -40,7 +49,7 @@ export default function ChatHeader() {
       </div>
       <div className="relative ml-auto flex items-center">
         <TemporaryChatControls />
-        <ModelSelectorDevControls />
+        {ModelSelectorDevControls ? <ModelSelectorDevControls /> : null}
         <SidebarHeaderButton
           onPress={handleSearchClick}
           onHoverStart={preloadCommandMenu}

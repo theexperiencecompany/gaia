@@ -11,10 +11,10 @@ interface ProMonthlyPlan {
 }
 
 /** The Pro monthly row every "per month" and "per day" price is quoted from. */
-export function useProMonthlyPlan(): ProMonthlyPlan {
-  const { plans, plansLoading } = usePricing();
+export function useProMonthlyPlan(enabled = true): ProMonthlyPlan {
+  const { plans, plansLoading } = usePricing([], { fetchPlans: enabled });
   return {
     plan: plans.find((p) => isProPlan(p) && p.duration === "monthly"),
-    isLoading: plansLoading,
+    isLoading: enabled && plansLoading,
   };
 }

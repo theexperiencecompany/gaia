@@ -26,8 +26,8 @@ vi.mock("@/lib/api/typed", () => ({
   },
 }));
 
+import type { BriefCard } from "@shared/cards/brief";
 import { NotificationCard } from "@shared/cards/NotificationCard";
-import type { BriefCard } from "@/features/briefing";
 import {
   NotificationStatus,
   type NotificationView,
@@ -155,7 +155,7 @@ describe("briefing notification", () => {
 
     expect(screen.queryByText(MESSAGE)).toBeNull();
     fireEvent.click(
-      screen.getByRole("button", { name: `Open brief: ${HEADLINE}` }),
+      await screen.findByRole("button", { name: `Open brief: ${HEADLINE}` }),
     );
 
     expect(await screen.findByText("Approve the Acme MSA")).toBeTruthy();
@@ -218,7 +218,7 @@ describe("briefing notification", () => {
     );
 
     fireEvent.click(
-      screen.getByRole("button", { name: `Open brief: ${HEADLINE}` }),
+      await screen.findByRole("button", { name: `Open brief: ${HEADLINE}` }),
     );
 
     expect(await screen.findByRole("img", { name: HEADLINE })).toBeTruthy();
@@ -228,11 +228,11 @@ describe("briefing notification", () => {
     expect(fetchBriefing).toHaveBeenCalledWith("brief_2");
   });
 
-  it("opens the brief from the card alone, without a second button to the same brief", () => {
+  it("opens the brief from the card alone, without a second button to the same brief", async () => {
     renderCard(notification(briefDetails("brief_1"), [OPEN_BRIEFING]));
 
     expect(
-      screen.getByRole("button", { name: `Open brief: ${HEADLINE}` }),
+      await screen.findByRole("button", { name: `Open brief: ${HEADLINE}` }),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Open briefing" })).toBeNull();
   });
@@ -242,7 +242,7 @@ describe("briefing notification", () => {
     renderCard(notification(briefDetails("brief_1")));
 
     fireEvent.click(
-      screen.getByRole("button", { name: `Open brief: ${HEADLINE}` }),
+      await screen.findByRole("button", { name: `Open brief: ${HEADLINE}` }),
     );
     // Regression: a close before the letter's entrance ran stranded the modal open.
     fireEvent.click(await screen.findByRole("button", { name: "Close" }));
@@ -250,7 +250,7 @@ describe("briefing notification", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
-  it("tells a screen reader the brief's day, what waits and its edition, not only its headline", () => {
+  it("tells a screen reader the brief's day, what waits and its edition, not only its headline", async () => {
     renderCard(
       notification(
         briefDetails("brief_1", {
@@ -261,7 +261,7 @@ describe("briefing notification", () => {
       ),
     );
 
-    const card = screen.getByRole("button", {
+    const card = await screen.findByRole("button", {
       name: `Open brief: ${HEADLINE}`,
     });
     const description = (card.getAttribute("aria-describedby") ?? "")
@@ -278,7 +278,7 @@ describe("briefing notification", () => {
     renderCard(notification(briefDetails("brief_gone")));
 
     fireEvent.click(
-      screen.getByRole("button", { name: `Open brief: ${HEADLINE}` }),
+      await screen.findByRole("button", { name: `Open brief: ${HEADLINE}` }),
     );
 
     expect(
@@ -293,7 +293,7 @@ describe("briefing notification", () => {
     renderCard(notification(briefDetails("brief_1")));
 
     fireEvent.click(
-      screen.getByRole("button", { name: `Open brief: ${HEADLINE}` }),
+      await screen.findByRole("button", { name: `Open brief: ${HEADLINE}` }),
     );
     fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
 
@@ -309,10 +309,10 @@ describe("briefing notification", () => {
     expect(screen.getByRole("button", { name: "Open briefing" })).toBeTruthy();
   });
 
-  it("leaves any other notification's body as it was", () => {
+  it("leaves any other notification's body as it was", async () => {
     renderCard(notification(null));
 
-    expect(screen.getByText(MESSAGE)).toBeTruthy();
+    expect(await screen.findByText(MESSAGE)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Open brief:/ })).toBeNull();
   });
 });

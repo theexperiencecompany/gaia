@@ -1,6 +1,6 @@
 "use client";
 
-import { TOOL_FIXTURES } from "@shared/chat";
+import { TOOL_FIXTURES } from "@shared/chat/fixtures";
 import type { JSX } from "react";
 import ErrorBoundary from "@/components/shared/ErrorBoundary";
 import { BASE_MESSAGE_SCHEMA } from "@/config/registries/baseMessageRegistry";

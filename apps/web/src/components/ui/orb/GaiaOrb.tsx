@@ -293,18 +293,30 @@ function createOrbRenderer(
   };
   raf = requestAnimationFrame(frame);
 
-  const handleVisibility = () => {
+  let inViewport = true;
+  const syncRun = () => {
+    const active = inViewport && document.visibilityState === "visible";
     cancelAnimationFrame(raf);
-    if (document.visibilityState === "visible") {
+    raf = 0;
+    if (active) {
       last = performance.now();
       raf = requestAnimationFrame(frame);
     }
   };
-  document.addEventListener("visibilitychange", handleVisibility);
+  const io =
+    typeof IntersectionObserver !== "undefined"
+      ? new IntersectionObserver(([entry]) => {
+          inViewport = entry.isIntersecting;
+          syncRun();
+        })
+      : null;
+  io?.observe(canvas);
+  document.addEventListener("visibilitychange", syncRun);
 
   return () => {
     cancelAnimationFrame(raf);
-    document.removeEventListener("visibilitychange", handleVisibility);
+    io?.disconnect();
+    document.removeEventListener("visibilitychange", syncRun);
     observer.disconnect();
     gl.deleteProgram(program);
     gl.deleteShader(vs);

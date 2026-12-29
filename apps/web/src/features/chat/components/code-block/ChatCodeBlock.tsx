@@ -1,13 +1,18 @@
 "use client";
 
-import type { ComponentProps } from "react";
-import { useActiveLiveLoading } from "@/features/chat/live/useLiveChat";
+import { type ComponentProps, memo } from "react";
 import CodeBlock from "./CodeBlock";
 
-/** CodeBlock inside a chat message, tracking whether the active turn is still streaming. */
-export const ChatCodeBlock = (
-  props: Omit<ComponentProps<typeof CodeBlock>, "isStreaming">,
-) => {
-  const { isLoading } = useActiveLiveLoading();
-  return <CodeBlock {...props} isStreaming={isLoading} />;
-};
+/**
+ * CodeBlock inside a chat message. Receives `isStreaming` directly from
+ * MarkdownRenderer instead of subscribing every historical code block to the
+ * global live-loading store (which re-rendered all code blocks on every token).
+ */
+export const ChatCodeBlock = memo(function ChatCodeBlock({
+  isStreaming = false,
+  ...props
+}: Omit<ComponentProps<typeof CodeBlock>, "isStreaming"> & {
+  isStreaming?: boolean;
+}) {
+  return <CodeBlock {...props} isStreaming={isStreaming} />;
+});

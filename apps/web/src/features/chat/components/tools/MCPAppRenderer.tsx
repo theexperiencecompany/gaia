@@ -67,6 +67,13 @@ export function MCPAppRenderer({
     [sandboxUrl, stableCsp],
   );
 
+  // Keep latest host callbacks in a ref so the bridge lifecycle stays single-mount
+  // while always invoking fresh handlers and passing exhaustive-deps cleanly.
+  const bridgeCallbacksRef = useRef({ host, confirmLink, displayModes });
+  useEffect(() => {
+    bridgeCallbacksRef.current = { host, confirmLink, displayModes };
+  });
+
   useEffect(() => {
     const initialContext: McpUiHostContext = {
       platform: "web",
@@ -74,7 +81,7 @@ export function MCPAppRenderer({
       locale: navigator.language,
       timeZone: getBrowserTimezone(),
       displayMode: "inline",
-      availableDisplayModes: displayModes,
+      availableDisplayModes: bridgeCallbacksRef.current.displayModes,
     };
 
     const b = new AppBridge(null, HOST_INFO, HOST_CAPABILITIES, {
@@ -83,7 +90,10 @@ export function MCPAppRenderer({
 
     b.oncalltool = async (params) => {
       try {
-        const result = await host.callTool(params.name, params.arguments);
+        const result = await bridgeCallbacksRef.current.host.callTool(
+          params.name,
+          params.arguments,
+        );
         const content = result.content.map((item) => {
           if (item && typeof item === "object") {
             const { annotations, ...rest } = item as Record<string, unknown>;
@@ -104,8 +114,10 @@ export function MCPAppRenderer({
     };
 
     b.onopenlink = async ({ url }) => {
-      if (!(await confirmLink(url))) return { isError: true };
-      await host.openLink(url);
+      if (!(await bridgeCallbacksRef.current.confirmLink(url))) {
+        return { isError: true };
+      }
+      await bridgeCallbacksRef.current.host.openLink(url);
       return {};
     };
 
@@ -116,13 +128,13 @@ export function MCPAppRenderer({
         )
         .join(" ")
         .trim();
-      if (text) await host.sendMessage(text);
+      if (text) await bridgeCallbacksRef.current.host.sendMessage(text);
       return {};
     };
 
     b.onlistresources = async (params) => {
       try {
-        const r = await host.listResources(
+        const r = await bridgeCallbacksRef.current.host.listResources(
           params?.cursor as string | undefined,
         );
         return { resources: r.resources, nextCursor: r.next_cursor };
@@ -135,7 +147,7 @@ export function MCPAppRenderer({
 
     b.onlistresourcetemplates = async (params) => {
       try {
-        const r = await host.listResourceTemplates(
+        const r = await bridgeCallbacksRef.current.host.listResourceTemplates(
           params?.cursor as string | undefined,
         );
         return {
@@ -153,7 +165,9 @@ export function MCPAppRenderer({
 
     b.onreadresource = async (params, _extra) => {
       try {
-        const r = await host.readResource(params.uri);
+        const r = await bridgeCallbacksRef.current.host.readResource(
+          params.uri,
+        );
         const contents = r.contents.flatMap(
           (
             item,
@@ -177,7 +191,9 @@ export function MCPAppRenderer({
 
     b.onlistprompts = async (params) => {
       try {
-        const r = await host.listPrompts(params?.cursor as string | undefined);
+        const r = await bridgeCallbacksRef.current.host.listPrompts(
+          params?.cursor as string | undefined,
+        );
         return { prompts: r.prompts, nextCursor: r.next_cursor };
       } catch (err) {
         const message =
@@ -187,13 +203,14 @@ export function MCPAppRenderer({
     };
 
     b.onrequestdisplaymode = async ({ mode }) => {
+      const modes = bridgeCallbacksRef.current.displayModes;
       const granted = (
-        displayModes.includes(mode as McpDisplayMode) ? mode : "inline"
+        modes.includes(mode as McpDisplayMode) ? mode : "inline"
       ) as McpDisplayMode;
       setDisplayMode(granted);
       b.setHostContext({
         displayMode: granted,
-        availableDisplayModes: displayModes,
+        availableDisplayModes: modes,
       });
       return { mode: granted };
     };
@@ -231,7 +248,7 @@ export function MCPAppRenderer({
         });
       bridgeRef.current = null;
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   // Escape to exit fullscreen
   const displayModeRef = useRef(displayMode);

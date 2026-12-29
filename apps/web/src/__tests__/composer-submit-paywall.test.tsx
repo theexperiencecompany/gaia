@@ -36,29 +36,53 @@ vi.mock("@/features/chat/hooks/useWorkflowSelection", () => ({
   }),
 }));
 
-vi.mock("@/stores/composerStore", () => ({
-  useComposerStore: (selector: (s: unknown) => unknown) =>
-    selector({ workflowAutoSend: false }),
-  useInputText: () => "Hello GAIA",
-  useComposerTextActions: () => ({ clearInputText }),
-  useComposerModeSelection: () => ({
+vi.mock("@/stores/composerStore", () => {
+  const getState = () => ({
+    inputText: "Hello GAIA",
+    workflowAutoSend: false,
+    uploadedFiles: [],
+    uploadedFileData: [],
     selectedTool: pickedTool,
     selectedToolCategory: pickedTool ? "gmail" : null,
+    selectedWorkflow: null,
+    selectedCalendarEvent: null,
+    replyToMessage: null,
+    clearInputText,
+    clearAllFiles,
     setSelectedTool: vi.fn(),
     setSelectedToolCategory: vi.fn(),
     clearToolSelection,
-  }),
-  useComposerFiles: () => ({
-    uploadedFiles: [],
-    uploadedFileData: [],
-    clearAllFiles,
-  }),
-  useComposerIsUploading: () => false,
-  useReplyToMessage: () => ({
-    replyToMessage: null,
+    clearSelectedWorkflow,
+    clearSelectedCalendarEvent,
     clearReplyToMessage,
-  }),
-}));
+  });
+  const useComposerStore = Object.assign(
+    (selector: (s: unknown) => unknown) => selector(getState()),
+    { getState },
+  );
+  return {
+    useComposerStore,
+    useInputText: () => "Hello GAIA",
+    useComposerTextActions: () => ({ clearInputText }),
+    useComposerModeSelection: () => ({
+      selectedTool: pickedTool,
+      selectedToolCategory: pickedTool ? "gmail" : null,
+      setSelectedTool: vi.fn(),
+      setSelectedToolCategory: vi.fn(),
+      clearToolSelection,
+    }),
+    useComposerFiles: () => ({
+      uploadedFiles: [],
+      uploadedFileData: [],
+      clearAllFiles,
+    }),
+    useComposerIsUploading: () => false,
+    useReplyToMessage: () => ({
+      replyToMessage: null,
+      clearReplyToMessage,
+    }),
+  };
+});
 
 import { useComposerSubmit } from "@/features/chat/hooks/useComposerSubmit";
 import { useUpgradeModalStore } from "@/stores/upgradeModalStore";

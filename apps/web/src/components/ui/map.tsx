@@ -322,7 +322,7 @@ const MapView = forwardRef<MapRef, MapProps>(function MapView(
       setLoadedStyle(null);
       setMapInstance(null);
     };
-  }, []);
+  }, [clearStyleTimeout]);
 
   // Sync controlled viewport to map
   useEffect(() => {
@@ -527,7 +527,7 @@ function MapMarker({
     return () => {
       marker.remove();
     };
-  }, [map]);
+  }, [map, marker]);
 
   const { offset, rotation, rotationAlignment, pitchAlignment } = markerOptions;
 
@@ -877,7 +877,7 @@ function MapPopup({
         popup.remove();
       }
     };
-  }, [map, container]);
+  }, [map, container, popup]);
 
   // Sync popup position and options when they change.
   useEffect(() => {

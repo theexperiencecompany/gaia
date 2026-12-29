@@ -73,6 +73,7 @@ interface IntegrationsListProps {
   selectedCategory: string;
   setSelectedCategory: (category: string) => void;
   clearFilters: () => void;
+  firstIntegrationIdRef?: React.RefObject<string | null>;
 }
 
 export const IntegrationsList: React.FC<IntegrationsListProps> = ({
@@ -82,6 +83,7 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
   selectedCategory,
   setSelectedCategory,
   clearFilters,
+  firstIntegrationIdRef,
 }) => {
   const { openIntegrationModal } = useIntegrationModalActions();
   const isMine = view === "mine";
@@ -100,6 +102,12 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
     searchQuery,
     selectedCategory,
   });
+  const firstFilteredId = filteredIntegrations[0]?.id ?? null;
+  useEffect(() => {
+    if (firstIntegrationIdRef) {
+      firstIntegrationIdRef.current = firstFilteredId;
+    }
+  }, [firstIntegrationIdRef, firstFilteredId]);
   const addable = useAddableApps({
     enabled: !isMine,
     searchQuery,

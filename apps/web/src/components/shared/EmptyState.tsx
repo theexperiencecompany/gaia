@@ -2,7 +2,7 @@ import { surfaceVariants } from "@shared/cards/surface";
 import Image from "next/image";
 import type { ReactNode } from "react";
 import type { GaiaPose } from "@/config/gaiaPoses";
-import { getImageDimensions } from "@/lib/imageDimensions";
+import { getGaiaPoseDimensions } from "@/lib/gaiaPoseDimensions";
 import { cn } from "@/lib/utils";
 
 interface EmptyStateProps {
@@ -57,7 +57,7 @@ export function EmptyState({
       )}
     >
       <Image
-        {...getImageDimensions(src)}
+        {...getGaiaPoseDimensions(src)}
         src={src}
         alt=""
         sizes="160px"

@@ -26,8 +26,9 @@ const NEXT_DIR = join(root, ".next");
 const PRERENDER_DIR = join(NEXT_DIR, "server", "app");
 
 /**
- * maxScriptKB is what the page weighed in December 2026 plus about 8%. Over it, load the new code
- * when it is needed (next/dynamic, import()); raise the limit only for code the first view needs.
+ * maxScriptKB is what the page weighed plus ~6-8% headroom. Over it, load the
+ * new code when it is needed (`clientLazy`, `import()`); raise the limit only
+ * for code the first view genuinely needs.
  */
 const PAGES = [
   { page: "en", maxScriptKB: 330 },
@@ -38,7 +39,16 @@ const PAGES = [
   // The sign-in card needs React, the router and GAIA's player, and nothing of the site's.
   { page: "en/login", maxScriptKB: 300 },
   { page: "en/signup", maxScriptKB: 300 },
-  { page: "en/c", maxScriptKB: 910, app: true },
+  // Authenticated app routes: keep settings panels lazy, card-kit heavy
+  // renderers split, and heavy page deps off initial scripts.
+  { page: "en/c", maxScriptKB: 860, app: true },
+  { page: "en/settings/account", maxScriptKB: 680, app: true },
+  { page: "en/pins", maxScriptKB: 680, app: true },
+  { page: "en/workflows", maxScriptKB: 735, app: true },
+  { page: "en/briefings", maxScriptKB: 715, app: true },
+  { page: "en/integrations", maxScriptKB: 820, app: true },
+  { page: "en/todos", maxScriptKB: 865, app: true },
+  { page: "en/dashboard", maxScriptKB: 900, app: true },
 ];
 
 /** Source-map paths that must never be in a landing page's eager scripts. */
@@ -47,6 +57,27 @@ const FORBIDDEN_SOURCES = [
   { label: "posthog-js", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?posthog-js\// },
   { label: "chat IndexedDB store", pattern: /apps\/web\/src\/lib\/db\// },
   { label: "chat stream engine", pattern: /apps\/web\/src\/features\/chat\/stream\// },
+];
+
+/**
+ * Heavy or dev-only modules that must never be eagerly bundled into any
+ * authenticated app route's initial scripts (must stay lazy behind `clientLazy`
+ * / `import()` or tree-shaken out of production).
+ */
+const APP_FORBIDDEN_SOURCES = [
+  { label: "highlight.js", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?highlight\.js\// },
+  { label: "refractor", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?refractor\// },
+  { label: "mermaid", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?mermaid\// },
+  { label: "livekit-client", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?livekit-client\// },
+  { label: "onnxruntime-web", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?onnxruntime-web\// },
+  { label: "maplibre-gl", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?maplibre-gl\// },
+  { label: "recharts", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?recharts\// },
+  { label: "@tiptap", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?@tiptap\// },
+  { label: "@supermemory/memory-graph", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?@supermemory\/memory-graph\// },
+  { label: "streamdown", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?streamdown\// },
+  { label: "katex", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?katex\// },
+  { label: "ModelSelectorDevControls", pattern: /ModelSelectorDevControls/ },
+  { label: "agentation", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?agentation\// },
 ];
 
 /** Selectors that must never be in a landing page's render-blocking CSS. */
@@ -98,16 +129,16 @@ for (const { page, maxScriptKB, app } of PAGES) {
   );
   console.log(`[verify-page-bundles] /${page}: ${scriptKB} KB of JavaScript (limit ${maxScriptKB})`);
   if (scriptKB > maxScriptKB) fail(page, "too much JavaScript", `${scriptKB} KB, limit ${maxScriptKB} KB`);
-  // The app page is the chat stack: only its size is held.
-  if (app) continue;
 
+  const forbidden = app ? APP_FORBIDDEN_SOURCES : FORBIDDEN_SOURCES;
   for (const script of scripts) {
     for (const source of chunkSources(staticFile(script))) {
-      for (const { label, pattern } of FORBIDDEN_SOURCES) {
+      for (const { label, pattern } of forbidden) {
         if (pattern.test(source)) fail(page, label, `${script}: ${source}`);
       }
     }
   }
+  if (app) continue;
   for (const style of styles) {
     const css = readFileSync(staticFile(style), "utf8");
     for (const { label, needle } of FORBIDDEN_CSS) {
@@ -124,5 +155,5 @@ if (failures.size > 0) {
   process.exit(1);
 }
 console.log(
-  `[verify-page-bundles] ${PAGES.length} pages are within their JavaScript limit, and no landing page loads the chat stack, PostHog SDK or OpenUI CSS eagerly.`,
+  `[verify-page-bundles] ${PAGES.length} pages are within their JavaScript limit, and no landing or app route eagerly loads forbidden heavy/dev modules.`,
 );

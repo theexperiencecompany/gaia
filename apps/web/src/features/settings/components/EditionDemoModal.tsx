@@ -9,7 +9,7 @@ import { LetterModal } from "@/components/shared/LetterModal";
 import {
   BRIEF_LETTER_MAX_WIDTH_PX,
   BRIEF_LETTER_WIDTH,
-} from "@/features/briefing";
+} from "@/features/briefing/letterTokens";
 import { cn } from "@/lib/utils";
 
 /** Built by apps/api/scripts/build_edition_thumbnails.py: each family drawing one busy sample brief. */

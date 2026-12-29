@@ -10,7 +10,6 @@ import {
 } from "@icons";
 import { getExtension } from "@shared/cards/file-types";
 import { formatFileSize } from "@shared/utils";
-import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState, type WheelEvent } from "react";
 import { usePanelDrawsClose } from "@/components/layout/sidebar/RightSidebarSlot";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -23,14 +22,15 @@ import {
 import { PREVIEWABLE_CONTENT_TYPES } from "@/features/chat/constants/files";
 import { useFileText } from "@/features/chat/hooks/useFileText";
 import { ShareLinkControls } from "@/features/short-links/components/ShareLinkControls";
+import { clientLazy } from "@/lib/clientLazy";
 import { copyWithFeedback } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
 import { useCloseRightSidebar } from "@/stores/layoutStore";
 
 // Its viewers (markdown, code, tables) load when a file is opened, not with the composer.
-const FileViewerBody = dynamic(() =>
+const FileViewerBody = clientLazy(() =>
   import("@/features/chat/components/artifacts/FileViewerBody").then(
-    (module) => module.FileViewerBody,
+    (module) => ({ default: module.FileViewerBody }),
   ),
 );
 

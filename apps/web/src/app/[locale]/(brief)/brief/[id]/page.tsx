@@ -1,4 +1,4 @@
-import { BriefingPage } from "@/features/briefing";
+import { BriefingPage } from "@/features/briefing/components/BriefingPage";
 
 interface BriefPageProps {
   params: Promise<{ id: string }>;

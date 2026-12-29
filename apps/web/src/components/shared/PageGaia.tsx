@@ -1,7 +1,7 @@
 import Image from "next/image";
 import { LivingGaia } from "@/components/shared/LivingGaia";
 import type { PagePose } from "@/config/livingPoses";
-import { getImageDimensions } from "@/lib/imageDimensions";
+import { getGaiaPoseDimensions } from "@/lib/gaiaPoseDimensions";
 import { cn } from "@/lib/utils";
 
 interface PageGaiaProps {
@@ -16,7 +16,7 @@ const HEIGHT = 168;
 /** GAIA over a page's title: its picture first, then alive in the same place. */
 export function PageGaia({ pose, isLeft = false }: Readonly<PageGaiaProps>) {
   const src = `/images/gaia/${pose}.webp`;
-  const picture = getImageDimensions(src);
+  const picture = getGaiaPoseDimensions(src);
   const width = Math.round((HEIGHT * picture.width) / picture.height);
   return (
     <div className={cn("mb-6 h-36 w-fit sm:h-42", !isLeft && "mx-auto")}>

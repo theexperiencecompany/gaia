@@ -2,27 +2,23 @@
 
 import { defineComponent } from "@openuidev/react-lang";
 import { surfaceVariants } from "@shared/cards/surface";
-import dynamic from "next/dynamic";
 import React from "react";
 import type { z } from "zod";
+import { clientLazy } from "@/lib/clientLazy";
 import { textDocumentSchema } from "../promptSpecs";
 
 // Schema lives in Node-safe `../promptSpecs`; the actual editor (tiptap,
 // BubbleMenu) lives in `DocumentEditor.tsx`, loaded client-only via
-// `dynamic({ ssr: false })` to keep tiptap out of handler.mjs.
+// `clientLazy` to keep tiptap out of handler.mjs and dev initial compiles.
 
-const TextDocumentEditor = dynamic(
-  () => import("./DocumentEditor").then((m) => m.TextDocumentView),
-  {
-    ssr: false,
-    loading: () => (
-      <div className={surfaceVariants({ className: "text-ink" })}>
-        <div className={surfaceVariants({ tone: "inset", size: "sm" })}>
-          <div className="h-32 animate-pulse rounded bg-tint" />
-        </div>
-      </div>
-    ),
-  },
+const TextDocumentEditor = clientLazy(
+  () =>
+    import("./DocumentEditor").then((m) => ({ default: m.TextDocumentView })),
+  <div className={surfaceVariants({ className: "text-ink" })}>
+    <div className={surfaceVariants({ tone: "inset", size: "sm" })}>
+      <div className="h-32 animate-pulse rounded bg-tint" />
+    </div>
+  </div>,
 );
 
 // TextDocumentView stays file-private: this module's public surface is

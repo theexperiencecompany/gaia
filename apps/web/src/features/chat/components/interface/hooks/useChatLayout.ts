@@ -1,10 +1,10 @@
-import { rowShows } from "@shared/conversation";
+import { rowShows, screenRows } from "@shared/conversation";
 import { useParams, useRouter } from "next/navigation";
-import { useMemo, useRef } from "react";
+import { useRef } from "react";
 
 import { SystemPurpose } from "@/features/chat/api/chatApi";
-import { useChatRows } from "@/features/chat/hooks/useChatRows";
-import { useConversationRow } from "@/features/chat/hooks/useConversationList";
+import { useLiveConversationStore } from "@/features/chat/live/liveConversationStore";
+import { useChatStore } from "@/stores/chatStore";
 
 interface UseChatLayoutReturn {
   hasMessages: boolean;
@@ -19,24 +19,42 @@ interface UseChatLayoutReturn {
 
 export const useChatLayout = (): UseChatLayoutReturn => {
   const router = useRouter();
-  const rows = useChatRows();
   const { id: convoIdParam } = useParams<{ id: string }>();
-  const conversation = useConversationRow(convoIdParam);
+  const activeConversationId = useChatStore(
+    (state) => state.activeConversationId,
+  );
+  const alwaysShowsGaia = useChatStore((state) => {
+    const conv = state.conversations.find((c) => c.id === convoIdParam);
+    return (
+      conv?.isSystemGenerated === true &&
+      conv.systemPurpose === SystemPurpose.EMAIL_PROCESSING
+    );
+  });
+
+  const hasPendingOptimistic = useChatStore(
+    (state) =>
+      state.optimisticMessage !== null &&
+      !state.activeConversationId &&
+      state.optimisticMessage.conversationId === null,
+  );
+
+  // Narrow boolean selector: once a chat has any visible row, streaming tokens
+  // keep returning `true` so MainChat/Composer never re-render per SSE frame.
+  const hasLiveMessages = useLiveConversationStore((state) => {
+    if (!activeConversationId) return false;
+    const live = state.conversations[activeConversationId];
+    if (!live) return false;
+    if (Object.keys(live.sends).length > 0) return true;
+    const rows = screenRows(live.view);
+    return rows.some((row) => rowShows(row, alwaysShowsGaia));
+  });
+  const hasMessages = hasPendingOptimistic || hasLiveMessages;
 
   const chatRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileUploadRef = useRef<{
     attachFiles: (files: File[]) => Promise<void>;
   } | null>(null);
-
-  // The chat layout shows once a row draws something.
-  const alwaysShowsGaia =
-    conversation?.is_system_generated === true &&
-    conversation.system_purpose === SystemPurpose.EMAIL_PROCESSING;
-  const hasMessages = useMemo(
-    () => rows.some((row) => rowShows(row, alwaysShowsGaia)),
-    [rows, alwaysShowsGaia],
-  );
 
   return {
     hasMessages,

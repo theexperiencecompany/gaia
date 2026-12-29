@@ -19,18 +19,21 @@ import {
   type ConfirmAction,
   ConfirmActionDialog,
 } from "@/components/shared/ConfirmActionDialog";
-import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
 import { overlayVariants } from "@/components/shared/controlVariants";
 import { ChevronRight, Github } from "@/components/shared/icons";
 import { getLinkByLabel } from "@/config/appConfig";
-import ContactSupportModal from "@/features/support/components/ContactSupportModal";
 import { WhatsNewTimelineMenu } from "@/features/whats-new/components/WhatsNewTimelineMenu";
 import {
   type PlatformInfo,
   usePlatformDetection,
 } from "@/hooks/ui/usePlatformDetection";
-import { useConfirmation } from "@/hooks/useConfirmation";
+import { clientLazy } from "@/lib/clientLazy";
 import { cn } from "@/lib/utils";
+
+const ContactSupportModal = clientLazy(
+  () => import("@/features/support/components/ContactSupportModal"),
+);
+
 import { useNestedMenu } from "../hooks/useNestedMenu";
 import {
   type SettingsMenuItem,
@@ -213,7 +216,6 @@ export default function SettingsMenu({
   onOpenChange?: (isOpen: boolean) => void;
 }>) {
   const router = useRouter();
-  const { confirmationProps } = useConfirmation();
 
   const discordLink = getLinkByLabel("Discord");
   const whatsappLink = getLinkByLabel("WhatsApp");
@@ -368,23 +370,25 @@ export default function SettingsMenu({
         }}
       />
 
-      <ContactSupportModal
-        isOpen={supportModalOpen}
-        onOpenChange={() => {
-          setSupportModalOpen(false);
-          setSupportModalType(undefined);
-        }}
-        initialValues={
-          supportModalType ? { type: supportModalType } : undefined
-        }
-      />
+      {supportModalOpen && (
+        <ContactSupportModal
+          isOpen={supportModalOpen}
+          onOpenChange={() => {
+            setSupportModalOpen(false);
+            setSupportModalType(undefined);
+          }}
+          initialValues={
+            supportModalType ? { type: supportModalType } : undefined
+          }
+        />
+      )}
 
-      <ConfirmActionDialog
-        action={modalAction as ConfirmAction}
-        onOpenChange={(action) => setModalAction(action as ModalAction)}
-      />
-
-      <ConfirmationDialog {...confirmationProps} />
+      {modalAction !== null && (
+        <ConfirmActionDialog
+          action={modalAction as ConfirmAction}
+          onOpenChange={(action) => setModalAction(action as ModalAction)}
+        />
+      )}
     </>
   );
 }

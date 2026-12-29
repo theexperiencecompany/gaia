@@ -1,5 +1,6 @@
 import { Kbd, Tooltip } from "@heroui/react";
 import { AudioWave01Icon } from "@icons";
+import { memo } from "react";
 import { overlayVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import SendStopButton from "@/features/chat/components/composer/SendStopButton";
@@ -10,11 +11,11 @@ import { useFeatureAvailable } from "@/features/settings/hooks/useSetupStatus";
 import {
   useComposerFiles,
   useComposerIsUploading,
+  useHasInputText,
 } from "@/stores/composerStore";
 
 interface RightSideProps {
   handleFormSubmit: (e?: React.FormEvent<HTMLFormElement>) => void;
-  searchbarText: string | null | undefined;
   selectedTool?: string | null;
   setvoiceModeActive: () => void;
   /** Hover intent on the voice button — prefetches the session token. */
@@ -81,9 +82,8 @@ function resolveSendWithHint({
   return null;
 }
 
-export default function RightSide({
+const RightSide = memo(function RightSide({
   handleFormSubmit,
-  searchbarText,
   selectedTool,
   setvoiceModeActive,
   onVoiceModeHover,
@@ -93,7 +93,7 @@ export default function RightSide({
   const { uploadedFiles } = useComposerFiles();
   const isUploading = useComposerIsUploading();
   const isVoiceAvailable = useFeatureAvailable("voice");
-  const hasText = (searchbarText || "").trim().length > 0;
+  const hasText = useHasInputText();
   const hasSelectedTool = selectedTool != null;
   const hasSelectedWorkflow = selectedWorkflow != null;
   const hasSelectedCalendarEvent = selectedCalendarEvent != null;
@@ -176,4 +176,6 @@ export default function RightSide({
       />
     </div>
   );
-}
+});
+
+export default RightSide;

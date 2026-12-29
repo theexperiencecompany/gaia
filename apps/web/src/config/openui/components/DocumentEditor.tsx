@@ -149,11 +149,11 @@ export function TextDocumentView(props: z.infer<typeof textDocumentSchema>) {
     editor.commands.setContent(body, { emitUpdate: false });
   }, [editor, body]);
 
-  const flashCopied = (copied: boolean) => {
+  const flashCopied = React.useCallback((copied: boolean) => {
     if (!copied) return;
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
-  };
+  }, []);
 
   const copyAsMarkdown = React.useCallback(() => {
     const fieldLines = (fields ?? [])
@@ -162,7 +162,7 @@ export function TextDocumentView(props: z.infer<typeof textDocumentSchema>) {
     const bodyMd = htmlToMarkdown(editor?.getHTML() ?? "");
     const full = [fieldLines, bodyMd].filter(Boolean).join("\n\n");
     void copyWithFeedback(full).then(flashCopied);
-  }, [fields, editor]);
+  }, [fields, editor, flashCopied]);
 
   const copyAsText = React.useCallback(() => {
     const fieldLines = (fields ?? [])
@@ -171,7 +171,7 @@ export function TextDocumentView(props: z.infer<typeof textDocumentSchema>) {
     const bodyText = editor?.getText() ?? "";
     const full = [fieldLines, bodyText].filter(Boolean).join("\n\n");
     void copyWithFeedback(full).then(flashCopied);
-  }, [fields, editor]);
+  }, [fields, editor, flashCopied]);
 
   return (
     <ToolCard size="wide" className="openui-document">

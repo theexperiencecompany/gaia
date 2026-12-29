@@ -1,0 +1,18 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// `next/dynamic(..., { ssr: false })` lowers to an eager `loadableGenerated`
+// reference that bypasses Turbopack's `turbopackLazyDynamicImports`, causing
+// `next dev` to compile modals, route sidebars, and heavy viewers eagerly on
+// every cold start. Use `clientLazy` from `@/lib/clientLazy` instead.
+or {
+  `dynamic($_, $opts)`,
+  `nextDynamic($_, $opts)`
+} as $node where {
+  $opts <: includes `ssr: false`,
+  register_diagnostic(
+    span = $node,
+    message = "Use `clientLazy` from `@/lib/clientLazy` instead of `next/dynamic(..., { ssr: false })` so Turbopack defers dev compilation until mount.",
+    severity = "error"
+  )
+}

@@ -35,6 +35,12 @@ export function useEntitlement(): Entitlement {
   return hasEverSubscribed ? "lapsed" : "never_subscribed";
 }
 
+/** Whether the user's plan allows the full app session without consulting the route. */
+export function usePlanAllowsAppSession(): boolean {
+  const entitlement = useEntitlement();
+  return entitlement === "entitled" || entitlement === "lapsed";
+}
+
 /**
  * Whether the app session (sidebar data, sync, realtime, notifications) may run.
  * A signed-in account gets it at once, so the plan read never holds the app
@@ -44,10 +50,9 @@ export function useEntitlement(): Entitlement {
  * 402s behind the paywall.
  */
 export function useAppSessionEnabled(): boolean {
-  const entitlement = useEntitlement();
+  const planAllows = usePlanAllowsAppSession();
   const userId = useCurrentUser()?.user_id;
   const pathname = usePathname();
-  const planAllows = entitlement === "entitled" || entitlement === "lapsed";
   if (UNPAID_APP_ROUTES.includes(pathname)) return planAllows;
   return planAllows || !!userId;
 }

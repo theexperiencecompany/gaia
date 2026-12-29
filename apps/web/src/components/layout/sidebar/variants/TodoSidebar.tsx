@@ -11,16 +11,16 @@ import {
   PlusSignIcon,
   Tag01Icon,
 } from "@icons";
-import { useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { LinkButton } from "@/components/shared/LinkButton";
 import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import AddProjectModal from "@/features/todo/components/AddProjectModal";
 import TodoModal from "@/features/todo/components/TodoModal";
 import { useTodoData } from "@/features/todo/hooks/useTodoData";
 import { priorityTextColors } from "@/features/todo/utils/priorityColors";
-import { usePathname } from "@/i18n/navigation";
 import { track } from "@/lib/analytics";
 import { Priority } from "@/types/features/todoTypes";
 import { SIDEBAR_HEADING_CLASS } from "../constants";
@@ -117,8 +117,9 @@ function SidebarSection({
   let sectionBody: ReactNode = null;
   if (items.length > 0) {
     sectionBody = items.map((item) => (
-      <GaiaButton
+      <LinkButton
         key={item.href}
+        href={item.href}
         fullWidth
         className="justify-start text-start text-sm"
         variant={activeItem === item.href ? "nav-active" : "nav"}
@@ -126,14 +127,14 @@ function SidebarSection({
         hoverTone={activeItem === item.href ? "none" : "body"}
         inset="tight"
         size="sm"
-        onPress={() => onItemClick(item)}
+        onClick={() => onItemClick(item)}
       >
         <item.icon className="w-5" color={item.iconColor} />
         {item.label}
         {item.count !== undefined && (
           <span className="ml-auto text-xs">{item.count}</span>
         )}
-      </GaiaButton>
+      </LinkButton>
     ));
   } else if (emptyState) {
     if (emptyState.loading) {
@@ -160,8 +161,11 @@ function SidebarSection({
   );
 }
 
+const handleNavigation = (item: MenuItem) => {
+  track("todos:view_changed", { view_kind: item.view });
+};
+
 export default function TodoSidebar() {
-  const router = useRouter();
   const pathname = usePathname();
   const [addProjectOpen, setAddProjectOpen] = useState(false);
   // const [searchQuery, setSearchQuery] = useState("");
@@ -193,11 +197,6 @@ export default function TodoSidebar() {
       cancelled = true;
     };
   }, [loadProjects, loadCounts, loadLabels]);
-
-  const handleNavigation = (item: MenuItem) => {
-    track("todos:view_changed", { view_kind: item.view });
-    router.push(item.href);
-  };
 
   const mainMenuItems: MenuItem[] = useMemo(
     () => [

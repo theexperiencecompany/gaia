@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { workflowApi } from "../api/workflowApi";
 import type {
@@ -27,7 +27,7 @@ export function useWorkflowExecutions(
   const [error, setError] = useState<Error | null>(null);
   const [total, setTotal] = useState(0);
   const [hasMore, setHasMore] = useState(false);
-  const [offset, setOffset] = useState(0);
+  const offsetRef = useRef(0);
 
   const fetchExecutions = useCallback(
     async (reset: boolean = false) => {
@@ -37,7 +37,7 @@ export function useWorkflowExecutions(
       setError(null);
 
       try {
-        const currentOffset = reset ? 0 : offset;
+        const currentOffset = reset ? 0 : offsetRef.current;
         const response: WorkflowExecutionsResponse =
           await workflowApi.getWorkflowExecutions(
             workflowId,
@@ -47,10 +47,10 @@ export function useWorkflowExecutions(
 
         if (reset) {
           setExecutions(response.executions);
-          setOffset(limit);
+          offsetRef.current = limit;
         } else {
           setExecutions((prev) => [...prev, ...response.executions]);
-          setOffset((prev) => prev + limit);
+          offsetRef.current += limit;
         }
 
         setTotal(response.total);
@@ -63,7 +63,7 @@ export function useWorkflowExecutions(
         setIsLoading(false);
       }
     },
-    [workflowId, limit, offset],
+    [workflowId, limit],
   );
 
   useEffect(() => {
@@ -73,10 +73,9 @@ export function useWorkflowExecutions(
       setExecutions([]);
       setTotal(0);
       setHasMore(false);
-      setOffset(0);
+      offsetRef.current = 0;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workflowId]);
+  }, [workflowId, fetchExecutions]);
 
   const loadMore = useCallback(async () => {
     if (!isLoading && hasMore) {
@@ -85,7 +84,7 @@ export function useWorkflowExecutions(
   }, [isLoading, hasMore, fetchExecutions]);
 
   const refresh = useCallback(async () => {
-    setOffset(0);
+    offsetRef.current = 0;
     await fetchExecutions(true);
   }, [fetchExecutions]);
 

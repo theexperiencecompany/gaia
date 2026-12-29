@@ -104,12 +104,10 @@ export {
   approvalLabel,
   approvalOutcomeLabel,
   DEFAULT_HIL_MODE,
-  getFixture,
   isSettled,
   REASONING_TOOL_NAME,
   SUBAGENT_GROUP_TOOL_NAME,
   TOOL_CALLS_DATA_TOOL_NAME,
-  TOOL_FIXTURES,
   toolAsks,
   toolOverrideValue,
 } from "./chat";

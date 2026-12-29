@@ -21,7 +21,7 @@ vi.mock("@/features/mascot/lib/customiserCode", () => ({ preloadCustomiser }));
 
 import SettingsSidebar from "./SettingsSidebar";
 
-const entry = (name: RegExp) => screen.getByRole("button", { name });
+const entry = (name: RegExp) => screen.getByRole("link", { name });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -33,19 +33,15 @@ it("loads nothing for somebody who only passes the other entries", () => {
     act(() => entry(name).focus());
 
   expect(preloadCustomiser).not.toHaveBeenCalled();
-  expect(router.prefetch).not.toHaveBeenCalled();
 });
 
 it.each([
-  ["reached by keyboard", (button: HTMLElement) => act(() => button.focus())],
-  [
-    "pointed at",
-    (button: HTMLElement) =>
-      fireEvent.pointerEnter(button, { pointerType: "mouse" }),
-  ],
+  ["reached by keyboard", (link: HTMLElement) => act(() => link.focus())],
+  ["pointed at", (link: HTMLElement) => fireEvent.mouseEnter(link)],
 ])("gets Your GAIA ready when it is %s", (_how, reach) => {
-  reach(entry(/Your GAIA/));
+  const link = entry(/Your GAIA/);
+  expect(link.getAttribute("href")).toBe("/settings/gaia");
+  reach(link);
 
   expect(preloadCustomiser).toHaveBeenCalled();
-  expect(router.prefetch).toHaveBeenCalledWith("/settings/gaia");
 });

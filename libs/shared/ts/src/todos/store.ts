@@ -123,6 +123,27 @@ export function createTodoStore(
         // Same guard for the totals: a counts read that started before a
         // write must not overwrite the post-write refresh.
         let loadCountsSeq = 0;
+        // Short read-cache TTL so navigating between /dashboard, /todos, and
+        // /todos/* views serves fresh data immediately instead of firing 4 API
+        // calls on every click. Every write mutation invalidates these caches.
+        const READ_CACHE_TTL_MS = 30_000;
+        const fetchedAt = new Map<string, number>();
+        const todosCache = new Map<string, Todo[]>();
+        const isFresh = (key: string) =>
+          Date.now() - (fetchedAt.get(key) ?? 0) < READ_CACHE_TTL_MS;
+        const invalidateTodosCache = () => {
+          todosCache.clear();
+          for (const key of fetchedAt.keys()) {
+            if (
+              key.startsWith("todos:") ||
+              key === "counts" ||
+              key === "labels"
+            ) {
+              fetchedAt.delete(key);
+            }
+          }
+        };
+
         // One in-flight promise per key so components mounting together
         // (list page + sidebar) share a single network request.
         const inFlight = new Map<string, Promise<unknown>>();
@@ -184,12 +205,28 @@ export function createTodoStore(
             ),
 
           loadTodos: async (filters) => {
+            const key = `todos:${JSON.stringify(filters ?? null)}`;
+            if (isFresh(key) && todosCache.has(key)) {
+              const cached = todosCache.get(key)!;
+              set(
+                {
+                  todos: cached,
+                  loading: false,
+                  initialLoading: false,
+                  error: null,
+                },
+                false,
+                "loadTodos/cacheHit",
+              );
+              return;
+            }
             const seq = ++loadTodosSeq;
             set({ loading: true, error: null }, false, "loadTodos/start");
             try {
-              const key = `todos:${JSON.stringify(filters ?? null)}`;
               const todos = await dedupe(key, () => api.getAllTodos(filters));
               if (seq !== loadTodosSeq) return;
+              todosCache.set(key, todos);
+              fetchedAt.set(key, Date.now());
               set(
                 { todos, loading: false, initialLoading: false },
                 false,
@@ -313,10 +350,12 @@ export function createTodoStore(
           },
 
           loadProjects: async () => {
+            if (isFresh("projects")) return;
             try {
               const projects = await dedupe("projects", () =>
                 api.getAllProjects(),
               );
+              fetchedAt.set("projects", Date.now());
               set({ projects }, false, "loadProjects");
             } catch {
               // surface via list error UI; project load failures are non-fatal
@@ -325,6 +364,7 @@ export function createTodoStore(
 
           createProject: async (data) => {
             const project = await api.createProject(data);
+            fetchedAt.delete("projects");
             set(
               (state) => ({ projects: [...state.projects, project] }),
               false,
@@ -335,6 +375,7 @@ export function createTodoStore(
 
           updateProject: async (projectId, data) => {
             const updated = await api.updateProject(projectId, data);
+            fetchedAt.delete("projects");
             set(
               (state) => ({
                 projects: state.projects.map((p) =>
@@ -349,6 +390,7 @@ export function createTodoStore(
 
           deleteProject: async (projectId) => {
             await api.deleteProject(projectId);
+            fetchedAt.delete("projects");
             set(
               (state) => ({
                 projects: state.projects.filter((p) => p.id !== projectId),
@@ -359,8 +401,10 @@ export function createTodoStore(
           },
 
           loadLabels: async () => {
+            if (isFresh("labels")) return;
             try {
               const labels = await dedupe("labels", () => api.getAllLabels());
+              fetchedAt.set("labels", Date.now());
               set({ labels }, false, "loadLabels");
             } catch {
               // non-fatal
@@ -368,10 +412,12 @@ export function createTodoStore(
           },
 
           loadCounts: async () => {
+            if (isFresh("counts")) return;
             const seq = loadCountsSeq;
             try {
               const counts = await dedupe("counts", () => api.getTodoCounts());
               if (seq !== loadCountsSeq) return;
+              fetchedAt.set("counts", Date.now());
               set({ counts }, false, "loadCounts");
             } catch {
               // non-fatal
@@ -382,10 +428,12 @@ export function createTodoStore(
             // Post-write refresh: bypass dedupe so it never joins a read
             // that started before the write, and retire any such read still
             // in flight by moving the generation forward.
+            invalidateTodosCache();
             const seq = ++loadCountsSeq;
             try {
               const counts = await api.getTodoCounts();
               if (seq !== loadCountsSeq) return;
+              fetchedAt.set("counts", Date.now());
               set({ counts }, false, "refreshCounts");
             } catch {
               // non-fatal

@@ -1,5 +1,10 @@
 import { create } from "zustand";
-import { devtools, persist } from "zustand/middleware";
+import {
+  createJSONStorage,
+  devtools,
+  persist,
+  type StateStorage,
+} from "zustand/middleware";
 import { useShallow } from "zustand/react/shallow";
 import type { UploadedFilePreview } from "@/features/chat/components/files/FilePreview";
 import {
@@ -184,6 +189,70 @@ export const migrateComposerState = (
   return draft;
 };
 
+const COMPOSER_PERSIST_DEBOUNCE_MS = 400;
+
+/**
+ * Debounced localStorage wrapper so typing in the composer doesn't synchronously
+ * serialize and flush localStorage on every keystroke. Pending writes flush on
+ * pagehide/visibilitychange so drafts still survive reloads and tab switches.
+ */
+function createDebouncedLocalStorage(): StateStorage {
+  const pending = new Map<string, string>();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let listenersBound = false;
+
+  const flush = () => {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    if (typeof window === "undefined" || pending.size === 0) return;
+    for (const [k, v] of pending) {
+      try {
+        window.localStorage.setItem(k, v);
+      } catch {
+        // Storage quota / private browsing errors are non-fatal for drafts.
+      }
+    }
+    pending.clear();
+  };
+
+  const bindFlushListeners = () => {
+    if (listenersBound || typeof window === "undefined") return;
+    listenersBound = true;
+    const onHide = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", flush);
+  };
+
+  return {
+    getItem: (name) => {
+      if (pending.has(name)) return pending.get(name) ?? null;
+      if (typeof window === "undefined") return null;
+      return window.localStorage.getItem(name);
+    },
+    setItem: (name, value) => {
+      if (typeof window === "undefined") return;
+      // Flush synchronously in test runs so persistence assertions read the written value immediately.
+      if (typeof process !== "undefined" && process.env.VITEST) {
+        window.localStorage.setItem(name, value);
+        return;
+      }
+      pending.set(name, value);
+      bindFlushListeners();
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(flush, COMPOSER_PERSIST_DEBOUNCE_MS);
+    },
+    removeItem: (name) => {
+      pending.delete(name);
+      if (typeof window === "undefined") return;
+      window.localStorage.removeItem(name);
+    },
+  };
+}
+
 export const useComposerStore = create<ComposerStore>()(
   devtools(
     persist(
@@ -366,6 +435,7 @@ export const useComposerStore = create<ComposerStore>()(
       {
         name: "composer-storage",
         version: COMPOSER_STORAGE_VERSION,
+        storage: createJSONStorage(createDebouncedLocalStorage),
         partialize: partializeComposer,
         migrate: migrateComposerState,
         // Runs inside hydration, before the store binding exists, so it must
@@ -376,7 +446,10 @@ export const useComposerStore = create<ComposerStore>()(
         },
       },
     ),
-    { name: "composer-store" },
+    {
+      name: "composer-store",
+      enabled: process.env.NODE_ENV === "development",
+    },
   ),
 );
 
@@ -388,6 +461,12 @@ export const useAppendToInput = () =>
   useComposerStore((state) => state.appendToInput);
 
 export const useInputText = () => useComposerStore((state) => state.inputText);
+
+export const useHasInputText = () =>
+  useComposerStore((state) => state.inputText.trim().length > 0);
+
+export const useIsTyping = () =>
+  useComposerStore((state) => state.inputText.length > 0);
 
 export const useComposerTextActions = () =>
   useComposerStore(

@@ -44,37 +44,27 @@ const LETTER_SHEET_VARIANTS: Record<"full" | "reduced", Variants> = {
 };
 
 /** What the page behind a letter becomes: dimmed for a sheet, lightly frosted under a floating letter. */
-const BACKDROP_LOOKS = {
-  sheet: { blurPx: 8, tint: "rgba(0, 0, 0, 0.7)" },
-  floating: { blurPx: 10, tint: "rgba(9, 9, 11, 0.15)" },
+const BACKDROP_CLASSES = {
+  sheet: "bg-void/70 backdrop-blur-sm",
+  floating: "bg-void/15 backdrop-blur-md",
 } as const;
 
-type LetterPresentation = keyof typeof BACKDROP_LOOKS;
+type LetterPresentation = keyof typeof BACKDROP_CLASSES;
 
 /**
- * The page frosts on the letter's own ease-out rise and clears on its ease-in
- * close. Blur radius and tint ramp from clear rather than fading a finished
- * blur in, which would cross a sharp page with a blurred copy of it.
+ * Fade the frosted backdrop with opacity alone so Chrome/Safari keep it on the
+ * compositor instead of re-blurring the full viewport every animation frame.
  */
-function backdropVariants(
-  presentation: LetterPresentation,
-  motion: "full" | "reduced",
-): Variants {
-  const { blurPx, tint } = BACKDROP_LOOKS[presentation];
-  const clear = {
-    backdropFilter: "blur(0px)",
-    backgroundColor: "rgba(0, 0, 0, 0)",
-  };
+function backdropVariants(motion: "full" | "reduced"): Variants {
   return {
-    arrive: clear,
+    arrive: { opacity: 0 },
     enter: {
-      backdropFilter: `blur(${blurPx}px)`,
-      backgroundColor: tint,
+      opacity: 1,
       transition:
         motion === "full" ? LETTER_OPEN_TRANSITION : LETTER_REDUCED_TRANSITION,
     },
     exit: {
-      ...clear,
+      opacity: 0,
       transition:
         motion === "full" ? LETTER_CLOSE_TRANSITION : LETTER_REDUCED_TRANSITION,
     },
@@ -164,8 +154,11 @@ export function LetterModal({
               initial="arrive"
               animate="enter"
               exit="exit"
-              variants={backdropVariants(presentation, motion)}
-              className="pointer-events-none fixed inset-0"
+              variants={backdropVariants(motion)}
+              className={cn(
+                "pointer-events-none fixed inset-0",
+                BACKDROP_CLASSES[presentation],
+              )}
             />
             <Modal.Container
               placement="center"

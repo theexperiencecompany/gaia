@@ -74,11 +74,12 @@
 @source "../../../lib/areaOfPath.ts";
 @source "../../../lib/cartoKey.ts";
 @source "../../../lib/chunkErrorRecovery.ts";
+@source "../../../lib/clientLazy.tsx";
 @source "../../../lib/clipboard.ts";
 @source "../../../lib/firstInteraction.ts";
+@source "../../../lib/gaiaPoseDimensions.ts";
 @source "../../../lib/hubPagination.ts";
 @source "../../../lib/idle.ts";
-@source "../../../lib/imageDimensions.ts";
 @source "../../../lib/open-url.ts";
 @source "../../../lib/privateBlob.ts";
 @source "../../../lib/queryClient.ts";
@@ -146,7 +147,6 @@
 @source "../../../components/common/MarkdownViewerModal.tsx";
 @source "../../../components/dev/AgentationProvider.tsx";
 @source "../../../components/layout/AreaStyles.tsx";
-@source "../../../components/layout/StandalonePage.tsx";
 @source "../../../components/navigation/SkipToContentLink.tsx";
 @source "../../../components/seo/SiteLink.tsx";
 @source "../../../components/shared/AgentHtmlFrame.tsx";
@@ -161,7 +161,6 @@
 @source "../../../components/shared/GaiaButton.tsx";
 @source "../../../components/shared/GaiaListBoxItem.tsx";
 @source "../../../components/shared/GaiaSelectValue.tsx";
-@source "../../../components/shared/GaiaWordmark.tsx";
 @source "../../../components/shared/icons.tsx";
 @source "../../../components/shared/IconTile.tsx";
 @source "../../../components/shared/letterControlProps.ts";
@@ -188,6 +187,7 @@
 @source "../../../components/ui/input.tsx";
 @source "../../../components/ui/map.tsx";
 @source "../../../components/ui/message-scroller.tsx";
+@source "../../../components/ui/MobileSidebarSheet.tsx";
 @source "../../../components/ui/number-ticker.tsx";
 @source "../../../components/ui/sheet.tsx";
 @source "../../../components/ui/sidebar.tsx";
@@ -203,7 +203,6 @@
 @source "../../../features/artifacts/LazyArtifactRenderer.tsx";
 @source "../../../features/auth/constants.ts";
 @source "../../../features/briefing/constants.ts";
-@source "../../../features/briefing/index.ts";
 @source "../../../features/briefing/letterTokens.ts";
 @source "../../../features/briefing/paperMaterial.ts";
 @source "../../../features/browser/constants.ts";
@@ -547,19 +546,12 @@
 @source "../../../features/auth/utils/sessionHint.ts";
 @source "../../../features/briefing/api/briefingApi.ts";
 @source "../../../features/briefing/api/queryKeys.ts";
-@source "../../../features/briefing/components/BriefingArchive.tsx";
 @source "../../../features/briefing/components/BriefingEdition.tsx";
 @source "../../../features/briefing/components/BriefingFold.tsx";
-@source "../../../features/briefing/components/BriefingPage.tsx";
 @source "../../../features/briefing/components/BriefLetter.tsx";
 @source "../../../features/briefing/components/BriefTrigger.tsx";
 @source "../../../features/briefing/components/EditionUnfold.tsx";
 @source "../../../features/briefing/components/FoldedBriefCard.tsx";
-@source "../../../features/briefing/components/StandaloneBriefing.tsx";
-@source "../../../features/briefing/hooks/useBriefingsQuery.ts";
-@source "../../../features/briefing/hooks/useGlobeSpin.ts";
-@source "../../../features/briefing/hooks/useGridColumnCount.ts";
-@source "../../../features/briefing/hooks/useNightGlobeBasemap.ts";
 @source "../../../features/briefing/hooks/useOpenBrief.ts";
 @source "../../../features/briefing/utils/frontPaper.ts";
 @source "../../../features/briefing/utils/preparedEdition.ts";
@@ -876,11 +868,6 @@
 @source "../../../features/artifacts/openui/components/text.tsx";
 @source "../../../features/artifacts/openui/hooks/useElementWidth.ts";
 @source "../../../features/artifacts/openui/hooks/useTableRows.ts";
-@source "../../../features/briefing/components/postmarks/LazyPostmarksGlobe.tsx";
-@source "../../../features/briefing/components/postmarks/PostmarkCard.tsx";
-@source "../../../features/briefing/components/postmarks/PostmarksGlobe.tsx";
-@source "../../../features/briefing/components/postmarks/StampBlank.tsx";
-@source "../../../features/briefing/components/postmarks/StampCollection.tsx";
 @source "../../../features/chat/components/artifacts/ArtifactViewer.tsx";
 @source "../../../features/chat/components/artifacts/FileViewerBody.tsx";
 @source "../../../features/chat/components/artifacts/FileViewerPanel.tsx";

@@ -20,10 +20,9 @@ interface ElectronRouteGuardProps {
  * IMPORTANT: We wait for user data to load before making redirect decisions
  * to avoid the double-redirect cascade ("/" -> "/login" -> "/c")
  */
-export function ElectronRouteGuard({
-  children,
-}: Readonly<ElectronRouteGuardProps>) {
-  const { isElectron, signalReady } = useElectron();
+function ElectronRouteGuardEffect({
+  signalReady,
+}: Readonly<{ signalReady: () => void }>) {
   const pathname = usePathname();
   const user = useCurrentUser();
   const signaledReadyRef = useRef(false);
@@ -42,23 +41,36 @@ export function ElectronRouteGuard({
   // that rehydrates synchronously on the client, so one pass after mount in
   // Electron is enough before we commit to a redirect decision.
   useEffect(() => {
-    if (isElectron) setIsUserCheckComplete(true);
-  }, [isElectron]);
+    setIsUserCheckComplete(true);
+  }, []);
 
   // Signal ready immediately for non-root pages
   useEffect(() => {
-    if (!isElectron || pathname === "/") return;
+    if (pathname === "/") return;
 
     signalReadyOnce();
-  }, [isElectron, pathname, signalReadyOnce]);
+  }, [pathname, signalReadyOnce]);
 
   // For root ("/"), redirect at render time (no landing-page flash) once the
   // user check completes — `redirect()` throws, so code after it is
   // unreachable; both calls are idempotent so a replayed render can't double-fire.
-  if (isElectron && pathname === "/" && isUserCheckComplete) {
+  if (pathname === "/" && isUserCheckComplete) {
     signalReadyOnce();
     redirect(user?.email ? "/c" : DESKTOP_LOGIN_PATH);
   }
 
-  return <>{children}</>;
+  return null;
+}
+
+export function ElectronRouteGuard({
+  children,
+}: Readonly<ElectronRouteGuardProps>) {
+  const { isElectron, signalReady } = useElectron();
+
+  return (
+    <>
+      {isElectron && <ElectronRouteGuardEffect signalReady={signalReady} />}
+      {children}
+    </>
+  );
 }

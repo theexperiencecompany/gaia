@@ -1,8 +1,6 @@
 "use client";
 
-import dynamic from "next/dynamic";
-import { type ReactNode, Suspense } from "react";
-
+import { type ReactNode, Suspense, useState } from "react";
 import { ElectronRouteGuard } from "@/components/electron/ElectronRouteGuard";
 import KeyboardShortcutsProvider from "@/components/providers/KeyboardShortcutsProvider";
 import { Toaster } from "@/components/ui/Toaster";
@@ -14,19 +12,18 @@ import { useNotifications } from "@/features/notification/hooks/useNotifications
 import { useNotificationWebSocket } from "@/features/notification/hooks/useNotificationWebSocket";
 import { useAppSessionEnabled } from "@/features/pricing/hooks/useEntitlement";
 import { useTodoWorkflowGlobalListener } from "@/features/todo/hooks/useTodoWorkflowGlobalListener";
-
 import useAxiosInterceptor from "@/hooks/api/useAxiosInterceptor";
 import GlobalAuth from "@/hooks/providers/GlobalAuth";
 import GlobalInterceptor from "@/hooks/providers/GlobalInterceptor";
 import { useDesktopUpdatedToast } from "@/hooks/useDesktopUpdatedToast";
+import { clientLazy } from "@/lib/clientLazy";
 import { useWebSocketConnection } from "@/lib/websocket/useWebSocketConnection";
+import { useIntegrationModalOpen } from "@/stores/uiStore";
 
-const GlobalIntegrationModal = dynamic(
-  () =>
-    import("@/features/integrations/components/GlobalIntegrationModal").then(
-      (m) => ({ default: m.GlobalIntegrationModal }),
-    ),
-  { ssr: false },
+const GlobalIntegrationModal = clientLazy(() =>
+  import("@/features/integrations/components/GlobalIntegrationModal").then(
+    (m) => ({ default: m.GlobalIntegrationModal }),
+  ),
 );
 
 /**
@@ -59,17 +56,33 @@ function PaidSessionEffects() {
   return null;
 }
 
+/** Loads GlobalIntegrationModal's chunk only once the user opens it. */
+function LazyGlobalIntegrationModal() {
+  const isOpen = useIntegrationModalOpen();
+  const [hasOpened, setHasOpened] = useState(false);
+  if (isOpen && !hasOpened) setHasOpened(true);
+  return hasOpened ? <GlobalIntegrationModal /> : null;
+}
+
+/** Isolates session/route gating so ProvidersLayout itself never re-renders on navigation. */
+function SessionEffectsGate() {
+  const appSessionEnabled = useAppSessionEnabled();
+  useDesktopUpdatedToast(appSessionEnabled);
+  if (!appSessionEnabled) return null;
+  return (
+    <>
+      <PaidSessionEffects />
+      <LazyGlobalIntegrationModal />
+    </>
+  );
+}
+
 export default function ProvidersLayout({
   children,
 }: Readonly<{ children: ReactNode }>) {
-  const appSessionEnabled = useAppSessionEnabled();
-
   // App-shell-only API error handling. Surfaces toasts for 5xx/429/403
   // and auto-opens the login modal on 401. Landing pages mount neither.
   useAxiosInterceptor();
-
-  // In the desktop app, say so once after it updates itself.
-  useDesktopUpdatedToast(appSessionEnabled);
 
   return (
     <>
@@ -82,12 +95,7 @@ export default function ProvidersLayout({
           {/* Reads the URL: outside a Suspense boundary it would keep every app page from prerendering. */}
           <GlobalInterceptor />
         </Suspense>
-        {appSessionEnabled && (
-          <>
-            <PaidSessionEffects />
-            <GlobalIntegrationModal />
-          </>
-        )}
+        <SessionEffectsGate />
         <ElectronRouteGuard>
           <KeyboardShortcutsProvider>
             {/** biome-ignore lint/complexity/noUselessFragments: needs empty component */}

@@ -1,20 +1,15 @@
-import dynamic from "next/dynamic";
 import type { CSSProperties } from "react";
 import React from "react";
+import { clientLazy } from "@/lib/clientLazy";
 import { type Theme, useTheme } from "@/lib/theme/theme";
 import { forLightCode } from "./lightCodeTheme";
 
-// Dynamic import for syntax highlighter - only load specific language
-const PrismAsyncLight = dynamic(
-  () => import("react-syntax-highlighter").then((mod) => mod.PrismAsyncLight),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex h-20 items-center justify-center text-sm text-ink-faint">
-        Loading syntax highlighter...
-      </div>
-    ),
-  },
+// Client-only lazy import for syntax highlighter - only loads mermaid language
+const PrismAsyncLight = clientLazy(
+  () => import("react-syntax-highlighter/dist/esm/prism-async-light"),
+  <div className="flex h-20 items-center justify-center text-sm text-ink-faint">
+    Loading syntax highlighter...
+  </div>,
 );
 
 // Dynamic import for the theme - split separately

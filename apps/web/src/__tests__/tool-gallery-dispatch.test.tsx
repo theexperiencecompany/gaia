@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { TOOL_FIXTURES } from "@shared/chat";
+import { TOOL_FIXTURES } from "@shared/chat/fixtures";
 import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";

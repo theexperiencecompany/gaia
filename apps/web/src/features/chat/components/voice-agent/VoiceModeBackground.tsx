@@ -1,19 +1,15 @@
 "use client";
 
-import dynamic from "next/dynamic";
-
 import { useVoiceSession } from "@/features/chat/components/voice-agent/VoiceSessionContext";
+import { clientLazy } from "@/lib/clientLazy";
 import { useVoiceSessionId } from "@/stores/voiceModeStore";
 
-// next/dynamic ssr:false keeps WebGL2 out of SSR/RSC and gives its own
-// client-only mount boundary — without it, dev StrictMode's double-mount
-// tears down the GL context on first cleanup, leaving a dead canvas.
-const VoiceGradient = dynamic(
-  () =>
-    import("@/features/chat/components/voice-agent/VoiceGradient").then(
-      (m) => m.VoiceGradient,
-    ),
-  { ssr: false },
+// Client-only lazy boundary keeps WebGL2 out of SSR/RSC and defers compiling
+// VoiceGradient in dev until voice mode actually activates.
+const VoiceGradient = clientLazy(() =>
+  import("@/features/chat/components/voice-agent/VoiceGradient").then((m) => ({
+    default: m.VoiceGradient,
+  })),
 );
 
 /**

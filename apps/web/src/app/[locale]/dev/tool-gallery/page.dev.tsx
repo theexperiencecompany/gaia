@@ -1,6 +1,6 @@
 "use client";
 
-import { TOOL_FIXTURES } from "@shared/chat";
+import { TOOL_FIXTURES } from "@shared/chat/fixtures";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import type { JSX } from "react";

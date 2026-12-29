@@ -32,6 +32,7 @@ export default function ImageBubble({
             className="my-2 cursor-pointer! rounded-3xl"
             height={500}
             width={500}
+            sizes="350px"
             src={image_data.url}
             unoptimized={isPrivateBlobUrl(image_data.url)}
             onClick={() => {

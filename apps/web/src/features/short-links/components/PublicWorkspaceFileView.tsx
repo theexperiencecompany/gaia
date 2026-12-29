@@ -68,6 +68,7 @@ function FramedContent({
             alt={filename}
             width={1200}
             height={900}
+            sizes="100vw"
             unoptimized
             referrerPolicy="no-referrer"
             className="h-auto max-h-[75dvh] w-auto max-w-full object-contain"

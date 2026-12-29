@@ -1,6 +1,6 @@
 "use client";
 
-import { TOOL_FIXTURES } from "@shared/chat";
+import { TOOL_FIXTURES } from "@shared/chat/fixtures";
 import { useParams } from "next/navigation";
 import type { JSX } from "react";
 import ErrorBoundary from "@/components/shared/ErrorBoundary";

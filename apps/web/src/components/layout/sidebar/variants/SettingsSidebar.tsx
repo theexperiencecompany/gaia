@@ -1,9 +1,9 @@
 "use client";
 
 import { Chip } from "@heroui/react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 
-import { GaiaButton } from "@/components/shared/GaiaButton";
+import { LinkButton } from "@/components/shared/LinkButton";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import {
   BILLING_ONLY_SETTINGS_KEYS,
@@ -15,7 +15,6 @@ import { useDeployment } from "@/features/settings/hooks/useSetupStatus";
 import { useElectron } from "@/hooks/useElectron";
 
 export default function SettingsSidebar() {
-  const router = useRouter();
   const pathname = usePathname();
   const { isElectron } = useElectron();
 
@@ -30,20 +29,16 @@ export default function SettingsSidebar() {
       isSettingsSectionAllowed(item.key, role),
   );
 
-  const handleNavigation = (href: string) => {
-    router.push(href);
-  };
-
   return (
     <div className="flex h-full max-w-70 flex-col border-t-1 border-line pt-3">
       <nav className="flex-1 space-y-1">
         {visibleItems.map((item) => {
+          if (!item.href) return null;
           // Match the section itself or any sub-route of it (e.g. the pairing
           // page under /settings/devices). `endsWith` rather than `startsWith`
           // because a non-default locale prefixes the path.
-          const isActive = item.href
-            ? pathname.endsWith(item.href) || pathname.includes(`${item.href}/`)
-            : false;
+          const isActive =
+            pathname.endsWith(item.href) || pathname.includes(`${item.href}/`);
           const Icon = item.icon;
 
           const label = (
@@ -63,31 +58,26 @@ export default function SettingsSidebar() {
               )}
             </>
           );
-          const navigate = () => item.href && handleNavigation(item.href);
           const prepare = () => {
-            if (!item.preload || !item.href) return;
-            router.prefetch(item.href);
-            item.preload();
+            item.preload?.();
           };
 
           return isActive ? (
-            <GaiaButton
+            <LinkButton
               key={item.key}
-              onPress={navigate}
+              href={item.href}
               size="sm"
               variant="nav-accent"
               className="group flex w-full justify-start"
             >
               {label}
-            </GaiaButton>
+            </LinkButton>
           ) : (
-            <GaiaButton
+            <LinkButton
               key={item.key}
-              onPress={navigate}
-              onHoverStart={prepare}
+              href={item.href}
+              onMouseEnter={prepare}
               onFocus={prepare}
-              // A tap neither hovers nor focuses first.
-              onPressStart={prepare}
               size="sm"
               variant="nav"
               tone="muted"
@@ -95,7 +85,7 @@ export default function SettingsSidebar() {
               className="group flex w-full justify-start"
             >
               {label}
-            </GaiaButton>
+            </LinkButton>
           );
         })}
       </nav>

@@ -6,6 +6,7 @@ import React, {
   Suspense,
   useCallback,
   useEffect,
+  useMemo,
 } from "react";
 import {
   MessageScrollerProvider,
@@ -27,7 +28,6 @@ import { useConversationSync } from "@/features/chat/hooks/useConversationSync";
 import { useTemporaryChatStore } from "@/features/chat/live/temporaryChat";
 import { useOpenConversation } from "@/features/chat/live/useLiveChat";
 import { TemporaryChatOver } from "@/features/chat/temporary/TemporaryChatOver";
-import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { useDragAndDrop } from "@/hooks/ui/useDragAndDrop";
 import { toast } from "@/lib/toast";
 import { useChatStore } from "@/stores/chatStore";
@@ -47,16 +47,33 @@ const loadTranscript = () =>
 const ChatWithMessages = lazy(loadTranscript);
 
 const MainChat = React.memo(function MainChat() {
-  // Mounting useIntegrations refreshes the personalized catalog (staleTime: 0)
-  // so the composer's tool lock state is current when a chat opens.
-  useIntegrations();
   useWorkflowAutoSend();
-  useEffect(() => {
-    void loadTranscript();
-  }, []);
 
   const { hasMessages, chatRef, inputRef, fileUploadRef, convoIdParam } =
     useChatLayout();
+
+  // Preload transcript immediately for existing chats, or on browser idle in
+  // production for fresh /c (skipped in dev to avoid speculative compilation).
+  useEffect(() => {
+    if (convoIdParam) {
+      void loadTranscript();
+      return;
+    }
+    if (
+      typeof window === "undefined" ||
+      process.env.NODE_ENV === "development"
+    ) {
+      return;
+    }
+    if ("requestIdleCallback" in window) {
+      const id = window.requestIdleCallback(() => void loadTranscript(), {
+        timeout: 2000,
+      });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = setTimeout(() => void loadTranscript(), 1200);
+    return () => clearTimeout(timer);
+  }, [convoIdParam]);
 
   useConversationSync(convoIdParam || null);
   useActiveConversation(convoIdParam);
@@ -68,40 +85,63 @@ const MainChat = React.memo(function MainChat() {
   useOpenConversation(isOver ? null : activeConversationId);
 
   // Imperative scroll control from the message scroller — used by the
-  // composer to snap to the live edge on send. Instant, not smooth: bubbles
-  // use content-visibility:auto, so a smooth scroll lands short as heights resolve.
+  // composer to snap to the live edge on send and when switching chats.
   const { scrollToEnd } = useMessageScroller();
   const scrollToBottom = useCallback(() => {
     scrollToEnd();
   }, [scrollToEnd]);
 
-  const { isDragging, dragHandlers } = useDragAndDrop({
-    onDrop: (files: File[]) => {
+  // Snap to the bottom when switching between conversations without remounting the scroller.
+  useEffect(() => {
+    if (convoIdParam) {
+      requestAnimationFrame(() => scrollToEnd());
+    }
+  }, [convoIdParam, scrollToEnd]);
+
+  const handleFileDrop = useCallback(
+    (files: File[]) => {
       if (!fileUploadRef.current) {
         toast.error("File upload isn't available during a voice call");
         return;
       }
       fileUploadRef.current.attachFiles(files);
     },
+    [fileUploadRef],
+  );
+
+  const { isDragging, dragHandlers } = useDragAndDrop({
+    onDrop: handleFileDrop,
     multiple: true,
   });
 
   const { voiceModeActive, onVoiceModeHover, startVoiceMode, endVoiceCall } =
     useVoiceModeControls(convoIdParam);
 
-  const composerProps = {
-    inputRef,
-    scrollToBottom,
-    fileUploadRef,
-    hasMessages,
-    onVoiceModeHover,
-    voiceModeActive: startVoiceMode,
-  };
+  const composerProps = useMemo(
+    () => ({
+      inputRef,
+      scrollToBottom,
+      fileUploadRef,
+      hasMessages: Boolean(convoIdParam) || hasMessages,
+      onVoiceModeHover,
+      voiceModeActive: startVoiceMode,
+    }),
+    [
+      inputRef,
+      scrollToBottom,
+      fileUploadRef,
+      convoIdParam,
+      hasMessages,
+      onVoiceModeHover,
+      startVoiceMode,
+    ],
+  );
 
-  // Voice mode forces the messages layout so the gradient + bar always have
-  // a stable container; the user can speak from a fresh /c without flipping
-  // layouts mid-call.
-  const useMessagesLayout = voiceModeActive || hasMessages;
+  // Existing conversations (/c/[id]), voice mode, and chats with messages stay
+  // on the transcript layout so opening a conversation never flashes NewChatLayout
+  // or fires /user/moment while IndexedDB restores.
+  const useMessagesLayout =
+    Boolean(convoIdParam) || voiceModeActive || hasMessages;
 
   if (voiceModeActive) {
     const renderVoiceConversation = (bottomBar: ReactNode) => (

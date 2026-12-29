@@ -147,3 +147,62 @@ describe("the conversation on screen", () => {
     expect(device.isUnread()).toBe(false);
   });
 });
+
+describe("concurrent syncAll coalescing", () => {
+  it("shares one in-flight fetchConversations request across overlapping syncAll calls", async () => {
+    let resolveList:
+      | ((value: {
+          conversations: [];
+          total: number;
+          page: number;
+          limit: number;
+          total_pages: number;
+        }) => void)
+      | undefined;
+    const fetchConversations = vi.fn(
+      () =>
+        new Promise<{
+          conversations: [];
+          total: number;
+          page: number;
+          limit: number;
+          total_pages: number;
+        }>((resolve) => {
+          resolveList = resolve;
+        }),
+    );
+    const sync = createConversationSync({
+      list: () => ({
+        conversations: [],
+        activeConversationId: null,
+        setConversationArtifacts: () => undefined,
+      }),
+      storage: {
+        getAll: async () => [],
+        get: async () => undefined,
+        hasMessages: async () => false,
+        put: async () => undefined,
+        update: async () => undefined,
+        remove: async () => undefined,
+      },
+      fetchConversations,
+      fetchChanged: vi.fn(),
+      markRead: vi.fn(),
+      isVisible: () => true,
+      applyPages: () => undefined,
+    });
+
+    const first = sync.syncAll();
+    const second = sync.syncAll();
+    expect(fetchConversations).toHaveBeenCalledTimes(1);
+
+    resolveList?.({
+      conversations: [],
+      total: 0,
+      page: 1,
+      limit: 100,
+      total_pages: 0,
+    });
+    await Promise.all([first, second]);
+  });
+});

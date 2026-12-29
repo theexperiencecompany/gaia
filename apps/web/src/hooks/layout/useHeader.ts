@@ -1,5 +1,6 @@
 "use client";
 
-import { useLayoutHeader } from "@/stores/layoutStore";
+import { useLayoutHeader, useSetHeader } from "@/stores/layoutStore";
 
 export const useHeader = useLayoutHeader;
+export { useSetHeader };

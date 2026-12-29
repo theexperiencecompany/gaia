@@ -70,13 +70,17 @@ export function useIntegrationCatalog({
       (category) => category !== CREATED_BY_YOU && category !== "custom",
     );
     if (!searchQuery.trim()) return categories;
-    const rank = (category: string) => {
-      const index = filteredIntegrations.findIndex(
-        (i) => i.category === category,
-      );
-      return index === -1 ? filteredIntegrations.length : index;
-    };
-    return categories.sort((a, b) => rank(a) - rank(b));
+    const firstMatchByCategory = new Map<string, number>();
+    for (let i = 0; i < filteredIntegrations.length; i++) {
+      const cat = filteredIntegrations[i].category;
+      if (!firstMatchByCategory.has(cat)) firstMatchByCategory.set(cat, i);
+    }
+    const fallback = filteredIntegrations.length;
+    return categories.sort(
+      (a, b) =>
+        (firstMatchByCategory.get(a) ?? fallback) -
+        (firstMatchByCategory.get(b) ?? fallback),
+    );
   }, [availableCategories, filteredIntegrations, searchQuery]);
 
   const integrationsInSelectedCategory = useMemo(

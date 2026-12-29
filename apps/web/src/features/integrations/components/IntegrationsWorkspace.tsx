@@ -3,10 +3,18 @@
 import { Kbd } from "@heroui/react";
 import { ConnectIcon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
-import { ALL_CATEGORIES, useIntegrationSearch } from "@shared/integrations";
+import { ALL_CATEGORIES } from "@shared/integrations";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useHotkeys } from "react-hotkeys-hook";
+import { create } from "zustand";
 import { HeaderTitle } from "@/components/layout/headers/HeaderTitle";
 import RightSidebarPanel from "@/components/layout/sidebar/RightSidebarPanel";
 import { IntegrationSidebar } from "@/components/layout/sidebar/right-variants/IntegrationSidebar";
@@ -21,10 +29,58 @@ import { useCategoryParam } from "@/features/integrations/hooks/useCategoryParam
 import { useIntegrationDeepLink } from "@/features/integrations/hooks/useIntegrationDeepLink";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { usePendingDeepLink } from "@/features/integrations/hooks/usePendingDeepLink";
-import { useHeader } from "@/hooks/layout/useHeader";
+import { useSetHeader } from "@/hooks/layout/useHeader";
 import { usePlatform } from "@/hooks/ui/usePlatform";
 import { toast } from "@/lib/toast";
 import { useKeyConnectStore } from "@/stores/keyConnectStore";
+
+interface IntegrationsSearchStore {
+  query: string;
+  setQuery: (q: string) => void;
+}
+
+// Local store shared solely between the mounted workspace header input and list
+// so typing never calls `setHeader` or re-renders HeaderManager on every keystroke.
+const useIntegrationsSearchStore = create<IntegrationsSearchStore>((set) => ({
+  query: "",
+  setQuery: (query) => set({ query }),
+}));
+
+function IntegrationsHeaderBar({
+  view,
+  inputRef,
+  isMac,
+  onEnterRef,
+}: Readonly<{
+  view: IntegrationsView;
+  inputRef: React.RefObject<HTMLInputElement | null>;
+  isMac: boolean;
+  onEnterRef: React.RefObject<(() => void) | null>;
+}>) {
+  const query = useIntegrationsSearchStore((s) => s.query);
+  const setQuery = useIntegrationsSearchStore((s) => s.setQuery);
+  return (
+    <div className="py-1 flex items-center justify-between w-full gap-4">
+      <HeaderTitle
+        icon={<ConnectIcon width={20} height={20} />}
+        text={view === "mine" ? "Integrations" : "Marketplace"}
+      />
+      <IntegrationsSearchInput
+        ref={inputRef}
+        value={query}
+        onChange={setQuery}
+        onEnter={() => onEnterRef.current?.()}
+        endContent={
+          <div className="flex items-center gap-1.5">
+            <Kbd>
+              <Kbd.Abbr keyValue={isMac ? "command" : "ctrl"} />F
+            </Kbd>
+          </div>
+        }
+      />
+    </div>
+  );
+}
 
 interface IntegrationsWorkspaceProps {
   /** "mine" lists what the user has added; "marketplace" everything they could. */
@@ -37,7 +93,7 @@ export function IntegrationsWorkspace({
 }: Readonly<IntegrationsWorkspaceProps>) {
   const queryClient = useQueryClient();
   const { isMac } = usePlatform();
-  const { setHeader } = useHeader();
+  const setHeader = useSetHeader();
 
   // Refs
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -54,17 +110,19 @@ export function IntegrationsWorkspace({
   } = useIntegrations();
 
   // The search resets when you leave; the category stays in the address.
-  const [searchQuery, setSearchQuery] = useState("");
+  const searchQuery = useIntegrationsSearchStore((s) => s.query);
+  const setSearchQuery = useIntegrationsSearchStore((s) => s.setQuery);
+  const deferredSearchQuery = useDeferredValue(searchQuery);
+  useEffect(() => {
+    setSearchQuery("");
+    return () => setSearchQuery("");
+  }, [setSearchQuery]);
   const [selectedCategory, setSelectedCategory] = useCategoryParam();
   const clearFilters = useCallback(() => {
     setSearchQuery("");
     setSelectedCategory(ALL_CATEGORIES);
-  }, [setSelectedCategory]);
-  const { filteredIntegrations } = useIntegrationSearch(
-    integrations,
-    searchQuery,
-    selectedCategory,
-  );
+  }, [setSearchQuery, setSelectedCategory]);
+  const firstIntegrationIdRef = useRef<string | null>(null);
 
   // Local state
   const [selectedIntegrationId, setSelectedIntegrationId] = useState<
@@ -181,38 +239,28 @@ export function IntegrationsWorkspace({
     },
   });
 
-  // Handler for pressing Enter in search input
-  const handleEnterSearch = useCallback(() => {
-    if (filteredIntegrations.length > 0) {
-      handleIntegrationClick(filteredIntegrations[0].id);
-    }
-  }, [filteredIntegrations, handleIntegrationClick]);
+  // Handler for pressing Enter in search input (kept in ref so header never remounts on keystrokes)
+  const enterHandlerRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    enterHandlerRef.current = () => {
+      if (firstIntegrationIdRef.current) {
+        handleIntegrationClick(firstIntegrationIdRef.current);
+      }
+    };
+  }, [handleIntegrationClick]);
 
-  // Set header with search input
+  // Set header once per mount/view — typing updates the local search store directly.
   useEffect(() => {
     setHeader(
-      <div className="py-1 flex items-center justify-between w-full gap-4">
-        <HeaderTitle
-          icon={<ConnectIcon width={20} height={20} />}
-          text={view === "mine" ? "Integrations" : "Marketplace"}
-        />
-        <IntegrationsSearchInput
-          ref={searchInputRef}
-          value={searchQuery}
-          onChange={setSearchQuery}
-          onEnter={handleEnterSearch}
-          endContent={
-            <div className="flex items-center gap-1.5">
-              <Kbd>
-                <Kbd.Abbr keyValue={isMac ? "command" : "ctrl"} />F
-              </Kbd>
-            </div>
-          }
-        />
-      </div>,
+      <IntegrationsHeaderBar
+        view={view}
+        inputRef={searchInputRef}
+        isMac={isMac}
+        onEnterRef={enterHandlerRef}
+      />,
     );
     return () => setHeader(null);
-  }, [view, searchQuery, setSearchQuery, setHeader, isMac, handleEnterSearch]);
+  }, [view, setHeader, isMac]);
 
   return (
     <div className="flex h-screen w-full flex-col">
@@ -239,10 +287,11 @@ export function IntegrationsWorkspace({
             <IntegrationsList
               view={view}
               onIntegrationClick={openPressed}
-              searchQuery={searchQuery}
+              searchQuery={deferredSearchQuery}
               selectedCategory={selectedCategory}
               setSelectedCategory={setSelectedCategory}
               clearFilters={clearFilters}
+              firstIntegrationIdRef={firstIntegrationIdRef}
             />
           </div>
         </div>

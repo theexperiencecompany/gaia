@@ -10,7 +10,7 @@ import { BRIEFINGS_SETTINGS_PATH } from "@shared/constants/routes";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { type Control, Controller } from "react-hook-form";
-import { briefingScheduleQuery } from "@/features/briefing";
+import { briefingScheduleQuery } from "@/features/briefing/api/briefingApi";
 import type { WorkflowFormData } from "../../schemas/workflowFormSchema";
 import { DeliverySegments } from "../DeliverySegments";
 import WorkflowSection from "./WorkflowSection";

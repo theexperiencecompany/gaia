@@ -1,10 +1,8 @@
 import { type BriefCard, foldedBrief } from "@shared/cards/brief";
 import type { SurfaceTone } from "@shared/cards/surface";
-import {
-  BriefingFold,
-  BriefLetter,
-  FoldedBriefCard,
-} from "@/features/briefing";
+import { BriefingFold } from "@/features/briefing/components/BriefingFold";
+import { BriefLetter } from "@/features/briefing/components/BriefLetter";
+import { FoldedBriefCard } from "@/features/briefing/components/FoldedBriefCard";
 
 /** The edition attached to GAIA's brief message: a folded letter that unfolds when pressed. */
 export function BriefMessage({ card }: Readonly<{ card: BriefCard }>) {

@@ -1,8 +1,12 @@
 import { surfaceVariants } from "@shared/cards/surface";
 import { ALLOWED_FILE_TYPES } from "@shared/constants/attachments";
-import type React from "react";
-import { useEffect, useImperativeHandle, useMemo, useRef } from "react";
-import FilePreview from "@/features/chat/components/files/FilePreview";
+import React, {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+} from "react";
 import { useCalendarEventSelection } from "@/features/chat/hooks/useCalendarEventSelection";
 import { useComposerPaste } from "@/features/chat/hooks/useComposerPaste";
 import { useComposerSeeds } from "@/features/chat/hooks/useComposerSeeds";
@@ -12,11 +16,11 @@ import { useSlashCommandDropdownControl } from "@/features/chat/hooks/useSlashCo
 import { useSlashCommandDropdownState } from "@/features/chat/hooks/useSlashCommandDropdownState";
 import { useWorkflowSelection } from "@/features/chat/hooks/useWorkflowSelection";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
+import { clientLazy } from "@/lib/clientLazy";
 import {
   useComposerFiles,
   useComposerModeSelection,
   useComposerTextActions,
-  useInputText,
   useReplyToMessage,
 } from "@/stores/composerStore";
 import type { ComposerMode } from "@/types/shared/searchTypes";
@@ -28,6 +32,10 @@ import SelectedCalendarEventIndicator from "./SelectedCalendarEventIndicator";
 import SelectedReplyIndicator from "./SelectedReplyIndicator";
 import SelectedToolIndicator from "./SelectedToolIndicator";
 import SelectedWorkflowIndicator from "./SelectedWorkflowIndicator";
+
+const FilePreview = clientLazy(
+  () => import("@/features/chat/components/files/FilePreview"),
+);
 
 interface MainSearchbarProps {
   scrollToBottom: () => void;
@@ -41,16 +49,30 @@ interface MainSearchbarProps {
   onVoiceModeHover?: () => void;
 }
 
-const Composer: React.FC<MainSearchbarProps> = ({
+const navigateToReplyMessage = (messageId: string) => {
+  const messageElement = document.getElementById(messageId);
+  if (messageElement) {
+    messageElement.scrollIntoView({
+      behavior: "smooth",
+      block: "center",
+    });
+    messageElement.style.transition = "scale 0.3s ease";
+    messageElement.style.scale = "1.02";
+    setTimeout(() => {
+      messageElement.style.scale = "1";
+    }, 300);
+  }
+};
+
+const Composer: React.FC<MainSearchbarProps> = React.memo(function Composer({
   scrollToBottom,
   inputRef,
   fileUploadRef,
   hasMessages,
   voiceModeActive,
   onVoiceModeHover,
-}) => {
+}) {
   const searchbarRef = useRef<HTMLDivElement>(null);
-  const inputText = useInputText();
   const { setInputText } = useComposerTextActions();
   const {
     selectedMode,
@@ -91,48 +113,73 @@ const Composer: React.FC<MainSearchbarProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const openFilePicker = () => {
+  const openFilePicker = useCallback(() => {
     fileInputRef.current?.click();
-  };
+  }, []);
 
-  const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files ?? []);
-    // Reset so picking the same file again re-triggers onChange.
-    e.target.value = "";
-    if (files.length > 0) attachFiles(files);
-  };
+  const handleFileInputChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const files = Array.from(e.target.files ?? []);
+      // Reset so picking the same file again re-triggers onChange.
+      e.target.value = "";
+      if (files.length > 0) attachFiles(files);
+    },
+    [attachFiles],
+  );
 
-  const handleSelectionChange = (mode: ComposerMode) => {
-    if (currentMode === mode) setSelectedMode(new Set([null]));
-    else setSelectedMode(new Set([mode]));
-    // Clear selected tool when mode changes
-    setSelectedTool(null);
-    setSelectedToolCategory(null);
-    // Clear selected workflow when mode changes
-    clearSelectedWorkflow();
-    // Clear selected calendar event when mode changes
-    clearSelectedCalendarEvent();
-    // If the user selects upload_file mode, open the file selector immediately
-    if (mode === "upload_file")
-      setTimeout(() => {
-        openFilePicker();
-      }, 100);
-  };
+  const handleSelectionChange = useCallback(
+    (mode: ComposerMode) => {
+      if (currentMode === mode) setSelectedMode(new Set([null]));
+      else setSelectedMode(new Set([mode]));
+      // Clear selected tool when mode changes
+      setSelectedTool(null);
+      setSelectedToolCategory(null);
+      // Clear selected workflow when mode changes
+      clearSelectedWorkflow();
+      // Clear selected calendar event when mode changes
+      clearSelectedCalendarEvent();
+      // If the user selects upload_file mode, open the file selector immediately
+      if (mode === "upload_file")
+        setTimeout(() => {
+          openFilePicker();
+        }, 100);
+    },
+    [
+      currentMode,
+      setSelectedMode,
+      setSelectedTool,
+      setSelectedToolCategory,
+      clearSelectedWorkflow,
+      clearSelectedCalendarEvent,
+      openFilePicker,
+    ],
+  );
 
-  const handleSlashCommandSelect = (toolName: string, toolCategory: string) => {
-    setSelectedTool(toolName);
-    setSelectedToolCategory(toolCategory);
-    // Clear the current mode when a tool is selected via slash command
-    setSelectedMode(new Set([null]));
-    // Clear selected workflow when tool is selected
-    clearSelectedWorkflow();
-    // Clear selected calendar event when tool is selected
-    clearSelectedCalendarEvent();
-  };
+  const handleSlashCommandSelect = useCallback(
+    (toolName: string, toolCategory: string) => {
+      setSelectedTool(toolName);
+      setSelectedToolCategory(toolCategory);
+      // Clear the current mode when a tool is selected via slash command
+      setSelectedMode(new Set([null]));
+      // Clear selected workflow when tool is selected
+      clearSelectedWorkflow();
+      // Clear selected calendar event when tool is selected
+      clearSelectedCalendarEvent();
+    },
+    [
+      setSelectedTool,
+      setSelectedToolCategory,
+      setSelectedMode,
+      clearSelectedWorkflow,
+      clearSelectedCalendarEvent,
+    ],
+  );
 
+  // `searchbarText` is read from `inputRef.current.value` on slash selection,
+  // keeping Composer root completely unsubscribed from per-keystroke inputText.
   const slashCommand = useSlashCommandDropdownState({
     inputRef,
-    searchbarText: inputText,
+    searchbarText: "",
     onSearchbarTextChange: setInputText,
     onSlashCommandSelect: handleSlashCommandSelect,
   });
@@ -189,7 +236,9 @@ const Composer: React.FC<MainSearchbarProps> = ({
         />
         {/* relative z-10 ensures indicators always paint above the absolute banner */}
         <div className="relative z-10">
-          <FilePreview files={uploadedFiles} onRemove={removeAttachment} />
+          {uploadedFiles.length > 0 && (
+            <FilePreview files={uploadedFiles} onRemove={removeAttachment} />
+          )}
           <SelectedToolIndicator
             toolName={selectedTool}
             toolCategory={selectedToolCategory}
@@ -208,24 +257,10 @@ const Composer: React.FC<MainSearchbarProps> = ({
             replyToMessage={replyToMessage}
             onRemove={clearReplyToMessage}
             isSlashCommandDropdownOpen={isSlashCommandDropdownOpen}
-            onNavigate={(messageId) => {
-              const messageElement = document.getElementById(messageId);
-              if (messageElement) {
-                messageElement.scrollIntoView({
-                  behavior: "smooth",
-                  block: "center",
-                });
-                messageElement.style.transition = "scale 0.3s ease";
-                messageElement.style.scale = "1.02";
-                setTimeout(() => {
-                  messageElement.style.scale = "1";
-                }, 300);
-              }
-            }}
+            onNavigate={navigateToReplyMessage}
           />
         </div>
         <ComposerInput
-          searchbarText={inputText}
           onSearchbarTextChange={setInputText}
           handleFormSubmit={handleFormSubmit}
           handleKeyDown={handleKeyDown}
@@ -238,7 +273,6 @@ const Composer: React.FC<MainSearchbarProps> = ({
           selectedMode={selectedMode}
           openFilePicker={openFilePicker}
           handleFormSubmit={handleFormSubmit}
-          searchbarText={inputText}
           handleSelectionChange={handleSelectionChange}
           selectedTool={selectedTool}
           onToggleSlashCommandDropdown={handleToggleSlashCommandDropdown}
@@ -257,6 +291,6 @@ const Composer: React.FC<MainSearchbarProps> = ({
       />
     </div>
   );
-};
+});
 
 export default Composer;

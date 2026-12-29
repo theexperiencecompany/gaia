@@ -70,6 +70,13 @@ const follower = createConversationFollower({
       console.error("[sendMessage] resend failed:", error);
     });
   },
+  initialAfter: (conversationId) => {
+    const entry =
+      useLiveConversationStore.getState().conversations[conversationId];
+    return entry && entry.view.items.length > 0 && entry.view.head > 0
+      ? entry.view.head
+      : null;
+  },
   onInvalidFrame: (conversationId, error) => {
     streamLogError("sse", "conversation-frame-invalid", {
       conversationId,

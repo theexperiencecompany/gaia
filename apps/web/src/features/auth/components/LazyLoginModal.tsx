@@ -1,10 +1,10 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useState } from "react";
 import { useLoginModal } from "@/features/auth/hooks/useLoginModal";
+import { clientLazy } from "@/lib/clientLazy";
 
-const LoginModal = dynamic(() => import("./LoginModal"), { ssr: false });
+const LoginModal = clientLazy(() => import("./LoginModal"));
 
 /** The login window, downloaded the first time it opens and kept from then on, so it can animate out. */
 export function LazyLoginModal() {

@@ -1,0 +1,17 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Mounting a Modal or ConfirmationDialog inside each row of a list creates N
+// hidden dialog/overlay trees in React and DOM. Hoist a single modal to the
+// parent list and open it via a callback with the active row id.
+or {
+  `<Modal $_>$_</Modal>`,
+  `<Modal $_ />`,
+  `<ConfirmationDialog $_ />`
+} as $node where {
+  register_diagnostic(
+    span = $node,
+    message = "Do not mount Modal or ConfirmationDialog inside a list row: hoist a single conditional modal to the parent list.",
+    severity = "error"
+  )
+}

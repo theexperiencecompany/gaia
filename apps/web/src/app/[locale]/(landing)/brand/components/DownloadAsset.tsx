@@ -58,6 +58,7 @@ export function DownloadAsset({
             alt={imageAlt}
             width={800}
             height={600}
+            sizes="320px"
             className="h-28 w-auto max-w-[70%] object-contain"
             loading={loading}
           />

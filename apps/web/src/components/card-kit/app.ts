@@ -5,13 +5,12 @@
 
 import { useRouter } from "next/navigation";
 import { useDeployment } from "@/features/settings/hooks/useSetupStatus";
+import { clientLazy } from "@/lib/clientLazy";
 import { useImageDialog } from "@/stores/uiStore";
 import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
 
 export { calendarApi } from "@/features/calendar/api/calendarApi";
 export { chatApi as approvalsApi } from "@/features/chat/api/chatApi";
-export { ConnectorConnect } from "@/features/integrations/components/ConnectorConnect";
-export { InlineTerminal } from "@/features/integrations/components/ConnectorTerminal";
 export { useIntegrationLookup } from "@/features/integrations/hooks/useIntegrationLookup";
 export { mailApi } from "@/features/mail/api/mailApi";
 export { supportApi } from "@/features/support/api/supportApi";
@@ -20,12 +19,31 @@ export { toast } from "@/lib/toast";
 /** Puts text in the message box for the user to send. */
 export { useAppendToInput } from "@/stores/composerStore";
 
+export const ConnectorConnect = clientLazy(() =>
+  import("@/features/integrations/components/ConnectorConnect").then((m) => ({
+    default: m.ConnectorConnect,
+  })),
+);
+export const InlineTerminal = clientLazy(() =>
+  import("@/features/integrations/components/ConnectorTerminal").then((m) => ({
+    default: m.InlineTerminal,
+  })),
+);
+export const BriefMessage = clientLazy(() =>
+  import("./briefs").then((m) => ({ default: m.BriefMessage })),
+);
+export const FoldedBrief = clientLazy(() =>
+  import("./briefs").then((m) => ({ default: m.FoldedBrief })),
+);
+export const McpApp = clientLazy(() =>
+  import("./mcp-app").then((m) => ({ default: m.McpApp })),
+);
+
 export {
   ArtifactProgram,
   useArtifact,
   useArtifactViewer,
 } from "./artifacts";
-export { BriefMessage, FoldedBrief } from "./briefs";
 export { browserApi, useBrowserSurface, useHandoffView } from "./browser";
 export { devicesApi, useThisComputerSetup } from "./devices";
 export { useSessionFile, useSessionFiles } from "./files";
@@ -39,7 +57,6 @@ export {
   useRefreshIntegrations,
 } from "./integrations";
 export { useArrowKeys } from "./keys";
-export { McpApp } from "./mcp-app";
 export { notificationsApi, openUrl, useConfirm } from "./notifications";
 export { LinkPreview, updateTodo, useUserTimezone } from "./todos";
 export { DraftEditor, useWorkflowEditor } from "./workflows";

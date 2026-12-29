@@ -6,11 +6,9 @@ import { useQuery } from "@tanstack/react-query";
 import { EmptyState } from "@/components/shared/EmptyState";
 
 import { LoadError } from "@/components/shared/LoadError";
-import {
-  PostmarksGlobe,
-  postmarksQuery,
-  StampCollection,
-} from "@/features/briefing";
+import { postmarksQuery } from "@/features/briefing/api/briefingApi";
+import { PostmarksGlobe } from "@/features/briefing/components/postmarks/LazyPostmarksGlobe";
+import { StampCollection } from "@/features/briefing/components/postmarks/StampCollection";
 import { SettingsPage } from "@/features/settings/components/ui/SettingsPage";
 import { SettingsSection } from "@/features/settings/components/ui/SettingsSection";
 

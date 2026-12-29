@@ -1,8 +1,15 @@
 "use client";
 
-import { useDrag } from "@use-gesture/react";
-import nextDynamic from "next/dynamic";
-import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
+import {
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { create } from "zustand";
 import HeaderManager from "@/components/layout/headers/HeaderManager";
 import StatusBanner from "@/components/layout/StatusBanner";
 import Sidebar from "@/components/layout/sidebar/MainSidebar";
@@ -17,44 +24,57 @@ import {
 import SuspenseLoader from "@/components/shared/SuspenseLoader";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/Toaster";
-import { TooltipProvider } from "@/components/ui/tooltip";
-import { AccountLockedScreen } from "@/features/auth/components/AccountLockedScreen";
 import { ImpersonationBanner } from "@/features/auth/components/ImpersonationBanner";
 import { UNPAID_APP_ROUTES } from "@/features/auth/constants";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import useFetchUser from "@/features/auth/hooks/useFetchUser";
 import { useOnboardingGuard } from "@/features/auth/hooks/useOnboardingGuard";
 import { FirstStepsMenu } from "@/features/first-steps";
-import { MaintenanceScreen } from "@/features/maintenance/components/MaintenanceScreen";
-import { useAppSessionEnabled } from "@/features/pricing/hooks/useEntitlement";
+import { useClearPaywallWhenPaid } from "@/features/pricing/hooks/useClearPaywallWhenPaid";
+import { usePlanAllowsAppSession } from "@/features/pricing/hooks/useEntitlement";
 import { useDeployment } from "@/features/settings/hooks/useSetupStatus";
 import { useIsMobile } from "@/hooks/ui/useMobile";
 import { usePlatform } from "@/hooks/ui/usePlatform";
 import { useBackgroundSync } from "@/hooks/useBackgroundSync";
 import { useElectron } from "@/hooks/useElectron";
 import { useOwnDeviceChats } from "@/hooks/useOwnDeviceChats";
-import { usePathname } from "@/i18n/navigation";
+import { stripLocalePrefix } from "@/i18n/config";
 import ProvidersLayout from "@/layouts/ProvidersLayout";
 import SidebarLayout, { CustomSidebarTrigger } from "@/layouts/SidebarLayout";
 import { SidebarSkeleton } from "@/layouts/SidebarSkeleton";
 import { apiOrigin } from "@/lib/api/client";
+import { clientLazy } from "@/lib/clientLazy";
 import { cn } from "@/lib/utils";
 import { useChatStoreSync } from "@/stores/chatStore";
+import { useKeyConnectStore } from "@/stores/keyConnectStore";
 import { useLayoutSidebar } from "@/stores/layoutStore";
+import { useMaintenanceStore } from "@/stores/maintenanceStore";
+import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
 
-const UpgradeModal = nextDynamic(
-  () =>
-    import("@/features/pricing/components/UpgradeModal").then((m) => ({
-      default: m.UpgradeModal,
-    })),
-  { ssr: false },
+const AccountLockedScreen = clientLazy(() =>
+  import("@/features/auth/components/AccountLockedScreen").then((m) => ({
+    default: m.AccountLockedScreen,
+  })),
 );
-const KeyConnectModal = nextDynamic(
-  () =>
-    import("@/features/integrations/components/KeyConnectModal").then((m) => ({
-      default: m.KeyConnectModal,
-    })),
-  { ssr: false },
+const MaintenanceScreen = clientLazy(() =>
+  import("@/features/maintenance/components/MaintenanceScreen").then((m) => ({
+    default: m.MaintenanceScreen,
+  })),
+);
+const MobileSidebarSwipe = clientLazy(() =>
+  import("@/components/layouts/MobileSidebarSwipe").then((m) => ({
+    default: m.MobileSidebarSwipe,
+  })),
+);
+const UpgradeModal = clientLazy(() =>
+  import("@/features/pricing/components/UpgradeModal").then((m) => ({
+    default: m.UpgradeModal,
+  })),
+);
+const KeyConnectModal = clientLazy(() =>
+  import("@/features/integrations/components/KeyConnectModal").then((m) => ({
+    default: m.KeyConnectModal,
+  })),
 );
 
 interface HeaderSidebarTriggerProps {
@@ -128,7 +148,11 @@ export function MainLayoutShell({
   const deletion = useCurrentUser()?.deletion;
   // Nothing of the app mounts behind it: every request but restore would be refused.
   if (deletion) return <LockedShell eraseAfter={deletion.erase_after} />;
-  return <AppShell>{children}</AppShell>;
+  return (
+    <ProvidersLayout>
+      <AppShell>{children}</AppShell>
+    </ProvidersLayout>
+  );
 }
 
 /** Asks /me again: the account may have been restored on another device. */
@@ -149,138 +173,232 @@ function LockedShell({ eraseAfter }: Readonly<{ eraseAfter: string }>) {
   );
 }
 
-function AppShell({ children }: Readonly<{ children: ReactNode }>) {
-  const { isOpen, isMobileOpen, setOpen, setMobileOpen } = useLayoutSidebar();
-  const isMobile = useIsMobile();
-  const [defaultOpen, setDefaultOpen] = useState(true);
-  const dragRef = useRef<HTMLDivElement>(null);
-  const billingEnabled = useDeployment().bills;
-  const pathname = usePathname();
-  // The paid app (sidebar, header, sync, the page itself) mounts only for an
-  // account allowed to use it; until then only the routes an unpaid account
-  // lives on render, so nothing behind the paywall is ever requested.
-  const appSessionEnabled = useAppSessionEnabled();
-  const onUnpaidRoute = UNPAID_APP_ROUTES.includes(pathname);
-  const showPage = appSessionEnabled || onUnpaidRoute;
-  // Check if user needs onboarding
+/** Isolates shell-wide effects so their pathname/store reads never re-render AppShell. */
+function AppShellEffects({
+  appSessionEnabled,
+  billingEnabled,
+}: Readonly<{ appSessionEnabled: boolean; billingEnabled: boolean }>) {
   useOnboardingGuard();
   useOwnDeviceChats();
   useBackgroundSync(appSessionEnabled);
-
   useChatStoreSync();
+  return billingEnabled ? <PaywallClearEffect /> : null;
+}
 
-  // Auto-close sidebar on mobile when pathname changes
+function PaywallClearEffect() {
+  useClearPaywallWhenPaid();
+  return null;
+}
+
+function LazyUpgradeModal() {
+  const open = useUpgradeModalStore((s) => s.open);
+  const [hasOpened, setHasOpened] = useState(false);
+  if (open && !hasOpened) setHasOpened(true);
+  return hasOpened ? <UpgradeModal /> : null;
+}
+
+function LazyKeyConnectModal() {
+  const active = useKeyConnectStore((s) => s.isOpen || s.integration !== null);
+  const [hasOpened, setHasOpened] = useState(false);
+  if (active && !hasOpened) setHasOpened(true);
+  return hasOpened ? <KeyConnectModal /> : null;
+}
+
+function LazyMaintenanceScreen() {
+  const active = useMaintenanceStore((s) => s.active);
+  return active ? <MaintenanceScreen /> : null;
+}
+
+/** Only subscribes to usePathname while the session is not yet enabled (unpaid/boot). */
+function UnpaidSidebarGate() {
+  const pathname = usePathname();
+  return UNPAID_APP_ROUTES.includes(pathname) ? null : <SidebarSkeleton />;
+}
+
+/** Only subscribes to usePathname while the session is not yet enabled (unpaid/boot). */
+function UnpaidPageGate({ children }: Readonly<{ children: ReactNode }>) {
+  const pathname = usePathname();
+  return UNPAID_APP_ROUTES.includes(pathname) ? (
+    children
+  ) : (
+    <SuspenseLoader fullHeight />
+  );
+}
+
+/** Auto-closes the mobile drawer when the route changes (only mounted while mobile drawer is open). */
+function MobileSidebarRouteCloser({
+  onClose,
+}: Readonly<{ onClose: () => void }>) {
+  const pathname = usePathname();
+  const initialPathnameRef = useRef(pathname);
   useEffect(() => {
-    if (isMobile && isMobileOpen) setMobileOpen(false);
-  }, [isMobile, isMobileOpen, setMobileOpen]);
-
-  useEffect(() => {
-    if (isMobile) setDefaultOpen(false);
-    else setDefaultOpen(true);
-  }, [isMobile]);
-
-  function handleOpenChange(open: boolean): void {
-    if (isMobile) {
-      setMobileOpen(open);
-    } else {
-      setOpen(open);
+    if (pathname !== initialPathnameRef.current) {
+      onClose();
     }
-  }
+  }, [pathname, onClose]);
+  return null;
+}
+
+function readInitialIsUnpaidRoute(): boolean {
+  if (typeof window === "undefined") return false;
+  return UNPAID_APP_ROUTES.includes(
+    stripLocalePrefix(window.location.pathname),
+  );
+}
+
+const useUnpaidRouteStore = create<{
+  isUnpaidRoute: boolean;
+  setIsUnpaidRoute: (value: boolean) => void;
+}>((set) => ({
+  isUnpaidRoute: readInitialIsUnpaidRoute(),
+  setIsUnpaidRoute: (isUnpaidRoute) => set({ isUnpaidRoute }),
+}));
+
+/**
+ * Only mounted during the brief window where a signed-in user's plan is not yet
+ * settled (`!planAllows && !!userId`). Keeps `AppShellFrame` permanently mounted
+ * so flipping `planAllows` from false → true never remounts the shell, while
+ * unmounting the `usePathname()` subscriber as soon as the plan settles.
+ */
+function UnpaidRouteWatcher() {
+  const pathname = usePathname();
+  const isUnpaidRoute = UNPAID_APP_ROUTES.includes(pathname);
+  const setIsUnpaidRoute = useUnpaidRouteStore((s) => s.setIsUnpaidRoute);
+  useEffect(() => {
+    setIsUnpaidRoute(isUnpaidRoute);
+  }, [isUnpaidRoute, setIsUnpaidRoute]);
+  return null;
+}
+
+function AppShell({ children }: Readonly<{ children: ReactNode }>) {
+  // When the plan already allows the app session (paid or self-host), avoid
+  // subscribing AppShell to usePathname() so navigating never re-renders the shell.
+  const planAllows = usePlanAllowsAppSession();
+  const userId = useCurrentUser()?.user_id;
+  const isUnpaidRoute = useUnpaidRouteStore((s) => s.isUnpaidRoute);
+  const appSessionEnabled = planAllows || (Boolean(userId) && !isUnpaidRoute);
+
+  return (
+    <>
+      {!planAllows && Boolean(userId) && <UnpaidRouteWatcher />}
+      <AppShellFrame appSessionEnabled={appSessionEnabled}>
+        {children}
+      </AppShellFrame>
+    </>
+  );
+}
+
+function AppShellFrame({
+  children,
+  appSessionEnabled,
+}: Readonly<{ children: ReactNode; appSessionEnabled: boolean }>) {
+  const { isOpen, isMobileOpen, setOpen, setMobileOpen } = useLayoutSidebar();
+  const isMobile = useIsMobile();
+  const dragRef = useRef<HTMLDivElement>(null);
+  const billingEnabled = useDeployment().bills;
+
+  const handleOpenChange = useCallback(
+    (open: boolean): void => {
+      if (isMobile) {
+        setMobileOpen(open);
+      } else {
+        setOpen(open);
+      }
+    },
+    [isMobile, setMobileOpen, setOpen],
+  );
+
+  const openMobileSidebar = useCallback(
+    () => setMobileOpen(true),
+    [setMobileOpen],
+  );
+  const closeMobileSidebar = useCallback(
+    () => setMobileOpen(false),
+    [setMobileOpen],
+  );
 
   // Get the current open state based on mobile/desktop
   const currentOpen = isMobile ? isMobileOpen : isOpen;
 
-  // @warning: Removing the `target` option from useDrag will cause the HeroUI Buttons to not work properly.
-  // For more details, see: https://github.com/hey-gaia/gaia/issues/44
-  useDrag(
-    ({ movement: [mx, my], last, tap }) => {
-      // If this is just a tap, do nothing—allow click events to proceed.
-      if (tap) return;
-
-      if (last && Math.abs(mx) > Math.abs(my)) {
-        if (mx > 0)
-          // Swipe right to open
-          setMobileOpen(true);
-        else if (mx < 0)
-          // Swipe left to close
-          setMobileOpen(false);
-      }
-    },
-    {
-      // Swipes only open the mobile sidebar; on desktop the listener only swallows clicks.
-      enabled: isMobile,
-      filterTaps: true, // Taps are ignored for swipe detection.
-      threshold: 10, // Minimal movement before detecting a swipe.
-      axis: "x", // Only track horizontal swipes.
-      target: dragRef,
-      // preventDefault: false, // Prevent default touch actions to avoid conflicts.
-      // eventOptions: { passive: false }, // Ensure we can prevent default behavior.
-    },
-  );
-
   return (
-    <ProvidersLayout>
+    <>
+      <AppShellEffects
+        appSessionEnabled={appSessionEnabled}
+        billingEnabled={billingEnabled}
+      />
+      {isMobile && (
+        <MobileSidebarSwipe
+          target={dragRef}
+          onOpen={openMobileSidebar}
+          onClose={closeMobileSidebar}
+        />
+      )}
+      {isMobile && isMobileOpen && (
+        <MobileSidebarRouteCloser onClose={closeMobileSidebar} />
+      )}
       {/* Every app page starts by reading the API: open that connection while the scripts load. */}
       <link rel="preconnect" href={apiOrigin} crossOrigin="use-credentials" />
-      <TooltipProvider>
-        <RightSidebarSlotProvider>
-          <SidebarProvider
-            open={currentOpen}
-            onOpenChange={handleOpenChange}
-            defaultOpen={defaultOpen}
-          >
-            <div className="relative flex h-screen w-full" ref={dragRef}>
-              <SkipToContentLink />
-              {appSessionEnabled ? (
-                <SidebarLayout>
-                  <Sidebar />
-                </SidebarLayout>
-              ) : (
-                !onUnpaidRoute && <SidebarSkeleton />
-              )}
+      <RightSidebarSlotProvider>
+        <SidebarProvider
+          open={currentOpen}
+          onOpenChange={handleOpenChange}
+          defaultOpen={!isMobile}
+        >
+          <div className="relative flex h-screen w-full" ref={dragRef}>
+            <SkipToContentLink />
+            {appSessionEnabled ? (
+              <SidebarLayout>
+                <Sidebar />
+              </SidebarLayout>
+            ) : (
+              <UnpaidSidebarGate />
+            )}
 
-              <SidebarInset className="flex h-screen min-w-0 w-auto flex-col bg-page">
-                {/* Tapping anywhere outside the mobile sidebar dismisses it via
-                  the Sheet's own modal overlay (see ui/sidebar), so the shell
-                  needs no click handler of its own here. */}
-                <ShellTitleBar
-                  collapsed={!currentOpen}
-                  showControls={appSessionEnabled}
-                />
-                {/* Below the title bar so a visible banner never shifts the
-                  window controls out of alignment with the traffic lights. */}
-                <ImpersonationBanner />
-                <StatusBanner />
-                {/* SidebarInset is the page's one main landmark. */}
-                <div
-                  id={MAIN_CONTENT_ID}
-                  className="flex flex-1 flex-col overflow-hidden"
-                >
-                  {/* A page that reads the URL prerenders as this fallback, not as an empty shell. */}
-                  <Suspense fallback={<SuspenseLoader fullHeight />}>
-                    {showPage ? children : <SuspenseLoader fullHeight />}
-                  </Suspense>
-                </div>
-              </SidebarInset>
+            <SidebarInset className="flex h-screen min-w-0 w-auto flex-col bg-page">
+              {/* Tapping anywhere outside the mobile sidebar dismisses it via
+                the Sheet's own modal overlay (see ui/sidebar), so the shell
+                needs no click handler of its own here. */}
+              <ShellTitleBar
+                collapsed={!currentOpen}
+                showControls={appSessionEnabled}
+              />
+              {/* Below the title bar so a visible banner never shifts the
+                window controls out of alignment with the traffic lights. */}
+              <ImpersonationBanner />
+              <StatusBanner />
+              {/* SidebarInset is the page's one main landmark. */}
+              <div
+                id={MAIN_CONTENT_ID}
+                className="flex flex-1 flex-col overflow-hidden"
+              >
+                {/* A page that reads the URL prerenders as this fallback, not as an empty shell. */}
+                <Suspense fallback={<SuspenseLoader fullHeight />}>
+                  {appSessionEnabled ? (
+                    children
+                  ) : (
+                    <UnpaidPageGate>{children}</UnpaidPageGate>
+                  )}
+                </Suspense>
+              </div>
+            </SidebarInset>
 
-              <RightSidebarSlot />
-            </div>
+            <RightSidebarSlot />
+          </div>
 
-            {/* The one Pro upsell modal — non-dismissible when opened by
-              enforcement (402 subscription_required), dismissible when the
-              user opened it themselves. Nothing to sell where billing is off. */}
-            {billingEnabled && <UpgradeModal />}
+          {/* The one Pro upsell modal — non-dismissible when opened by
+            enforcement (402 subscription_required), dismissible when the
+            user opened it themselves. Nothing to sell where billing is off. */}
+          {billingEnabled && <LazyUpgradeModal />}
 
-            {/* Any Connect button that needs a key or a CLI sign-in opens this. */}
-            <KeyConnectModal />
+          {/* Any Connect button that needs a key or a CLI sign-in opens this. */}
+          <LazyKeyConnectModal />
 
-            {appSessionEnabled && <PaidShellOverlays />}
+          {appSessionEnabled && <PaidShellOverlays />}
 
-            {/* Stands over everything once the API answers 503 MAINTENANCE. */}
-            <MaintenanceScreen />
-          </SidebarProvider>
-        </RightSidebarSlotProvider>
-      </TooltipProvider>
-    </ProvidersLayout>
+          {/* Stands over everything once the API answers 503 MAINTENANCE. */}
+          <LazyMaintenanceScreen />
+        </SidebarProvider>
+      </RightSidebarSlotProvider>
+    </>
   );
 }

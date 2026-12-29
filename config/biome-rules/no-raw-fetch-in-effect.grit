@@ -1,0 +1,14 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Raw fetch() inside useEffect skips TanStack Query deduplication and caching,
+// causing duplicate requests across mounts/tabs (like the 5x /api/releases storm).
+// Use useQuery() or a shared query option instead.
+`useEffect($fn, $_)` as $node where {
+  $fn <: contains `fetch($_)`,
+  register_diagnostic(
+    span = $node,
+    message = "Avoid raw fetch() inside useEffect: use TanStack Query (useQuery) so concurrent callers and route revisits deduplicate and cache cleanly.",
+    severity = "error"
+  )
+}

@@ -168,7 +168,7 @@ describe("PostmarksSettings", () => {
     expect(fullBrief.closest("a")?.getAttribute("href")).toBe(
       "/brief/brief_tokyo",
     );
-    expect(screen.getByText(TOKYO_BRIEF.payload.headline)).toBeTruthy();
+    expect(await screen.findByText(TOKYO_BRIEF.payload.headline)).toBeTruthy();
     expect(api.get).toHaveBeenLastCalledWith(
       "/api/v1/briefings/{briefing_id}",
       {

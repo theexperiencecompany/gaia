@@ -1,29 +1,25 @@
 import { Tabs } from "@heroui/react";
-import dynamic from "next/dynamic";
 import type React from "react";
 import type { CSSProperties } from "react";
 import { tabsVariants } from "@/components/shared/tabsVariants";
+import { clientLazy } from "@/lib/clientLazy";
 
 const tabsStyles = tabsVariants({ variant: "underlined" });
 
-// Dynamic imports for Mermaid-related components
-const FlowchartPreview = dynamic(() => import("./FlowchartPreview"), {
-  ssr: false,
-  loading: () => (
-    <div className="flex h-40 items-center justify-center text-sm text-ink-faint">
-      Loading preview...
-    </div>
-  ),
-});
+// Client-only lazy imports for Mermaid-related components
+const FlowchartPreview = clientLazy(
+  () => import("./FlowchartPreview"),
+  <div className="flex h-40 items-center justify-center text-sm text-ink-faint">
+    Loading preview...
+  </div>,
+);
 
-const MermaidCode = dynamic(() => import("./MermaidCode"), {
-  ssr: false,
-  loading: () => (
-    <div className="flex h-20 items-center justify-center text-sm text-ink-faint">
-      Loading code...
-    </div>
-  ),
-});
+const MermaidCode = clientLazy(
+  () => import("./MermaidCode"),
+  <div className="flex h-20 items-center justify-center text-sm text-ink-faint">
+    Loading code...
+  </div>,
+);
 
 interface SyntaxHighlighterProps {
   language?: string;

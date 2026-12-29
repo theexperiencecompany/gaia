@@ -1,13 +1,19 @@
 """WorkerSettings: the shared queue's ARQ configuration."""
 
 import socket
+from types import SimpleNamespace
 
 import pytest
 
+from app.config.deployment import DeploymentKind, baseline_profile
+from app.workers.config import worker_settings
 from app.workers.config.worker_settings import (
     ARQ_BACKSTOP_GRACE_SECONDS,
+    DEFAULT_POLL_DELAY_SECONDS,
+    DEV_POLL_DELAY_SECONDS,
     WORKER_JOB_TIMEOUT_SECONDS,
     WorkerSettings,
+    worker_poll_delay,
 )
 
 
@@ -27,3 +33,34 @@ class TestWorkerSettings:
 
     def test_jobs_can_be_aborted(self) -> None:
         assert WorkerSettings.allow_abort_jobs is True
+
+    def test_poll_delay_uses_worker_poll_delay(self) -> None:
+        assert WorkerSettings.poll_delay == worker_poll_delay()
+
+    def test_worker_poll_delay_relaxes_only_in_interactive_local_dev(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            worker_settings,
+            "settings",
+            SimpleNamespace(deployment=baseline_profile(DeploymentKind.DEVELOPMENT)),
+        )
+        monkeypatch.delenv("GAIA_SIM_MODE", raising=False)
+        assert DEV_POLL_DELAY_SECONDS == 2.0
+        assert worker_poll_delay() == 2.0
+
+        monkeypatch.setenv("GAIA_SIM_MODE", "1")
+        assert DEFAULT_POLL_DELAY_SECONDS == 0.5
+        assert worker_poll_delay() == 0.5
+
+    @pytest.mark.parametrize("kind", [DeploymentKind.PRODUCTION, DeploymentKind.SELFHOST])
+    def test_worker_poll_delay_stays_fast_outside_development(
+        self, monkeypatch: pytest.MonkeyPatch, kind: DeploymentKind
+    ) -> None:
+        monkeypatch.setattr(
+            worker_settings,
+            "settings",
+            SimpleNamespace(deployment=baseline_profile(kind)),
+        )
+        monkeypatch.delenv("GAIA_SIM_MODE", raising=False)
+        assert worker_poll_delay() == 0.5

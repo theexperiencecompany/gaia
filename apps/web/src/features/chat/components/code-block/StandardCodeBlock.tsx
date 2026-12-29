@@ -1,11 +1,10 @@
 import { Copy01Icon, Tick02Icon } from "@icons";
 import type React from "react";
 import { useEffect } from "react";
-import { PrismAsyncLight } from "react-syntax-highlighter";
-import {
-  vs,
-  vscDarkPlus,
-} from "react-syntax-highlighter/dist/esm/styles/prism";
+import type { SyntaxHighlighterProps } from "react-syntax-highlighter";
+import PrismAsyncLight from "react-syntax-highlighter/dist/esm/prism-async-light";
+import vs from "react-syntax-highlighter/dist/esm/styles/prism/vs";
+import vscDarkPlus from "react-syntax-highlighter/dist/esm/styles/prism/vsc-dark-plus";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { useTheme } from "@/lib/theme/theme";
 
@@ -16,7 +15,7 @@ import { forLightCode } from "./lightCodeTheme";
 const LIGHT_CODE_THEME = forLightCode(vs);
 
 /** The toolbar above the code is a card, and the code continues it. */
-const LIGHT_CODE_STYLE = {
+const LIGHT_CODE_STYLE: SyntaxHighlighterProps["customStyle"] = {
   background: "var(--color-inset)",
   border: "none",
 };
