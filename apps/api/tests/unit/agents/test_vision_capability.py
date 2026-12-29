@@ -24,6 +24,7 @@ from app.constants.llm import (
     DEFAULT_MODEL_NAME,
     GEMINI_PROVIDER,
     LANE_FIELD_ID,
+    OPENAI_PROVIDER,
     OPENROUTER_PROVIDER,
     LLMProviderName,
 )
@@ -80,6 +81,12 @@ class TestMediaDeliveryPerLane:
 
         assert delivery is MediaDelivery.KEEP_IN_TOOL_RESULTS
 
+    async def test_direct_openai_keeps_images_in_the_tool_result(self) -> None:
+        """Direct OpenAI Responses API accepts inline image blocks inside tool results."""
+        delivery = await resolve_media_delivery(_config(_lane(OPENAI_PROVIDER, "gpt-6-luna")))
+
+        assert delivery is MediaDelivery.KEEP_IN_TOOL_RESULTS
+
     async def test_an_openrouter_model_the_catalog_says_takes_images_keeps_them(self) -> None:
         with patch(f"{_MOD}.get_openrouter_catalog", AsyncMock(return_value=_catalog(True))):
             delivery = await resolve_media_delivery(
@@ -130,3 +137,6 @@ class TestModelCanViewImages:
 
     async def test_a_multimodal_lane_can(self) -> None:
         assert await model_can_view_images(_config(_lane(GEMINI_PROVIDER, "gemini-x"))) is True
+
+    async def test_direct_openai_lane_can_view_images(self) -> None:
+        assert await model_can_view_images(_config(_lane(OPENAI_PROVIDER, "gpt-6-luna"))) is True

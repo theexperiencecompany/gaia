@@ -11,6 +11,7 @@ from app.constants.llm import (
     DEFAULT_MODEL_NAME,
     GEMINI_PROVIDER,
     LANE_FIELD_ID,
+    OPENAI_PROVIDER,
     OPENROUTER_PROVIDER,
 )
 from app.models.agent_models import agent_configurable
@@ -40,13 +41,13 @@ def active_lane(config: RunnableConfig) -> tuple[str, str]:
 async def resolve_media_delivery(config: RunnableConfig) -> MediaDelivery:
     """Return the delivery strategy for the active lane's tool-result images.
 
-    Direct Gemini is multimodal into tool results; OpenRouter models are
-    looked up in the live catalog. Unknown/miss falls back to text, never a
-    request that will be rejected — media support is per-model and unlisted
-    by the models API, so it's established via tests/model_onboarding.
+    Direct Gemini and direct OpenAI are multimodal into tool results; OpenRouter
+    models are looked up in the live catalog. Unknown/miss falls back to text,
+    never a request that will be rejected — media support is per-model and
+    unlisted by the models API, so it's established via tests/model_onboarding.
     """
     provider, model = active_lane(config)
-    if provider == GEMINI_PROVIDER:
+    if provider in (GEMINI_PROVIDER, OPENAI_PROVIDER):
         return MediaDelivery.KEEP_IN_TOOL_RESULTS
     if provider == OPENROUTER_PROVIDER:
         catalog = await get_openrouter_catalog()

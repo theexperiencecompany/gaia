@@ -293,10 +293,17 @@ def _dev_lane(option: DevModelOption, role: AgentRole) -> ModelLane:
     survives only when no model is configured at all.
     """
     model = option.model or chat_model(option.provider)
+    reasoning: OpenRouterReasoning | None = None
+    if option.reasoning:
+        reasoning = (
+            {"effort": option.reasoning_effort}
+            if option.reasoning_effort is not None
+            else _reasoning_for(role)
+        )
     return ModelLane(
         provider=option.provider,
         model=model,
-        reasoning=_reasoning_for(role) if option.reasoning else None,
+        reasoning=reasoning,
         provider_pin=_provider_pin(option.provider, model),
     )
 

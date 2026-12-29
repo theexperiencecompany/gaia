@@ -168,6 +168,36 @@ MODEL_PRICING: dict[str, ModelPricing] = {
         long_context=_GPT_6_LUNA_LONG_CONTEXT,
         cache_write=_GPT_6_LUNA_CACHE_WRITE,
     ),
+    # DEV-ONLY (DEV_MODEL_OPTIONS): provisional list-rate estimate for dev benchmarking
+    # ($1.25/$10.00/$0.125 per 1M; 1.25x/2.5x cache write; 2x/1.5x past 272K).
+    "gpt-6.2-sol": ModelPricing(
+        input_cost_per_1k=0.00125,
+        output_cost_per_1k=0.01,
+        cached_input_cost_per_1k=0.000125,
+        cache_write=CacheWritePricing(cost_per_1k_30m=0.0015625, cost_per_1k_12h=0.003125),
+        long_context=LongContextPricing(
+            above_input_tokens=272_000,
+            input_cost_per_1k=0.0025,
+            output_cost_per_1k=0.015,
+            cached_input_cost_per_1k=0.00025,
+            cache_write=CacheWritePricing(cost_per_1k_30m=0.003125, cost_per_1k_12h=0.00625),
+        ),
+    ),
+    # DEV-ONLY (DEV_MODEL_OPTIONS): provisional list-rate estimate for dev benchmarking
+    # ($2.50/$15.00/$0.25 per 1M; 1.25x/2.5x cache write; 2x/1.5x past 272K).
+    "gpt-6.3-astra": ModelPricing(
+        input_cost_per_1k=0.0025,
+        output_cost_per_1k=0.015,
+        cached_input_cost_per_1k=0.00025,
+        cache_write=CacheWritePricing(cost_per_1k_30m=0.003125, cost_per_1k_12h=0.00625),
+        long_context=LongContextPricing(
+            above_input_tokens=272_000,
+            input_cost_per_1k=0.005,
+            output_cost_per_1k=0.0225,
+            cached_input_cost_per_1k=0.0005,
+            cache_write=CacheWritePricing(cost_per_1k_30m=0.00625, cost_per_1k_12h=0.0125),
+        ),
+    ),
     # WHISPER_MODEL_NAME, voice-note transcription direct on OpenAI. List price 2026-12-02:
     # $0.006 per minute of audio (developers.openai.com/api/docs/pricing).
     WHISPER_MODEL_NAME: ModelPricing(

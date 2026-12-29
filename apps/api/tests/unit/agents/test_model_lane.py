@@ -427,6 +427,46 @@ class TestDevOverride:
     def test_no_stashed_id_selects_nothing(self) -> None:
         assert dev_option(None) is None
 
+    @pytest.mark.parametrize(
+        ("option_id", "expected_model", "expected_effort"),
+        [
+            ("gpt-6-luna-high", "gpt-6-luna", "high"),
+            ("gpt-6.2-sol", "gpt-6.2-sol", "medium"),
+            ("gpt-6.2-sol-high", "gpt-6.2-sol", "high"),
+            ("gpt-6.3-astra", "gpt-6.3-astra", "medium"),
+            ("gpt-6.3-astra-high", "gpt-6.3-astra", "high"),
+        ],
+    )
+    async def test_frontier_openai_dev_options_resolve_explicit_effort(
+        self, option_id: str, expected_model: str, expected_effort: str
+    ) -> None:
+        option = dev_option_for(option_id, use_defaults=False)
+        assert option is not None
+
+        with _distinct_reasoning_knobs():
+            for role in (AgentRole.COMMS, AgentRole.EXECUTOR, AgentRole.SUBAGENT):
+                resolved, plan = await resolve_lane(USER, role, dev_option=option)
+                assert resolved.provider == LLMProviderName.OPENAI
+                assert resolved.model == expected_model
+                assert resolved.reasoning == {"effort": expected_effort}
+                assert resolved.provider_pin is None
+                assert resolved.max_input_tokens == _GPT_6_LUNA_TIER
+                assert resolved.binding_keys()["reasoning"] == {"effort": expected_effort}
+                assert plan is None
+
+    async def test_non_reasoning_dev_option_ignores_explicit_reasoning_effort(self) -> None:
+        option = lane_module.DevModelOption(
+            provider=LLMProviderName.OPENAI,
+            model="gpt-6.2-sol",
+            reasoning=False,
+            reasoning_effort="high",
+        )
+
+        resolved, _ = await resolve_lane(USER, AgentRole.EXECUTOR, dev_option=option)
+
+        assert resolved.reasoning is None
+        assert "reasoning" not in resolved.binding_keys()
+
 
 class TestSerializationRoundTrip:
     def test_a_lane_survives_the_configurable_round_trip_intact(self) -> None:

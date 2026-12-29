@@ -717,6 +717,23 @@ def _interleave_by_level(cases: list[Case]) -> list[Case]:
     return ordered
 
 
+def _filter_by_case_ids(cases: list[Case], raw_ids: str | None) -> list[Case]:
+    """Filter cases to the comma-separated task or case ids in raw_ids, preserving order."""
+    if not raw_ids:
+        return cases
+    requested = {
+        token.removeprefix("gaia-") for part in raw_ids.split(",") if (token := part.strip())
+    }
+    if not requested:
+        return cases
+    filtered = [case for case in cases if case.id.removeprefix("gaia-") in requested]
+    print(
+        f"[gaia_bench] GAIA_BENCH_CASE_IDS filtered {len(cases)} -> {len(filtered)} "
+        f"case(s) (requested {len(requested)})."
+    )
+    return filtered
+
+
 # ---------------------------------------------------------------------------
 # Transport: live dev executor endpoint (separate process, its own LLM lane).
 # ---------------------------------------------------------------------------
@@ -928,10 +945,18 @@ class DevExecutorTransport:
     async def _run_executor(
         self, client: httpx.AsyncClient, email: str, task: str, conversation_id: str
     ) -> dict[str, object]:
+        body: dict[str, object] = {
+            "email": email,
+            "task": task,
+            "conversation_id": conversation_id,
+        }
+        model = (os.environ.get("GAIA_BENCH_MODEL") or "").strip() or None
+        if model is not None:
+            body["model"] = model
         resp = await self._post_retry_429(
             client,
             f"{DEV_API_BASE}/api/v1/dev/executor",
-            json={"email": email, "task": task, "conversation_id": conversation_id},
+            json=body,
         )
         if resp.status_code != 200:
             raise RuntimeError(
@@ -1037,14 +1062,15 @@ class GaiaBenchSuite(Suite):
         if self._cases is None:
             rows = _load_dataset_rows()
             if rows is None:
-                self._cases = _curated_cases()
+                cases = _curated_cases()
                 self._dataset_available = False
             else:
                 _validate_rows(rows)
-                cases = [_real_case(row, index) for index, row in enumerate(rows)]
-                _print_load_report(cases)
-                self._cases = _interleave_by_level(cases)
+                real_cases = [_real_case(row, index) for index, row in enumerate(rows)]
+                _print_load_report(real_cases)
+                cases = _interleave_by_level(real_cases)
                 self._dataset_available = True
+            self._cases = _filter_by_case_ids(cases, os.environ.get("GAIA_BENCH_CASE_IDS"))
             for case in self._cases:
                 validate_gates(self.name, case.id, case.gates, self.EXTRA_GATES)
         return self._cases

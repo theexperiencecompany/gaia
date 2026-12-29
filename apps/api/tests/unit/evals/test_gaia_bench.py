@@ -18,6 +18,7 @@ from scripts.evals.suites.gaia_bench import (
     FINAL_ANSWER_REMINDER,
     UPLOAD_CONTENT_TYPES,
     DevExecutorTransport,
+    GaiaBenchSuite,
     extract_final_answer,
     question_scorer,
 )
@@ -214,3 +215,72 @@ async def test_dev_executor_transport_falls_back_to_estimates_when_usage_absent(
     assert _attribute_tokens(run, tracker, case.id) == TOKENS_ESTIMATED
     usage_entry = next(item for item in run.raw if item.get("kind") == "usage")
     assert usage_entry["estimated"] is True
+
+
+@respx.mock
+async def test_dev_executor_transport_includes_model_only_when_env_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    respx.post(f"{DEV_API_BASE}/api/v1/dev/users").mock(
+        return_value=httpx.Response(201, json={"id": "u1"})
+    )
+    respx.post(f"{DEV_API_BASE}/api/v1/dev/seed").mock(
+        return_value=httpx.Response(200, json={"pro": True})
+    )
+    executor_route = respx.post(f"{DEV_API_BASE}/api/v1/dev/executor").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "user_id": "u1",
+                "conversation_id": "conv-gaia-1",
+                "thread_id": "executor_conv-gaia-1",
+                "agent": "executor_agent",
+                "message": "FINAL ANSWER: 1863",
+                "converged": True,
+            },
+        )
+    )
+
+    provider = _sample_provider()
+    case = _sample_case()
+    transport = DevExecutorTransport(dataset_available=False)
+
+    monkeypatch.delenv("GAIA_BENCH_MODEL", raising=False)
+    tracker = EvalCostTracker({"openai": provider}, max_usd=10.0)
+    with tracker.case_scope(case.id):
+        await transport.run(case, MagicMock(spec=EvalConfig), tracker, provider)
+    payload_without = json.loads(executor_route.calls.last.request.read())
+    assert "model" not in payload_without
+
+    monkeypatch.setenv("GAIA_BENCH_MODEL", "gpt-6.3-astra-high")
+    with tracker.case_scope(case.id):
+        await transport.run(case, MagicMock(spec=EvalConfig), tracker, provider)
+    payload_with = json.loads(executor_route.calls.last.request.read())
+    assert payload_with["model"] == "gpt-6.3-astra-high"
+
+
+def test_gaia_bench_case_ids_filters_subset_preserving_order(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_rows: list[dict[str, object]] = [
+        {"task_id": "t-l1-a", "Question": "Q1", "Level": 1, "Final answer": "1"},
+        {"task_id": "t-l2-a", "Question": "Q2", "Level": 2, "Final answer": "2"},
+        {"task_id": "t-l1-b", "Question": "Q3", "Level": 1, "Final answer": "3"},
+        {"task_id": "t-l3-a", "Question": "Q4", "Level": 3, "Final answer": "4"},
+    ]
+    monkeypatch.setattr("scripts.evals.suites.gaia_bench._load_dataset_rows", lambda: fake_rows)
+
+    monkeypatch.delenv("GAIA_BENCH_CASE_IDS", raising=False)
+    all_cases = GaiaBenchSuite(MagicMock(spec=EvalConfig)).load_cases(MagicMock(spec=EvalConfig))
+    assert [case.id for case in all_cases] == [
+        "gaia-t-l1-a",
+        "gaia-t-l2-a",
+        "gaia-t-l3-a",
+        "gaia-t-l1-b",
+    ]
+
+    monkeypatch.setenv("GAIA_BENCH_CASE_IDS", "t-l1-b, gaia-t-l2-a")
+    filtered = GaiaBenchSuite(MagicMock(spec=EvalConfig)).load_cases(MagicMock(spec=EvalConfig))
+    assert [case.id for case in filtered] == ["gaia-t-l2-a", "gaia-t-l1-b"]
+    captured = capsys.readouterr().out
+    assert "GAIA_BENCH_CASE_IDS filtered 4 -> 2" in captured

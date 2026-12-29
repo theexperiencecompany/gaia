@@ -133,6 +133,8 @@ class DevModelOption:
     #: None = pin no model; the client's own default serves the request.
     model: str | None
     reasoning: bool
+    #: Optional explicit effort when reasoning=True; None falls back to the role default.
+    reasoning_effort: OpenRouterEffort | None = None
 
 
 class LaneConfig(TypedDict):
@@ -619,6 +621,36 @@ DEV_MODEL_OPTIONS: dict[str, DevModelOption] = {
         provider=LLMProviderName.GEMINI,
         model=DEFAULT_GEMINI_MODEL_NAME,
         reasoning=False,
+    ),
+    "gpt-6-luna-high": DevModelOption(
+        provider=LLMProviderName.OPENAI,
+        model="gpt-6-luna",
+        reasoning=True,
+        reasoning_effort="high",
+    ),
+    "gpt-6.2-sol": DevModelOption(
+        provider=LLMProviderName.OPENAI,
+        model="gpt-6.2-sol",
+        reasoning=True,
+        reasoning_effort="medium",
+    ),
+    "gpt-6.2-sol-high": DevModelOption(
+        provider=LLMProviderName.OPENAI,
+        model="gpt-6.2-sol",
+        reasoning=True,
+        reasoning_effort="high",
+    ),
+    "gpt-6.3-astra": DevModelOption(
+        provider=LLMProviderName.OPENAI,
+        model="gpt-6.3-astra",
+        reasoning=True,
+        reasoning_effort="medium",
+    ),
+    "gpt-6.3-astra-high": DevModelOption(
+        provider=LLMProviderName.OPENAI,
+        model="gpt-6.3-astra",
+        reasoning=True,
+        reasoning_effort="high",
     ),
 }
 

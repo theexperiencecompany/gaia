@@ -16,7 +16,7 @@ import json
 import re
 import time
 from typing import Any, cast, override
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urljoin, urlparse
 
 from bs4 import BeautifulSoup
 from defusedxml import ElementTree as DefusedET
@@ -513,14 +513,43 @@ async def _extract_pdf_markdown(data: bytes, url: str) -> str:
     return markdown
 
 
-async def _read_response_bytes(response: httpx.Response, *, url: str) -> tuple[bytes, bool, str]:
-    """Stream response bytes while detecting PDF magic and enforcing content/size limits."""
-    content_type = (response.headers.get("content-type") or "").split(";")[0].strip().lower()
-    if content_type.startswith(("image/", "audio/", "video/")):
+def _raise_for_binary_content_type(content_type: str, *, url: str) -> None:
+    """Reject binary media responses with an actionable hint for images."""
+    if content_type.startswith("image/"):
+        raise FetchError(
+            f"binary image content-type '{content_type}' cannot be decoded as text; "
+            "download it to ./scratch/ via bash and inspect with read() to view the pixels directly",
+            url=url,
+        )
+    if content_type.startswith(("audio/", "video/")):
         raise FetchError(
             f"binary content-type '{content_type}' cannot be decoded as text",
             url=url,
         )
+
+
+def _sanitize_images(soup: BeautifulSoup, base_url: str) -> None:
+    """Strip inline data-URI images and normalize surviving image URLs to HTTP(S)."""
+    for img in soup.find_all("img"):
+        raw_src = img.get("src")
+        src = raw_src.strip() if isinstance(raw_src, str) else ""
+        if not src or src.lower().startswith("data:"):
+            img.decompose()
+            continue
+        resolved = urljoin(base_url, src)
+        if not resolved.startswith(("http://", "https://")):
+            img.decompose()
+            continue
+        img["src"] = resolved
+        raw_alt = img.get("alt")
+        if isinstance(raw_alt, str):
+            img["alt"] = " ".join(raw_alt.split())
+
+
+async def _read_response_bytes(response: httpx.Response, *, url: str) -> tuple[bytes, bool, str]:
+    """Stream response bytes while detecting PDF magic and enforcing content/size limits."""
+    content_type = (response.headers.get("content-type") or "").split(";")[0].strip().lower()
+    _raise_for_binary_content_type(content_type, url=url)
     is_pdf = content_type == PDF_MIME
     chunks: list[bytes] = []
     prefix = bytearray()
@@ -589,6 +618,7 @@ class HttpxFetcher(WebpageFetcher):
                 ) as response:
                     response.raise_for_status()
                     body, is_pdf, encoding = await _read_response_bytes(response, url=url)
+                    final_url = str(response.url) or url
             except ValueError as e:
                 raise FetchError(str(e), url=url) from e
 
@@ -609,6 +639,7 @@ class HttpxFetcher(WebpageFetcher):
         )
         for tag in soup(_NON_CONTENT_TAGS):
             tag.decompose()
+        _sanitize_images(soup, final_url)
         node = (
             soup.find("main")
             or soup.find("article")
@@ -620,7 +651,7 @@ class HttpxFetcher(WebpageFetcher):
 
         converter = html2text.HTML2Text()
         converter.ignore_links = False
-        converter.ignore_images = True
+        converter.ignore_images = False
         converter.body_width = 0
         markdown = converter.handle(str(node) if node else str(soup)).strip()
         if not markdown:

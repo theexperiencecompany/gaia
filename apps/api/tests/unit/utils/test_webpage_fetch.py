@@ -199,7 +199,7 @@ async def test_httpx_fetcher_extracts_main_content_to_markdown() -> None:
 
 @respx.mock
 async def test_httpx_fetcher_rejects_binary_media_content_type() -> None:
-    """Binary image/media responses must fail loud instead of being decoded as text."""
+    """Binary image responses must fail loud with an actionable vision inspection hint."""
     respx.get("https://example.com/photo.jpg").mock(
         return_value=httpx.Response(
             200,
@@ -208,8 +208,86 @@ async def test_httpx_fetcher_rejects_binary_media_content_type() -> None:
         )
     )
 
-    with pytest.raises(FetchError, match="binary content-type 'image/jpeg'"):
+    with pytest.raises(FetchError) as exc_info:
         await HttpxFetcher().fetch("https://example.com/photo.jpg")
+
+    assert exc_info.value.message == (
+        "binary image content-type 'image/jpeg' cannot be decoded as text; "
+        "download it to ./scratch/ via bash and inspect with read() to view the pixels directly"
+    )
+
+
+@respx.mock
+@pytest.mark.parametrize("content_type", ["audio/mpeg", "video/mp4"])
+async def test_httpx_fetcher_rejects_audio_and_video_content_types(content_type: str) -> None:
+    """Non-image binary media responses still fail loud with the generic binary message."""
+    respx.get("https://example.com/media.bin").mock(
+        return_value=httpx.Response(
+            200,
+            headers={"content-type": content_type},
+            content=b"\x00" * 128,
+        )
+    )
+
+    with pytest.raises(FetchError, match=f"binary content-type '{content_type}'"):
+        await HttpxFetcher().fetch("https://example.com/media.bin")
+
+
+@respx.mock
+async def test_httpx_fetcher_preserves_http_images_and_strips_data_uris() -> None:
+    """Real HTTP(S) images and alt-text survive markdown conversion while data URIs are stripped."""
+    html = """
+    <html><body><main>
+      <h1>Marie Curie</h1>
+      <img src="https://upload.wikimedia.org/wikipedia/commons/curie.jpg" alt="Portrait of Marie Curie">
+      <img src="//upload.wikimedia.org/wikipedia/commons/thumb/lab.png" alt="Lab\nphoto">
+      <img src="/static/diagram.png" alt="Relative diagram">
+      <img src="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=" alt="inline svg icon">
+      <img src="  DATA:image/png;base64,iVBORw0KGgo=" alt="uppercase data icon">
+      <img src="javascript:alert(1)" alt="script image">
+      <img alt="missing src">
+      <p>Nobel laureate in physics and chemistry.</p>
+    </main></body></html>
+    """
+    respx.get("https://en.wikipedia.org/wiki/Marie_Curie").mock(
+        return_value=httpx.Response(200, text=html)
+    )
+
+    with patch("app.utils.url_safety._resolve", _resolver({"en.wikipedia.org": "208.80.154.224"})):
+        markdown = await HttpxFetcher().fetch("https://en.wikipedia.org/wiki/Marie_Curie")
+
+    assert (
+        "![Portrait of Marie Curie](https://upload.wikimedia.org/wikipedia/commons/curie.jpg)"
+        in markdown
+    )
+    assert "![Lab photo](https://upload.wikimedia.org/wikipedia/commons/thumb/lab.png)" in markdown
+    assert "![Relative diagram](https://en.wikipedia.org/static/diagram.png)" in markdown
+    assert "data:image/" not in markdown.lower()
+    assert "inline svg icon" not in markdown
+    assert "uppercase data icon" not in markdown
+    assert "javascript:" not in markdown
+    assert "missing src" not in markdown
+    assert "Nobel laureate in physics and chemistry." in markdown
+
+
+@respx.mock
+async def test_httpx_fetcher_resolves_relative_images_against_redirected_url() -> None:
+    """Relative image paths resolve against the post-redirect URL rather than the entry URL."""
+    respx.get("https://short.test/doc").mock(
+        return_value=httpx.Response(302, headers={"location": "https://docs.test/guide/page.html"})
+    )
+    respx.get("https://docs.test/guide/page.html").mock(
+        return_value=httpx.Response(
+            200,
+            text='<html><body><main><img src="assets/fig1.png" alt="Figure 1"><p>Body</p></main></body></html>',
+        )
+    )
+
+    resolver = _resolver({"short.test": "93.184.216.34", "docs.test": "93.184.216.35"})
+    with patch("app.utils.url_safety._resolve", resolver):
+        markdown = await HttpxFetcher().fetch("https://short.test/doc")
+
+    assert "![Figure 1](https://docs.test/guide/assets/fig1.png)" in markdown
 
 
 def _minimal_pdf_bytes(text: str) -> bytes:

@@ -350,6 +350,19 @@ class TestLongContextPricing:
 
         assert result.input_cost == pytest.approx(0.06)
 
+    @pytest.mark.parametrize("model_id", ["gpt-6.2-sol", "gpt-6.3-astra"])
+    def test_dev_frontier_openai_models_are_priced_and_tiered_at_272k(self, model_id: str) -> None:
+        card = _card(model_id)
+        assert card.cache_write is not None
+        assert card.long_context is not None
+        assert model_pricing.input_token_budget(model_id) == 272_000
+
+        standard = _cost(model_id, 10_000, 1_000, cached=2_000, written=1_000)
+        long_ctx = _cost(model_id, 300_000, 1_000)
+        assert standard.total_cost > 0.0
+        assert long_ctx.input_cost == pytest.approx(300 * card.long_context.input_cost_per_1k)
+        assert long_ctx.output_cost == pytest.approx(card.long_context.output_cost_per_1k)
+
 
 class TestInputTokenBudget:
     @pytest.mark.regression
