@@ -2,6 +2,8 @@
 
 import sys
 
+from src.load_on_use import switch_on
+
 
 def main() -> None:
     """Run the voice worker for the one command, start.
@@ -12,6 +14,8 @@ def main() -> None:
     if sys.argv[1:2] != ["start"]:
         print("Usage: python -m src start")  # noqa: T201 -- framework contract
         sys.exit(1)
+
+    switch_on()
 
     from src.agent import (  # noqa: PLC0415 -- heavy livekit agent module loads only when this command runs
         start_worker,

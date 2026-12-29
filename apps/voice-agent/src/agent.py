@@ -578,6 +578,8 @@ def _run_worker_cli() -> None:
             # A thread per call: a process per call held about 200 MB each, four of them idle.
             job_executor_type=JobExecutorType.THREAD,
             num_idle_processes=WARM_JOB_THREADS,
+            # Thread mode spawns no job processes; spawn avoids forkserver preloading av/plugins.
+            multiprocessing_context="spawn",
             # Worker metrics (lk_agents_active_job_count, lk_agents_worker_load,
             # ...) at :{port}/metrics for the Prometheus scrape job.
             prometheus_port=PROMETHEUS_METRICS_PORT,
