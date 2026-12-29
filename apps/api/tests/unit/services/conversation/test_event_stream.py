@@ -43,9 +43,9 @@ from app.services.conversation.event_stream import (
     StreamedFrame,
     UnreadableFrames,
     _unlogged,
-    _until,
     event_lines,
     follow_screen,
+    until_stopped,
 )
 from app.services.conversation.ports import ConversationLog
 from shared.py.conversation_wire import (
@@ -200,7 +200,7 @@ async def _counted(*values: int) -> AsyncGenerator[ScreenFrame | None]:
 
 
 async def test_a_follow_that_ends_ends_the_stream_after_its_last_frame() -> None:
-    stream = _until(asyncio.Event(), _counted(1, 2))
+    stream = until_stopped(asyncio.Event(), _counted(1, 2))
     heads = [frame.head async for frame in stream if isinstance(frame, ScreenFrame)]
     assert heads == [1, 2]
 
@@ -219,7 +219,7 @@ async def test_a_stop_cuts_off_the_read_the_follow_is_blocked_in() -> None:
         yield None
 
     stopping = asyncio.Event()
-    stream = _until(stopping, hangs())
+    stream = until_stopped(stopping, hangs())
     assert await anext(stream) == ScreenFrame(items=(), head=1)
     rest = asyncio.ensure_future(anext(stream))
     await blocked.wait()
@@ -673,7 +673,7 @@ async def test_the_head_check_reads_one_page_when_the_head_is_among_the_newest_f
     assert [count for count in pages_read if count != 1] == [EVENTS_RESUME_PAGE]
 
 
-async def test_the_head_check_reads_further_back_until_it_meets_the_head(
+async def test_the_head_check_reads_further_backuntil_stopped_it_meets_the_head(
     fake_redis: fakeredis.aioredis.FakeRedis, pages_read: list[int | None]
 ) -> None:
     runtime = Runtime()

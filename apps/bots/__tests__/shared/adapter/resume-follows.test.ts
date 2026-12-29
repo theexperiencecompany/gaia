@@ -1,6 +1,6 @@
 /**
- * A restarted bot resumes following the conversations the server lists as
- * still answering: a result that lands after the restart is delivered once,
+ * A bot follows what the server says it owes, then each conversation the server
+ * wakes: a result that lands after the restart is delivered once,
  * and a reply delivered before the restart is not sent again.
  *
  * The follower, its registry and the delivery machine are real; the GAIA
@@ -11,10 +11,13 @@ import {
   type ActiveBotConversation,
   BaseBotAdapter,
   type ConversationSurface,
+  GaiaApiError,
   neverReopened,
   REACTION_OUTCOME,
 } from "@gaia/shared/bots";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { BotToFollow } from "../../../../../libs/shared/ts/src/api/generated";
+import { botRegistry } from "../../../../../libs/shared/ts/src/bots/metrics";
 import {
   replyItem,
   screenFrame,
@@ -70,12 +73,18 @@ class RestartedAdapter extends BaseBotAdapter {
     /* no file delivery under test */
   }
   protected async deliverOutbound(): Promise<void> {
-    /* no outbound queue under test */
+    /* nothing is sent outside a followed chat */
   }
-  protected async resumeSurface(
+  protected resumeSurface(
     target: ActiveBotConversation,
   ): Promise<ConversationSurface> {
     this.targets.push(target);
+    return this.openChat(target);
+  }
+
+  openChat = async (
+    _target: ActiveBotConversation,
+  ): Promise<ConversationSurface> => {
     return {
       send: async (text) => {
         this.sendAttempts += 1;
@@ -88,26 +97,67 @@ class RestartedAdapter extends BaseBotAdapter {
       react: async () => REACTION_OUTCOME.ATTACHED,
       startTyping: () => () => undefined,
     };
+  };
+
+  /** Follows what is owed, as boot does; settles once a batch of it is being followed. */
+  resume(): Promise<void> {
+    const following = this.nextBatch();
+    void this.followOwed();
+    return following;
   }
 
-  /** Boot's resume step, the one this test drives. */
-  resume(): Promise<void> {
-    return this.resumeFollows();
+  nextBatch(): Promise<void> {
+    return new Promise((resolve) => {
+      this.caughtUp = resolve;
+    });
   }
 }
+
+/** One connection to the server's stream: its events in turn, then silence until the bot stops. */
+const connection = (...events: BotToFollow[]) =>
+  async function* (_platform: string, signal: AbortSignal, onOpen: () => void) {
+    onOpen();
+    yield* events;
+    if (signal.aborted) return;
+    await new Promise((resolve) =>
+      signal.addEventListener("abort", resolve, { once: true }),
+    );
+  };
+
+/** A connection the server or the network ended after its events. */
+const dropped = (...events: BotToFollow[]) =>
+  async function* (
+    _platform: string,
+    _signal: AbortSignal,
+    onOpen: () => void,
+  ) {
+    onOpen();
+    yield* events;
+  };
+
+/** A connection that never opened. */
+const refusedWith = (error: Error) =>
+  async function* (): AsyncGenerator<BotToFollow> {
+    yield await Promise.reject<BotToFollow>(error);
+  };
 
 function restarted(active: ActiveBotConversation[]) {
   const adapter = new RestartedAdapter();
   const opened = vi.fn(replay);
-  const listActiveConversations = vi.fn(async () => active);
+  const asked = vi.fn(connection({ conversations: active }));
+  const reportFailure = vi.fn();
   Object.assign(adapter, {
-    gaia: {
-      listActiveConversations,
-      conversationEvents: opened,
-    },
+    reportDeliveryFailure: reportFailure,
+    gaia: { conversationsToFollow: asked, conversationEvents: opened },
   });
-  return { adapter, opened, listActiveConversations };
+  running.push(adapter);
+  return { adapter, opened, asked, reportFailure };
 }
+
+const running: RestartedAdapter[] = [];
+afterEach(async () => {
+  for (const adapter of running.splice(0)) await adapter.shutdown("test");
+});
 
 const target = (afterSeq: number): ActiveBotConversation => ({
   conversation_id: "c1",
@@ -120,12 +170,12 @@ const target = (afterSeq: number): ActiveBotConversation => ({
 
 describe("a bot restarted while work ran", () => {
   it("delivers the result that landed after the restart, once", async () => {
-    const { adapter, opened, listActiveConversations } = restarted([target(3)]);
+    const { adapter, opened, asked } = restarted([target(3)]);
 
     await adapter.resume();
     await adapter.conversationsIdle();
 
-    expect(listActiveConversations).toHaveBeenCalledWith("whatsapp");
+    expect(asked.mock.calls[0]?.[0]).toBe("whatsapp");
     expect(adapter.targets).toEqual([target(3)]);
     expect(opened).toHaveBeenCalledTimes(1);
     expect(adapter.sent).toEqual(["Your flight is booked."]);
@@ -148,80 +198,174 @@ const refused = () =>
     code: "ECONNREFUSED",
   });
 
+/** Runs the timers a resume waits on until it settles. */
+async function afterWaiting(ms: number, resumed: Promise<void>): Promise<void> {
+  await vi.advanceTimersByTimeAsync(ms);
+  await resumed;
+}
+
 describe("a bot that boots before the API listens", () => {
-  it("asks again with backoff until the API answers, then delivers", async () => {
-    const { adapter, listActiveConversations } = restarted([target(3)]);
-    listActiveConversations
-      .mockRejectedValueOnce(refused())
-      .mockRejectedValueOnce(refused());
+  beforeEach(() => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    try {
-      const resumed = adapter.resume();
-      await vi.advanceTimersByTimeAsync(10_000);
-      await resumed;
-    } finally {
-      vi.useRealTimers();
-    }
-    await adapter.conversationsIdle();
-
-    expect(listActiveConversations).toHaveBeenCalledTimes(3);
-    expect(adapter.sent).toEqual(["Your flight is booked."]);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
-  it("keeps asking on a capped backoff for as long as the API is down, then delivers", async () => {
-    const { adapter, listActiveConversations } = restarted([target(3)]);
-    for (let refusal = 0; refusal < 20; refusal += 1) {
-      listActiveConversations.mockRejectedValueOnce(refused());
-    }
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    try {
-      const resumed = adapter.resume();
-      // 20 waits capped at UNTIL_IT_LANDS.maxTimeout, jittered up to twice that.
-      await vi.advanceTimersByTimeAsync(
-        20 * 2 * RETRY_POLICY.UNTIL_IT_LANDS.maxTimeout,
+  // Regression for #2226: a bot booted during maintenance gave up and never followed again.
+  it.each([
+    ["is down", refused()],
+    ["is in maintenance", new GaiaApiError("API error: 503", 503)],
+    ["refuses its key", new GaiaApiError("API error: 401", 401)],
+  ])(
+    "keeps asking on a capped backoff while the API %s, then delivers",
+    async (_why, error) => {
+      const { adapter, asked } = restarted([target(3)]);
+      for (let refusal = 0; refusal < 20; refusal += 1) {
+        asked.mockImplementationOnce(refusedWith(error));
+      }
+      await afterWaiting(
+        20 * RETRY_POLICY.STREAM_RECONNECT.maxTimeout,
+        adapter.resume(),
       );
-      await resumed;
-    } finally {
       vi.useRealTimers();
-    }
-    await adapter.conversationsIdle();
+      await adapter.conversationsIdle();
 
-    expect(listActiveConversations).toHaveBeenCalledTimes(21);
-    expect(adapter.sent).toEqual(["Your flight is booked."]);
-  });
+      expect(asked).toHaveBeenCalledTimes(21);
+      expect(adapter.sent).toEqual(["Your flight is booked."]);
+    },
+  );
 
-  it("does not ask again when the API refuses the bot for good", async () => {
-    const { adapter, listActiveConversations } = restarted([target(3)]);
-    listActiveConversations.mockRejectedValueOnce(
-      Object.assign(new Error("Request failed with status code 401"), {
-        response: { status: 401, data: { code: "BOT_API_KEY_INVALID" } },
-      }),
-    );
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    try {
-      const resumed = adapter.resume();
-      await vi.advanceTimersByTimeAsync(10_000);
-      await resumed;
-    } finally {
-      vi.useRealTimers();
-    }
-
-    expect(listActiveConversations).toHaveBeenCalledTimes(1);
-    expect(adapter.sent).toEqual([]);
-  });
-
-  it("stops waiting for the API on shutdown", async () => {
-    const { adapter, listActiveConversations } = restarted([target(3)]);
-    listActiveConversations.mockRejectedValue(refused());
-    const resumed = adapter.resume();
-    await vi.waitFor(() =>
-      expect(listActiveConversations).toHaveBeenCalledTimes(1),
-    );
+  it("stops asking on shutdown", async () => {
+    const { adapter, asked } = restarted([]);
+    asked.mockImplementation(refusedWith(refused()));
+    void adapter.resume();
+    await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(1));
 
     await adapter.shutdown("SIGTERM");
-    await resumed;
+    await vi.advanceTimersByTimeAsync(600_000);
 
-    expect(listActiveConversations).toHaveBeenCalledTimes(1);
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks again at once after a drop, however often it was refused before it connected", async () => {
+    const { adapter, asked } = restarted([target(3)]);
+    for (let refusal = 0; refusal < 10; refusal += 1) {
+      asked.mockImplementationOnce(refusedWith(refused()));
+    }
+    asked.mockImplementationOnce(dropped({ conversations: [] }));
+    void adapter.resume();
+    while (asked.mock.calls.length < 11) {
+      await vi.advanceTimersByTimeAsync(
+        RETRY_POLICY.STREAM_RECONNECT.minTimeout,
+      );
+    }
+
+    await vi.advanceTimersByTimeAsync(RETRY_POLICY.STREAM_RECONNECT.minTimeout);
+
+    expect(asked).toHaveBeenCalledTimes(12);
+  });
+});
+
+describe("a running bot", () => {
+  it("delivers a conversation the server wakes after boot", async () => {
+    const { adapter, asked } = restarted([]);
+    let wake: (event: BotToFollow) => void = () => undefined;
+    asked.mockImplementationOnce(async function* () {
+      yield { conversations: [] };
+      yield await new Promise<BotToFollow>((resolve) => {
+        wake = resolve;
+      });
+    });
+    await adapter.resume();
+    expect(adapter.sent).toEqual([]);
+
+    const woken = adapter.nextBatch();
+    await vi.waitFor(() => wake({ conversations: [target(3)] }));
+    await woken;
+    await adapter.conversationsIdle();
+
+    expect(adapter.sent).toEqual(["Your flight is booked."]);
+  });
+
+  it("is given what it missed when its stream drops and opens again", async () => {
+    const { adapter, asked } = restarted([target(3)]);
+    asked.mockImplementationOnce(dropped({ conversations: [] }));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await adapter.resume();
+      const again = adapter.nextBatch();
+      await afterWaiting(RETRY_POLICY.STREAM_RECONNECT.maxTimeout, again);
+    } finally {
+      vi.useRealTimers();
+    }
+    await adapter.conversationsIdle();
+
+    expect(asked).toHaveBeenCalledTimes(2);
+    expect(adapter.sent).toEqual(["Your flight is booked."]);
+  });
+
+  it("leaves the platform to a newer process for a minute, then asks again", async () => {
+    // Asking at once would take the platform back from the bot a deploy just started.
+    const { adapter, asked } = restarted([]);
+    asked.mockImplementationOnce(
+      dropped({ conversations: [] }, { conversations: null }),
+    );
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await adapter.resume();
+      await vi.advanceTimersByTimeAsync(59_000);
+      expect(asked).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(asked).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("alerts on a chat it cannot open, and still delivers the others", async () => {
+    const { adapter, reportFailure } = restarted([
+      { ...target(3), conversation_id: "blocked", channel_id: "chan-9" },
+      target(3),
+    ]);
+    const open = adapter.openChat;
+    adapter.openChat = async (asked) => {
+      if (asked.conversation_id === "blocked") {
+        throw grammyError(403, "Forbidden: bot was blocked by the user");
+      }
+      return open(asked);
+    };
+
+    await adapter.resume();
+    await adapter.conversationsIdle();
+
+    expect(adapter.sent).toEqual(["Your flight is booked."]);
+    expect(reportFailure).toHaveBeenCalledTimes(1);
+    expect(reportFailure).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "send_failed",
+        reason: "destination_blocked",
+        destination_id: "chan-9",
+        is_channel: true,
+      }),
+    );
+  });
+
+  it("says on its metrics whether the API's stream is open", async () => {
+    const { adapter } = restarted([]);
+    const open = async () => {
+      const metric = await botRegistry
+        .getSingleMetric("gaia_bot_following")
+        ?.get();
+      return metric?.values.find((v) => v.labels.platform === "whatsapp")
+        ?.value;
+    };
+
+    await adapter.resume();
+    expect(await open()).toBe(1);
+    await adapter.shutdown("SIGTERM");
+    await vi.waitFor(async () => expect(await open()).toBe(0));
   });
 });
 
@@ -265,14 +409,14 @@ describe("a platform send during a follow", () => {
 
 describe("a delivery report the API did not take", () => {
   it("is sent again until the API takes it, so nothing delivered is delivered twice", async () => {
-    const { adapter, listActiveConversations, opened } = restarted([target(3)]);
+    const { adapter, asked, opened } = restarted([target(3)]);
     const recordDelivered = vi
       .fn()
       .mockRejectedValueOnce(refused())
       .mockResolvedValue({ recorded: true });
     Object.assign(adapter, {
       gaia: {
-        listActiveConversations,
+        conversationsToFollow: asked,
         conversationEvents: opened,
         recordDelivered,
       },

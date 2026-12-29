@@ -357,7 +357,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/bot/conversations/active": {
+    "/api/v1/bot/conversations/to-follow": {
         parameters: {
             query?: never;
             header?: never;
@@ -365,10 +365,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Active Bot Conversations
-         * @description The platform's conversations still answering or working, with the seq to follow after.
+         * Stream Bot Conversations To Follow
+         * @description SSE: every conversation the platform's bot owes something, then each one as something is logged there.
          */
-        get: operations["bot_list_active_conversations"];
+        get: operations["bot_stream_conversations_to_follow"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8616,6 +8616,16 @@ export interface components {
             user_name: string | null;
         };
         /**
+         * BotToFollow
+         * @description One event of the stream a platform's bot reads: first everything it owes, then each conversation woken.
+         *
+         *     None ends the stream: another process of the same bot connected after this one and took over.
+         */
+        BotToFollow: {
+            /** Conversations */
+            conversations: components["schemas"]["ActiveBotConversation"][] | null;
+        };
+        /**
          * BriefAction
          * @description What a brief item asks the reader to do; set only on items that need them.
          * @enum {string}
@@ -11719,7 +11729,7 @@ export interface components {
          * @description Where in the pipeline a message was lost.
          * @enum {string}
          */
-        DeliveryFailureKind: "platform_rejected" | "send_failed" | "envelope_rejected" | "reply_failed" | "enqueue_failed" | "expired";
+        DeliveryFailureKind: "platform_rejected" | "send_failed" | "reply_failed";
         /**
          * DeliveryFailureReport
          * @description A bot's report of a message it could not deliver.
@@ -19317,16 +19327,6 @@ export interface components {
          */
         RedeemLinkCodeResponse: {
             /**
-             * Delivered
-             * @description Whether GAIA's first contact is on its way on the outbound queue. When false the bot owes the user the bubbles in first_contact.
-             */
-            delivered: boolean;
-            /**
-             * First Contact
-             * @description Ordered bubbles the bot must send itself because delivery failed. Empty whenever delivered is true, because sending them then would say everything twice.
-             */
-            first_contact: string[];
-            /**
              * Linked
              * @description Whether the platform account is now linked
              */
@@ -24849,6 +24849,7 @@ export type BotDeliveryReport = components['schemas']['BotDeliveryReport'];
 export type BotMessageAccepted = components['schemas']['BotMessageAccepted'];
 export type BotSessionRequest = components['schemas']['BotSessionRequest'];
 export type BotSettingsResponse = components['schemas']['BotSettingsResponse'];
+export type BotToFollow = components['schemas']['BotToFollow'];
 export type BriefAction = components['schemas']['BriefAction'];
 export type BriefCard = components['schemas']['BriefCard'];
 export type BriefChannel = components['schemas']['BriefChannel'];
@@ -26615,7 +26616,7 @@ export interface operations {
             };
         };
     };
-    bot_list_active_conversations: {
+    bot_stream_conversations_to_follow: {
         parameters: {
             query: {
                 platform: components["schemas"]["ConversationSource"];
@@ -26650,7 +26651,8 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ActiveBotConversation"][];
+                    "application/json": components["schemas"]["BotToFollow"];
+                    "text/event-stream": unknown;
                 };
             };
             /** @description Unprocessable Entity */

@@ -17,14 +17,12 @@ from app.agents.core.background.run_stop import stop_requested
 from app.agents.core.background.running_registry import RunningSubagents
 from app.agents.core.background.work_cancel import cancel_named_work
 from app.agents.tools.core.registry import ToolRegistry
-from app.api.v1.endpoints.bot_links import _persist_first_contact
 from app.constants.briefing import BriefingKind
 from app.constants.chat import ConversationSource
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
 from app.models.agent_models import RunningSubagent
-from app.models.bot_models import OfferLinkCodeRequest
 from app.models.brief_document_models import EditionImage
 from app.models.brief_view_models import BriefCard
 from app.models.chat_models import SystemPurpose
@@ -41,9 +39,11 @@ from app.models.conversation_log_models import (
 from app.models.conversation_models import ConversationDocument
 from app.models.conversation_screen_models import NoticeItem, ScreenItem, WorkItem, WorkStatus
 from app.models.integration_card_models import ConnectOption
+from app.models.platform_models import PlatformLinkResult
 from app.models.playbook_models import PlaybookDocument, ToolStep
 from app.models.user_models import AuthenticatedUser
 from app.models.workflow_models import TriggerConfig, TriggerType, Workflow, WorkflowStep
+from app.services.bot_service import BotService
 from app.services.briefing.conversation import post_brief_message
 from app.services.conversation.log_store import ConversationLogStore
 from app.services.conversation.runtime import runtime_ports
@@ -53,6 +53,8 @@ from app.services.conversation.sweeper import sweep_conversations
 from app.services.conversation.work_deltas import WorkDeltas
 from app.services.conversation.work_log import record_user_stop
 from app.services.onboarding.first_conversation import FirstConversation
+from app.services.platform_link_completion import FirstContact, complete_platform_link
+from app.services.platform_link_service import PlatformLinkService
 from app.services.workflow.playbook.runner import PlaybookRunResult
 from app.services.workflow.playbook.workflow_hash import workflow_hash
 from app.utils.artifact_utils import FILE_LINKS
@@ -181,19 +183,27 @@ async def test_the_first_contact_exchange_is_logged_and_wakes_no_reply(
 ) -> None:
     user_id = await conversation_owners.own(new_object_id())
     conversation_id = await _chat(user_id, [])
-    body = OfferLinkCodeRequest(
-        platform="telegram", platform_user_id="42", code="c", first_message="hey gaia"
+    linked = PlatformLinkResult(
+        status="linked",
+        platform="telegram",
+        platform_user_id="42",
+        connected_at="2026-12-28T00:00:00Z",
+        is_new_link=False,
     )
-
-    with patch(
-        "app.api.v1.endpoints.bot_links.BotService.get_or_create_session",
-        new=AsyncMock(return_value=conversation_id),
+    with (
+        patch.object(PlatformLinkService, "link_account", AsyncMock(return_value=linked)),
+        patch.object(BotService, "get_or_create_session", AsyncMock(return_value=conversation_id)),
     ):
-        await _persist_first_contact(user_id, body, ["Hi!", "I'm GAIA"])
+        await complete_platform_link(
+            user_id,
+            "telegram",
+            "42",
+            first_contact=FirstContact(["Hi!", "I'm GAIA"], user_message="hey gaia"),
+        )
 
-    assert await _messages(user_id, conversation_id) == [
-        ("user", f"first-contact:{conversation_id}:user", "hey gaia"),
-        ("notice", f"first-contact:{conversation_id}:intro", "Hi!<NEW_MESSAGE_BREAK>I'm GAIA"),
+    assert [(kind, text) for kind, _, text in await _messages(user_id, conversation_id)] == [
+        ("user", "hey gaia"),
+        ("notice", "Hi!<NEW_MESSAGE_BREAK>I'm GAIA"),
     ]
     state = await conversation_runtime.state(conversation_id, user_id)
     assert (state.unsettled_waking, state.head) == ((), 2)

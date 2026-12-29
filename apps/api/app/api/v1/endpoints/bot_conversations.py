@@ -1,37 +1,54 @@
-"""Bot routes for the conversations a bot follows: which to follow again, and how far it delivered.
+"""Bot routes for the conversations a bot follows: which to follow, and how far it delivered.
 
 Mounted on the shared /api/v1/bot prefix; the bot API key is the only credential.
 """
 
+from collections.abc import AsyncGenerator
+
 from fastapi import APIRouter, Request
+from fastapi.responses import StreamingResponse
 
 from app.api.v1.endpoints.bot import require_bot_api_key
 from app.constants.chat import ConversationSource
+from app.core.shutdown_signal import shutdown_requested
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.models.conversation_send_models import (
-    ActiveBotConversation,
     BotDeliveryRecorded,
     BotDeliveryReport,
+    BotToFollow,
 )
-from app.services.conversation.bot_followers import list_active_bot_conversations
+from app.services.conversation.bot_followers import conversations_to_follow
+from app.services.conversation.event_stream import until_stopped
 from shared.py.wide_events import log
 
 router = APIRouter()
 
 
+async def _sse(platform: str, request: Request) -> AsyncGenerator[str]:
+    async for target in until_stopped(shutdown_requested(), conversations_to_follow(platform)):
+        if await request.is_disconnected():
+            return
+        yield ": keepalive\n\n" if target is None else f"data: {target.model_dump_json()}\n\n"
+
+
 @router.get(
-    "/conversations/active",
-    summary="List Active Bot Conversations",
-    description="The platform's conversations still answering or working, with the seq to follow after.",
+    "/conversations/to-follow",
+    summary="Stream Bot Conversations To Follow",
+    description="SSE: every conversation the platform's bot owes something, then each one as something is logged there.",
+    response_class=StreamingResponse,
+    responses={200: {"model": BotToFollow, "content": {"text/event-stream": {}}}},
 )
-async def list_active_conversations(
+async def stream_conversations_to_follow(
     request: Request, platform: ConversationSource
-) -> list[ActiveBotConversation]:
-    """List the platform's bot conversations with live work, unanswered inputs or entries not yet delivered."""
+) -> StreamingResponse:
+    """Stream the platform's bot conversations to follow, each with the seq to follow after."""
     await require_bot_api_key(request)
-    active = await list_active_bot_conversations(platform.value)
-    log.set(operation="list_active_bot_conversations", platform=platform.value, active=len(active))
-    return active
+    log.set(operation="stream_bot_conversations_to_follow", platform=platform.value)
+    return StreamingResponse(
+        _sse(platform.value, request),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.put(

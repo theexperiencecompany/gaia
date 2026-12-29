@@ -27,7 +27,6 @@ async def test_a_conversation_still_answering_at_the_wait_s_end_is_not_drained(
         api_url="http://127.0.0.1:1",
         frontend_url="http://127.0.0.1:1",
         bot_key="key",
-        rabbitmq_url="amqp://127.0.0.1:1",
         log_dir=tmp_path,
     )
     bot.control_port = pick_free_port()

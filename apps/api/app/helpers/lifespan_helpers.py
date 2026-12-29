@@ -10,7 +10,6 @@ from app.config.settings import settings
 from app.core.lazy_loader import providers
 from app.core.websocket_broadcast_listener import websocket_broadcast_listener
 from app.db.postgresql import close_postgresql_db
-from app.db.rabbitmq import get_rabbitmq_publisher
 from app.services.mcp.mcp_client_pool import MCPClientPool
 from app.services.reminder_service import reminder_scheduler
 from app.services.workflow.scheduler import workflow_scheduler
@@ -96,23 +95,6 @@ async def close_websocket_async() -> None:
             error=str(e),
             error_type=type(e).__name__,
         )
-
-
-async def close_publisher_async() -> None:
-    """Close publisher connection."""
-    try:
-        # Avoid initializing the publisher during shutdown.
-        if not providers.is_initialized("rabbitmq_publisher"):
-            return
-
-        publisher = await get_rabbitmq_publisher()
-
-        if publisher:
-            await publisher.close()
-
-        log.info("Publisher closed")
-    except Exception as e:
-        log.error("Error closing publisher", error=str(e), error_type=type(e).__name__)
 
 
 async def close_checkpointer_manager() -> None:

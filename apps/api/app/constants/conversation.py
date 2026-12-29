@@ -207,6 +207,12 @@ STEP_TICK_SECONDS = 0.25
 SWEEP_BATCH = 200
 # Conversations one active-conversations read returns to a restarting bot.
 ACTIVE_BOT_CONVERSATIONS_LIMIT = 500
+#: The Redis channel a platform's bot hears its conversations to follow on; Postgres keeps what each is owed.
+BOT_WAKE_CHANNEL = "bot_wake:{platform}"
+#: Names the stream that connected last for a platform's bot: the only one still given conversations.
+BOT_STREAM_KEY = "bot_stream:{platform}"
+#: How long the stream of conversations to follow stays silent before it proves it is alive.
+BOT_WAKE_KEEPALIVE_SECONDS = 15.0
 # A reaction no follow placed in a day is dropped: its message is past the bot's screen, or old news.
 OWED_REACTION_MAX_AGE = timedelta(hours=24)
 SWEEP_SECONDS = frozenset({0, 15, 30, 45})

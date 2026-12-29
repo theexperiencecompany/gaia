@@ -25,6 +25,7 @@ from pydantic import BaseModel, ValidationError
 import pytest
 import time_machine
 
+from app.agents.core.background.platform_chat import ChatPost
 from app.agents.llm.exceptions import MalformedStructuredOutputError
 from app.agents.prompts.briefing_prompts import (
     VoiceSituation,
@@ -136,7 +137,6 @@ from app.services.briefing.work import TrackedWork
 from app.services.delivery.chat_channel import ChatChannel, InApp, Phone, ProactiveTarget
 from app.services.integrations import read_status
 from app.services.notification_service import notification_service
-from app.services.outbound_delivery import OutboundResult
 from app.services.render.image import RenderedImage
 from app.workers.brief_slots import slot_minute
 from tests.briefing_factories import make_briefing_payload
@@ -655,9 +655,7 @@ class World:
             return_value=notified(*(delivered(c) for c in ORCHESTRATED))
         )
     )
-    post: AsyncMock = field(
-        default_factory=lambda: AsyncMock(return_value=OutboundResult.PUBLISHED)
-    )
+    post: AsyncMock = field(default_factory=lambda: AsyncMock(return_value=ChatPost.PUBLISHED))
     render: AsyncMock = field(default_factory=lambda: AsyncMock(return_value=RENDERED))
     store_edition: AsyncMock = field(default_factory=lambda: AsyncMock(return_value=EDITION_KEY))
     capture: MagicMock = field(default_factory=MagicMock)

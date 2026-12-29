@@ -2,13 +2,12 @@
 
 from unittest.mock import AsyncMock, patch
 
-from app.agents.core.background.platform_chat import DeferredChatMessage, ProactiveMessage
+from app.agents.core.background.platform_chat import ChatPost, DeferredChatMessage, ProactiveMessage
 from app.constants.notifications import ProactiveMessageClass
 from app.db.repositories.users import user_repository
 from app.models.chat_models import ConversationSource
 from app.models.user_models import UserDocument
 from app.services.delivery.chat_channel import ChatChannel
-from app.services.outbound_delivery import OutboundResult
 from app.workers.tasks import proactive_delivery_tasks
 from tests.helpers import captured_wide_event, last_await
 
@@ -28,7 +27,7 @@ MESSAGE = DeferredChatMessage(
 class TestDeliverDeferredChatMessage:
     async def _deliver(self, user: UserDocument | None) -> tuple[str, AsyncMock, AsyncMock]:
         get_user = AsyncMock(return_value=user)
-        post = AsyncMock(return_value=OutboundResult.PUBLISHED)
+        post = AsyncMock(return_value=ChatPost.PUBLISHED)
         with (
             patch.object(user_repository, "get", get_user),
             patch.object(proactive_delivery_tasks, "post_to_platform_chat", post),
@@ -63,7 +62,7 @@ class TestDeliverDeferredChatMessage:
                 )
             }
         )
-        post = AsyncMock(return_value=OutboundResult.PUBLISHED)
+        post = AsyncMock(return_value=ChatPost.PUBLISHED)
         with (
             patch.object(
                 user_repository,

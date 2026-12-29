@@ -45,14 +45,13 @@ _TRANSPORT_FAULTS: tuple[tuple[type[BaseException], str], ...] = (
 )
 
 # Faults arriving as a generic exception type (usually RuntimeError), matched
-# by message and anchored to a real raise in app/db (postgresql.py:147,
-# rabbitmq.py:85); none is invented or agent-emitted.
+# by message and anchored to a real raise in app/db (postgresql.py:147);
+# none is invented or agent-emitted.
 _FAULT_SIGNATURES: tuple[tuple[str, str], ...] = (
     ("postgresql engine not available", "postgres"),
     ("the database system is shutting down", "postgres"),
     ("the database system is starting up", "postgres"),
     ("connection to server at", "postgres"),
-    ("failed to establish rabbitmq connection", "rabbitmq"),
     ("all connection attempts failed", "api"),
     ("server disconnected without sending a response", "api"),
     ("broken pipe", "api"),

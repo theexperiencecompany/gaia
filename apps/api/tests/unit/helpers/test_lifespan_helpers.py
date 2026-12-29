@@ -13,7 +13,6 @@ from app.helpers.lifespan_helpers import (
     close_langfuse,
     close_mcp_client_pool,
     close_postgresql_async,
-    close_publisher_async,
     close_reminder_scheduler,
     close_websocket_async,
     close_workflow_scheduler,
@@ -192,58 +191,6 @@ class TestCloseWebsocketAsync:
         assert error["msg"] == "Error stopping WebSocket broadcast listener"
         assert error["error"] == "ws stop fail"
         assert error["error_type"] == "RuntimeError"
-
-
-class TestClosePublisherAsync:
-    @pytest.mark.asyncio
-    async def test_not_initialized_skips(self) -> None:
-        with patch("app.helpers.lifespan_helpers.providers") as mock_providers:
-            mock_providers.is_initialized.return_value = False
-            await close_publisher_async()
-            # get_rabbitmq_publisher should not be called
-            mock_providers.is_initialized.assert_called_once_with("rabbitmq_publisher")
-
-    @pytest.mark.asyncio
-    async def test_initialized_closes(self) -> None:
-        mock_publisher = AsyncMock()
-
-        with (
-            patch("app.helpers.lifespan_helpers.providers") as mock_providers,
-            patch(
-                "app.helpers.lifespan_helpers.get_rabbitmq_publisher",
-                new_callable=AsyncMock,
-                return_value=mock_publisher,
-            ),
-        ):
-            mock_providers.is_initialized.return_value = True
-            await close_publisher_async()
-            mock_publisher.close.assert_awaited_once()
-
-    @pytest.mark.asyncio
-    async def test_publisher_is_none(self) -> None:
-        with (
-            patch("app.helpers.lifespan_helpers.providers") as mock_providers,
-            patch(
-                "app.helpers.lifespan_helpers.get_rabbitmq_publisher",
-                new_callable=AsyncMock,
-                return_value=None,
-            ),
-        ):
-            mock_providers.is_initialized.return_value = True
-            await close_publisher_async()  # Should not raise
-
-    @pytest.mark.asyncio
-    async def test_error_swallowed(self) -> None:
-        with (
-            patch("app.helpers.lifespan_helpers.providers") as mock_providers,
-            patch(
-                "app.helpers.lifespan_helpers.get_rabbitmq_publisher",
-                new_callable=AsyncMock,
-                side_effect=RuntimeError("rabbitmq fail"),
-            ),
-        ):
-            mock_providers.is_initialized.return_value = True
-            await close_publisher_async()
 
 
 class TestCloseCheckpointerManager:

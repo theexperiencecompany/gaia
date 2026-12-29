@@ -25,20 +25,12 @@ import {
   renderForPlatform,
 } from "@gaia/shared/bots";
 import { describe, expect, it, vi } from "vitest";
-import { captureBotEvents } from "./helpers/capture-bot-event";
 
 /** A real-shaped code: 22 urlsafe-base64 characters. */
 const CODE = "Ab3-_xY9zQ1234567890wE";
 const FIRST_MESSAGE =
   "Hi! I'm a founder. I could use help with my inbox. Who are you?";
 const FRONTEND_URL = "https://gaia.test";
-/** The bubbles the API hands back when the outbound publish did not take them. */
-const FIRST_CONTACT = [
-  "Hey Aryan, I'm with you on Telegram now.",
-  "From here, every morning your inbox comes sorted with replies drafted.",
-  "That starts with your inbox, which I can't see yet.",
-];
-
 const EMAIL = "di***@example.com";
 const QUESTION =
   `Link this chat to the GAIA account ${EMAIL}?\n\n` +
@@ -63,11 +55,7 @@ function setup(overrides: { state?: LinkState; known?: boolean } = {}) {
       }),
     ),
     // The API delivers GAIA's first contact itself, so the bot owes nothing.
-    redeemLinkCode: vi.fn(async () => ({
-      linked: true,
-      delivered: true,
-      first_contact: [] as string[],
-    })),
+    redeemLinkCode: vi.fn(async () => ({ linked: true })),
     declineLinkCode: vi.fn(async () => ({ declined: true })),
   };
   const linkState = vi.fn(async () => overrides.state ?? "unlinked");
@@ -434,57 +422,6 @@ describe("answerLinkOffer", () => {
 
     expect(sent).toEqual([
       "Something went wrong on our end. Nothing was linked. Reply NO again in a moment.",
-    ]);
-  });
-
-  it("sends the first contact itself when the queue did not take it", async () => {
-    // Nothing retries the API's outbound publish, so a bot that ignores this
-    // leaves the user on a freshly linked platform that never said a word.
-    const { sender, sent, redeemLinkCode } = setup();
-    redeemLinkCode.mockResolvedValue({
-      linked: true,
-      delivered: false,
-      first_contact: FIRST_CONTACT,
-    });
-
-    await expect(answerLinkOffer(sender, "yes")).resolves.toBe(true);
-
-    expect(sent).toEqual(FIRST_CONTACT);
-  });
-
-  it("never tells a user whose link succeeded that it failed when the first contact does not send", async () => {
-    const { sender, sent, target, redeemLinkCode } = setup();
-    redeemLinkCode.mockResolvedValue({
-      linked: true,
-      delivered: false,
-      first_contact: FIRST_CONTACT,
-    });
-    const blocked = Object.assign(
-      new Error("Forbidden: bot was blocked by the user"),
-      { name: "GrammyError", error_code: 403 },
-    );
-    vi.mocked(target.send)
-      .mockImplementationOnce(async (text: string) => {
-        sent.push(text);
-        return { id: "1", edit: async () => undefined };
-      })
-      .mockRejectedValueOnce(blocked);
-
-    let result: boolean | undefined;
-    const [event] = await captureBotEvents("link_code_redemption", async () => {
-      result = await answerLinkOffer(sender, "yes");
-    });
-
-    expect(result).toBe(true);
-    expect(sent).toEqual([FIRST_CONTACT[0]]);
-    expect(event).toMatchObject({
-      link_result: "linked",
-      outcome: "failed",
-      reason: "destination_blocked",
-      first_contact_sent: 1,
-    });
-    expect(event.errors).toEqual([
-      expect.objectContaining({ msg: "link_first_contact_undelivered" }),
     ]);
   });
 });

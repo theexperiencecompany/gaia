@@ -16,6 +16,7 @@ import pytest
 import time_machine
 
 from app.agents.core.background import platform_chat
+from app.agents.core.background.platform_chat import ChatPost
 from app.constants.notifications import DEFERRED_CHAT_MESSAGE_TASK, ProactiveMessageClass
 from app.db.repositories.users import user_repository
 from app.models.chat_models import ConversationSource
@@ -24,7 +25,6 @@ from app.models.quiet_hours_models import QuietHours
 from app.models.user_models import AuthenticatedUser, UserDocument
 from app.services.bot_service import BotService
 from app.services.delivery.chat_channel import ChatChannel
-from app.services.outbound_delivery import OutboundResult
 from app.utils.redis_utils import RedisPoolManager
 from app.worker import TASK_FUNCTIONS
 from tests.helpers import last_await
@@ -80,7 +80,7 @@ async def test_a_message_held_overnight_is_posted_when_the_window_ends(arq_pool:
                 ),
             )
 
-        assert held is OutboundResult.DEFERRED
+        assert held is ChatPost.DEFERRED
         logged.assert_not_awaited()
         (job_id,) = [
             key.decode().removeprefix(job_key_prefix)

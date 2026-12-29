@@ -40,26 +40,6 @@
     ]
   },
   {
-    "name": "RabbitMQ Connection",
-    "description": "RabbitMQ message queue connection",
-    "affectedFeatures": "Asynchronous task processing and job queue",
-    "requiredInProd": true,
-    "allRequired": true,
-    "docsUrl": "https://www.rabbitmq.com/uri-spec.html",
-    "alternativeGroup": null,
-    "selfhostSetup": true,
-    "variables": [
-      {
-        "name": "RABBITMQ_URL",
-        "required": false,
-        "category": "RabbitMQ Connection",
-        "description": "RabbitMQ message queue connection",
-        "affectedFeatures": "Asynchronous task processing and job queue",
-        "docsUrl": "https://www.rabbitmq.com/uri-spec.html"
-      }
-    ]
-  },
-  {
     "name": "WorkOS Authentication",
     "description": "WorkOS authentication service",
     "affectedFeatures": "User authentication, login, and session management",

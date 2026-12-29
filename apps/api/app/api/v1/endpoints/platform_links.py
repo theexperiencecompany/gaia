@@ -193,7 +193,7 @@ async def link_platform(
         if value
     }
 
-    completion = await complete_platform_link(
+    link = await complete_platform_link(
         user_id, platform, platform_user_id, profile=profile or None
     )
     # Spent only now, after the link is written. Consuming it on the way in
@@ -204,10 +204,10 @@ async def link_platform(
     # is_new_link is an internal signal for the greeting, not part of the
     # payload the client reads — build the response field by field.
     return LinkPlatformResponse(
-        status=completion.link.status,
-        platform=completion.link.platform,
-        platform_user_id=completion.link.platform_user_id,
-        connected_at=completion.link.connected_at,
+        status=link.status,
+        platform=link.platform,
+        platform_user_id=link.platform_user_id,
+        connected_at=link.connected_at,
     )
 
 

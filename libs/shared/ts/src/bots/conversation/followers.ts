@@ -28,6 +28,7 @@ import {
   describeErrorForAlert,
   type ReportDeliveryFailure,
 } from "../delivery-failures";
+import { BOT_OUTCOME, recordOutbound } from "../metrics";
 import type { BotUserContext } from "../types";
 import {
   classifyBotFailure,
@@ -314,6 +315,13 @@ export class ConversationFollowers {
           this.reach(conversationId, followed.follower.delivered);
           this.placed.set(conversationId, followed.follower.placedReactions);
           const { summary } = followed.follower;
+          if (
+            summary.repliesDelivered +
+              summary.noticesDelivered +
+              summary.filesDelivered >
+            0
+          )
+            recordOutbound(this.options.platform, BOT_OUTCOME.OK);
           wideLog.set({
             replies_delivered: summary.repliesDelivered,
             reactions_placed: summary.reactionsPlaced,
@@ -363,6 +371,7 @@ export class ConversationFollowers {
             conversation_id: conversationId,
             user_hash: hashLogIdentifier(ctx.platformUserId),
           });
+          recordOutbound(this.options.platform, BOT_OUTCOME.FAILED);
           // A permanent send rejection lost the reply: report it as an
           // incident, or a restricted number rejects every reply in silence.
           this.reportFailure?.({

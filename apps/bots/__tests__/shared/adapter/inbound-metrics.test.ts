@@ -38,7 +38,7 @@ class CommandAdapter extends BaseBotAdapter {
     /* no file delivery under test */
   }
   protected async deliverOutbound(): Promise<void> {
-    /* no outbound queue under test */
+    /* nothing is sent outside a followed chat */
   }
   protected async resumeSurface(): Promise<never> {
     throw new Error("not under test");

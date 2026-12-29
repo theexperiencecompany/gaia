@@ -29,7 +29,7 @@ async def test_the_bot_is_owed_the_rendered_entries_and_woken_from_its_cursor() 
         patch(
             f"{WAKE}.bot_session_repository.owe_delivery", new=AsyncMock(return_value=session)
         ) as owe,
-        patch(f"{WAKE}.publish_conversation_wake", new=AsyncMock()) as wake,
+        patch(f"{WAKE}.wake_bot", new=AsyncMock()) as wake,
     ):
         await BotWakingFrames(frames).publish(
             "conv-1", _frame(4, user("u1")), _frame(5, notice("n1")), _frame(7, notice("n2"))
@@ -43,7 +43,7 @@ async def test_the_bot_is_owed_the_rendered_entries_and_woken_from_its_cursor() 
 async def test_a_conversation_with_no_bot_session_wakes_nothing() -> None:
     with (
         patch(f"{WAKE}.bot_session_repository.owe_delivery", new=AsyncMock(return_value=None)),
-        patch(f"{WAKE}.publish_conversation_wake", new=AsyncMock()) as wake,
+        patch(f"{WAKE}.wake_bot", new=AsyncMock()) as wake,
     ):
         await BotWakingFrames(RecordingFrames()).publish("conv-1", _frame(5, notice("n1")))
 
@@ -74,7 +74,7 @@ async def test_a_reaction_is_owed_to_the_bot_before_its_frame_goes_out_and_wakes
             f"{WAKE}.bot_session_repository.owe_reaction", new=AsyncMock(side_effect=owe)
         ) as owed,
         patch(f"{WAKE}.bot_session_repository.owe_delivery", new=AsyncMock()) as delivery,
-        patch(f"{WAKE}.publish_conversation_wake", new=AsyncMock()) as wake,
+        patch(f"{WAKE}.wake_bot", new=AsyncMock()) as wake,
     ):
         await BotWakingFrames(frames).publish("conv-1", EntryUpdatedFrame(seq=4, entry=reacted))
 

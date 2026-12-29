@@ -39,12 +39,11 @@ import {
   type AnalyticsId,
 } from "../../analytics";
 import type { ActiveBotConversation } from "../../api/generated";
+import { reconnectDelayMs } from "../../retry";
 import { GaiaClient } from "../api";
 import { renderCardText } from "../cards/render-text";
 import type { Card } from "../cards/types";
 import { loadConfig } from "../config";
-import type { OutboundAttachment } from "../consumer/envelope";
-import { OutboundConsumer } from "../consumer/outbound-consumer";
 import { STREAMING_DEFAULTS } from "../conversation/delivery-options";
 import type {
   AwaitedDecision,
@@ -60,7 +59,12 @@ import {
   type ReportDeliveryFailure,
 } from "../delivery-failures";
 import type { LinkCodeSender } from "../link-codes.types";
-import { BOT_OUTCOME, type BotOutcome, recordInbound } from "../metrics";
+import {
+  BOT_OUTCOME,
+  type BotOutcome,
+  recordInbound,
+  setFollowing,
+} from "../metrics";
 import type {
   BotCommand,
   BotConfig,
@@ -95,6 +99,7 @@ import {
   REACTION_OUTCOME,
   type ReactionOutcome,
 } from "../utils/reaction-outcome";
+import { sleep } from "../utils/timeout";
 import { wideLog, withWideEvent } from "../utils/wide-events";
 import { ArrivalOrder } from "./arrival-order";
 import { BotServer } from "./base-server";
@@ -109,12 +114,18 @@ import {
   type OutboundFile,
   type RunUpload,
 } from "./outbound-delivery";
-import { listActiveUntilAnswered } from "./resume-list";
+import type { OutboundAttachment } from "./outbound-delivery.types";
 
 /** A refusal the user gets a prompt for is the product working, so only a lost reply counts as failed. */
 function inboundOutcome(reason: BotFailureReason): BotOutcome {
   return isLostReply(reason) ? BOT_OUTCOME.FAILED : BOT_OUTCOME.OK;
 }
+
+/**
+ * How long a bot replaced by a newer process waits before it asks for its conversations again:
+ * by then a deploy has stopped it, or the newer one died and this one is needed.
+ */
+const REPLACED_RETRY_MS = 60_000;
 
 /**
  * Abstract base class all platform bot adapters extend, providing shared command dispatch,
@@ -135,15 +146,15 @@ export abstract class BaseBotAdapter {
   protected abstract readonly defaultServerPort: number;
 
   /**
-   * Whether this process consumes the platform's outbound queue. Every bot does;
-   * the harness sending a second message as the same user mid-run must not, or
-   * it takes a share of the deliveries meant for the process already consuming.
+   * Whether this process follows what the platform's bot owes. Every bot does; the harness
+   * sending a second message as the same user mid-run must not, or it takes over the
+   * deliveries meant for the process already following.
    */
-  protected readonly consumesOutbound: boolean = true;
+  protected readonly followsOwed: boolean = true;
 
   /**
    * Set by a platform that can only message a user freely inside a window
-   * (WhatsApp); the outbound consumer sends a template outside it.
+   * (WhatsApp); a follower sends a template outside it.
    */
   protected readonly outboundNotifications?: OutboundNotifications;
 
@@ -180,15 +191,16 @@ export abstract class BaseBotAdapter {
   protected logger: BotLogger = createBotLogger("shared", "base-adapter");
 
   private _botServer: BotServer | null = null;
-  private _outboundConsumer: OutboundConsumer | null = null;
   /**
    * Orders each sender's posts by arrival: adapters whose platform can deliver one
    * user's messages concurrently run each inbound message through arrivals.run.
    */
   protected readonly arrivals = new ArrivalOrder();
   private _followers: ConversationFollowers | null = null;
-  /** Ends the startup resume's wait for the API on shutdown. */
-  private readonly resumeAbort = new AbortController();
+  /** Called when a batch of conversations is being followed; the first is all this bot owed at boot. */
+  protected caughtUp: () => void = () => undefined;
+  /** Ends the stream of conversations to follow on shutdown. */
+  private readonly followAbort = new AbortController();
 
   /**
    * Shared HTTP server for this bot process, available during all lifecycle methods. Created in
@@ -257,11 +269,8 @@ export abstract class BaseBotAdapter {
           await this.start();
           platformStarted = true;
 
-          // Consume backend-originated outbound messages (executor replies,
-          // reminders) and deliver them via this platform's send primitive.
-          this.startOutboundConsumer();
           // In the background, so a slow API never holds the platform's boot.
-          void this.resumeFollows();
+          if (this.followsOwed) void this.followOwed();
 
           // Start the server after registerEvents() so all routes are mounted.
           await this._botServer.start();
@@ -272,8 +281,7 @@ export abstract class BaseBotAdapter {
           if (platformStarted) {
             await this.stop().catch(() => undefined);
           }
-          await this._outboundConsumer?.stop().catch(() => undefined);
-          this._outboundConsumer = null;
+          this.followAbort.abort();
           await this._botServer?.stop().catch(() => undefined);
           this._botServer = null;
           throw error;
@@ -297,11 +305,7 @@ export abstract class BaseBotAdapter {
       "bot_shutdown",
       { platform: this.platform, component: "base-adapter", trigger },
       async () => {
-        this.resumeAbort.abort();
-        if (this._outboundConsumer) {
-          await this._outboundConsumer.stop();
-          this._outboundConsumer = null;
-        }
+        this.followAbort.abort();
         await this._followers?.stopAll();
         await this.stop();
         if (this._botServer) {
@@ -311,32 +315,6 @@ export abstract class BaseBotAdapter {
         await this.analytics.shutdown();
       },
     );
-  }
-
-  /**
-   * Starts the outbound RabbitMQ consumer for this platform, if configured.
-   *
-   * Fire-and-forget: the consumer connects and retries in the background so a
-   * slow or unavailable broker never blocks boot. Disabled (with a warning)
-   * when `RABBITMQ_URL` is unset, keeping local dev working without a broker.
-   */
-  private startOutboundConsumer(): void {
-    const url = this.config.rabbitmqUrl;
-    // loadConfig() already warned (config_optional_missing / RABBITMQ_URL) on
-    // this same boot event — saying it twice does not make it truer.
-    if (!url || !this.consumesOutbound) return;
-    this._outboundConsumer = new OutboundConsumer(
-      this.platform,
-      url,
-      (id, text, isChannel) => this.deliverOutbound(id, text, isChannel),
-      (id, attachment, isChannel) =>
-        this.deliverOutboundFile(id, attachment, isChannel),
-      (target) => this.followTarget(target),
-      this.config.gaiaApiUrl,
-      this.reportDeliveryFailure,
-      this.outboundNotifications,
-    );
-    void this._outboundConsumer.start();
   }
 
   // ---------------------------------------------------------------------------
@@ -392,8 +370,8 @@ export abstract class BaseBotAdapter {
   protected abstract stop(): Promise<void>;
 
   /**
-   * Sends a single already-rendered message to `destinationId`, called by the outbound RabbitMQ
-   * consumer for backend-originated messages. The text has already run through
+   * Sends a single already-rendered message to `destinationId`, called by a
+   * conversation follower. The text has already run through
    * `renderForPlatform` — do not convert it again, just hand it to the platform SDK.
    *
    * `isChannel` is true for a channel/group id, false for a user id (DM); platforms that
@@ -731,34 +709,73 @@ export abstract class BaseBotAdapter {
   }
 
   /**
-   * Follows again every conversation the server lists as still answering, so a
-   * result that lands after a restart still reaches the platform, asking until the
-   * API answers. Never throws: a conversation it cannot reach stays in the log and on web.
+   * Follows every conversation the server says this bot owes something, then each one as
+   * something is logged there. A dropped stream opens again on everything still owed, so
+   * nothing is lost while the API or this bot restarts. Runs until shutdown.
    */
-  protected resumeFollows(): Promise<void> {
-    return withWideEvent(
-      "conversation_resume",
-      { platform: this.platform, component: "base-adapter" },
-      async () => {
-        const active = await listActiveUntilAnswered(
-          () => this.gaia.listActiveConversations(this.platform),
-          this.resumeAbort.signal,
-        );
-        if (!active) return;
-        const outcomes = await Promise.allSettled(
-          active.map((target) => this.followTarget(target)),
-        );
-        let resumed = 0;
-        outcomes.forEach((outcome, index) => {
-          if (outcome.status === "fulfilled") {
-            resumed += 1;
-            return;
+  protected async followOwed(): Promise<void> {
+    const { signal } = this.followAbort;
+    let failures = 0;
+    while (!signal.aborted) {
+      const replaced = await withWideEvent(
+        "conversations_to_follow",
+        { platform: this.platform, component: "base-adapter" },
+        async () => {
+          let woken = 0;
+          try {
+            const owed = this.gaia.conversationsToFollow(
+              this.platform,
+              signal,
+              () => {
+                failures = 0;
+                setFollowing(this.platform, true);
+              },
+            );
+            for await (const { conversations } of owed) {
+              if (!conversations) return true;
+              woken += conversations.length;
+              const started = conversations.map((c) => this.followWoken(c));
+              void Promise.all(started).then(this.caughtUp);
+            }
+          } catch (error) {
+            if (signal.aborted) return false;
+            recordBotFailure("conversations_to_follow_failed", error, {
+              failures,
+            });
+          } finally {
+            setFollowing(this.platform, false);
+            wideLog.set({ woken });
           }
-          recordBotFailure("conversation_resume_failed", outcome.reason, {
-            conversation_id: active[index].conversation_id,
+          return false;
+        },
+      );
+      if (signal.aborted) return;
+      await sleep(replaced ? REPLACED_RETRY_MS : reconnectDelayMs(failures));
+      failures += 1;
+    }
+  }
+
+  /** Follows one conversation; one whose chat cannot be opened is reported, and stays owed. */
+  private async followWoken(target: ActiveBotConversation): Promise<void> {
+    await withWideEvent(
+      "conversation_wake",
+      {
+        platform: this.platform,
+        component: "base-adapter",
+        conversation_id: target.conversation_id,
+      },
+      async () => {
+        try {
+          await this.followTarget(target);
+        } catch (error) {
+          this.reportDeliveryFailure({
+            kind: DELIVERY_FAILURE_KIND.SEND_FAILED,
+            reason: recordBotFailure("conversation_wake_failed", error),
+            error_message: describeErrorForAlert(error),
+            destination_id: target.channel_id ?? target.platform_user_id,
+            is_channel: target.channel_id !== null,
           });
-        });
-        wideLog.set({ active: active.length, resumed });
+        }
       },
     );
   }

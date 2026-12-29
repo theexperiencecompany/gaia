@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import time_machine
 
 from app.agents.core.background import platform_chat
+from app.agents.core.background.platform_chat import ChatPost
 from app.constants.notifications import (
     DEFERRED_CHAT_MESSAGE_JOB_PREFIX,
     DEFERRED_CHAT_MESSAGE_TASK,
@@ -21,7 +22,6 @@ from app.models.quiet_hours_models import QuietHours
 from app.models.user_models import AuthenticatedUser, UserDocument
 from app.services.bot_service import BotService
 from app.services.delivery.chat_channel import ChatChannel
-from app.services.outbound_delivery import OutboundResult
 from app.utils.redis_utils import RedisPoolManager
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
 from tests.helpers import last_await
@@ -43,7 +43,7 @@ class _Posted:
     session: AsyncMock
     accept: AsyncMock
     ports: MagicMock
-    returned: OutboundResult
+    returned: ChatPost
 
     @property
     def notice(self) -> Notice:
@@ -97,7 +97,7 @@ async def test_the_message_goes_to_the_users_dm_session() -> None:
 async def test_it_is_logged_as_one_notice_keyed_by_the_callers_id() -> None:
     posted = await _post()
 
-    assert posted.returned is OutboundResult.PUBLISHED
+    assert posted.returned is ChatPost.PUBLISHED
     posted.accept.assert_awaited_once()
     assert last_await(posted.accept).args[0] is posted.ports.return_value
     assert posted.notice == Notice(
@@ -128,7 +128,7 @@ def test_a_deferred_message_queued_before_links_existed_unpickles_with_no_links(
 async def test_nothing_to_send_is_skipped_and_logs_nothing() -> None:
     posted = await _post(text="  ")
 
-    assert posted.returned is OutboundResult.SKIPPED
+    assert posted.returned is ChatPost.SKIPPED
     posted.accept.assert_not_awaited()
     posted.session.assert_not_awaited()
 
@@ -168,7 +168,7 @@ class TestQuietHours:
         user: UserDocument | None = AWAKE_USER,
         text: str = TEXT,
         image_url: str | None = None,
-    ) -> tuple[OutboundResult, AsyncMock, AsyncMock]:
+    ) -> tuple[ChatPost, AsyncMock, AsyncMock]:
         enqueue = AsyncMock()
         publish = AsyncMock()
         get_user = AsyncMock(side_effect=lambda user_id: user if user_id == USER.user_id else None)
@@ -197,7 +197,7 @@ class TestQuietHours:
     async def test_a_routine_message_in_the_window_is_scheduled_for_its_end(self) -> None:
         result, enqueue, publish = await self._post_at(NIGHT_UTC, ProactiveMessageClass.ROUTINE)
 
-        assert result is OutboundResult.DEFERRED
+        assert result is ChatPost.DEFERRED
         publish.assert_not_awaited()
         (pool, task, message) = last_await(enqueue).args
         assert pool is POOL
@@ -235,7 +235,7 @@ class TestQuietHours:
         )
         result, enqueue, _ = await self._post_at(NOON_UTC, ProactiveMessageClass.ROUTINE, user)
 
-        assert result is OutboundResult.DEFERRED
+        assert result is ChatPost.DEFERRED
         assert last_await(enqueue).kwargs["_defer_until"] == datetime(
             2026, 10, 14, 13, 30, tzinfo=UTC
         )
@@ -243,7 +243,7 @@ class TestQuietHours:
     async def test_a_user_timed_reminder_is_sent_inside_the_window(self) -> None:
         result, enqueue, publish = await self._post_at(NIGHT_UTC, ProactiveMessageClass.USER_TIMED)
 
-        assert result is OutboundResult.PUBLISHED
+        assert result is ChatPost.PUBLISHED
         publish.assert_awaited_once()
         enqueue.assert_not_awaited()
 
@@ -252,7 +252,7 @@ class TestQuietHours:
     ) -> None:
         result, enqueue, publish = await self._post_at(NIGHT_UTC, ProactiveMessageClass.URGENT)
 
-        assert result is OutboundResult.PUBLISHED
+        assert result is ChatPost.PUBLISHED
         publish.assert_awaited_once()
         enqueue.assert_not_awaited()
 
@@ -260,7 +260,7 @@ class TestQuietHours:
         """A browser step held until morning would time out before the user saw it."""
         result, enqueue, publish = await self._post_at(NIGHT_UTC, ProactiveMessageClass.EXPIRING)
 
-        assert result is OutboundResult.PUBLISHED
+        assert result is ChatPost.PUBLISHED
         publish.assert_awaited_once()
         enqueue.assert_not_awaited()
 
@@ -272,13 +272,13 @@ class TestQuietHours:
         )
         result, enqueue, _ = await self._post_at(NIGHT_UTC, ProactiveMessageClass.ROUTINE, user)
 
-        assert result is OutboundResult.PUBLISHED
+        assert result is ChatPost.PUBLISHED
         enqueue.assert_not_awaited()
 
     async def test_outside_the_window_it_is_sent_now(self) -> None:
         result, enqueue, publish = await self._post_at(NOON_UTC, ProactiveMessageClass.ROUTINE)
 
-        assert result is OutboundResult.PUBLISHED
+        assert result is ChatPost.PUBLISHED
         publish.assert_awaited_once()
         enqueue.assert_not_awaited()
 

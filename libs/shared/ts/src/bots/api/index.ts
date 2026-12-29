@@ -1,6 +1,5 @@
 import axios, { type AxiosInstance } from "axios";
 import type {
-  ActiveBotConversation,
   BotCardActionRequest,
   BotCardActionResult,
   BotCardPrepareRequest,
@@ -9,6 +8,7 @@ import type {
   BotDeliveryReport,
   BotMessageAccepted,
   BotSettingsResponse,
+  BotToFollow,
   ConversationListResponse,
   ConversationStopResponse,
   CreateWorkflowRequest,
@@ -42,7 +42,10 @@ import type {
 import { getErrorReason, getHttpStatus } from "../utils/logger";
 import { isOwnApiUrl } from "../utils/own-api";
 import { wideLog } from "../utils/wide-events";
-import { readConversationEvents } from "./conversation-events";
+import {
+  readConversationEvents,
+  readConversationsToFollow,
+} from "./conversation-events";
 import {
   downloadApiBinaryRequest,
   downloadArtifactRequest,
@@ -253,23 +256,23 @@ export class GaiaClient {
     );
   }
 
-  /** The platform's conversations still answering or working, for a restarted bot to follow again. */
-  async listActiveConversations(
+  /** The conversations the platform's bot owes something, then each one as something is logged there. */
+  conversationsToFollow(
     platform: string,
-  ): Promise<ActiveBotConversation[]> {
-    return this.request(async () => {
-      const { data } = await this.client.get<ActiveBotConversation[]>(
-        "/api/v1/bot/conversations/active",
-        {
-          params: { platform },
-          headers: {
-            "X-Bot-API-Key": this.apiKey,
-            "X-Bot-Platform": platform,
-          },
-        },
-      );
-      return data;
-    });
+    signal: AbortSignal,
+    onOpen: () => void,
+  ): AsyncGenerator<BotToFollow> {
+    const headers = {
+      "X-Bot-API-Key": this.apiKey,
+      "X-Bot-Platform": platform,
+    };
+    return readConversationsToFollow(
+      this.client,
+      headers,
+      platform,
+      signal,
+      onOpen,
+    );
   }
 
   /** Records how far the platform's follower delivered a conversation, the cursor a restart resumes from. */
@@ -850,8 +853,8 @@ export class GaiaClient {
   }
 
   /**
-   * Accepts the sender's waiting offer. The API delivers GAIA's first contact itself on the
-   * outbound queue once linked, and hands the bubbles back only when that failed.
+   * Accepts the sender's waiting offer. Once linked, the API logs GAIA's first contact in the
+   * chat, where the bot follows it.
    *
    * @throws {@link GaiaApiError} status 404 when no offer is waiting, else as {@link offerLinkCode}.
    */

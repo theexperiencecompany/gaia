@@ -31,7 +31,6 @@ CAPABILITY_REQUIREMENTS: tuple[CapabilityRequirement, ...] = (
         capability="fail_fast: the full infrastructure and the machine secrets",
         applies=lambda profile: profile.fail_fast,
         keys=(
-            "RABBITMQ_URL",
             "AGENT_SECRET",
             "BOT_SESSION_TOKEN_SECRET",
             "EMAIL_UNSUBSCRIBE_SECRET",

@@ -2,7 +2,7 @@
 
 GAIA ships chat bots for **Discord, Slack, Telegram, and WhatsApp**. Each bot is
 a thin adapter over the shared logic in `libs/shared/ts/src/bots/` and talks to
-the GAIA backend over REST/SSE (inbound) and RabbitMQ (outbound). This document
+the GAIA backend over REST and SSE, both ways. This document
 is the canonical reference for the **permissions, scopes, and credentials** each
 platform needs when you install the bot into a new workspace/server.
 
@@ -102,11 +102,10 @@ Kapso POSTs inbound messages to the bot's **`/webhook`** route (default port
 
 ---
 
-## Outbound delivery (all platforms)
+## Messages GAIA sends on its own (all platforms)
 
-Backend-originated messages (reminders, workflow results, the "you're connected"
-confirmation) are published to per-platform RabbitMQ queues `outbound.<platform>`
-and consumed by the running bot. Set `RABBITMQ_URL` to the same broker + vhost
-the API uses. The Python (`apps/api/app/constants/outbound.py`) and TypeScript
-(`libs/shared/ts/src/bots/consumer/topology.ts`) queue sets are kept in sync by a
-pre-commit parity guard.
+Reminders, workflow results and the "you're connected" greeting are logged in the
+user's conversation. The bot holds `GET /api/v1/bot/conversations/to-follow` open: it
+first gets every conversation it still owes something, then each one as something is
+logged there, and follows it to send what is missing. Nothing to configure. Run one
+bot per platform: a second one takes the stream over from the first.
