@@ -11,8 +11,7 @@ function persistedSignature(client: PersistedClient): string {
   const queries = client.clientState.queries;
   if (queries.length === 0) return "";
   let sig = "";
-  for (let i = 0; i < queries.length; i++) {
-    const q = queries[i];
+  for (const q of queries) {
     sig += `${q.queryHash}:${q.state.dataUpdatedAt};`;
   }
   return sig;

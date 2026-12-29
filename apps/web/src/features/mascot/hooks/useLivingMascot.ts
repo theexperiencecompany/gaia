@@ -38,7 +38,7 @@ const watchPointer = (mascot: MascotHandle, ball: HTMLElement) => {
   });
 
   const stop = followPointer((clientX, clientY) => {
-    if (!cachedBox) cachedBox = ball.getBoundingClientRect();
+    cachedBox ??= ball.getBoundingClientRect();
     const box = cachedBox;
     if (box.width === 0) return;
     const dx = clientX - (box.left + box.width / 2);

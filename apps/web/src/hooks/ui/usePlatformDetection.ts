@@ -207,27 +207,33 @@ function fetchLatestDesktopRelease(): Promise<DesktopRelease | null> {
   return request;
 }
 
+function readFreshCachedRelease(): DesktopRelease | null | undefined {
+  const bypassCache =
+    typeof process !== "undefined" && Boolean(process.env?.VITEST);
+  if (
+    !bypassCache &&
+    cachedRelease &&
+    Date.now() - cachedRelease.fetchedAt < DESKTOP_RELEASE_TTL_MS
+  ) {
+    return cachedRelease.value;
+  }
+  return undefined;
+}
+
 function useLatestDesktopRelease(): {
   release: DesktopRelease | null;
   isLoading: boolean;
 } {
-  const bypassCache =
-    typeof process !== "undefined" && Boolean(process.env?.VITEST);
-  const initialFresh =
-    !bypassCache &&
-    cachedRelease &&
-    Date.now() - cachedRelease.fetchedAt < DESKTOP_RELEASE_TTL_MS
-      ? cachedRelease.value
-      : undefined;
-
   const [release, setRelease] = useState<DesktopRelease | null>(
-    initialFresh ?? null,
+    () => readFreshCachedRelease() ?? null,
   );
-  const [isLoading, setIsLoading] = useState(initialFresh === undefined);
+  const [isLoading, setIsLoading] = useState(
+    () => readFreshCachedRelease() === undefined,
+  );
 
   useEffect(() => {
     let active = true;
-    fetchLatestDesktopRelease()
+    void fetchLatestDesktopRelease()
       .then((value) => {
         if (active) setRelease(value);
       })

@@ -93,9 +93,11 @@ export function useWakeWordBase<C extends WakeWordControllerLike>(
   }, [detachListeners]);
 
   const startRef = useRef(start);
-  startRef.current = start;
   const stopRef = useRef(stop);
-  stopRef.current = stop;
+  useEffect(() => {
+    startRef.current = start;
+    stopRef.current = stop;
+  }, [start, stop]);
 
   useEffect(() => {
     if (!enabled) return;

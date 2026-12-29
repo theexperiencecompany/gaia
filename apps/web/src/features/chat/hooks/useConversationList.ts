@@ -19,8 +19,8 @@ const messageCount = (view: ConversationView | undefined): number => {
   const cached = messageCountCache.get(view);
   if (cached !== undefined) return cached;
   let count = 0;
-  for (let i = 0; i < view.items.length; i++) {
-    if (MESSAGE_KINDS.has(view.items[i].kind)) count += 1;
+  for (const item of view.items) {
+    if (MESSAGE_KINDS.has(item.kind)) count += 1;
   }
   messageCountCache.set(view, count);
   return count;

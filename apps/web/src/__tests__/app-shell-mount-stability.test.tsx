@@ -127,8 +127,13 @@ const { MainLayoutShell } = await import(
   "@/components/layouts/MainLayoutShell"
 );
 
+function recordChildMount(): number {
+  childMounts += 1;
+  return childMounts;
+}
+
 function MountCounter() {
-  const [mountId] = useState(() => ++childMounts);
+  const [mountId] = useState(recordChildMount);
   useEffect(() => undefined, []);
   return <div data-testid="mount-id">mount {mountId}</div>;
 }

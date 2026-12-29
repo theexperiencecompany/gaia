@@ -68,6 +68,80 @@ const menuItemsConfig = [
   },
 ];
 
+function triggerBlobDownload(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+async function downloadImageAsPng(
+  imagePath: string,
+  fileName: string,
+): Promise<void> {
+  try {
+    const response = await fetch(imagePath);
+    if (!response.ok) {
+      toast.error("Failed to download image");
+      console.error(
+        `Failed to fetch image (${response.status} ${response.statusText})`,
+      );
+      return;
+    }
+
+    const blob = await response.blob();
+    const bitmap = await createImageBitmap(blob);
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      bitmap.close();
+      toast.error("Failed to download image");
+      return;
+    }
+
+    ctx.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    const pngBlob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob(resolve, "image/png", 1.0);
+    });
+    if (!pngBlob) {
+      toast.error("Failed to download image");
+      return;
+    }
+
+    triggerBlobDownload(pngBlob, fileName);
+    toast.success(`Downloaded ${fileName}`);
+  } catch (error) {
+    toast.error("Failed to download image");
+    console.error("Failed to download image:", error);
+  }
+}
+
+async function copyLogoAsSvg(): Promise<void> {
+  try {
+    const response = await fetch("/images/logos/logo.svg");
+    if (!response.ok) {
+      toast.error("Failed to copy SVG");
+      console.error(
+        `Failed to fetch SVG (${response.status} ${response.statusText})`,
+      );
+      return;
+    }
+    const svgText = await response.text();
+    await copyText(svgText);
+    toast.success("Logo SVG copied to clipboard");
+  } catch (error) {
+    toast.error("Failed to copy SVG");
+    console.error("Failed to copy SVG:", error);
+  }
+}
+
 interface LogoContextMenuPopoverProps {
   readonly x: number;
   readonly y: number;
@@ -98,88 +172,6 @@ export default function LogoContextMenuPopover({
     };
   }, [onClose]);
 
-  const downloadImageAsPng = useCallback(
-    async (imagePath: string, fileName: string): Promise<void> => {
-      try {
-        const response = await fetch(imagePath);
-        if (!response.ok) {
-          throw new Error(
-            `Failed to fetch image (${response.status} ${response.statusText})`,
-          );
-        }
-
-        const blob = await response.blob();
-        const img = document.createElement("img");
-        const objectUrl = URL.createObjectURL(blob);
-        try {
-          await new Promise((resolve, reject) => {
-            img.onload = resolve;
-            img.onerror = reject;
-            img.src = objectUrl;
-          });
-
-          const canvas = document.createElement("canvas");
-          canvas.width = img.naturalWidth;
-          canvas.height = img.naturalHeight;
-          const ctx = canvas.getContext("2d");
-
-          if (!ctx) throw new Error("Failed to get canvas context");
-
-          ctx.drawImage(img, 0, 0);
-          const pngBlob = await new Promise<Blob>((resolve, reject) => {
-            canvas.toBlob(
-              (blobResult) => {
-                if (!blobResult) {
-                  reject(new Error("Failed to convert image"));
-                  return;
-                }
-                resolve(blobResult);
-              },
-              "image/png",
-              1.0,
-            );
-          });
-
-          const pngObjectUrl = URL.createObjectURL(pngBlob);
-          try {
-            const a = document.createElement("a");
-            a.href = pngObjectUrl;
-            a.download = fileName;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-          } finally {
-            URL.revokeObjectURL(pngObjectUrl);
-          }
-          toast.success(`Downloaded ${fileName}`);
-        } finally {
-          URL.revokeObjectURL(objectUrl);
-        }
-      } catch (error) {
-        toast.error("Failed to download image");
-        console.error("Failed to download image:", error);
-      }
-    },
-    [],
-  );
-
-  const copyLogoAsSvg = useCallback(async (): Promise<void> => {
-    try {
-      const response = await fetch("/images/logos/logo.svg");
-      if (!response.ok) {
-        throw new Error(
-          `Failed to fetch SVG (${response.status} ${response.statusText})`,
-        );
-      }
-      const svgText = await response.text();
-      await copyText(svgText);
-      toast.success("Logo SVG copied to clipboard");
-    } catch (error) {
-      toast.error("Failed to copy SVG");
-      console.error("Failed to copy SVG:", error);
-    }
-  }, []);
-
   const handleAction = useCallback(
     (action: string) => {
       onClose();
@@ -192,7 +184,7 @@ export default function LogoContextMenuPopover({
           "gaia-wordmark.png",
         );
     },
-    [copyLogoAsSvg, downloadImageAsPng, onClose],
+    [onClose],
   );
 
   const itemClassName =

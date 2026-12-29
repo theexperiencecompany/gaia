@@ -11,7 +11,14 @@ import type {
   McpAppHost,
   McpDisplayMode,
 } from "@shared/cards/mcp-app-host.types";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
 import { MCP_APP_INITIAL_HEIGHT_PX } from "@/features/chat/constants/mcpApp";
 import { toCallToolResult } from "@/features/chat/utils/callToolResult";
@@ -37,6 +44,173 @@ interface MCPAppRendererProps {
   /** The API and app this card is in; read once, as the bridge starts. */
   host: McpAppHost;
   displayModes: McpDisplayMode[];
+}
+
+interface BridgeCallbacks {
+  host: McpAppHost;
+  confirmLink: (url: string) => Promise<boolean>;
+  displayModes: McpDisplayMode[];
+}
+
+function createMcpAppBridge(
+  callbacksRef: RefObject<BridgeCallbacks>,
+  onDisplayModeChange: (mode: McpDisplayMode) => void,
+): AppBridge {
+  const initialContext: McpUiHostContext = {
+    platform: "web",
+    theme: getTheme(),
+    locale: navigator.language,
+    timeZone: getBrowserTimezone(),
+    displayMode: "inline",
+    availableDisplayModes: callbacksRef.current.displayModes,
+  };
+
+  const b = new AppBridge(null, HOST_INFO, HOST_CAPABILITIES, {
+    hostContext: initialContext,
+  });
+
+  b.oncalltool = async (params) => {
+    try {
+      const result = await callbacksRef.current.host.callTool(
+        params.name,
+        params.arguments,
+      );
+      const content = result.content.map((item) => {
+        if (item && typeof item === "object") {
+          const { annotations, ...rest } = item as Record<string, unknown>;
+          return annotations == null ? rest : { ...rest, annotations };
+        }
+        return item;
+      });
+      return { content, isError: result.is_error ?? false } as Awaited<
+        ReturnType<NonNullable<typeof b.oncalltool>>
+      >;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Tool call failed";
+      return {
+        content: [{ type: "text" as const, text: message }],
+        isError: true,
+      } as Awaited<ReturnType<NonNullable<typeof b.oncalltool>>>;
+    }
+  };
+
+  b.onopenlink = async ({ url }) => {
+    if (!(await callbacksRef.current.confirmLink(url))) {
+      return { isError: true };
+    }
+    await callbacksRef.current.host.openLink(url);
+    return {};
+  };
+
+  b.onmessage = async (params) => {
+    const text = params.content
+      .flatMap((c) =>
+        c.type === "text" && "text" in c ? [String(c.text)] : [],
+      )
+      .join(" ")
+      .trim();
+    if (text) await callbacksRef.current.host.sendMessage(text);
+    return {};
+  };
+
+  b.onlistresources = async (params) => {
+    try {
+      const r = await callbacksRef.current.host.listResources(
+        params?.cursor as string | undefined,
+      );
+      return { resources: r.resources, nextCursor: r.next_cursor };
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Failed to list resources";
+      throw Object.assign(new Error(message), { code: -32_603 });
+    }
+  };
+
+  b.onlistresourcetemplates = async (params) => {
+    try {
+      const r = await callbacksRef.current.host.listResourceTemplates(
+        params?.cursor as string | undefined,
+      );
+      return {
+        resourceTemplates: r.resource_templates,
+        nextCursor: r.next_cursor,
+      };
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Failed to list resource templates";
+      throw Object.assign(new Error(message), { code: -32_603 });
+    }
+  };
+
+  b.onreadresource = async (params, _extra) => {
+    try {
+      const r = await callbacksRef.current.host.readResource(params.uri);
+      const contents = r.contents.flatMap(
+        (
+          item,
+        ): (
+          | { uri: string; text: string; mimeType?: string }
+          | { uri: string; blob: string; mimeType?: string }
+        )[] => {
+          const base = { uri: item.uri, mimeType: item.mimeType };
+          if (item.text !== undefined) return [{ ...base, text: item.text }];
+          if (item.blob !== undefined) return [{ ...base, blob: item.blob }];
+          return [];
+        },
+      );
+      return { contents };
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Failed to read resource";
+      throw Object.assign(new Error(message), { code: -32_603 });
+    }
+  };
+
+  b.onlistprompts = async (params) => {
+    try {
+      const r = await callbacksRef.current.host.listPrompts(
+        params?.cursor as string | undefined,
+      );
+      return { prompts: r.prompts, nextCursor: r.next_cursor };
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Failed to list prompts";
+      throw Object.assign(new Error(message), { code: -32_603 });
+    }
+  };
+
+  b.onrequestdisplaymode = async ({ mode }) => {
+    const modes = callbacksRef.current.displayModes;
+    const granted = (
+      modes.includes(mode as McpDisplayMode) ? mode : "inline"
+    ) as McpDisplayMode;
+    onDisplayModeChange(granted);
+    b.setHostContext({
+      displayMode: granted,
+      availableDisplayModes: modes,
+    });
+    return { mode: granted };
+  };
+
+  b.onloggingmessage = ({ level, data: logData }) => {
+    if (["error", "critical", "alert", "emergency"].includes(level)) {
+      console.error("[MCPApp]", logData);
+    } else if (level === "warning") {
+      console.warn("[MCPApp]", logData);
+    } else {
+      console.info("[MCPApp]", logData);
+    }
+  };
+
+  b.fallbackRequestHandler = async (request) => {
+    const err = new Error(`Method not supported by host: ${request.method}`);
+    (err as unknown as { code: number }).code = -32_601;
+    throw err;
+  };
+
+  return b;
 }
 
 export function MCPAppRenderer({
@@ -67,170 +241,17 @@ export function MCPAppRenderer({
     [sandboxUrl, stableCsp],
   );
 
-  // Keep latest host callbacks in a ref so the bridge lifecycle stays single-mount
-  // while always invoking fresh handlers and passing exhaustive-deps cleanly.
-  const bridgeCallbacksRef = useRef({ host, confirmLink, displayModes });
+  const bridgeCallbacksRef = useRef<BridgeCallbacks>({
+    host,
+    confirmLink,
+    displayModes,
+  });
   useEffect(() => {
     bridgeCallbacksRef.current = { host, confirmLink, displayModes };
   });
 
   useEffect(() => {
-    const initialContext: McpUiHostContext = {
-      platform: "web",
-      theme: getTheme(),
-      locale: navigator.language,
-      timeZone: getBrowserTimezone(),
-      displayMode: "inline",
-      availableDisplayModes: bridgeCallbacksRef.current.displayModes,
-    };
-
-    const b = new AppBridge(null, HOST_INFO, HOST_CAPABILITIES, {
-      hostContext: initialContext,
-    });
-
-    b.oncalltool = async (params) => {
-      try {
-        const result = await bridgeCallbacksRef.current.host.callTool(
-          params.name,
-          params.arguments,
-        );
-        const content = result.content.map((item) => {
-          if (item && typeof item === "object") {
-            const { annotations, ...rest } = item as Record<string, unknown>;
-            return annotations == null ? rest : { ...rest, annotations };
-          }
-          return item;
-        });
-        return { content, isError: result.is_error ?? false } as Awaited<
-          ReturnType<NonNullable<typeof b.oncalltool>>
-        >;
-      } catch (err) {
-        const message = err instanceof Error ? err.message : "Tool call failed";
-        return {
-          content: [{ type: "text" as const, text: message }],
-          isError: true,
-        } as Awaited<ReturnType<NonNullable<typeof b.oncalltool>>>;
-      }
-    };
-
-    b.onopenlink = async ({ url }) => {
-      if (!(await bridgeCallbacksRef.current.confirmLink(url))) {
-        return { isError: true };
-      }
-      await bridgeCallbacksRef.current.host.openLink(url);
-      return {};
-    };
-
-    b.onmessage = async (params) => {
-      const text = params.content
-        .flatMap((c) =>
-          c.type === "text" && "text" in c ? [String(c.text)] : [],
-        )
-        .join(" ")
-        .trim();
-      if (text) await bridgeCallbacksRef.current.host.sendMessage(text);
-      return {};
-    };
-
-    b.onlistresources = async (params) => {
-      try {
-        const r = await bridgeCallbacksRef.current.host.listResources(
-          params?.cursor as string | undefined,
-        );
-        return { resources: r.resources, nextCursor: r.next_cursor };
-      } catch (err) {
-        const message =
-          err instanceof Error ? err.message : "Failed to list resources";
-        throw Object.assign(new Error(message), { code: -32_603 });
-      }
-    };
-
-    b.onlistresourcetemplates = async (params) => {
-      try {
-        const r = await bridgeCallbacksRef.current.host.listResourceTemplates(
-          params?.cursor as string | undefined,
-        );
-        return {
-          resourceTemplates: r.resource_templates,
-          nextCursor: r.next_cursor,
-        };
-      } catch (err) {
-        const message =
-          err instanceof Error
-            ? err.message
-            : "Failed to list resource templates";
-        throw Object.assign(new Error(message), { code: -32_603 });
-      }
-    };
-
-    b.onreadresource = async (params, _extra) => {
-      try {
-        const r = await bridgeCallbacksRef.current.host.readResource(
-          params.uri,
-        );
-        const contents = r.contents.flatMap(
-          (
-            item,
-          ): (
-            | { uri: string; text: string; mimeType?: string }
-            | { uri: string; blob: string; mimeType?: string }
-          )[] => {
-            const base = { uri: item.uri, mimeType: item.mimeType };
-            if (item.text !== undefined) return [{ ...base, text: item.text }];
-            if (item.blob !== undefined) return [{ ...base, blob: item.blob }];
-            return [];
-          },
-        );
-        return { contents };
-      } catch (err) {
-        const message =
-          err instanceof Error ? err.message : "Failed to read resource";
-        throw Object.assign(new Error(message), { code: -32_603 });
-      }
-    };
-
-    b.onlistprompts = async (params) => {
-      try {
-        const r = await bridgeCallbacksRef.current.host.listPrompts(
-          params?.cursor as string | undefined,
-        );
-        return { prompts: r.prompts, nextCursor: r.next_cursor };
-      } catch (err) {
-        const message =
-          err instanceof Error ? err.message : "Failed to list prompts";
-        throw Object.assign(new Error(message), { code: -32_603 });
-      }
-    };
-
-    b.onrequestdisplaymode = async ({ mode }) => {
-      const modes = bridgeCallbacksRef.current.displayModes;
-      const granted = (
-        modes.includes(mode as McpDisplayMode) ? mode : "inline"
-      ) as McpDisplayMode;
-      setDisplayMode(granted);
-      b.setHostContext({
-        displayMode: granted,
-        availableDisplayModes: modes,
-      });
-      return { mode: granted };
-    };
-
-    b.onloggingmessage = ({ level, data: logData }) => {
-      if (["error", "critical", "alert", "emergency"].includes(level)) {
-        console.error("[MCPApp]", logData);
-      } else if (level === "warning") {
-        console.warn("[MCPApp]", logData);
-      } else {
-        console.info("[MCPApp]", logData);
-      }
-    };
-
-    b.fallbackRequestHandler = async (request) => {
-      const err = new Error(`Method not supported by host: ${request.method}`);
-      (err as unknown as { code: number }).code = -32_601;
-      throw err;
-    };
-
+    const b = createMcpAppBridge(bridgeCallbacksRef, setDisplayMode);
     bridgeRef.current = b;
     setBridge(b);
 

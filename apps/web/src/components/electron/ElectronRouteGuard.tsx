@@ -2,11 +2,18 @@
 
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { DESKTOP_LOGIN_PATH } from "@/features/auth/constants";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { useElectron } from "@/hooks/useElectron";
 import { usePathname } from "@/i18n/navigation";
+
+const noopUnsubscribe = () => {
+  /* static client-hydration signal never changes */
+};
+const emptySubscribe = () => noopUnsubscribe;
+const getClientSnapshot = () => true;
+const getServerSnapshot = () => false;
 
 interface ElectronRouteGuardProps {
   children: ReactNode;
@@ -26,7 +33,11 @@ function ElectronRouteGuardEffect({
   const pathname = usePathname();
   const user = useCurrentUser();
   const signaledReadyRef = useRef(false);
-  const [isUserCheckComplete, setIsUserCheckComplete] = useState(false);
+  const isUserCheckComplete = useSyncExternalStore(
+    emptySubscribe,
+    getClientSnapshot,
+    getServerSnapshot,
+  );
 
   // Idempotent wrapper: `signalReady` is fire-and-forget IPC that must fire
   // once per window. The root-page gate below may re-execute after an
@@ -36,13 +47,6 @@ function ElectronRouteGuardEffect({
     signaledReadyRef.current = true;
     signalReady();
   }, [signalReady]);
-
-  // Track when user check is complete — `useCurrentUser()` reads a persisted store
-  // that rehydrates synchronously on the client, so one pass after mount in
-  // Electron is enough before we commit to a redirect decision.
-  useEffect(() => {
-    setIsUserCheckComplete(true);
-  }, []);
 
   // Signal ready immediately for non-root pages
   useEffect(() => {
