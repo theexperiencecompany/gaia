@@ -570,8 +570,8 @@ def _pr_matches_subjects(gh: GitHub, repo: str, pr: int, title: str, subjects: s
         commit_obj = item.get("commit")
         if not isinstance(commit_obj, dict):
             continue
-        first_line = text_of(cast("Json", commit_obj), "message").splitlines()[0].strip()
-        if first_line in subjects:
+        lines = text_of(cast("Json", commit_obj), "message").splitlines()
+        if lines and lines[0].strip() in subjects:
             return True
     return False
 

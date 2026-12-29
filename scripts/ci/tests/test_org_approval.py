@@ -425,6 +425,12 @@ def test_rebased_gitea_mq_batch_resolves_admin_approved_pr_and_rejects_unapprove
         {3100: [_comment("founder", "/approve-ignores")], 3102: []},
         frozenset({"founder"}),
         queued_prs=[
+            {
+                "number": 3099,
+                "title": "unrelated title",
+                "files": ["app.py"],
+                "commits": [""],
+            },
             *queued,
             {
                 "number": 3102,
