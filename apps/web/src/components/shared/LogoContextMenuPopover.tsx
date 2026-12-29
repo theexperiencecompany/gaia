@@ -188,7 +188,7 @@ export default function LogoContextMenuPopover({
   );
 
   const itemClassName =
-    "relative flex cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-sm outline-hidden select-none hover:bg-tint! hover:text-ink-strong text-ink-muted animate-in fade-in slide-in-from-left-2 duration-100";
+    "relative flex cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-sm outline-hidden select-none hover:bg-tint! hover:text-ink-strong text-ink-muted transition-colors animate-in fade-in slide-in-from-left-2 duration-100";
 
   return (
     <div

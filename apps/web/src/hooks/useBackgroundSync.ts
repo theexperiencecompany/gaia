@@ -81,9 +81,8 @@ export const useBackgroundSync = (enabled: boolean) => {
           err instanceof Error ? err.message : "Failed to sync conversations";
         console.error("[BackgroundSync] Sync failed:", err);
         setSyncError(errorMessage);
-      } finally {
-        setInitialSyncCompleted(true);
       }
+      setInitialSyncCompleted(true);
     };
 
     // Initial sync on mount

@@ -59,9 +59,8 @@ export function useWorkflowExecutions(
         setError(
           err instanceof Error ? err : new Error("Failed to fetch executions"),
         );
-      } finally {
-        setIsLoading(false);
       }
+      setIsLoading(false);
     },
     [workflowId, limit],
   );
