@@ -30,7 +30,7 @@
     },
     {
       "question": "Can a vector database replace a traditional database?",
-      "answer": "No. Vector databases specialize in similarity search over embeddings. GAIA uses both: PostgreSQL and MongoDB for structured data, and pgvector for semantic search over embedded content. Each database type serves a different purpose."
+      "answer": "No. Vector databases specialize in similarity search over embeddings. GAIA uses both: PostgreSQL for structured data, and pgvector for semantic search over embedded content. Each database type serves a different purpose."
     }
   ],
   "relatedComparisons": [

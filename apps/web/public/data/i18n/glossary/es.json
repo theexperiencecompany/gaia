@@ -435,11 +435,11 @@
       "despliegue privado de IA",
       "asistente autoalojado"
     ],
-    "howGaiaUsesIt": "El código de GAIA es source-available (PolyForm Noncommercial) y está diseñada para ser autoalojada. Puedes ejecutar toda la pila de GAIA en tu propia infraestructura usando Docker Compose. Esto incluye el backend en FastAPI, el frontend en Next.js, PostgreSQL, MongoDB, Redis y RabbitMQ. Autoalojar GAIA significa que tus correos, tareas, datos de calendario y conversaciones con IA nunca salen de tus propios servidores. Autoalojar es gratuito para uso no comercial (más tus propios costos de API de modelos) y no hay limitaciones de funciones en comparación con la versión alojada de pago.",
+    "howGaiaUsesIt": "El código de GAIA es source-available (PolyForm Noncommercial) y está diseñada para ser autoalojada. Puedes ejecutar toda la pila de GAIA en tu propia infraestructura usando Docker Compose. Esto incluye el backend en FastAPI, el frontend en Next.js, PostgreSQL y Redis. Autoalojar GAIA significa que tus correos, tareas, datos de calendario y conversaciones con IA nunca salen de tus propios servidores. Autoalojar es gratuito para uso no comercial (más tus propios costos de API de modelos) y no hay limitaciones de funciones en comparación con la versión alojada de pago.",
     "faqs": [
       {
         "question": "¿Es difícil autoalojar GAIA?",
-        "answer": "No. GAIA proporciona configuraciones de Docker Compose para un despliegue sencillo. Puedes tener toda la pila funcionando en tu propio servidor con unos pocos comandos. La infraestructura incluye PostgreSQL, MongoDB, Redis y RabbitMQ, todos en contenedores y preconfigurados."
+        "answer": "No. GAIA proporciona configuraciones de Docker Compose para un despliegue sencillo. Puedes tener toda la pila funcionando en tu propio servidor con unos pocos comandos. La infraestructura incluye PostgreSQL y Redis, todos en contenedores y preconfigurados."
       },
       {
         "question": "¿Cuáles son los requisitos de hardware para autoalojar GAIA?",
@@ -1073,7 +1073,7 @@
       },
       {
         "question": "¿Puede una base de datos vectorial reemplazar a una base de datos tradicional?",
-        "answer": "No. Las bases de datos vectoriales se especializan en la búsqueda por similitud sobre embeddings. GAIA utiliza ambas: PostgreSQL y MongoDB para datos estructurados, y pgvector para la búsqueda semántica sobre contenido embebido. Cada tipo de base de datos tiene un propósito diferente."
+        "answer": "No. Las bases de datos vectoriales se especializan en la búsqueda por similitud sobre embeddings. GAIA utiliza ambas: PostgreSQL para datos estructurados, y pgvector para la búsqueda semántica sobre contenido embebido. Cada tipo de base de datos tiene un propósito diferente."
       }
     ]
   },
@@ -3141,9 +3141,9 @@
   "message-queue": {
     "term": "Cola de mensajes",
     "metaTitle": "Cola de mensajes: qué es y RabbitMQ frente a Redis",
-    "metaDescription": "Una cola de mensajes guarda tareas hasta que un consumidor las procesa, de forma asíncrona. Por qué GAIA usa RabbitMQ y Redis y qué pasa si la cola se llena.",
+    "metaDescription": "Una cola de mensajes guarda tareas hasta que un consumidor las procesa, de forma asíncrona. Cómo usa GAIA Redis y qué pasa si la cola se llena.",
     "definition": "Una cola de mensajes es un sistema que almacena mensajes (tareas o eventos) enviados por productores y los entrega a consumidores para su procesamiento, desacoplando a ambos y permitiendo una comunicación asíncrona y confiable entre los componentes del sistema.",
-    "extendedDescription": "Las colas de mensajes resuelven un problema fundamental de los sistemas distribuidos: ¿cómo pasar de manera confiable el trabajo entre componentes del sistema cuando ambos lados pueden estar indisponibles al mismo tiempo? Sin una cola, si el trabajador está ocupado o caído cuando llega un trabajo, este se pierde. Con una cola, la tarea se almacena hasta que haya un trabajador disponible para procesarla.\n\nEl modelo productor-consumidor es simple: un productor (servidor web, manejador de webhooks, acción de usuario) coloca un mensaje en la cola. Un consumidor (trabajador en segundo plano) toma mensajes de la cola y los procesa. Múltiples productores y consumidores pueden operar simultáneamente, escalándose de forma independiente.\n\nAlgunos sistemas de colas de mensajes populares son RabbitMQ (completo, soporta enrutamiento complejo), Redis (ligero, rápido, para colas simples), AWS SQS (gestionado, sin servidor) y Apache Kafka (transmisión de alta capacidad). GAIA utiliza RabbitMQ para enrutamientos complejos y Redis/ARQ para trabajos de segundo plano más simples.\n\nLas colas de mensajes permiten gestionar con gracia los picos de carga. Si llegan 1000 eventos de webhook al mismo tiempo, se ponen en cola inmediatamente y se procesan a medida que los consumidores puedan — no se pierde ningún evento y el sistema no colapsa bajo la carga.",
+    "extendedDescription": "Las colas de mensajes resuelven un problema fundamental de los sistemas distribuidos: ¿cómo pasar de manera confiable el trabajo entre componentes del sistema cuando ambos lados pueden estar indisponibles al mismo tiempo? Sin una cola, si el trabajador está ocupado o caído cuando llega un trabajo, este se pierde. Con una cola, la tarea se almacena hasta que haya un trabajador disponible para procesarla.\n\nEl modelo productor-consumidor es simple: un productor (servidor web, manejador de webhooks, acción de usuario) coloca un mensaje en la cola. Un consumidor (trabajador en segundo plano) toma mensajes de la cola y los procesa. Múltiples productores y consumidores pueden operar simultáneamente, escalándose de forma independiente.\n\nAlgunos sistemas de colas de mensajes populares son RabbitMQ (completo, soporta enrutamiento complejo), Redis (ligero, rápido, para colas simples), AWS SQS (gestionado, sin servidor) y Apache Kafka (transmisión de alta capacidad). GAIA utiliza Redis con ARQ para sus trabajos en segundo plano.\n\nLas colas de mensajes permiten gestionar con gracia los picos de carga. Si llegan 1000 eventos de webhook al mismo tiempo, se ponen en cola inmediatamente y se procesan a medida que los consumidores puedan — no se pierde ningún evento y el sistema no colapsa bajo la carga.",
     "keywords": [
       "cola de mensajes",
       "qué es una cola de mensajes",
@@ -3152,11 +3152,11 @@
       "RabbitMQ",
       "cola de mensajes GAIA"
     ],
-    "howGaiaUsesIt": "GAIA utiliza RabbitMQ para enrutar eventos entre los componentes del sistema y ARQ (Async Redis Queue) para la ejecución de trabajos en segundo plano. Cuando llega un correo electrónico o se dispara un activador de automatización, el evento se pone inmediatamente en cola y es procesado por los trabajadores en segundo plano. Esta arquitectura garantiza que no se pierdan eventos durante períodos de alta carga y permite una lógica de reintento confiable.",
+    "howGaiaUsesIt": "GAIA ejecuta sus trabajos en segundo plano con ARQ (Async Redis Queue). Cuando llega un correo electrónico o se dispara un activador de automatización, el evento se pone inmediatamente en cola y es procesado por los trabajadores en segundo plano. Esta arquitectura garantiza que no se pierdan eventos durante períodos de alta carga y permite una lógica de reintento confiable.",
     "faqs": [
       {
-        "question": "¿Por qué GAIA utiliza tanto RabbitMQ como Redis para la gestión de colas?",
-        "answer": "RabbitMQ maneja el enrutamiento complejo — dirigiendo los eventos a diferentes tuberías de procesamiento según el tipo. Redis/ARQ gestiona trabajos programados y en segundo plano más simples, con lógica de reintento integrada. Cada herramienta se utiliza para lo que mejor sabe hacer."
+        "question": "¿Por qué GAIA utiliza Redis para la gestión de colas?",
+        "answer": "Es un servicio menos que mantener. GAIA ya utiliza Redis para la caché y las actualizaciones en vivo, y ARQ añade trabajos programados y en segundo plano con reintentos integrados. Todo lo que no se puede perder se guarda primero en PostgreSQL."
       },
       {
         "question": "¿Qué sucede si la cola de GAIA se llena?",
@@ -3849,7 +3849,7 @@
       "marco cognitivo de agentes",
       "arquitectura de sistemas de IA"
     ],
-    "howGaiaUsesIt": "La arquitectura cognitiva de GAIA está basada en LangGraph, con componentes distintos para la percepción (lectura de correos electrónicos, eventos de calendario, mensajes), la memoria (pgvector, PostgreSQL, MongoDB, memoria gráfica), el razonamiento (toma de decisiones basada en LLM), la planificación (orquestación de flujos de trabajo) y la acción (llamadas a herramientas MCP). Esta arquitectura estructurada hace que el comportamiento de GAIA sea predecible, depurable y extensible.",
+    "howGaiaUsesIt": "La arquitectura cognitiva de GAIA está basada en LangGraph, con componentes distintos para la percepción (lectura de correos electrónicos, eventos de calendario, mensajes), la memoria (pgvector, PostgreSQL, memoria gráfica), el razonamiento (toma de decisiones basada en LLM), la planificación (orquestación de flujos de trabajo) y la acción (llamadas a herramientas MCP). Esta arquitectura estructurada hace que el comportamiento de GAIA sea predecible, depurable y extensible.",
     "faqs": [
       {
         "question": "¿Por qué es importante la arquitectura cognitiva para los agentes de IA?",
@@ -3874,7 +3874,7 @@
       "IA con memoria externa",
       "aumento de memoria en LLM"
     ],
-    "howGaiaUsesIt": "GAIA es un sistema de IA aumentada con memoria. Su razonamiento LLM se complementa con pgvector para la recuperación semántica de memoria, PostgreSQL para memoria episódica estructurada, MongoDB para documentos y memoria flexible, y memoria basada en grafos para el contexto relacional. Esta arquitectura de memoria multinivel permite a GAIA recordar interacciones pasadas, comprender relaciones y mantener conocimientos coherentes a lo largo de sesiones ilimitadas.",
+    "howGaiaUsesIt": "GAIA es un sistema de IA aumentada con memoria. Su razonamiento LLM se complementa con pgvector para la recuperación semántica de memoria, PostgreSQL para memoria episódica estructurada y memoria basada en grafos para el contexto relacional. Esta arquitectura de memoria multinivel permite a GAIA recordar interacciones pasadas, comprender relaciones y mantener conocimientos coherentes a lo largo de sesiones ilimitadas.",
     "faqs": [
       {
         "question": "¿En qué se diferencia la IA aumentada con memoria de un chatbot con historial?",
@@ -3950,11 +3950,11 @@
       "sistemas reactivos",
       "transmisión de eventos"
     ],
-    "howGaiaUsesIt": "Todo el backend de GAIA está construido sobre una arquitectura orientada a eventos utilizando RabbitMQ como intermediario de mensajes. La llegada de correos, actualizaciones de calendario, mensajes de Slack y acciones de los usuarios generan eventos que se publican en colas. Los trabajadores ARQ se suscriben a estos eventos y ejecutan los flujos de trabajo de los agentes correspondientes. Esta arquitectura permite que GAIA sea verdaderamente en tiempo real y escalable: se pueden añadir nuevos tipos de eventos y flujos de trabajo sin interrumpir los procesos existentes.",
+    "howGaiaUsesIt": "Todo el backend de GAIA está construido sobre una arquitectura orientada a eventos utilizando Redis para transmitir los eventos. La llegada de correos, actualizaciones de calendario, mensajes de Slack y acciones de los usuarios generan eventos que se publican en colas. Los trabajadores ARQ se suscriben a estos eventos y ejecutan los flujos de trabajo de los agentes correspondientes. Esta arquitectura permite que GAIA sea verdaderamente en tiempo real y escalable: se pueden añadir nuevos tipos de eventos y flujos de trabajo sin interrumpir los procesos existentes.",
     "faqs": [
       {
         "question": "¿Por qué GAIA utiliza arquitectura orientada a eventos?",
-        "answer": "La EDA permite que GAIA reaccione en tiempo real a eventos de numerosas herramientas sin hacer sondeos, escale el procesamiento de forma independiente a la aplicación web, gestione picos en el volumen de mensajes sin problemas y agregue nuevos tipos de eventos sin reestructurar el sistema. RabbitMQ proporciona la durabilidad de los mensajes que garantiza que no se pierdan eventos."
+        "answer": "La EDA permite que GAIA reaccione en tiempo real a eventos de numerosas herramientas sin hacer sondeos, escale el procesamiento de forma independiente a la aplicación web, gestione picos en el volumen de mensajes sin problemas y agregue nuevos tipos de eventos sin reestructurar el sistema. Todo lo que no se puede perder se guarda primero en PostgreSQL."
       },
       {
         "question": "¿Cuál es la diferencia entre EDA y las API REST?",
@@ -3975,7 +3975,7 @@
       "mensajes pub-sub",
       "patrón de eventos pub-sub"
     ],
-    "howGaiaUsesIt": "GAIA utiliza la mensajería pub-sub a través de RabbitMQ para coordinar los flujos de trabajo de sus agentes. Cuando llega un correo electrónico, el servicio de recepción de correos publica un evento en el broker. Varios suscriptores pueden reaccionar: el agente de triaje de correos analiza la urgencia, el agente de extracción de tareas crea tareas y el agente de calendario verifica referencias de programación. Este diseño pub-sub permite a GAIA procesar el mismo evento en múltiples flujos de trabajo paralelos de manera eficiente.",
+    "howGaiaUsesIt": "GAIA utiliza la mensajería pub-sub a través de Redis para coordinar los flujos de trabajo de sus agentes. Cuando llega un correo electrónico, el servicio de recepción de correos publica un evento en el broker. Varios suscriptores pueden reaccionar: el agente de triaje de correos analiza la urgencia, el agente de extracción de tareas crea tareas y el agente de calendario verifica referencias de programación. Este diseño pub-sub permite a GAIA procesar el mismo evento en múltiples flujos de trabajo paralelos de manera eficiente.",
     "faqs": [
       {
         "question": "¿En qué se diferencia pub-sub de una llamada API normal?",
@@ -3983,7 +3983,7 @@
       },
       {
         "question": "¿Qué intermediario de mensajes usa GAIA?",
-        "answer": "GAIA utiliza RabbitMQ como su intermediario de mensajes para la mensajería pub-sub. RabbitMQ proporciona entrega de mensajes confiable, durabilidad de colas y un enrutamiento flexible que la arquitectura multiagente de GAIA requiere para procesar eventos a través de numerosas integraciones de herramientas."
+        "answer": "GAIA utiliza Redis para la mensajería pub-sub. Todo lo que no se puede perder se guarda primero en PostgreSQL, y el mensaje de Redis solo avisa de que hay algo nuevo, así que un mensaje perdido no pierde nada."
       }
     ]
   },

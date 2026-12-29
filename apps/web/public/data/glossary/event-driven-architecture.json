@@ -13,7 +13,7 @@
     "event streaming"
   ],
   "category": "development",
-  "howGaiaUsesIt": "GAIA's entire backend is built on event-driven architecture using RabbitMQ as the message broker. Email arrivals, calendar updates, Slack messages, and user actions all produce events that are published to queues.",
+  "howGaiaUsesIt": "GAIA's entire backend is built on event-driven architecture using Redis to pass events along. Email arrivals, calendar updates, Slack messages, and user actions all produce events that are published to queues.",
   "relatedTerms": [
     "event-driven-automation",
     "webhook",
@@ -24,7 +24,7 @@
   "faqs": [
     {
       "question": "Why does GAIA use event-driven architecture?",
-      "answer": "EDA enables GAIA to react to events from your tools in real time without polling, scale processing independently of the web application, handle bursts in message volume gracefully, and add new event types without restructuring the system. RabbitMQ provides the message durability that ensures no events are lost."
+      "answer": "EDA enables GAIA to react to events from your tools in real time without polling, scale processing independently of the web application, handle bursts in message volume gracefully, and add new event types without restructuring the system. Anything that must not be lost is stored in PostgreSQL first."
     },
     {
       "question": "What is the difference between EDA and REST APIs?",

@@ -435,11 +435,11 @@
       "Private KI-Bereitstellung",
       "Selbst gehosteter Assistent"
     ],
-    "howGaiaUsesIt": "GAIA ist source-available (PolyForm Noncommercial) und für das Selbst-Hosting konzipiert. Sie können den gesamten GAIA-Stack mit Docker Compose auf Ihrer eigenen Infrastruktur betreiben. Dazu gehören das FastAPI-Backend, das Next.js-Frontend, PostgreSQL, MongoDB, Redis und RabbitMQ. Selbst-Hosting von GAIA bedeutet, dass Ihre E-Mails, Aufgaben, Kalenderdaten und KI-Konversationen niemals Ihre Server verlassen. Für nicht-kommerzielle Nutzung ist das Selbst-Hosting kostenlos (zzgl. eigener Modell-API-Kosten) und bietet denselben Funktionsumfang wie die gehostete Version.",
+    "howGaiaUsesIt": "GAIA ist source-available (PolyForm Noncommercial) und für das Selbst-Hosting konzipiert. Sie können den gesamten GAIA-Stack mit Docker Compose auf Ihrer eigenen Infrastruktur betreiben. Dazu gehören das FastAPI-Backend, das Next.js-Frontend, PostgreSQL und Redis. Selbst-Hosting von GAIA bedeutet, dass Ihre E-Mails, Aufgaben, Kalenderdaten und KI-Konversationen niemals Ihre Server verlassen. Für nicht-kommerzielle Nutzung ist das Selbst-Hosting kostenlos (zzgl. eigener Modell-API-Kosten) und bietet denselben Funktionsumfang wie die gehostete Version.",
     "faqs": [
       {
         "question": "Ist es schwierig, GAIA selbst zu hosten?",
-        "answer": "Nein. GAIA stellt Docker-Compose-Konfigurationen zur Verfügung, mit denen die Bereitstellung ganz einfach ist. Mit nur wenigen Befehlen läuft der gesamte Stack auf Ihrem eigenen Server. Die Infrastruktur umfasst PostgreSQL, MongoDB, Redis und RabbitMQ – alles als Container vorinstalliert und vorkonfiguriert."
+        "answer": "Nein. GAIA stellt Docker-Compose-Konfigurationen zur Verfügung, mit denen die Bereitstellung ganz einfach ist. Mit nur wenigen Befehlen läuft der gesamte Stack auf Ihrem eigenen Server. Die Infrastruktur umfasst PostgreSQL und Redis – alles als Container vorinstalliert und vorkonfiguriert."
       },
       {
         "question": "Welche Hardware-Anforderungen gibt es für das Selbst-Hosting von GAIA?",
@@ -1061,7 +1061,7 @@
       },
       {
         "question": "Kann eine Vektordatenbank eine herkömmliche Datenbank ersetzen?",
-        "answer": "Nein. Vektordatenbanken sind auf die Ähnlichkeitssuche über Embeddings spezialisiert. GAIA nutzt beide: PostgreSQL und MongoDB für strukturierte Daten sowie pgvector für semantische Suche in eingebetteten Inhalten. Jeder Datenbanktyp erfüllt einen eigenen Zweck."
+        "answer": "Nein. Vektordatenbanken sind auf die Ähnlichkeitssuche über Embeddings spezialisiert. GAIA nutzt beide: PostgreSQL für strukturierte Daten sowie pgvector für semantische Suche in eingebetteten Inhalten. Jeder Datenbanktyp erfüllt einen eigenen Zweck."
       }
     ]
   },
@@ -3054,9 +3054,9 @@
   "message-queue": {
     "term": "Nachrichtenwarteschlange",
     "metaTitle": "Was ist eine Nachrichtenwarteschlange? RabbitMQ vs. Redis",
-    "metaDescription": "Eine Warteschlange hält Aufgaben, bis Hintergrundprozesse sie abarbeiten. Erfahren Sie, warum GAIA RabbitMQ und Redis nutzt und was bei voller Queue passiert.",
+    "metaDescription": "Eine Warteschlange hält Aufgaben, bis Hintergrundprozesse sie abarbeiten. Erfahren Sie, wie GAIA Redis nutzt und was bei voller Queue passiert.",
     "definition": "Eine Nachrichtenwarteschlange ist ein System, das Nachrichten (Aufgaben oder Ereignisse), die von Produzenten gesendet wurden, speichert und sie zur Verarbeitung an Konsumenten weiterleitet. Dadurch werden beide voneinander entkoppelt und eine asynchrone, zuverlässige Kommunikation zwischen Systemkomponenten ermöglicht.",
-    "extendedDescription": "Nachrichtenwarteschlangen lösen ein grundlegendes Problem verteilter Systeme: Wie kann Arbeit zuverlässig zwischen Systemkomponenten weitergegeben werden, wenn beide Seiten eventuell nicht gleichzeitig verfügbar sind? Ohne Warteschlange geht ein Auftrag verloren, wenn der Arbeiter beschäftigt oder nicht erreichbar ist, sobald der Auftrag eintrifft. Mit einer Warteschlange wird der Auftrag gespeichert, bis ein Arbeiter zur Verarbeitung bereit ist.\n\nDas Produzenten-Konsumenten-Modell ist einfach: Ein Produzent (Webserver, Webhook-Handler, Benutzeraktion) legt eine Nachricht in die Warteschlange. Ein Konsument (Hintergrundworker) entnimmt Nachrichten aus der Warteschlange und verarbeitet sie. Mehrere Produzenten und Konsumenten können gleichzeitig arbeiten und unabhängig voneinander skalieren.\n\nBeliebte Systeme für Nachrichtenwarteschlangen sind unter anderem RabbitMQ (funktionsreich, unterstützt komplexes Routing), Redis (leichtgewichtig, schnell, für einfache Warteschlangen), AWS SQS (verwaltet, serverlos) und Apache Kafka (hoher Durchsatz für Streaming). GAIA nutzt RabbitMQ für komplexes Routing sowie Redis/ARQ für einfachere Hintergrundaufgaben.\n\nNachrichtenwarteschlangen ermöglichen ein reibungsloses Handling von Lastspitzen: Treffen beispielsweise 1000 Webhook-Ereignisse gleichzeitig ein, werden sie sofort in die Warteschlange gestellt und mit der Geschwindigkeit verarbeitet, die die Konsumenten bewältigen können – kein Ereignis geht verloren und das System bricht unter der Last nicht zusammen.",
+    "extendedDescription": "Nachrichtenwarteschlangen lösen ein grundlegendes Problem verteilter Systeme: Wie kann Arbeit zuverlässig zwischen Systemkomponenten weitergegeben werden, wenn beide Seiten eventuell nicht gleichzeitig verfügbar sind? Ohne Warteschlange geht ein Auftrag verloren, wenn der Arbeiter beschäftigt oder nicht erreichbar ist, sobald der Auftrag eintrifft. Mit einer Warteschlange wird der Auftrag gespeichert, bis ein Arbeiter zur Verarbeitung bereit ist.\n\nDas Produzenten-Konsumenten-Modell ist einfach: Ein Produzent (Webserver, Webhook-Handler, Benutzeraktion) legt eine Nachricht in die Warteschlange. Ein Konsument (Hintergrundworker) entnimmt Nachrichten aus der Warteschlange und verarbeitet sie. Mehrere Produzenten und Konsumenten können gleichzeitig arbeiten und unabhängig voneinander skalieren.\n\nBeliebte Systeme für Nachrichtenwarteschlangen sind unter anderem RabbitMQ (funktionsreich, unterstützt komplexes Routing), Redis (leichtgewichtig, schnell, für einfache Warteschlangen), AWS SQS (verwaltet, serverlos) und Apache Kafka (hoher Durchsatz für Streaming). GAIA nutzt Redis mit ARQ für Hintergrundaufgaben.\n\nNachrichtenwarteschlangen ermöglichen ein reibungsloses Handling von Lastspitzen: Treffen beispielsweise 1000 Webhook-Ereignisse gleichzeitig ein, werden sie sofort in die Warteschlange gestellt und mit der Geschwindigkeit verarbeitet, die die Konsumenten bewältigen können – kein Ereignis geht verloren und das System bricht unter der Last nicht zusammen.",
     "keywords": [
       "Nachrichtenwarteschlange",
       "was ist eine Nachrichtenwarteschlange",
@@ -3065,11 +3065,11 @@
       "RabbitMQ",
       "GAIA-Nachrichtenwarteschlange"
     ],
-    "howGaiaUsesIt": "GAIA verwendet RabbitMQ, um Ereignisse zwischen Systemkomponenten zu routen, und ARQ (Async Redis Queue) zur Ausführung von Hintergrundjobs. Wenn eine E-Mail eintrifft oder ein Automatisierungsauslöser aktiviert wird, wird das Ereignis sofort in die Warteschlange gestellt und von Hintergrundarbeitern verarbeitet. Diese Architektur stellt sicher, dass auch bei hoher Auslastung keine Ereignisse verloren gehen und eine zuverlässige Wiederholungslogik möglich ist.",
+    "howGaiaUsesIt": "GAIA führt Hintergrundjobs über ARQ (Async Redis Queue) aus. Wenn eine E-Mail eintrifft oder ein Automatisierungsauslöser aktiviert wird, wird das Ereignis sofort in die Warteschlange gestellt und von Hintergrundarbeitern verarbeitet. Diese Architektur stellt sicher, dass auch bei hoher Auslastung keine Ereignisse verloren gehen und eine zuverlässige Wiederholungslogik möglich ist.",
     "faqs": [
       {
-        "question": "Warum verwendet GAIA sowohl RabbitMQ als auch Redis für Warteschlangen?",
-        "answer": "RabbitMQ übernimmt komplexes Routing – es leitet Ereignisse je nach Typ an verschiedene Verarbeitungspipelines weiter. Redis/ARQ kümmert sich um einfachere, geplante und Hintergrundjobs mit integrierter Wiederholungslogik. Jedes Tool wird für das eingesetzt, was es am besten kann."
+        "question": "Warum verwendet GAIA Redis für Warteschlangen?",
+        "answer": "So muss ein Dienst weniger betrieben werden. GAIA nutzt Redis bereits für Caching und Live-Updates, und ARQ ergänzt geplante Aufgaben und Hintergrundjobs mit eingebauten Wiederholungen. Was nicht verloren gehen darf, wird zuerst in PostgreSQL gespeichert."
       },
       {
         "question": "Was passiert, wenn die GAIA-Warteschlange voll ist?",
@@ -3762,7 +3762,7 @@
       "kognitives Rahmenwerk für Agenten",
       "KI-Systemarchitektur"
     ],
-    "howGaiaUsesIt": "GAIAs kognitive Architektur basiert auf LangGraph und verfügt über verschiedene Komponenten für Wahrnehmung (Lesen von E-Mails, Kalendereinträgen, Nachrichten), Gedächtnis (pgvector, PostgreSQL, MongoDB, Graphspeicher), Schlussfolgerung (LLM-basierte Entscheidungsfindung), Planung (Workflow-Orchestrierung) und Aktion (Aufrufe von MCP-Tools). Diese strukturierte Architektur macht GAIAs Verhalten vorhersehbar, leichter zu debuggen und erweiterbar.",
+    "howGaiaUsesIt": "GAIAs kognitive Architektur basiert auf LangGraph und verfügt über verschiedene Komponenten für Wahrnehmung (Lesen von E-Mails, Kalendereinträgen, Nachrichten), Gedächtnis (pgvector, PostgreSQL, Graphspeicher), Schlussfolgerung (LLM-basierte Entscheidungsfindung), Planung (Workflow-Orchestrierung) und Aktion (Aufrufe von MCP-Tools). Diese strukturierte Architektur macht GAIAs Verhalten vorhersehbar, leichter zu debuggen und erweiterbar.",
     "faqs": [
       {
         "question": "Warum ist kognitive Architektur für KI-Agenten wichtig?",
@@ -3787,7 +3787,7 @@
       "KI mit externem Speicher",
       "LLM-Gedächtnis-Erweiterung"
     ],
-    "howGaiaUsesIt": "GAIA ist ein speichererweitertes KI-System. Das LLM-Reasoning wird durch pgvector für semantische Speicherabfragen, PostgreSQL für strukturierte episodische Erinnerungen, MongoDB für flexible Dokumentenspeicherung und graphbasierte Speicher für relationale Kontexte ergänzt. Diese mehrschichtige Speicherarchitektur ermöglicht es GAIA, vergangene Interaktionen abzurufen, Beziehungszusammenhänge zu verstehen und konsistentes Wissen über unbegrenzt viele Sitzungen hinweg zu bewahren.",
+    "howGaiaUsesIt": "GAIA ist ein speichererweitertes KI-System. Das LLM-Reasoning wird durch pgvector für semantische Speicherabfragen, PostgreSQL für strukturierte episodische Erinnerungen und graphbasierte Speicher für relationale Kontexte ergänzt. Diese mehrschichtige Speicherarchitektur ermöglicht es GAIA, vergangene Interaktionen abzurufen, Beziehungszusammenhänge zu verstehen und konsistentes Wissen über unbegrenzt viele Sitzungen hinweg zu bewahren.",
     "faqs": [
       {
         "question": "Worin unterscheidet sich speichererweiterte KI von einem Chatbot mit Verlauf?",
@@ -3863,11 +3863,11 @@
       "reaktive Systeme",
       "Event-Streaming"
     ],
-    "howGaiaUsesIt": "Das gesamte Backend von GAIA basiert auf einer ereignisgesteuerten Architektur und verwendet RabbitMQ als Message-Broker. Der Eingang von E-Mails, Kalenderaktualisierungen, Slack-Nachrichten und Nutzeraktionen erzeugen jeweils Ereignisse, die an Queues veröffentlicht werden. ARQ-Worker abonnieren diese Ereignisse und führen die entsprechenden Agenten-Workflows aus. Diese Architektur macht GAIA tatsächlich echtzeitfähig und skalierbar — neue Ereignistypen und Workflows können hinzugefügt werden, ohne den laufenden Betrieb zu stören.",
+    "howGaiaUsesIt": "Das gesamte Backend von GAIA basiert auf einer ereignisgesteuerten Architektur und verwendet Redis, um Ereignisse weiterzugeben. Der Eingang von E-Mails, Kalenderaktualisierungen, Slack-Nachrichten und Nutzeraktionen erzeugen jeweils Ereignisse, die an Queues veröffentlicht werden. ARQ-Worker abonnieren diese Ereignisse und führen die entsprechenden Agenten-Workflows aus. Diese Architektur macht GAIA tatsächlich echtzeitfähig und skalierbar — neue Ereignistypen und Workflows können hinzugefügt werden, ohne den laufenden Betrieb zu stören.",
     "faqs": [
       {
         "question": "Warum verwendet GAIA eine ereignisgesteuerte Architektur?",
-        "answer": "EDA ermöglicht es GAIA, in Echtzeit auf Ereignisse aus zahlreichen Tools zu reagieren, ohne Polling zu nutzen, die Verarbeitung unabhängig von der Webanwendung zu skalieren, Lastspitzen bei Nachrichten elegant zu bewältigen und neue Ereignistypen hinzuzufügen, ohne das System umzustrukturieren. RabbitMQ sorgt für die Nachrichtenbeständigkeit und stellt sicher, dass keine Ereignisse verloren gehen."
+        "answer": "EDA ermöglicht es GAIA, in Echtzeit auf Ereignisse aus zahlreichen Tools zu reagieren, ohne Polling zu nutzen, die Verarbeitung unabhängig von der Webanwendung zu skalieren, Lastspitzen bei Nachrichten elegant zu bewältigen und neue Ereignistypen hinzuzufügen, ohne das System umzustrukturieren. Was nicht verloren gehen darf, wird zuerst in PostgreSQL gespeichert."
       },
       {
         "question": "Was ist der Unterschied zwischen EDA und REST-APIs?",
@@ -3888,7 +3888,7 @@
       "Nachrichten-Pub-Sub",
       "Event-Pub-Sub-Muster"
     ],
-    "howGaiaUsesIt": "GAIA verwendet Pub-Sub-Messaging über RabbitMQ, um die Workflows seiner Agenten zu koordinieren. Sobald eine E-Mail eingeht, veröffentlicht der E-Mail-Intake-Dienst ein Ereignis beim Broker. Mehrere Abonnenten können darauf reagieren: Der E-Mail-Triage-Agent bewertet die Dringlichkeit, der Task-Extraktions-Agent erstellt Aufgaben und der Kalender-Agent prüft auf Terminverweise. Dieses Pub-Sub-Design ermöglicht es GAIA, dasselbe Ereignis effizient in mehreren parallelen Workflows zu verarbeiten.",
+    "howGaiaUsesIt": "GAIA verwendet Pub-Sub-Messaging über Redis, um die Workflows seiner Agenten zu koordinieren. Sobald eine E-Mail eingeht, veröffentlicht der E-Mail-Intake-Dienst ein Ereignis beim Broker. Mehrere Abonnenten können darauf reagieren: Der E-Mail-Triage-Agent bewertet die Dringlichkeit, der Task-Extraktions-Agent erstellt Aufgaben und der Kalender-Agent prüft auf Terminverweise. Dieses Pub-Sub-Design ermöglicht es GAIA, dasselbe Ereignis effizient in mehreren parallelen Workflows zu verarbeiten.",
     "faqs": [
       {
         "question": "Worin unterscheidet sich Pub-Sub von einem normalen API-Aufruf?",
@@ -3896,7 +3896,7 @@
       },
       {
         "question": "Welchen Message-Broker verwendet GAIA?",
-        "answer": "GAIA nutzt RabbitMQ als Message-Broker für Pub-Sub-Messaging. RabbitMQ bietet zuverlässige Nachrichtenübermittlung, dauerhafte Warteschlangen und flexibles Routing, was die Multi-Agenten-Architektur von GAIA für die Bearbeitung von Ereignissen über zahlreiche Tool-Integrationen benötigt."
+        "answer": "GAIA nutzt Redis für Pub-Sub-Messaging. Was nicht verloren gehen darf, wird zuerst in PostgreSQL gespeichert. Die Redis-Nachricht meldet nur, dass etwas Neues da ist, sodass durch eine verpasste Nachricht nichts verloren geht."
       }
     ]
   },
