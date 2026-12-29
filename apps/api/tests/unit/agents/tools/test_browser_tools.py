@@ -1,8 +1,12 @@
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Mapping
+import asyncio
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+import json
 import re
+from types import SimpleNamespace
 
 import fakeredis.aioredis
 from langchain_core.runnables.config import RunnableConfig
@@ -30,7 +34,7 @@ from app.constants.browser import (
 )
 from app.models.chat_models import ConversationSource
 from app.schemas.browser import BrowserSecret
-from app.services.browser import cards, live
+from app.services.browser import cards, live, python_cell, sandbox_runner
 from app.services.browser.ending import Ending
 from app.services.browser.exceptions import BrowserNotOpen
 from app.services.browser.live import BrowserOwner, LiveBrowser
@@ -413,6 +417,87 @@ class TestBrowserOpen:
             assert_safe_url_shape(url)
         assert answer == UNSAFE_URL.format(url=url, error=str(refused.value))
         assert (service.opened, service.prepared) == ([], [])
+
+    async def test_browser_open_acquires_the_sandbox_once_across_prepare_start_and_navigate(
+        self, service: _BrowserService, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Exercise the real prepare_sandbox -> start_cell_runner -> run_python -> run_cell
+        # wiring inside browser_open so a regression back to 3 sequential acquires fails.
+        monkeypatch.setattr(tools, "prepare_sandbox", sandbox_runner.prepare_sandbox)
+        monkeypatch.setattr(tools, "start_cell_runner", sandbox_runner.start_cell_runner)
+        monkeypatch.setattr(tools, "run_python", python_cell.run_python)
+        monkeypatch.setattr(python_cell, "host_client", service.host)
+        monkeypatch.setattr(python_cell, "show_step", lambda *a, **kw: None)
+
+        tab = {"id": "t1", "url": _SAFE_URL, "title": "Cart"}
+        cell_payload = json.dumps(
+            {"result": {"output": "", "page": {"attached": tab, "tabs": [tab], "unread": None}}}
+        )
+
+        class _FakeHandle:
+            def __init__(self, on_stdout: Callable[[str], None], *, is_serve: bool) -> None:
+                self._out = on_stdout
+                self._is_serve = is_serve
+                self._exited: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+                if is_serve:
+                    on_stdout('{"ready": true}\n')
+
+            async def send_stdin(self, _data: str) -> None:
+                self._out(cell_payload + "\n")
+
+            async def wait(self) -> SimpleNamespace:
+                await self._exited
+                return SimpleNamespace(stderr="")
+
+            async def kill(self) -> bool:
+                if not self._exited.done():
+                    self._exited.set_result(None)
+                return True
+
+            async def disconnect(self) -> None:
+                return None
+
+        async def _write(_path: str, _data: str) -> None:
+            return None
+
+        async def _run(
+            cmd: str,
+            *,
+            background: bool = False,
+            on_stdout: Callable[[str], None] | None = None,
+            **_kw: object,
+        ) -> object:
+            if not background:
+                return SimpleNamespace(stdout="")
+            assert on_stdout is not None
+            return _FakeHandle(on_stdout, is_serve=" serve " in cmd)
+
+        fake_sbx = SimpleNamespace(
+            files=SimpleNamespace(write=_write),
+            commands=SimpleNamespace(run=_run),
+        )
+        acquires = 0
+        releases = 0
+
+        @asynccontextmanager
+        async def _acquire(user_id: str) -> AsyncGenerator[SimpleNamespace]:
+            nonlocal acquires, releases
+            assert user_id == _USER
+            acquires += 1
+            try:
+                yield fake_sbx
+            finally:
+                releases += 1
+
+        monkeypatch.setattr(sandbox_runner, "acquire_sandbox", _acquire)
+
+        answer = await _call(
+            tools.browser_open, {"task": "buy the mug", "url": _SAFE_URL, "goal": _OPEN_GOAL}
+        )
+
+        assert answer == _PAGE
+        assert acquires == 1
+        assert releases == 1
 
 
 class TestNoBrowserOpen:

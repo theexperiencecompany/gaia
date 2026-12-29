@@ -117,6 +117,8 @@ TOOLS_LOADED_BY_NAME: Final[tuple[ToolGroup, ...]] = (
         "workflow playbook (auto-loaded when deciding)",
         PLAYBOOK_TOOL_NAMES,
     ),
+    ToolGroup("download a file from a URL into workspace", ("download",)),
+    ToolGroup("search text inside uploaded conversation files", ("search_uploaded_files",)),
 )
 
 TOOLS_LOADED_BY_NAME_RULES: Final = (

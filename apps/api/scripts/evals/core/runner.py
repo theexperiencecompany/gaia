@@ -258,7 +258,12 @@ async def run_suite(cfg: EvalConfig, opts: RunOptions) -> Path:
         """Journal a finished case and mirror it into Opik, including failures — exactly the cases worth looking at in the UI."""
         source = _attribute_tokens(run, tracker, case.id)
         record = _record(case, run, scores, status, error, source)
-        record["wire"] = summarize(wire.of_case(case.id), cfg.wire_prices)
+        wire_summary = summarize(wire.of_case(case.id), cfg.wire_prices)
+        if not wire_summary.get("calls") and isinstance(run.end_state, dict):
+            end_wire = run.end_state.get("wire")
+            if isinstance(end_wire, dict) and end_wire.get("calls"):
+                wire_summary = end_wire
+        record["wire"] = wire_summary
         journal.append(record)
         run_records.append(record)
         # The live sink serializes/compresses every transcript on SDK background

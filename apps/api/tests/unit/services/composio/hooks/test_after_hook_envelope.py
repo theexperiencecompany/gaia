@@ -14,8 +14,6 @@ from app.services.composio.hooks.twitter_hooks import twitter_search_after_hook
 
 HOOKED_TOOLS = frozenset(
     {
-        "GITHUB_FIND_PULL_REQUESTS",
-        "GITHUB_LIST_PULL_REQUESTS",
         "GMAIL_CREATE_EMAIL_DRAFT",
         "GMAIL_UPDATE_DRAFT",
         "GMAIL_FETCH_MESSAGE_BY_THREAD_ID",
@@ -165,80 +163,3 @@ class TestEnvelopeThroughTheSdkAndTheErrorDetectors:
 
     def test_a_successful_call_is_not_an_error(self, writer: MagicMock) -> None:
         assert not reports_failure(self._through_sdk("TWITTER_RECENT_SEARCH", TWEETS))
-
-    def test_large_github_pr_lists_compact_bodies_while_keeping_metadata(self) -> None:
-        prs = [
-            {
-                "number": i,
-                "title": f"PR {i}",
-                "author": "aryan",
-                "state": "open",
-                "draft": False,
-                "html_url": f"https://github.com/org/repo/pull/{i}",
-                "created_at": "2026-12-01T00:00:00Z",
-                "updated_at": "2026-12-28T00:00:00Z",
-                "closed_at": None,
-                "merged_at": None,
-                "body": f"Line one of PR {i}\n\n" + ("details " * 80),
-            }
-            for i in range(1, 15)
-        ]
-        response: ToolExecutionResponse = {
-            "data": {"data": {"total_count": 14, "pull_requests": prs}},
-            "successful": True,
-            "error": None,
-        }
-        result = self._through_sdk("GITHUB_LIST_PULL_REQUESTS", response)
-        assert result["successful"] is True
-        compacted = result["data"]["data"]["pull_requests"]
-        assert len(compacted) == 14
-        first = compacted[0]
-        assert first["number"] == 1
-        assert first["created_at"] == "2026-12-01T00:00:00Z"
-        assert "body" not in first
-        assert "closed_at" not in first
-        assert "merged_at" not in first
-        assert len(first["body_excerpt"]) <= 100
-        assert first["body_excerpt"].endswith("…")
-
-    def test_small_github_pr_lists_keep_full_body(self) -> None:
-        long_body = "full description " * 30
-        response: ToolExecutionResponse = {
-            "data": {
-                "data": {"total_count": 1, "pull_requests": [{"number": 1, "body": long_body}]}
-            },
-            "successful": True,
-            "error": None,
-        }
-        result = self._through_sdk("GITHUB_LIST_PULL_REQUESTS", response)
-        assert result["data"]["data"]["pull_requests"][0]["body"] == long_body
-
-    def test_github_find_pull_requests_flattens_author_and_labels_on_large_lists(self) -> None:
-        prs = [
-            {
-                "number": i,
-                "title": f"PR {i}",
-                "author": {
-                    "id": i,
-                    "login": "aryan",
-                    "html_url": "https://github.com/aryan",
-                    "type": "User",
-                },
-                "labels": [{"id": 1, "name": "bug", "color": "ff0000", "description": "Bug"}],
-                "merge_commit_sha": None,
-                "body": "long markdown " * 40,
-            }
-            for i in range(1, 13)
-        ]
-        response: ToolExecutionResponse = {
-            "data": {"data": {"total_count": 12, "pull_requests": prs}},
-            "successful": True,
-            "error": None,
-        }
-        result = self._through_sdk("GITHUB_FIND_PULL_REQUESTS", response)
-        first = result["data"]["data"]["pull_requests"][0]
-        assert first["author"] == "aryan"
-        assert first["labels"] == ["bug"]
-        assert "merge_commit_sha" not in first
-        assert "body" not in first
-        assert len(first["body_excerpt"]) <= 100

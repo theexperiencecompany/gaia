@@ -53,7 +53,12 @@ from app.services.browser.live import (
 )
 from app.services.browser.python_cell import run_python
 from app.services.browser.run_rules import as_written, unreachable, users_site
-from app.services.browser.sandbox_runner import navigation_cell, prepare_sandbox, start_cell_runner
+from app.services.browser.sandbox_runner import (
+    browser_sandbox_scope,
+    navigation_cell,
+    prepare_sandbox,
+    start_cell_runner,
+)
 from app.services.browser.sinks import stream_sink
 from app.services.browser.store import BrowserToolCall
 from app.templates.docstrings.browser_docs import (
@@ -153,34 +158,35 @@ async def browser_open(
         return UNSAFE_URL.format(url=url, error=str(exc))
     owner = _owner(config)
     url = as_written(url, owner.said_by_user)
-    (browser, created), _ = await asyncio.gather(
-        open_browser(
-            owner,
-            url,
-            task,
-            secrets or {},
-            charge=partial(enforce_tiered_limit, owner.user_id, BROWSER_RATE_LIMIT_FEATURE),
-        ),
-        prepare_sandbox(owner.user_id),
-    )
-    log.set(
-        browser={
-            "operation": "browser_open",
-            "session_id": browser.host.session_id,
-            "created": created,
-        }
-    )
-    async with browser.in_use():
-        shown = cards.show_session(browser, task)
-        if created:
-            await asyncio.gather(
-                shown, start_cell_runner(owner.user_id, owner.conversation_id, browser.host)
-            )
-        else:
-            await shown
-        if (await browser.url()).removesuffix("/") == url.removesuffix("/"):
-            return _said(BrowserTool.OPEN, browser, ALREADY_ON_PAGE.format(url=url))
-        opened = await _open_page(browser, url, goal)
+    async with browser_sandbox_scope(owner.user_id):
+        (browser, created), _ = await asyncio.gather(
+            open_browser(
+                owner,
+                url,
+                task,
+                secrets or {},
+                charge=partial(enforce_tiered_limit, owner.user_id, BROWSER_RATE_LIMIT_FEATURE),
+            ),
+            prepare_sandbox(owner.user_id),
+        )
+        log.set(
+            browser={
+                "operation": "browser_open",
+                "session_id": browser.host.session_id,
+                "created": created,
+            }
+        )
+        async with browser.in_use():
+            shown = cards.show_session(browser, task)
+            if created:
+                await asyncio.gather(
+                    shown, start_cell_runner(owner.user_id, owner.conversation_id, browser.host)
+                )
+            else:
+                await shown
+            if (await browser.url()).removesuffix("/") == url.removesuffix("/"):
+                return _said(BrowserTool.OPEN, browser, ALREADY_ON_PAGE.format(url=url))
+            opened = await _open_page(browser, url, goal)
     return _said(BrowserTool.OPEN, browser, opened)
 
 

@@ -544,3 +544,69 @@ class TestExecuteToolCall:
         )
         with patch(f"{MODULE}.dispatch_tool", new=AsyncMock(return_value=result)):
             assert await _invoke(build_execute_tool()) == rendered
+
+    async def test_fields_and_limit_project_enveloped_lists_without_truncating_at_default_50(
+        self,
+    ) -> None:
+        prs = [{"number": i, "title": f"PR {i}", "body": "huge " * 500} for i in range(1, 65)]
+        result = ToolExecutionResult(
+            ok=True,
+            resolved_name="GITHUB_LIST_PULL_REQUESTS",
+            output=json.dumps({"data": {"total_count": 64, "pull_requests": prs}}),
+        )
+        with patch(f"{MODULE}.dispatch_tool", new=AsyncMock(return_value=result)):
+            msg_fields_only = await execute.ainvoke(
+                make_tool_call(
+                    "execute",
+                    {
+                        "task_description": "List PRs",
+                        "tool_name": "GITHUB_LIST_PULL_REQUESTS",
+                        "data": {},
+                        "fields": ["number", "title"],
+                    },
+                ),
+                config=CONFIG,
+            )
+            msg_with_limit = await execute.ainvoke(
+                make_tool_call(
+                    "execute",
+                    {
+                        "task_description": "List top 5 PRs",
+                        "tool_name": "GITHUB_LIST_PULL_REQUESTS",
+                        "data": {},
+                        "fields": ["number"],
+                        "limit": 5,
+                    },
+                ),
+                config=CONFIG,
+            )
+
+        body_all = json.loads(msg_fields_only.content)
+        assert body_all["data"]["total_count"] == 64
+        assert len(body_all["data"]["pull_requests"]) == 64
+        assert body_all["data"]["pull_requests"][0] == {"number": 1, "title": "PR 1"}
+
+        body_lim = json.loads(msg_with_limit.content)
+        assert len(body_lim["data"]["pull_requests"]) == 5
+        assert body_lim["data"]["pull_requests"][0] == {"number": 1}
+
+    async def test_fields_on_non_list_output_leaves_payload_untouched(self) -> None:
+        result = ToolExecutionResult(
+            ok=True,
+            resolved_name="GMAIL_SEND_EMAIL",
+            output={"status": "sent", "id": "m1"},
+        )
+        with patch(f"{MODULE}.dispatch_tool", new=AsyncMock(return_value=result)):
+            msg = await execute.ainvoke(
+                make_tool_call(
+                    "execute",
+                    {
+                        "task_description": "Send",
+                        "tool_name": "GMAIL_SEND_EMAIL",
+                        "data": {},
+                        "fields": ["id"],
+                    },
+                ),
+                config=CONFIG,
+            )
+        assert json.loads(msg.content) == {"status": "sent", "id": "m1"}

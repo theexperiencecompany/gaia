@@ -452,3 +452,55 @@ async def test_a_cell_that_never_answers_is_ended_at_its_budget(
         await run_cell("u1", "c1", host_session(), "1", _no_questions)
 
     assert fake.handles[0][2].killed
+
+
+async def test_browser_sandbox_scope_acquires_the_sandbox_once_across_all_steps(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = _Sandbox([[_line(_RESULT)]])
+    acquires = 0
+    releases = 0
+
+    @asynccontextmanager
+    async def _acquire(user_id: str) -> AsyncGenerator[_Sandbox]:
+        nonlocal acquires, releases
+        assert user_id == "u1"
+        acquires += 1
+        try:
+            yield fake
+        finally:
+            releases += 1
+
+    monkeypatch.setattr(sandbox_runner, "acquire_sandbox", _acquire)
+
+    async with sandbox_runner.browser_sandbox_scope("u1"):
+        assert acquires == 0, "scope acquires lazily so open_browser can overlap it"
+        await prepare_sandbox("u1")
+        await sandbox_runner.start_cell_runner("u1", "c1", host_session())
+        result = await run_cell("u1", "c1", host_session(), "print(42)", _no_questions)
+        assert acquires == 1
+        assert releases == 0
+
+    assert result.output == "42"
+    assert acquires == 1
+    assert releases == 1
+
+
+async def test_explicit_sandbox_kwarg_reuses_caller_handle_without_acquiring(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = _Sandbox([[_line(_RESULT)]])
+
+    @asynccontextmanager
+    async def _fail_acquire(_user_id: str) -> AsyncGenerator[_Sandbox]:
+        raise AssertionError("acquire_sandbox must not be called when sandbox is supplied")
+        yield fake  # pragma: no cover
+
+    monkeypatch.setattr(sandbox_runner, "acquire_sandbox", _fail_acquire)
+
+    sbx = cast(Any, fake)
+    await prepare_sandbox("u1", sandbox=sbx)
+    await sandbox_runner.start_cell_runner("u1", "c1", host_session(), sandbox=sbx)
+    result = await run_cell("u1", "c1", host_session(), "print(42)", _no_questions, sandbox=sbx)
+
+    assert result.output == "42"

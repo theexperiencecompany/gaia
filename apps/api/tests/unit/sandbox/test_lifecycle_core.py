@@ -1997,3 +1997,135 @@ def test_the_sandbox_lock_outlasts_the_slowest_cold_create() -> None:
         sandbox_limits.SANDBOX_LOCK_ACQUIRE_TIMEOUT_SECONDS
         > sandbox_limits.SANDBOX_LOCK_MAX_HOLD_SECONDS
     )
+
+
+# --------------------------------------------------------------------------
+# Local dev fallback, ephemeral_workspace tracking, and canary write safety
+# --------------------------------------------------------------------------
+
+
+def test_mount_env_omits_remote_credentials_when_host_uses_local_dev_fallback(
+    tmp_path: Path,
+) -> None:
+    # On macOS dev with JUICEFS_LOCAL_FALLBACK_DIR and no FUSE mount, shipping
+    # remote JuiceFS/R2 creds into cloud E2B triggered a 90s mount hang.
+    unmounted = tmp_path / "jfs"
+    with (
+        patch.object(settings, "ENV", "development"),
+        patch.object(settings, "JUICEFS_HOST_MOUNT_PATH", str(unmounted)),
+        patch.object(settings, "JUICEFS_LOCAL_FALLBACK_DIR", str(tmp_path / "fallback")),
+        patch.object(settings, "JUICEFS_META_URL_TEMPLATE", "postgres://u:pw@db:5432/jfs{shard}"),
+        patch.object(settings, "R2_ACCESS_KEY", "ak"),
+        patch.object(settings, "R2_SECRET_KEY", "sk"),
+        patch.object(settings, "R2_BUCKET", "bkt"),
+        patch.object(settings, "R2_ACCOUNT_ID", "acct"),
+    ):
+        env = lifecycle._mount_env("user-1", 0)
+    assert env == {
+        "USER_ID": "user-1",
+        "JFS_META_URL": "",
+        "META_PASSWORD": "",
+        "JFS_R2_KEY": "",
+        "JFS_R2_SECRET": "",
+        "JFS_R2_BUCKET": "",
+        "JFS_R2_ACCOUNT": "",
+    }
+
+
+def test_mount_env_keeps_credentials_when_host_has_real_fuse_mount(tmp_path: Path) -> None:
+    mounted_root = MagicMock(spec=Path)
+    mounted_root.is_mount.return_value = True
+    with (
+        patch.object(settings, "ENV", "development"),
+        patch.object(settings, "JUICEFS_LOCAL_FALLBACK_DIR", str(tmp_path / "fallback")),
+        patch.object(settings, "JUICEFS_META_URL_TEMPLATE", "postgres://u:pw@db:5432/jfs{shard}"),
+        patch.object(settings, "R2_ACCESS_KEY", "ak"),
+        patch.object(settings, "R2_SECRET_KEY", "sk"),
+        patch.object(lifecycle, "_configured_mount_root", return_value=mounted_root),
+    ):
+        env = lifecycle._mount_env("user-1", 0)
+    assert env["JFS_META_URL"] == "postgres://u@db:5432/jfs0"
+    assert env["META_PASSWORD"] == "pw"
+    assert env["JFS_R2_KEY"] == "ak"
+
+
+async def test_local_fallback_host_marks_pooled_sandbox_ephemeral_and_skips_remote_creds(
+    tmp_path: Path,
+) -> None:
+    uid = _uid()
+    sbx = _fake_sandbox("sbx-dev")
+    repo = AsyncMock()
+    repo.get_for_user = AsyncMock(return_value=None)
+    unmounted = tmp_path / "jfs"
+    with (
+        patch.object(settings, "ENV", "development"),
+        patch.object(settings, "JUICEFS_HOST_MOUNT_PATH", str(unmounted)),
+        patch.object(settings, "JUICEFS_LOCAL_FALLBACK_DIR", str(tmp_path / "fallback")),
+        patch.object(settings, "JUICEFS_META_URL_TEMPLATE", "postgres://u:pw@db:5432/jfs{shard}"),
+    ):
+        try:
+            entry = await _acquire(uid, sbx, repo)
+            assert entry.ephemeral_workspace is True
+        finally:
+            get_sandbox_pool().evict(uid)
+
+
+async def test_ephemeral_fallback_from_mount_script_short_circuits_future_ensure_mounted() -> None:
+    # Once mount_juicefs.sh falls back to ephemeral /workspace, _ensure_mounted
+    # must return False immediately instead of running mountpoint -q and
+    # re-running the mount script on every acquire.
+    sbx = _fake_sandbox("sbx-eph")
+    sbx.commands.run = AsyncMock(
+        return_value=_cmd_result(exit_code=0, stderr="WARN: falling back to ephemeral\n")
+    )
+    assert await lifecycle._run_mount_script(sbx, {"USER_ID": "u1"}) is False
+    sbx.commands.run.reset_mock()
+
+    assert await lifecycle._ensure_mounted(sbx, {"USER_ID": "u1"}) is False
+    sbx.commands.run.assert_not_awaited()
+
+
+async def test_write_canary_passes_request_timeout_and_bounds_hung_writes() -> None:
+    sbx = _fake_sandbox("sbx-canary")
+    await lifecycle._write_canary(sbx)
+    assert sbx.files.write.await_args.kwargs["request_timeout"] == (
+        lifecycle.CANARY_IO_TIMEOUT_SECONDS
+    )
+
+    hung = _fake_sandbox("sbx-hung")
+    hung.files.write = AsyncMock(side_effect=never)
+    with (
+        patch.object(lifecycle, "CANARY_IO_TIMEOUT_SECONDS", 0.01),
+        pytest.raises(TimeoutError),
+    ):
+        await asyncio.wait_for(lifecycle._write_canary(hung), timeout=3)
+
+
+async def test_a_write_canary_failure_kills_the_fresh_sandbox_instead_of_leaking_it() -> None:
+    uid = _uid()
+    sbx = _fake_sandbox("sbx-leaked")
+    sbx.files.write = AsyncMock(side_effect=TimeoutError("write timed out"))
+    repo = AsyncMock()
+    repo.get_for_user = AsyncMock(return_value=None)
+    try:
+        with pytest.raises(TimeoutError, match="write timed out"):
+            await _acquire(uid, sbx, repo)
+        sbx.kill.assert_awaited_once_with()
+        assert get_sandbox_pool().get(uid) is None
+        repo.record_acquisition.assert_not_awaited()
+    finally:
+        get_sandbox_pool().evict(uid)
+
+
+async def test_a_write_canary_failure_on_resume_does_not_kill_the_recorded_sandbox() -> None:
+    uid = _uid()
+    sbx = _fake_sandbox("sbx-resumed")
+    sbx.files.write = AsyncMock(side_effect=TimeoutError("transient write timeout"))
+    repo = AsyncMock()
+    repo.get_for_user = AsyncMock(return_value=_doc("sbx-resumed", workspace_version=2))
+    try:
+        with pytest.raises(TimeoutError, match="transient write timeout"):
+            await _acquire(uid, sbx, repo)
+        sbx.kill.assert_not_awaited()
+    finally:
+        get_sandbox_pool().evict(uid)

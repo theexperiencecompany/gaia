@@ -8,7 +8,10 @@ renders it; discovery docs render args only unless ENABLE_INLINE_TOOL_RETURNS is
 
 import re
 
+from pydantic import JsonValue
+
 from app.agents.tools.execute.schema_notation import (
+    inline_local_refs,
     render_args_budgeted,
     render_compact_type_budgeted,
 )
@@ -18,6 +21,8 @@ from app.utils.general_utils import clip_text
 
 _DESCRIPTION_MAX_CHARS = 120
 _DIRECTIVE_MAX_CHARS = 320
+_RECORD_FIELDS_LINE_MAX_CHARS = 120
+_RECORD_FIELDS_PREFIX = "Record fields: "
 _UNDOCUMENTED_RETURNS = "Return shape: undocumented; inspect first response."
 _TRAILING_SECTION_RE = re.compile(
     r"\n\s*(?:Args|Arguments|Parameters|USAGE|Usage|Returns|RECURRENCE|Notes)\s*:",
@@ -68,11 +73,102 @@ def render_tool_doc(
     return "\n".join(lines)
 
 
+def _object_property_names(node: JsonValue) -> list[str] | None:
+    if not isinstance(node, dict):
+        return None
+    for union_key in ("anyOf", "oneOf"):
+        arms = node.get(union_key)
+        if isinstance(arms, list):
+            for arm in arms:
+                found = _object_property_names(arm)
+                if found:
+                    return found
+    props = node.get("properties")
+    if isinstance(props, dict) and props:
+        return [str(k) for k in props]
+    return None
+
+
+def _extract_from_unions(node: dict[str, JsonValue], *, depth: int) -> list[str] | None:
+    for union_key in ("anyOf", "oneOf"):
+        arms = node.get(union_key)
+        if not isinstance(arms, list):
+            continue
+        for arm in arms:
+            found = _extract_array_record_fields(arm, depth=depth + 1)
+            if found:
+                return found
+    return None
+
+
+def _extract_array_record_fields(node: JsonValue, *, depth: int = 0) -> list[str] | None:
+    """Locate the first array-of-objects item schema and return its field names."""
+    if not isinstance(node, dict) or depth > 4:
+        return None
+    if union_fields := _extract_from_unions(node, depth=depth):
+        return union_fields
+    if node.get("type") == "array":
+        return _object_property_names(node.get("items"))
+    props = node.get("properties")
+    if not isinstance(props, dict):
+        return None
+    for sub in props.values():
+        if isinstance(sub, dict) and sub.get("type") == "array":
+            if found := _object_property_names(sub.get("items")):
+                return found
+    for sub in props.values():
+        if found := _extract_array_record_fields(sub, depth=depth + 1):
+            return found
+    return None
+
+
+def _record_fields_line(schema: dict[str, JsonValue]) -> str | None:
+    """Render one compact Record fields line (<= 120 chars) for record-array return schemas."""
+    resolved = inline_local_refs(schema)
+    names = _extract_array_record_fields(resolved)
+    if not names:
+        return None
+    kept: list[str] = []
+    used = len(_RECORD_FIELDS_PREFIX)
+    truncated = False
+    for name in names:
+        sep = 2 if kept else 0
+        if used + sep + len(name) > _RECORD_FIELDS_LINE_MAX_CHARS:
+            truncated = True
+            break
+        kept.append(name)
+        used += sep + len(name)
+    if not kept:
+        return None
+    line = _RECORD_FIELDS_PREFIX + ", ".join(kept)
+    if truncated:
+        suffix = ", ..."
+        while (
+            kept
+            and len(_RECORD_FIELDS_PREFIX + ", ".join(kept) + suffix)
+            > _RECORD_FIELDS_LINE_MAX_CHARS
+        ):
+            kept.pop()
+        line = (
+            (_RECORD_FIELDS_PREFIX + ", ".join(kept) + suffix)
+            if kept
+            else (
+                _RECORD_FIELDS_PREFIX
+                + names[0][: _RECORD_FIELDS_LINE_MAX_CHARS - len(_RECORD_FIELDS_PREFIX) - 3]
+                + "..."
+            )
+        )
+    return line
+
+
 def _returns_lines(info: ToolContract, budget: int) -> list[str]:
     returns = info.effective_output_schema
     if returns is None:
         return [_UNDOCUMENTED_RETURNS]
     lines = [f"Returns: {render_compact_type_budgeted(returns, budget)}"]
+    record_fields = _record_fields_line(returns)
+    if record_fields is not None:
+        lines.append(record_fields)
     if info.provider_output_schema is None:
         # Never how many: the number moves with every call, and this text sits in cached prefixes.
         lines.append("(shape observed from real calls)")

@@ -11,7 +11,10 @@ the cell sent once more.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
+from contextlib import AsyncExitStack, asynccontextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 import json
 from pathlib import Path
 import re
@@ -106,10 +109,67 @@ def _runners_of(conversation_id: str) -> str:
     return "^" + re.sub(r"([.^$*+?()\[\]{}|\\])", r"\\\1", command)
 
 
+@dataclass
+class _HeldSandboxScope:
+    """Per-operation sandbox lease shared across prepare, start_runner, and cells."""
+
+    user_id: str
+    stack: AsyncExitStack
+    sandbox: AsyncSandbox | None = None
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+
+_HELD_SANDBOX: ContextVar[_HeldSandboxScope | None] = ContextVar(
+    "browser_held_sandbox", default=None
+)
+
+
+@asynccontextmanager
+async def browser_sandbox_scope(user_id: str) -> AsyncGenerator[None]:
+    """Hold one acquired sandbox across all browser_open steps, acquired lazily on first use.
+
+    Entering does not acquire yet so prepare_sandbox still overlaps open_browser inside
+    asyncio.gather; once acquired, start_cell_runner and run_cell reuse the same handle
+    until this scope exits and releases it once.
+    """
+    async with AsyncExitStack() as stack:
+        scope = _HeldSandboxScope(user_id=user_id, stack=stack)
+        token = _HELD_SANDBOX.set(scope)
+        try:
+            yield
+        finally:
+            _HELD_SANDBOX.reset(token)
+
+
+@asynccontextmanager
+async def _use_sandbox(
+    user_id: str, sandbox: AsyncSandbox | None = None
+) -> AsyncGenerator[AsyncSandbox]:
+    """Yield sandbox if given, the active scope handle if held, else acquire one for this call."""
+    if sandbox is not None:
+        yield sandbox
+        return
+    scope = _HELD_SANDBOX.get()
+    if scope is not None and scope.user_id == user_id:
+        async with scope.lock:
+            if scope.sandbox is None:
+                acquired = await scope.stack.enter_async_context(acquire_sandbox(user_id))
+                scope.sandbox = _e2b(acquired)
+            held = scope.sandbox
+        yield held
+        return
+    async with acquire_sandbox(user_id) as sbx:
+        yield _e2b(sbx)
+
+
 async def _install(sbx: AsyncSandbox) -> None:
     """Write the API's runner files and install the pinned browser-use unless the sandbox has it."""
-    for source in RUNNER_SOURCES:
-        await sbx.files.write(str(SANDBOX_BROWSER_RUNNER_DIR / source.name), source.read_text())
+    await asyncio.gather(
+        *(
+            sbx.files.write(str(SANDBOX_BROWSER_RUNNER_DIR / source.name), source.read_text())
+            for source in RUNNER_SOURCES
+        )
+    )
     await sbx.commands.run(
         SANDBOX_BROWSER_INSTALL_COMMAND, timeout=SANDBOX_BROWSER_INSTALL_TIMEOUT_SECONDS
     )
@@ -221,31 +281,42 @@ def navigation_cell(url: str) -> str:
     return f"goto_url({json.dumps(url)})\n_ = wait_for_load()"
 
 
-async def prepare_sandbox(user_id: str) -> None:
+async def prepare_sandbox(user_id: str, *, sandbox: AsyncSandbox | None = None) -> None:
     """Wake the user's sandbox and install the runner, while the host opens the browser."""
-    async with acquire_sandbox(user_id) as sbx:
-        await _install(_e2b(sbx))
+    async with _use_sandbox(user_id, sandbox) as sbx:
+        await _install(sbx)
 
 
-async def start_cell_runner(user_id: str, conversation_id: str, host: BrowserHostSession) -> None:
+async def start_cell_runner(
+    user_id: str,
+    conversation_id: str,
+    host: BrowserHostSession,
+    *,
+    sandbox: AsyncSandbox | None = None,
+) -> None:
     """Start the conversation's runner on host's session, so its first cell finds it serving."""
-    async with acquire_sandbox(user_id) as sbx:
-        await _start_runner(_e2b(sbx), conversation_id, host)
+    async with _use_sandbox(user_id, sandbox) as sbx:
+        await _start_runner(sbx, conversation_id, host)
 
 
 async def run_cell(
-    user_id: str, conversation_id: str, host: BrowserHostSession, code: str, answer: Answerer
+    user_id: str,
+    conversation_id: str,
+    host: BrowserHostSession,
+    code: str,
+    answer: Answerer,
+    *,
+    sandbox: AsyncSandbox | None = None,
 ) -> CellResult:
     """Run code as one browser-use cell on host's session, answering its questions through answer."""
     started = time.monotonic()
-    async with acquire_sandbox(user_id) as sbx:
-        sandbox = _e2b(sbx)
-        line: RunnerOutput = await _cell(sandbox, host.session_id, code, answer)
+    async with _use_sandbox(user_id, sandbox) as sbx:
+        line: RunnerOutput = await _cell(sbx, host.session_id, code, answer)
         restarted = "down" in line
         if restarted:
-            await _install(sandbox)
-            await _start_runner(sandbox, conversation_id, host)
-            line = await _cell(sandbox, host.session_id, code, answer)
+            await _install(sbx)
+            await _start_runner(sbx, conversation_id, host)
+            line = await _cell(sbx, host.session_id, code, answer)
         if "result" not in line:
             raise BrowserUnavailableError("The browser runner in the sandbox did not answer.")
         result = CellResult.model_validate(line["result"])

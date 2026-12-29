@@ -15,6 +15,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from e2b import TimeoutException
+import httpx
 from langchain_core.runnables import RunnableConfig
 import pytest
 from tests.helpers import (
@@ -582,8 +583,22 @@ class TestBashFailures:
         ):
             out = await bash.ainvoke({"command": "echo hi"}, config=SESSION_CONFIG)
         run_id = emit.call_args_list[0].args[0]["bash_data"]["id"]
-        assert out == "Error executing command: boom"
-        assert emit.call_args_list[-1] == _error_event(run_id, "boom", "conv1")
+        assert out == "Error executing command: RuntimeError: boom"
+        assert emit.call_args_list[-1] == _error_event(run_id, "RuntimeError: boom", "conv1")
+
+    async def test_a_crashed_command_with_empty_message_reports_its_exception_type(self) -> None:
+        # httpx.ReadTimeout("") has an empty str(e); without falling back to the
+        # class name, the model received the useless string "Error executing command: ".
+        sbx = fake_sandbox()
+        sbx.commands.run = AsyncMock(side_effect=httpx.ReadTimeout(""))
+        with (
+            patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)),
+            patch(f"{MODULE}.safe_emit") as emit,
+        ):
+            out = await bash.ainvoke({"command": "echo hi"}, config=SESSION_CONFIG)
+        run_id = emit.call_args_list[0].args[0]["bash_data"]["id"]
+        assert out == "Error executing command: ReadTimeout"
+        assert emit.call_args_list[-1] == _error_event(run_id, "ReadTimeout", "conv1")
 
     async def test_a_background_launch_with_no_pid_or_stderr_is_reported(self) -> None:
         sbx = fake_sandbox()

@@ -271,3 +271,49 @@ class TestOversizedArgsKeepTheirContract:
         assert "IMPORTANT WORKFLOW:" in doc
         assert "GMAIL_CREATE_EMAIL_DRAFT" in doc
         assert "GMAIL_SEND_DRAFT" in doc
+
+    async def test_record_array_return_schema_appends_compact_record_fields_line(self) -> None:
+        output: dict[str, JsonValue] = {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "object",
+                    "properties": {
+                        "pull_requests": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "number": {"type": "integer"},
+                                    "title": {"type": "string"},
+                                    "state": {"type": "string"},
+                                    "author": {"type": "string"},
+                                },
+                            },
+                        }
+                    },
+                }
+            },
+        }
+        doc = await _doc(_tool(name="GITHUB_LIST_PULL_REQUESTS", output=output))
+        assert "Record fields: number, title, state, author" in doc
+
+    async def test_wide_record_array_caps_record_fields_line_at_120_chars(self) -> None:
+        props: dict[str, JsonValue] = {
+            f"very_long_field_name_{i}": {"type": "string"} for i in range(25)
+        }
+        observed = _observed(
+            {
+                "type": "object",
+                "properties": {
+                    "items": {"type": "array", "items": {"type": "object", "properties": props}}
+                },
+            },
+            5,
+        )
+        doc = await _doc(_tool(), observed=observed)
+        field_lines = [ln for ln in doc.splitlines() if ln.startswith("Record fields: ")]
+        assert len(field_lines) == 1
+        assert len(field_lines[0]) <= 120
+        assert field_lines[0].endswith(", ...")
+        assert doc.endswith("(shape observed from real calls)")

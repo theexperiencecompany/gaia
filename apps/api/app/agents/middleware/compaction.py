@@ -43,10 +43,16 @@ from app.agents.llm.multimodal import (
     extract_text_content,
     has_media_blocks,
 )
+from app.agents.tools.execute.response_shaper import (
+    SlimResult,
+    slim_records_for_preview,
+    slim_structured_payload,
+)
 from app.agents.tools.execute.unwrap import unwrap_execute_call
 from app.agents.workspace.offload import (
     OffloadInfo,
     extract_offload_records,
+    locate_record_list,
     mark_offload,
     read_offload,
     sniff_offload_fmt,
@@ -451,23 +457,30 @@ def _stub_spill_message(
 
 
 def _inline_preview_unspilled_message(output: _CompactionTarget) -> ToolMessage:
-    """Return a bounded head+tail inline preview when workspace spill is unavailable."""
-    tail_chars = min(2_000, COMPACTION_INLINE_HEAD_CHARS // 4)
-    head_chars = COMPACTION_INLINE_HEAD_CHARS - tail_chars
-    if len(output.content_str) <= head_chars + tail_chars:
+    """Return a bounded inline preview when workspace spill is unavailable."""
+    if _is_structured_json_payload(output.content_str):
+        preview = _inline_preview_body(output.content_str, COMPACTION_INLINE_HEAD_CHARS)
         body = (
             f"[{output.tool_name} preview: {output.reason}; "
-            f"{len(output.content_str)} chars total]\n{output.content_str}"
+            f"{len(output.content_str)} chars total]\n{preview}"
         )
     else:
-        head = output.content_str[:head_chars]
-        tail = output.content_str[-tail_chars:]
-        omitted = len(output.content_str) - head_chars - tail_chars
-        body = (
-            f"[{output.tool_name} preview: {output.reason}; "
-            f"{len(output.content_str)} chars total, {omitted} middle chars omitted]\n"
-            f"{head}\n\n... [{omitted} chars omitted] ...\n\n{tail}"
-        )
+        tail_chars = min(2_000, COMPACTION_INLINE_HEAD_CHARS // 4)
+        head_chars = COMPACTION_INLINE_HEAD_CHARS - tail_chars
+        if len(output.content_str) <= head_chars + tail_chars:
+            body = (
+                f"[{output.tool_name} preview: {output.reason}; "
+                f"{len(output.content_str)} chars total]\n{output.content_str}"
+            )
+        else:
+            head = output.content_str[:head_chars]
+            tail = output.content_str[-tail_chars:]
+            omitted = len(output.content_str) - head_chars - tail_chars
+            body = (
+                f"[{output.tool_name} preview: {output.reason}; "
+                f"{len(output.content_str)} chars total, {omitted} middle chars omitted]\n"
+                f"{head}\n\n... [{omitted} chars omitted] ...\n\n{tail}"
+            )
     log.info(
         f"{LogTag.AGENT} Compacted tool output with unspilled inline preview",
         tool_name=output.tool_name,
@@ -486,6 +499,65 @@ def _inline_preview_unspilled_message(output: _CompactionTarget) -> ToolMessage:
             "compaction_reason": output.reason,
             "compaction_strategy": "inline_preview_truncated",
         },
+    )
+
+
+def _slimmed_inline_message(
+    output: _CompactionTarget,
+    *,
+    slimmed: SlimResult,
+    spilled: tuple[OffloadFmt, str] | None,
+) -> ToolMessage:
+    """Return all structurally slimmed records inline, with an optional raw spill pointer."""
+    note = (
+        "plumbing dropped & long prose excerpted"
+        if slimmed.prose_excerpted
+        else "plumbing/null fields dropped"
+    )
+    body = slimmed.rendered
+    additional: dict[str, object] = {
+        **output.existing_additional_kwargs,
+        "original_length": len(output.content_str),
+        "compacted": True,
+        "compaction_reason": output.reason,
+        "compaction_strategy": "slimmed_inline",
+        "prose_excerpted": slimmed.prose_excerpted,
+    }
+    if spilled is not None:
+        fmt, sandbox_path = spilled
+        size_kb = len(output.content_str) / 1024
+        body = (
+            f"{body}\n\n"
+            f"[{output.tool_name}: all {slimmed.record_count} records inline ({note}; "
+            f"{size_kb:.1f} KB raw -> {slimmed.slimmed_chars / 1024:.1f} KB). "
+            f"Full raw output saved at: {sandbox_path} — use query_json/grep for untouched fields.]"
+        )
+        additional["workspace_path"] = sandbox_path
+        additional["compaction_strategy"] = "slimmed_inline_workspace_spill"
+        additional = mark_offload(
+            additional,
+            _offload_kwargs(
+                sandbox_path=sandbox_path,
+                fmt=fmt,
+                content_str=output.content_str,
+                tool_name=output.tool_name,
+            ),
+        )
+    log.info(
+        f"{LogTag.AGENT} Structurally slimmed tool output inline",
+        tool_name=output.tool_name,
+        raw_chars=slimmed.raw_chars,
+        slimmed_chars=slimmed.slimmed_chars,
+        record_count=slimmed.record_count,
+        prose_excerpted=slimmed.prose_excerpted,
+        workspace_spill=bool(spilled),
+    )
+    return ToolMessage(
+        content=body,
+        tool_call_id=output.tool_call_id,
+        name=output.tool_name,
+        status=output.status,
+        additional_kwargs=additional,
     )
 
 
@@ -652,18 +724,19 @@ async def _spill_if_possible(
 def _inline_preview_body(content_str: str, budget: int) -> str:
     """Return a deterministic preview of content_str within budget chars.
 
-    For structured record lists (raw JSON array or enveloped records), keeps
-    complete leading records until the budget fills. For prose/dicts, keeps
-    an 85/15 head+tail slice so both opening context and trailing totals/errors
-    survive.
+    For structured record lists (raw JSON array or enveloped records), slims
+    plumbing/prose so many records fit cleanly within budget. For prose/dicts,
+    keeps an 85/15 head+tail slice so opening context and trailing totals survive.
     """
-    extracted = extract_offload_records(content_str)
+    located = locate_record_list(content_str, allow_empty=False)
     records: list[object] | None = None
     meta_line = ""
-    if extracted is not None:
-        records = list(extracted.records)
-        if extracted.metadata:
-            meta_line = f"[Envelope fields: {json.dumps(extracted.metadata, default=str)[:400]}]\n"
+    prose_excerpted = False
+    if located is not None:
+        slimmed, prose_excerpted = slim_records_for_preview(located.records, budget=budget)
+        records = list(slimmed)
+        if located.metadata:
+            meta_line = f"[Envelope fields: {json.dumps(located.metadata, default=str)[:400]}]\n"
     else:
         try:
             parsed = json.loads(content_str)
@@ -688,8 +761,11 @@ def _inline_preview_body(content_str: str, budget: int) -> str:
         note = (
             f"\n[... {omitted} more records omitted; mine full file below ...]" if omitted else ""
         )
+        excerpt_note = " (prose excerpted)" if prose_excerpted else ""
         return (
-            f"{meta_line}Showing {len(kept)} of {len(records)} records:\n" + "\n".join(kept) + note
+            f"{meta_line}Showing {len(kept)} of {len(records)} records{excerpt_note}:\n"
+            + "\n".join(kept)
+            + note
         )
 
     head_budget = int(budget * 0.85)
@@ -815,6 +891,15 @@ async def compact_tool_output(
         status=output.status,
         existing_additional_kwargs=output.existing_additional_kwargs or {},
     )
+
+    if (
+        not policy.always_persist
+        and policy.max_records is None
+        and context_usage < policy.compaction_threshold
+    ):
+        slimmed = slim_structured_payload(content_str, max_chars=policy.max_output_chars)
+        if slimmed is not None and slimmed.slimmed_chars <= policy.max_output_chars:
+            return _slimmed_inline_message(target, slimmed=slimmed, spilled=spilled)
 
     # Outputs under the LLM-digest threshold — or structured JSON/JSONL records
     # (whether spilled to disk or previewed inline when JuiceFS is unavailable) —

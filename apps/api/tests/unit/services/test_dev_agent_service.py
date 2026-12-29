@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
 
+from langchain_core.messages import AIMessage, ToolMessage
 import pytest
 
 from app.agents.core.subagents.subagent_runner import SubagentOutcome
@@ -19,12 +20,13 @@ from app.config.settings import settings
 from app.constants.llm import DEV_MODEL_OPTIONS
 from app.helpers.agent_helpers import AgentIdentity, AgentLane, AgentTurn
 from app.models.user_models import OnboardingPreferences, OnboardingSubdocument
-from app.schemas.dev_schemas import DevAgentRunResponse
+from app.schemas.dev_schemas import DevAgentRunResponse, DevRunUsage, DevToolCall
 from app.services.dev_agent_service import (
     _dev_base_configurable,
     run_executor_direct,
 )
 from app.utils.errors import AppError
+from shared.py.wide_events import ModelContext, log
 
 MODULE = "app.services.dev_agent_service"
 
@@ -239,3 +241,83 @@ class TestRunExecutorDirect:
             await run_executor_direct("dev@gaia.local", "do it", "conv-1")
 
         assert excinfo.value.why == "prepare_executor_execution returned no context"
+
+    async def test_it_reports_real_usage_delta_and_tool_call_trace(self) -> None:
+        log.reset()
+        log.set(
+            model=ModelContext(
+                input_tokens=1_000,
+                cached_tokens=400,
+                output_tokens=100,
+                reasoning_tokens=20,
+                cost_usd=0.001,
+            )
+        )
+        ctx = SimpleNamespace(agent_name="executor_agent", configurable={"thread_id": "exec-t"})
+        run_messages = (
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "web_search_tool",
+                        "args": {"query_text": "metropolitan line opening year"},
+                        "id": "tc-1",
+                    },
+                    {
+                        "name": "fetch_webpages",
+                        "args": {"urls": ["https://example.com/" + "x" * 250]},
+                        "id": "tc-2",
+                    },
+                ],
+            ),
+            ToolMessage(content="1863", tool_call_id="tc-1", name="web_search_tool"),
+            ToolMessage(
+                content="Error: timeout",
+                tool_call_id="tc-2",
+                name="fetch_webpages",
+                status="error",
+            ),
+        )
+        outcome = SubagentOutcome("FINAL ANSWER: 1863", run_messages=run_messages, turns=3)
+
+        async def _fake_execute(_ctx: object) -> SubagentOutcome:
+            log.set(
+                model=ModelContext(
+                    input_tokens=16_500,
+                    cached_tokens=11_400,
+                    output_tokens=620,
+                    reasoning_tokens=140,
+                    cost_usd=0.0095,
+                )
+            )
+            return outcome
+
+        with (
+            patch(f"{MODULE}.require_dev_user", AsyncMock(return_value=_dev_user_doc())),
+            patch(
+                f"{MODULE}.build_agent_config",
+                AsyncMock(return_value={"configurable": PARENT_CONFIGURABLE}),
+            ),
+            patch(f"{MODULE}.prepare_executor_execution", AsyncMock(return_value=(ctx, None))),
+            patch(f"{MODULE}.execute_subagent_stream", side_effect=_fake_execute),
+        ):
+            response = await run_executor_direct("dev@gaia.local", "do it", "conv-1")
+
+        assert response.usage == DevRunUsage(
+            input_tokens=15_500,
+            cached_tokens=11_000,
+            output_tokens=520,
+            reasoning_tokens=120,
+            cost_usd=0.0085,
+            llm_calls=3,
+        )
+        assert len(response.tool_calls) == 2
+        assert response.tool_calls[0] == DevToolCall(
+            name="web_search_tool",
+            args_preview='{"query_text":"metropolitan line opening year"}',
+            failed=False,
+        )
+        assert response.tool_calls[1].name == "fetch_webpages"
+        assert response.tool_calls[1].failed is True
+        assert response.tool_calls[1].args_preview.endswith("...")
+        assert len(response.tool_calls[1].args_preview) == 203

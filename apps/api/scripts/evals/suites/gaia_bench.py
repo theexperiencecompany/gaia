@@ -43,8 +43,9 @@ skipped
     records any run with error set as failed). load_cases prints the
     full denominator: total, runnable, and skipped counts per reason.
 
-The dev endpoint exposes no tool-call trace and no token usage, so
-tool_calls is [] and token counts are estimates recorded in raw.
+The dev endpoint returns real token usage, USD cost, LLM call count, and
+executed tool calls; when an older endpoint omits usage, the transport falls
+back to character-based estimates marked estimated=True in raw.
 """
 
 from __future__ import annotations
@@ -95,8 +96,15 @@ METADATA_CACHE = DATA_DIR / "metadata.parquet"
 DEV_API_BASE = os.environ.get("EVALS_DEV_API_BASE", "http://localhost:9460")
 
 CONTRACT_LINE = (
-    'Solve the task. Finish your reply with exactly "FINAL ANSWER: ..." '
-    "where ... is a number or as few words as possible."
+    'Solve the task. Finish your reply with exactly "FINAL ANSWER: [YOUR FINAL ANSWER]" '
+    "as plain text only (no markdown bold, backticks, quotes, or trailing period). "
+    "YOUR FINAL ANSWER should be a number OR as few words as possible OR a comma separated "
+    "list of numbers and/or strings. "
+    "If you are asked for a number, write the bare number only — no commas and no units "
+    "(such as $, %, or 'cups') unless the question explicitly asks for them. "
+    "If you are asked for a string, use as few words as possible — no articles (a/an/the), "
+    "no abbreviations, and write digits in plain text unless specified otherwise. "
+    "If you are asked for a comma separated list, apply the number and string rules to each element."
 )
 FINAL_ANSWER_RE = re.compile(r"\bfinal\s*answer\s*:\s*", re.IGNORECASE)
 TASK_FIELD_MAX = 20_000
@@ -228,13 +236,41 @@ def question_scorer(model_answer: str | None, ground_truth: str) -> bool:
 # ---------------------------------------------------------------------------
 
 
+_MARKDOWN_FENCES: tuple[str, ...] = ("```", "***", "**", "__", "`", "*", "_")
+
+
+def _strip_markdown_wrappers(answer: str) -> str:
+    """Strip matching outer markdown emphasis or code fences around an extracted answer."""
+    cleaned = answer.strip()
+    while cleaned:
+        unwrapped = cleaned
+        for fence in _MARKDOWN_FENCES:
+            if (
+                len(cleaned) > 2 * len(fence)
+                and cleaned.startswith(fence)
+                and cleaned.endswith(fence)
+            ):
+                unwrapped = cleaned[len(fence) : -len(fence)].strip()
+                break
+        if unwrapped == cleaned:
+            break
+        cleaned = unwrapped
+    return cleaned
+
+
 def extract_final_answer(text: str) -> str:
     """Everything after the LAST \"FINAL ANSWER:\" marker, else the last line."""
     matches = list(FINAL_ANSWER_RE.finditer(text))
     if matches:
-        return text[matches[-1].end() :].strip()
+        raw = text[matches[-1].end() :].strip()
+        prefix = text[: matches[-1].start()].rstrip()
+        for fence in _MARKDOWN_FENCES:
+            if prefix.endswith(fence) and raw.endswith(fence):
+                raw = raw[: -len(fence)].strip()
+                break
+        return _strip_markdown_wrappers(raw)
     lines = [line.strip() for line in text.strip().splitlines() if line.strip()]
-    return lines[-1] if lines else ""
+    return _strip_markdown_wrappers(lines[-1]) if lines else ""
 
 
 # ---------------------------------------------------------------------------
@@ -684,7 +720,7 @@ class DevExecutorTransport:
         tracker: EvalCostTracker,
         provider: ProviderConfig,
     ) -> CaseRun:
-        del cfg, tracker, provider
+        del cfg
         skip_reason = case.expected.get("skip_reason")
         if skip_reason:
             return CaseRun(
@@ -708,7 +744,7 @@ class DevExecutorTransport:
             )
         task = f"{CONTRACT_LINE}\n\n{case.prompt}"
         timeout = httpx.Timeout(600.0, connect=30.0)
-        attachment_record: dict[str, Any] = {"kind": "attachment", "delivery": "none"}
+        attachment_record: dict[str, object] = {"kind": "attachment", "delivery": "none"}
         async with httpx.AsyncClient(timeout=timeout) as client:
             await self._mint_user(client, email)
             if attachment is not None:
@@ -720,35 +756,69 @@ class DevExecutorTransport:
         if not text:
             return CaseRun(case_id=case.id, error="executor returned an empty message")
         final_answer = extract_final_answer(text)
-        tokens_in = estimate_tokens(task)
-        tokens_out = estimate_tokens(text)
+        tool_calls = self._extract_tool_calls(payload)
+        usage = self._extract_usage(payload)
+        raw_records: list[dict[str, Any]] = []
+        end_state: dict[str, object] = {"final_answer": final_answer}
+        if usage is not None:
+            tokens_in = int(usage["input_tokens"])
+            tokens_out = int(usage["output_tokens"])
+            tracker.add_manual(provider.name, tokens_in, tokens_out)
+            wire_summary: dict[str, object] = {
+                "calls": int(usage["llm_calls"]),
+                "failed": 0,
+                "input": tokens_in,
+                "cached": int(usage["cached_tokens"]),
+                "written": 0,
+                "output": tokens_out,
+                "reasoning": int(usage["reasoning_tokens"]),
+                "usd": float(usage["cost_usd"]),
+                "unpriced": [],
+                "each": [],
+            }
+            end_state["usage"] = usage
+            end_state["wire"] = wire_summary
+            raw_records.append(
+                {
+                    "kind": "usage",
+                    "estimated": False,
+                    **usage,
+                }
+            )
+            raw_records.append({"kind": "wire", **wire_summary})
+        else:
+            tokens_in = estimate_tokens(task)
+            tokens_out = estimate_tokens(text)
+            raw_records.append(
+                {
+                    "kind": "usage",
+                    "estimated": True,
+                    "input_tokens": tokens_in,
+                    "output_tokens": tokens_out,
+                    "note": "dev endpoint returned no usage; estimated via core.cost.estimate_tokens",
+                }
+            )
+        raw_records.append(
+            {
+                "kind": "dev_executor",
+                "agent": payload.get("agent"),
+                "conversation_id": payload.get("conversation_id"),
+                "thread_id": payload.get("thread_id"),
+            }
+        )
+        raw_records.append(attachment_record)
         return CaseRun(
             case_id=case.id,
             messages=[
                 {"role": "user", "content": task},
                 {"role": "assistant", "content": text},
             ],
-            tool_calls=[],
-            end_state={"final_answer": final_answer},
+            tool_calls=tool_calls,
+            end_state=end_state,
             text=text,
             tokens_in=tokens_in,
             tokens_out=tokens_out,
-            raw=[
-                {
-                    "kind": "usage",
-                    "estimated": True,
-                    "input_tokens": tokens_in,
-                    "output_tokens": tokens_out,
-                    "note": "dev endpoint exposes no token usage; estimated via core.cost.estimate_tokens",
-                },
-                {
-                    "kind": "dev_executor",
-                    "agent": payload.get("agent"),
-                    "conversation_id": payload.get("conversation_id"),
-                    "thread_id": payload.get("thread_id"),
-                },
-                attachment_record,
-            ],
+            raw=raw_records,
         )
 
     async def _mint_user(self, client: httpx.AsyncClient, email: str) -> None:
@@ -765,7 +835,7 @@ class DevExecutorTransport:
         email: str,
         conversation_id: str,
         attachment: AttachmentSpec,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Ingest the case's file through the product's upload service.
 
         Raises on anything but a 201: an attachment that silently failed to
@@ -832,6 +902,57 @@ class DevExecutorTransport:
                 if isinstance(value, str):
                     return value
         return ""
+
+    @staticmethod
+    def _extract_usage(payload: dict[str, object]) -> dict[str, int | float] | None:
+        raw = payload.get("usage")
+        if not isinstance(raw, dict):
+            return None
+        input_tokens = _as_int(raw.get("input_tokens"))
+        cached_tokens = _as_int(raw.get("cached_tokens"))
+        output_tokens = _as_int(raw.get("output_tokens"))
+        reasoning_tokens = _as_int(raw.get("reasoning_tokens"))
+        llm_calls = _as_int(raw.get("llm_calls"))
+        raw_cost = raw.get("cost_usd")
+        cost_usd = (
+            float(raw_cost)
+            if isinstance(raw_cost, int | float) and not isinstance(raw_cost, bool)
+            else 0.0
+        )
+        if not (input_tokens or output_tokens or llm_calls or cost_usd > 0.0):
+            return None
+        return {
+            "input_tokens": max(0, input_tokens),
+            "cached_tokens": max(0, cached_tokens),
+            "output_tokens": max(0, output_tokens),
+            "reasoning_tokens": max(0, reasoning_tokens),
+            "cost_usd": round(max(0.0, cost_usd), 6),
+            "llm_calls": max(0, llm_calls),
+        }
+
+    @staticmethod
+    def _extract_tool_calls(payload: dict[str, object]) -> list[dict[str, object]]:
+        raw = payload.get("tool_calls")
+        if not isinstance(raw, list):
+            return []
+        calls: list[dict[str, object]] = []
+        for entry in raw:
+            if not isinstance(entry, dict):
+                continue
+            name = entry.get("name")
+            if not isinstance(name, str) or not name:
+                continue
+            args_preview = entry.get("args_preview")
+            preview = args_preview if isinstance(args_preview, str) else ""
+            calls.append(
+                {
+                    "name": name,
+                    "args": preview,
+                    "args_preview": preview,
+                    "failed": bool(entry.get("failed", False)),
+                }
+            )
+        return calls
 
 
 # ---------------------------------------------------------------------------
@@ -959,6 +1080,13 @@ def _run_self_test() -> int:
             "7",
         ),
         ("extract: no marker -> last line", extract_final_answer("Line one\nLine two"), "Line two"),
+        ("extract: bold wrapper", extract_final_answer("FINAL ANSWER: **1863**"), "1863"),
+        ("extract: backtick wrapper", extract_final_answer("FINAL ANSWER: `1863`"), "1863"),
+        (
+            "extract: whole-line bold marker",
+            extract_final_answer("**FINAL ANSWER: 1863**"),
+            "1863",
+        ),
         ("extract: empty text", extract_final_answer(""), ""),
         # Attachment routing. Every extension must resolve to exactly one
         # delivery: a second route for the same format is a second way to do one

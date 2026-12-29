@@ -766,3 +766,50 @@ class TestBatchReadErrorIsolation:
         assert body["results"][1]["error"] == str(DispatchErrorKind.INVALID_ARGS)
         assert body["results"][2]["ok"] is False
         assert body["results"][2]["error"] == "RuntimeError"
+
+    async def test_batch_read_projects_arbitrary_envelope_list_keys_via_shared_extractor(
+        self,
+    ) -> None:
+        repos_tool = _fake_tool(
+            "GITHUB_LIST_REPOS",
+            json.dumps(
+                {
+                    "data": {
+                        "repositories": [
+                            {"name": "gaia", "stars": 100, "forks_url": "https://api.github.com/f"},
+                            {"name": "cli", "stars": 20, "forks_url": "https://api.github.com/f2"},
+                        ]
+                    },
+                    "meta": {"next_page": 2},
+                }
+            ),
+        )
+        resolved = ResolvedTool(
+            "GITHUB_LIST_REPOS", repos_tool, is_integration=True, declared_effect=ToolEffect.READ
+        )
+        batch = build_batch_read_tool()
+        with (
+            patch(f"{DISPATCH_MOD}.resolve_tool", new=AsyncMock(return_value=resolved)),
+            patch(f"{DISPATCH_MOD}.choose_account", new=AsyncMock(return_value=None)),
+            patch(f"{DISPATCH_MOD}.record_observed_shape", new=AsyncMock()),
+            patch(f"{DISPATCH_MOD}.capture"),
+            patch(f"{POLICY_MOD}.call_policy", new=AsyncMock(return_value="allow")),
+        ):
+            raw = await batch.ainvoke(
+                make_tool_call(
+                    "batch_read",
+                    {
+                        "calls": [
+                            {
+                                "tool_name": "GITHUB_LIST_REPOS",
+                                "fields": ["name", "stars"],
+                                "limit": 1,
+                            }
+                        ]
+                    },
+                ),
+                config=CONFIG,
+            )
+        body = json.loads(raw.content)
+        assert body["ok"] is True
+        assert body["results"][0]["output"] == [{"name": "gaia", "stars": 100}]

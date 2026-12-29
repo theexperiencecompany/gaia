@@ -109,6 +109,25 @@ class DevBriefingRunResponse(BaseModel):
     outcome: BriefingRunOutcome
 
 
+class DevRunUsage(BaseModel):
+    """Token usage, USD cost, and model-call count recorded for a dev agent run."""
+
+    input_tokens: int = 0
+    cached_tokens: int = 0
+    output_tokens: int = 0
+    reasoning_tokens: int = 0
+    cost_usd: float = 0.0
+    llm_calls: int = 0
+
+
+class DevToolCall(BaseModel):
+    """Concise trace of one tool call executed during a dev agent run."""
+
+    name: str
+    args_preview: str = ""
+    failed: bool = False
+
+
 class DevAgentRunResponse(BaseModel):
     """Outcome of a direct agent run."""
 
@@ -125,6 +144,8 @@ class DevAgentRunResponse(BaseModel):
     every 500 as infrastructure would otherwise exclude these from its accuracy
     and quietly flatter the agent.
     """
+    usage: DevRunUsage | None = None
+    tool_calls: list[DevToolCall] = Field(default_factory=list)
 
 
 class PersonaSignInRequest(BaseModel):

@@ -56,6 +56,9 @@ class PooledSandbox:
     # monotonic timestamp of the last sandbox kill-timer refresh (set_timeout)
     timeout_refreshed_at: float = 0.0
     template_id: str | None = None
+    ephemeral_workspace: bool = False
+    # monotonic timestamp of the last confirmed liveness, mount, and canary check
+    last_verified_at: float = 0.0
 
 
 class SandboxPool:

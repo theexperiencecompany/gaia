@@ -112,13 +112,15 @@ async def run_executor(payload: RunDevAgentRequest) -> DevAgentRunResponse:
     result = await run_executor_direct(
         payload.email, payload.task, payload.conversation_id, payload.model
     )
-    log.set(
-        dev={
-            "user_id": result.user_id,
-            "thread_id": result.thread_id,
-            "converged": result.converged,
-        }
-    )
+    dev_meta: dict[str, object] = {
+        "user_id": result.user_id,
+        "thread_id": result.thread_id,
+        "converged": result.converged,
+        "tool_calls_count": len(result.tool_calls),
+    }
+    if result.usage is not None:
+        dev_meta["llm_calls"] = result.usage.llm_calls
+    log.set(dev=dev_meta)
     return result
 
 

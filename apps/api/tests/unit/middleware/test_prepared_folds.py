@@ -625,5 +625,5 @@ def test_workers_prepare_a_keep_ahead_of_the_trigger_and_comms_never_does() -> N
         ),
         "comms_agent": ("comms_agent", None, WORKER_SUMMARY_APPEND_MAX_TOKENS),
     }
-    assert WORKER_FOLD_PREPARE_TOKENS == 88_000
+    assert WORKER_FOLD_PREPARE_TOKENS == 45_000
     assert WORKER_FOLD_PREPARE_TOKENS < WORKER_FOLD_TRIGGER_TOKENS

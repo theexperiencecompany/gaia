@@ -25,6 +25,11 @@ from app.agents.tools.coding.query_json_tool import (
 from app.agents.tools.execute.dispatch import ToolSpace, dispatch_tool
 from app.agents.tools.execute.execute_tool import build_tool_space
 from app.agents.tools.execute.exposure import ASK_GRANT_ENDED
+from app.agents.workspace.offload import (
+    decode_json_payload,
+    locate_record_list,
+    replace_record_list,
+)
 from app.constants.execute import RAN_AS_ACCOUNT_KEY
 from app.constants.log_tags import LogTag
 from app.models.agent_models import AgentConfigurable, agent_configurable
@@ -36,24 +41,6 @@ from shared.py.wide_events import log
 BATCH_READ_TOOL_NAME = "batch_read"
 BATCH_READ_MAX_CALLS = 8
 BATCH_READ_MAX_OUTPUT_CHARS = 24_000
-
-_ENVELOPE_LIST_KEYS: tuple[str, ...] = (
-    "messages",
-    "events",
-    "items",
-    "todos",
-    "issues",
-    "results",
-    "emails",
-    "channels",
-    "records",
-    "files",
-    "notes",
-    "tasks",
-    "pull_requests",
-    "threads",
-    "data",
-)
 
 
 class BatchReadCall(BaseModel):
@@ -97,52 +84,16 @@ class BatchReadCall(BaseModel):
         )
 
 
-def _walk_dot_path(payload: object, path: str) -> object:
-    current: object = payload
-    for segment in path.split("."):
-        if not isinstance(current, dict) or segment not in current:
-            return None
-        current = cast("dict[str, object]", current)[segment]
-    return current
-
-
-def _parse_json_output(output: object) -> object:
-    """Decode JSON-encoded tool outputs (Composio tools often return JSON strings)."""
-    if not isinstance(output, str):
-        return output
-    stripped = output.strip()
-    if not stripped or stripped[0] not in "{[":
-        return output
-    try:
-        return json.loads(stripped)
-    except json.JSONDecodeError:
-        return output
+def _as_json_records(records: Sequence[object]) -> list[JSONRecord]:
+    return [cast("JSONRecord", item) for item in records]
 
 
 def _extract_record_list(output: object, records_path: str | None) -> list[JSONRecord] | None:
-    """Locate a list of dict records from a tool output or explicit dot-path."""
-    parsed = _parse_json_output(output)
-    if records_path is not None:
-        target = _walk_dot_path(parsed, records_path)
-        return _as_records(target)
-    if isinstance(parsed, list):
-        return _as_records(parsed)
-    if isinstance(parsed, dict):
-        for key in _ENVELOPE_LIST_KEYS:
-            value = parsed.get(key)
-            if isinstance(value, list):
-                return _as_records(value)
-            if isinstance(value, dict):
-                nested = _extract_record_list(value, None)
-                if nested is not None:
-                    return nested
-    return None
-
-
-def _as_records(value: object) -> list[JSONRecord] | None:
-    if not isinstance(value, list):
+    """Locate a list of dict records via the shared offload extractor."""
+    located = locate_record_list(output, records_path=records_path, allow_empty=True)
+    if located is None:
         return None
-    return [cast("JSONRecord", item) for item in value if isinstance(item, dict)]
+    return _as_json_records(located.records)
 
 
 def _apply_optional_query(call: BatchReadCall, output: object) -> tuple[object, str | None]:
@@ -195,33 +146,20 @@ def _trim_record_list(
 
 
 def _truncate_item_output(output: object, budget: int) -> tuple[object, dict[str, object]]:
-    """Shrink one batch item's output to fit ``budget`` while keeping valid JSON structure."""
-    parsed = _parse_json_output(output)
-    if isinstance(parsed, list):
-        trimmed = _trim_record_list(parsed, budget)
+    """Shrink one batch item's output to fit budget while keeping valid JSON structure."""
+    parsed = decode_json_payload(output)
+    located = locate_record_list(parsed, allow_empty=False)
+    if located is not None:
+        shell_len = (
+            len(json.dumps(replace_record_list(parsed, located.path, []), default=str)) + 8
+            if located.path
+            else 0
+        )
+        trimmed = _trim_record_list(located.records, max(64, budget - shell_len))
         if trimmed is not None:
             kept, total = trimmed
-            return kept, {"truncated": True, "kept_items": len(kept), "total_items": total}
-    if isinstance(parsed, dict):
-        for key in _ENVELOPE_LIST_KEYS:
-            value = parsed.get(key)
-            if isinstance(value, list):
-                shell = {k: v for k, v in parsed.items() if k != key}
-                shell_len = len(json.dumps(shell, default=str)) + len(key) + 8
-                trimmed = _trim_record_list(value, max(64, budget - shell_len))
-                if trimmed is not None:
-                    kept, total = trimmed
-                    return (
-                        {**shell, key: kept},
-                        {"truncated": True, "kept_items": len(kept), "total_items": total},
-                    )
-            elif key == "data" and isinstance(value, dict):
-                nested_data = cast("dict[str, object]", value)
-                outer_shell = {k: v for k, v in parsed.items() if k != "data"}
-                outer_len = len(json.dumps(outer_shell, default=str)) + 16
-                inner_out, meta = _truncate_item_output(nested_data, max(128, budget - outer_len))
-                if meta.get("kept_items") is not None:
-                    return {**outer_shell, "data": inner_out}, meta
+            rebuilt = replace_record_list(parsed, located.path, kept)
+            return rebuilt, {"truncated": True, "kept_items": len(kept), "total_items": total}
 
     raw = json.dumps(parsed, default=str)
     preview_cap = max(64, budget - 48)

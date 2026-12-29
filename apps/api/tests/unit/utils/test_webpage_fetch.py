@@ -207,6 +207,110 @@ async def test_httpx_fetcher_rejects_binary_media_content_type() -> None:
         await HttpxFetcher().fetch("https://example.com/photo.jpg")
 
 
+def _minimal_pdf_bytes(text: str) -> bytes:
+    """Generate a real single-page text PDF in memory for parser integration checks."""
+    import fitz
+
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_text((72, 72), text)
+    data = bytes(doc.tobytes())
+    doc.close()
+    return data
+
+
+@respx.mock
+async def test_httpx_fetcher_extracts_text_from_direct_pdf_url() -> None:
+    """Direct PDF URLs must extract clean page text instead of feeding binary bytes to html2text."""
+    pdf_bytes = _minimal_pdf_bytes("GAIA benchmark validation paper 1863")
+    respx.get("https://arxiv.org/pdf/2311.12983.pdf").mock(
+        return_value=httpx.Response(
+            200,
+            headers={"content-type": "application/pdf"},
+            content=pdf_bytes,
+        )
+    )
+
+    with patch("app.utils.url_safety._resolve", _resolver({"arxiv.org": "128.84.21.199"})):
+        extracted = await HttpxFetcher().fetch("https://arxiv.org/pdf/2311.12983.pdf")
+
+    assert "GAIA benchmark validation paper 1863" in extracted
+    assert "%PDF-" not in extracted
+
+
+@respx.mock
+async def test_httpx_fetcher_detects_pdf_by_magic_bytes_on_octet_stream() -> None:
+    """PDFs served with application/octet-stream are detected via magic bytes and extracted."""
+    pdf_bytes = _minimal_pdf_bytes("Octet stream PDF body")
+    respx.get("https://files.example.com/report").mock(
+        return_value=httpx.Response(
+            200,
+            headers={"content-type": "application/octet-stream"},
+            content=pdf_bytes,
+        )
+    )
+
+    with patch("app.utils.url_safety._resolve", _resolver({"files.example.com": "93.184.216.34"})):
+        extracted = await HttpxFetcher().fetch("https://files.example.com/report")
+
+    assert "Octet stream PDF body" in extracted
+
+
+@respx.mock
+async def test_httpx_fetcher_rejects_non_pdf_octet_stream() -> None:
+    """Non-PDF application/octet-stream responses still fail loud as binary."""
+    respx.get("https://files.example.com/archive.bin").mock(
+        return_value=httpx.Response(
+            200,
+            headers={"content-type": "application/octet-stream"},
+            content=b"PK\x03\x04" + b"\x00" * 64,
+        )
+    )
+
+    with (
+        patch("app.utils.url_safety._resolve", _resolver({"files.example.com": "93.184.216.34"})),
+        pytest.raises(FetchError, match="binary content-type 'application/octet-stream'"),
+    ):
+        await HttpxFetcher().fetch("https://files.example.com/archive.bin")
+
+
+@respx.mock
+async def test_httpx_fetcher_caps_pdf_responses_at_pdf_limit() -> None:
+    """Direct PDF downloads enforce the dedicated 10 MB PDF size cap."""
+    oversized = b"%PDF-1.4\n" + b"0" * webpage_fetch._MAX_PDF_RESPONSE_BYTES
+    respx.get("https://arxiv.org/pdf/huge.pdf").mock(
+        return_value=httpx.Response(
+            200,
+            headers={"content-type": "application/pdf"},
+            content=oversized,
+        )
+    )
+
+    with (
+        patch("app.utils.url_safety._resolve", _resolver({"arxiv.org": "128.84.21.199"})),
+        pytest.raises(FetchError, match="response exceeded size limit"),
+    ):
+        await HttpxFetcher().fetch("https://arxiv.org/pdf/huge.pdf")
+
+
+@respx.mock
+async def test_httpx_fetcher_fails_loud_on_corrupt_pdf() -> None:
+    """Malformed PDF bytes raise FetchError instead of returning garbage."""
+    respx.get("https://arxiv.org/pdf/broken.pdf").mock(
+        return_value=httpx.Response(
+            200,
+            headers={"content-type": "application/pdf"},
+            content=b"%PDF-1.4\nnot a valid pdf structure",
+        )
+    )
+
+    with (
+        patch("app.utils.url_safety._resolve", _resolver({"arxiv.org": "128.84.21.199"})),
+        pytest.raises(FetchError),
+    ):
+        await HttpxFetcher().fetch("https://arxiv.org/pdf/broken.pdf")
+
+
 @respx.mock
 async def test_httpx_fetcher_blocks_private_first_url() -> None:
     # The entry URL itself resolves to loopback: the fetch must be refused

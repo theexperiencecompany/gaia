@@ -21,6 +21,7 @@ import html2text
 import httpx
 
 from app.constants.cache import WEBPAGE_FETCH_CACHE_TTL
+from app.constants.files import PDF_MIME
 from app.constants.providers import CredentialProviderName
 from app.constants.search import (
     CRAWL4AI_PAGE_TIMEOUT_MS,
@@ -34,6 +35,7 @@ from app.services.providers.provider_credentials_service import (
 from app.utils.configured import configured
 from app.utils.crawl4ai_utils import CrawlBatchParams, batch_fetch_with_crawl4ai
 from app.utils.exceptions import FetchError
+from app.utils.local_document_parser import extract_pdf_pages
 from app.utils.url_safety import assert_public_http_url, checked_transport, open_public_http_url
 from shared.py.wide_events import log
 
@@ -47,6 +49,8 @@ _BROWSER_HEADERS = {
 }
 _HTTPX_TIMEOUT = 15.0
 _MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+_MAX_PDF_RESPONSE_BYTES = 10 * 1024 * 1024
+_PDF_MAGIC = b"%PDF-"
 _FIRECRAWL_BLOCK_MARKERS = ("401", "403", "500", "blocked", "bot", "timeout")
 _NON_CONTENT_TAGS = ["script", "style", "nav", "footer", "aside", "iframe", "noscript", "head"]
 _JS_SHELL_MARKERS = (
@@ -179,8 +183,57 @@ class FirecrawlFetcher(WebpageFetcher):
         raise FetchError("firecrawl returned no markdown", url=url)
 
 
+async def _extract_pdf_markdown(data: bytes, url: str) -> str:
+    """Extract clean page text from raw PDF bytes off the event loop."""
+    try:
+        pages = await asyncio.to_thread(extract_pdf_pages, data)
+    except Exception as e:
+        raise FetchError(f"failed to extract PDF text: {e}", url=url) from e
+    markdown = "\n\n".join(page.strip() for page in pages if page.strip()).strip()
+    if not markdown:
+        raise FetchError("PDF contained no extractable text", url=url)
+    return markdown
+
+
+async def _read_response_bytes(response: httpx.Response, *, url: str) -> tuple[bytes, bool, str]:
+    """Stream response bytes while detecting PDF magic and enforcing content/size limits."""
+    content_type = (response.headers.get("content-type") or "").split(";")[0].strip().lower()
+    if content_type.startswith(("image/", "audio/", "video/")):
+        raise FetchError(
+            f"binary content-type '{content_type}' cannot be decoded as text",
+            url=url,
+        )
+    is_pdf = content_type == PDF_MIME
+    chunks: list[bytes] = []
+    prefix = bytearray()
+    total = 0
+    async for chunk in response.aiter_bytes():
+        if not is_pdf and len(prefix) < len(_PDF_MAGIC):
+            prefix.extend(chunk[: len(_PDF_MAGIC) - len(prefix)])
+            if len(prefix) >= len(_PDF_MAGIC):
+                is_pdf = bytes(prefix).startswith(_PDF_MAGIC)
+                if not is_pdf and content_type == "application/octet-stream":
+                    raise FetchError(
+                        f"binary content-type '{content_type}' cannot be decoded as text",
+                        url=url,
+                    )
+        total += len(chunk)
+        max_bytes = _MAX_PDF_RESPONSE_BYTES if is_pdf else _MAX_RESPONSE_BYTES
+        if total > max_bytes:
+            raise FetchError("response exceeded size limit", url=url)
+        chunks.append(chunk)
+    body = b"".join(chunks)
+    is_pdf = is_pdf or body.startswith(_PDF_MAGIC)
+    if not is_pdf and content_type == "application/octet-stream":
+        raise FetchError(
+            f"binary content-type '{content_type}' cannot be decoded as text",
+            url=url,
+        )
+    return body, bool(is_pdf), cast(str, response.encoding)
+
+
 class HttpxFetcher(WebpageFetcher):
-    """Keyless last-resort fetcher (httpx + BeautifulSoup + html2text)."""
+    """Keyless last-resort fetcher (httpx + BeautifulSoup + html2text + PDF extraction)."""
 
     name = "httpx"
 
@@ -191,7 +244,7 @@ class HttpxFetcher(WebpageFetcher):
 
     @override
     async def fetch(self, url: str) -> str:
-        """Fetch the page over HTTP and convert its main content to markdown."""
+        """Fetch the page over HTTP and convert its main content or PDF text to markdown."""
         async with httpx.AsyncClient(
             transport=checked_transport(),
             timeout=_HTTPX_TIMEOUT,
@@ -203,29 +256,14 @@ class HttpxFetcher(WebpageFetcher):
                     url, lambda hop: client.stream("GET", hop)
                 ) as response:
                     response.raise_for_status()
-                    content_type = (
-                        (response.headers.get("content-type") or "").split(";")[0].strip().lower()
-                    )
-                    if (
-                        content_type.startswith(("image/", "audio/", "video/"))
-                        or content_type == "application/octet-stream"
-                    ):
-                        raise FetchError(
-                            f"binary content-type '{content_type}' cannot be decoded as text",
-                            url=url,
-                        )
-                    chunks: list[bytes] = []
-                    total = 0
-                    async for chunk in response.aiter_bytes():
-                        total += len(chunk)
-                        if total > _MAX_RESPONSE_BYTES:
-                            raise FetchError("response exceeded size limit", url=url)
-                        chunks.append(chunk)
-                    # Typed optional, but httpx falls back to utf-8 itself.
-                    encoding = cast(str, response.encoding)
-                    html = b"".join(chunks).decode(encoding, errors="replace")
+                    body, is_pdf, encoding = await _read_response_bytes(response, url=url)
             except ValueError as e:
                 raise FetchError(str(e), url=url) from e
+
+        if is_pdf:
+            return await _extract_pdf_markdown(body, url)
+
+        html = body.decode(encoding, errors="replace")
 
         soup = BeautifulSoup(html, "lxml")
         has_spa_script = soup.find("script") is not None

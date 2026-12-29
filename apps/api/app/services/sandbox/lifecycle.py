@@ -26,6 +26,7 @@ from enum import StrEnum
 from pathlib import Path
 import time
 from urllib.parse import unquote, urlsplit, urlunsplit
+import weakref
 
 from e2b import AsyncSandbox, CommandExitException, NotFoundException, SandboxState
 
@@ -83,9 +84,12 @@ from app.services.storage import (
     ensure_user_workspace,
     fs_timer,
 )
+from app.services.storage.juicefs import _configured_mount_root, _local_fallback_root
 from shared.py.wide_events import log
 
 CANARY_PATH = "/workspace/.gaia/canary.txt"
+CANARY_IO_TIMEOUT_SECONDS = 10
+WARM_SANDBOX_VERIFY_WINDOW_SECONDS = 15.0
 MOUNT_SCRIPT_PATH = "/etc/gaia/mount.sh"  # template-baked copy (runtime-ship fallback)
 # The API ships its own copy of mount_juicefs.sh at acquire time (see
 # _run_mount_script), so script changes need no template rebuild.
@@ -93,6 +97,7 @@ MOUNT_SCRIPT_FILE = Path(__file__).resolve().parents[3] / "scripts" / "mount_jui
 # Graceful JuiceFS unmount before a hard kill — short, best-effort.
 JFS_UNMOUNT_TIMEOUT_SECONDS = 15
 SANDBOX_CREATION_FEATURE_KEY = "sandbox_creation"
+_EPHEMERAL_HANDLES: weakref.WeakSet[object] = weakref.WeakSet()
 
 
 async def _resolved_e2b_api_key() -> str | None:
@@ -201,14 +206,33 @@ def _split_meta_url(url: str) -> tuple[str, str]:
     return sanitized, password
 
 
-def _mount_env(user_id: str, shard_id: int) -> dict[str, str]:
-    """Build the env block consumed by mount.sh.
+def _host_uses_local_fallback() -> bool:
+    """Return True when the host spills workspaces to local dev disk instead of a FUSE mount."""
+    if _local_fallback_root() is None:
+        return False
+    try:
+        return not _configured_mount_root().is_mount()
+    except OSError:
+        return True
 
-    These are credentials (JuiceFS metadata URL + R2 keys); they MUST NOT reach
-    argv or any unprivileged environ — envd sets them on the root process,
-    unreadable to the no-sudo sandbox user. .strip(): Infisical secrets
-    sometimes carry trailing newlines that break AWS SigV4.
+
+def _mount_env(user_id: str, shard_id: int) -> dict[str, str]:
+    """Build the per-call root env block consumed by mount.sh.
+
+    Credentials stay out of argv and sandbox-wide environ, and are stripped
+    because secret stores can append trailing newlines that break AWS SigV4.
+    Omitted on local dev disk fallback so mount.sh takes its ephemeral fast-path.
     """
+    if _host_uses_local_fallback():
+        return {
+            "USER_ID": user_id,
+            "JFS_META_URL": "",
+            "META_PASSWORD": "",
+            "JFS_R2_KEY": "",
+            "JFS_R2_SECRET": "",
+            "JFS_R2_BUCKET": "",
+            "JFS_R2_ACCOUNT": "",
+        }
     meta_url_with_pw = shard_meta_url(shard_id)
     meta_url, meta_password = _split_meta_url(meta_url_with_pw)
     return {
@@ -369,13 +393,13 @@ async def _set_up_agents_home(user_id: str, sbx: CodingSandbox, *, replaced: boo
         )
 
 
-async def _run_mount_script(sbx: AsyncSandbox, mount_env: dict[str, str]) -> None:
+async def _run_mount_script(sbx: AsyncSandbox, mount_env: dict[str, str]) -> bool:
     """Run the JuiceFS mount script in the sandbox as root.
 
     Ships the API's current mount_juicefs.sh (base64 -> bash -s), not the
     template-baked copy, so script changes need no template rebuild —
-    falls back to the template-baked copy if unreadable. The mount itself is
-    best-effort; this only raises if the script crashed.
+    falls back to the template-baked copy if unreadable. Returns True when
+    JuiceFS mounted durably, False when the script took the ephemeral fallback.
     """
     try:
         script = await asyncio.to_thread(MOUNT_SCRIPT_FILE.read_bytes)
@@ -398,11 +422,14 @@ async def _run_mount_script(sbx: AsyncSandbox, mount_env: dict[str, str]) -> Non
     # If the script took the ephemeral path it logs a `WARN:` to stderr —
     # surface that so we know the sandbox FS isn't durable.
     if "WARN:" in result.stderr:
+        _EPHEMERAL_HANDLES.add(sbx)
         _record(mount_status="ephemeral_fallback")
         log.warning(f"{LogTag.SANDBOX} ephemeral /workspace fallback", stderr=result.stderr.strip())
-    else:
-        _record(mount_status="mounted")
-        log.info(f"{LogTag.SANDBOX} workspace mounted")
+        return False
+    _EPHEMERAL_HANDLES.discard(sbx)
+    _record(mount_status="mounted")
+    log.info(f"{LogTag.SANDBOX} workspace mounted")
+    return True
 
 
 # NOSONAR python:S7483 — `timeout` is the E2B server-side command-stream
@@ -426,20 +453,23 @@ async def _run_silent(sbx: AsyncSandbox, cmd: str, *, timeout: int = 10) -> tupl
     return result.exit_code, result.stdout, result.stderr
 
 
-async def _ensure_mounted(sbx: AsyncSandbox, mount_env: dict[str, str]) -> None:
-    """No-op if /workspace is a HEALTHY mount, else re-run the mount script.
+async def _ensure_mounted(sbx: AsyncSandbox, mount_env: dict[str, str]) -> bool:
+    """No-op if /workspace is a HEALTHY mount or already ephemeral, else re-run the mount script.
 
     A wedged JuiceFS mount can pass mountpoint -q but return EIO on I/O, so
     this probes real I/O (stat, bounded) instead — mount.sh tears down and
     remounts when re-run. mount_env is required since credentials are no
-    longer sandbox-wide (see _mount_env).
+    longer sandbox-wide (see _mount_env). Returns False when ephemeral.
     """
+    if sbx in _EPHEMERAL_HANDLES:
+        return False
     async with fs_timer(FsOps.SBX_ENSURE_MOUNTED):
         exit_code, _, _ = await _run_silent(
             sbx, "mountpoint -q /workspace && timeout 5 stat /workspace", timeout=8
         )
         if exit_code != 0:
-            await _run_mount_script(sbx, mount_env)
+            return await _run_mount_script(sbx, mount_env)
+    return True
 
 
 async def _write_canary(sbx: AsyncSandbox) -> str:
@@ -449,14 +479,20 @@ async def _write_canary(sbx: AsyncSandbox) -> str:
     timestamp as data, not shell argv — no mkdir/echo round-trip.
     """
     ts = _now().isoformat()
-    await sbx.files.write(CANARY_PATH, ts)
+    await asyncio.wait_for(
+        sbx.files.write(CANARY_PATH, ts, request_timeout=CANARY_IO_TIMEOUT_SECONDS),
+        timeout=CANARY_IO_TIMEOUT_SECONDS + 2,
+    )
     return ts
 
 
 async def _read_canary(sbx: AsyncSandbox) -> str | None:
     """Return the canary contents, or None if the file is missing/unreadable."""
     try:
-        content = await sbx.files.read(CANARY_PATH)
+        content = await asyncio.wait_for(
+            sbx.files.read(CANARY_PATH),
+            timeout=CANARY_IO_TIMEOUT_SECONDS,
+        )
     except NotFoundException:
         return None
     except Exception as e:
@@ -608,6 +644,15 @@ async def _seed_user_subtrees(user_id: str) -> None:
         return
 
 
+def _is_recently_verified(entry: PooledSandbox) -> bool:
+    """Return True when this pooled handle passed liveness and canary checks moments ago."""
+    return (
+        entry.last_canary_ts is not None
+        and entry.last_verified_at > 0.0
+        and (time.monotonic() - entry.last_verified_at) < WARM_SANDBOX_VERIFY_WINDOW_SECONDS
+    )
+
+
 async def _reuse_cached_entry(
     user_id: str, mount_env: dict[str, str], template_id: str
 ) -> PooledSandbox | None:
@@ -632,6 +677,10 @@ async def _reuse_cached_entry(
     # wasteful recreate at the health probe below.
     await _cancel_pause_task(entry)
 
+    if _is_recently_verified(entry):
+        await refresh_sandbox_timeout(entry)
+        return entry
+
     # Cheap liveness check first: a stale handle would hang for the full
     # command timeout below. Paused since (a failed renew, another replica):
     # drop the handle, the stored record resumes it. Gone: recreate.
@@ -652,13 +701,17 @@ async def _reuse_cached_entry(
     # multi-tool turn pays no round-trip per call for no benefit).
     await refresh_sandbox_timeout(entry)
 
-    await _ensure_mounted(entry.sandbox, mount_env)
+    if not entry.ephemeral_workspace:
+        mounted = await _ensure_mounted(entry.sandbox, mount_env)
+        if not mounted:
+            entry.ephemeral_workspace = True
     if not await _verify_canary_or_die(user_id, entry):
         _record(cache_evicted="canary_stale")
         log.warning(f"{LogTag.SANDBOX} canary stale user=; recreating sandbox", user_id=user_id)
         await mark_sandbox_dead(user_id)
         return None
 
+    entry.last_verified_at = time.monotonic()
     return entry
 
 
@@ -761,7 +814,13 @@ async def _acquire_or_create(user_id: str, template_id: str) -> PooledSandbox:
         workspace_version=workspace_version,
     )
 
-    canary_ts = await _write_canary(sbx)
+    try:
+        canary_ts = await _write_canary(sbx)
+    except Exception:
+        if source == "create":
+            with contextlib.suppress(Exception):
+                await sbx.kill()
+        raise
 
     await e2b_sandbox_repository.record_acquisition(
         SandboxAcquisition(
@@ -775,13 +834,16 @@ async def _acquire_or_create(user_id: str, template_id: str) -> PooledSandbox:
         )
     )
 
+    now_mono = time.monotonic()
     # create()/connect() just set the kill timer to a full lifetime, so stamp
     # the refresh clock now — the first reuse won't redundantly re-set it.
     entry = PooledSandbox(
         sandbox=sbx,
         last_canary_ts=canary_ts,
-        timeout_refreshed_at=time.monotonic(),
+        timeout_refreshed_at=now_mono,
         template_id=running_template_id,
+        ephemeral_workspace=(sbx in _EPHEMERAL_HANDLES) or _host_uses_local_fallback(),
+        last_verified_at=now_mono,
     )
     pool.put(user_id, entry)
     if source == "create" and is_agent_lab_template(template_id):
@@ -893,7 +955,8 @@ async def _hard_evict(user_id: str, entry: PooledSandbox) -> None:
     await _cancel_pause_task(entry)
     # Let the JuiceFS daemons close their metadata sessions before the kill so
     # dead sessions don't linger and get re-scanned by the volume's GC owner.
-    await _release_juicefs_sessions(entry.sandbox)
+    if not entry.ephemeral_workspace:
+        await _release_juicefs_sessions(entry.sandbox)
     # `kill()` returns False (never raises) if the sandbox is already gone.
     with contextlib.suppress(Exception):
         await entry.sandbox.kill()
@@ -944,7 +1007,11 @@ async def renew_sandbox(user_id: str) -> None:
         doc = await e2b_sandbox_repository.get_for_user(user_id)
         if doc is None:
             raise SandboxAcquisitionError(f"sandbox record for {user_id} vanished during renew")
-        await _ensure_mounted(resumed, _mount_env(user_id, doc.shard_id))
+        if not entry.ephemeral_workspace:
+            mounted = await _ensure_mounted(resumed, _mount_env(user_id, doc.shard_id))
+            if not mounted:
+                entry.ephemeral_workspace = True
+        entry.last_verified_at = time.monotonic()
         await e2b_sandbox_repository.touch_last_used(user_id, timestamp=_now())
         log.info(
             f"{LogTag.SANDBOX} renewed sandbox lifetime", user_id=user_id, sandbox_id=sandbox_id
@@ -1014,6 +1081,8 @@ async def acquire_sandbox(user_id: str) -> AsyncGenerator[CodingSandbox]:
             if sandbox_dead:
                 _record(health_ok=False)
             raise
+        else:
+            entry.last_verified_at = time.monotonic()
         finally:
             entry.refcount -= 1
             if sandbox_dead:  # ty: ignore[redundant-condition-strict]  # ty does not follow the except branch into finally

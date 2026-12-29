@@ -342,3 +342,72 @@ async def test_a_failed_kill_timer_refresh_is_logged_and_retried_on_the_next_cal
             "error_type": "RuntimeError",
         }
     ]
+
+
+async def test_ephemeral_cached_entry_skips_ensure_mounted_on_reuse() -> None:
+    # Regression: _ensure_mounted ran mountpoint -q and re-ran mount_juicefs.sh
+    # on every cached acquire of an ephemeral sandbox (93s hang in dev, ~2s per
+    # call on ephemeral fallback).
+    entry = _healthy_entry()
+    entry.ephemeral_workspace = True
+    ensure = AsyncMock()
+    with (
+        patch.object(lifecycle, "_health_probe", AsyncMock(return_value=True)),
+        patch.object(lifecycle, "_ensure_mounted", ensure),
+        patch.object(lifecycle, "_verify_canary_or_die", AsyncMock(return_value=True)),
+    ):
+        _, result = await _reuse(entry)
+    assert result is entry
+    ensure.assert_not_awaited()
+
+
+async def test_cached_entry_marks_ephemeral_when_ensure_mounted_falls_back() -> None:
+    entry = _healthy_entry()
+    ensure = AsyncMock(return_value=False)
+    with (
+        patch.object(lifecycle, "_health_probe", AsyncMock(return_value=True)),
+        patch.object(lifecycle, "_ensure_mounted", ensure),
+        patch.object(lifecycle, "_verify_canary_or_die", AsyncMock(return_value=True)),
+    ):
+        _, result = await _reuse(entry)
+    assert result is entry
+    assert entry.ephemeral_workspace is True
+    ensure.assert_awaited_once()
+
+
+async def test_recently_verified_cached_entry_skips_redundant_probes() -> None:
+    entry = _healthy_entry()
+    entry.timeout_refreshed_at = time.monotonic()
+    entry.last_verified_at = time.monotonic()
+    probe = AsyncMock(return_value=True)
+    ensure = AsyncMock(return_value=True)
+    verify = AsyncMock(return_value=True)
+    with (
+        patch.object(lifecycle, "_health_probe", probe),
+        patch.object(lifecycle, "_ensure_mounted", ensure),
+        patch.object(lifecycle, "_verify_canary_or_die", verify),
+    ):
+        _, result = await _reuse(entry)
+    assert result is entry
+    probe.assert_not_awaited()
+    ensure.assert_not_awaited()
+    verify.assert_not_awaited()
+
+
+async def test_expired_verification_window_re_runs_probes() -> None:
+    entry = _healthy_entry()
+    entry.timeout_refreshed_at = time.monotonic()
+    entry.last_verified_at = time.monotonic() - (lifecycle.WARM_SANDBOX_VERIFY_WINDOW_SECONDS + 5)
+    probe = AsyncMock(return_value=True)
+    ensure = AsyncMock(return_value=True)
+    verify = AsyncMock(return_value=True)
+    with (
+        patch.object(lifecycle, "_health_probe", probe),
+        patch.object(lifecycle, "_ensure_mounted", ensure),
+        patch.object(lifecycle, "_verify_canary_or_die", verify),
+    ):
+        _, result = await _reuse(entry)
+    assert result is entry
+    probe.assert_awaited_once()
+    ensure.assert_awaited_once()
+    verify.assert_awaited_once()

@@ -442,7 +442,10 @@ async def _execute_invocation(*, run: _BashInvocation, run_todo_id: str | None) 
     except Exception as e:
         # acquire_sandbox already evicted the sandbox if it died; surface it.
         log.error(f"{LogTag.SANDBOX} bash tool failed", error_type=type(e).__name__, exc_info=True)
-        return _emit_bash_error(run.run_id, str(e), f"Error executing command: {e}", run.session_id)
+        detail = f"{type(e).__name__}: {e}" if str(e) else type(e).__name__
+        return _emit_bash_error(
+            run.run_id, detail, f"Error executing command: {detail}", run.session_id
+        )
 
 
 async def _run_bash(

@@ -13,14 +13,16 @@ model's mistake to correct.
 """
 
 import asyncio
-from collections.abc import Container
+from collections.abc import Container, Mapping
 from dataclasses import dataclass
+from datetime import datetime
+import re
 from typing import Any, cast
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 from prometheus_client import Counter
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, JsonValue, ValidationError
 
 from app.agents.tools.execute.account_choice import choose_account, tool_used, with_account
 from app.agents.tools.execute.effect import effect_refusal
@@ -39,7 +41,7 @@ from app.agents.tools.execute.effect_claims import (
 )
 from app.agents.tools.execute.exposure import exposure_refusal, ticket_refusal
 from app.agents.tools.execute.resolver import ResolvedTool, resolve_tool
-from app.agents.tools.execute.schema_notation import render_args_budgeted
+from app.agents.tools.execute.schema_notation import inline_local_refs, render_args_budgeted
 from app.agents.tools.execute.tool_info import args_schema_of
 from app.agents.tools.invalid_arguments import invalid_argument_lines
 from app.agents.tools.invocation import ViaExecute, invoke_tool
@@ -70,9 +72,14 @@ from app.models.workflow_execution_models import envelope_failure
 from app.services.analytics_service import capture
 from app.services.tool_shape_service import record_observed_shape
 from app.utils.prometheus_registry import register_once
+from app.utils.timezone import Timezone
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import ToolExecuteFailed
 from shared.py.wide_events import log, spawn_logged_task
+
+_INT_STR_RE = re.compile(r"^[+-]?\d+$")
+_FLOAT_STR_RE = re.compile(r"^[+-]?(?:\d+\.\d*|\.\d+|\d+)$")
+_NAIVE_ISO_DT_RE = re.compile(r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?$")
 
 # Health metric of the proxy migration: invalid_args/ok is the
 # retries-per-successful-action ratio. Charted in Grafana; labels are the
@@ -344,7 +351,7 @@ async def dispatch_tool(
     refusal = await _refusal(user_id, resolved, space)
     if refusal is not None:
         return _failure(user_id, resolved.name, refusal)
-    validated = _validate_args(resolved.tool, data)
+    validated = _validate_args(resolved.tool, data, config)
     if isinstance(validated, DispatchError):
         log.warning(
             f"{LogTag.TOOL} execute: args failed schema validation", tool_name=resolved.name
@@ -699,20 +706,141 @@ def _invalid_args_error(tool: BaseTool, exc: ValidationError) -> DispatchError:
     )
 
 
-def _validate_args(tool: BaseTool, data: dict[str, object]) -> dict[str, object] | DispatchError:
-    """``data`` coerced through the tool's model-facing schema, or the correction to return.
+def _schema_arms(node: Mapping[str, JsonValue]) -> list[Mapping[str, JsonValue]]:
+    arms: list[Mapping[str, JsonValue]] = [node]
+    for union_key in ("anyOf", "oneOf"):
+        variants = node.get(union_key)
+        if isinstance(variants, list):
+            for variant in variants:
+                if isinstance(variant, dict):
+                    arms.append(variant)
+    return arms
 
-    Provider-side constrained decoding is gone under the proxy — this check is
-    what stands in for it, so it fails loud naming each failing field.
-    tool_call_schema drops the args the runtime injects (InjectedToolArg).
+
+def _allows_null(node: Mapping[str, JsonValue]) -> bool:
+    for arm in _schema_arms(node):
+        type_ = arm.get("type")
+        if type_ == "null" or (isinstance(type_, list) and "null" in type_):
+            return True
+    return False
+
+
+def _allowed_types(node: Mapping[str, JsonValue]) -> set[str]:
+    found: set[str] = set()
+    for arm in _schema_arms(node):
+        type_ = arm.get("type")
+        if isinstance(type_, str) and type_ != "null":
+            found.add(type_)
+        elif isinstance(type_, list):
+            found.update(t for t in type_ if isinstance(t, str) and t != "null")
+    return found
+
+
+def _is_string_array_schema(node: Mapping[str, JsonValue]) -> bool:
+    for arm in _schema_arms(node):
+        type_ = arm.get("type")
+        is_array = type_ == "array" or (isinstance(type_, list) and "array" in type_)
+        if not is_array:
+            continue
+        items = arm.get("items")
+        if isinstance(items, dict) and "string" in _allowed_types(items):
+            return True
+    return False
+
+
+def _has_datetime_format(node: Mapping[str, JsonValue]) -> bool:
+    return any(arm.get("format") == "date-time" for arm in _schema_arms(node))
+
+
+def _coerce_datetime_str(value: str, user_tz: Timezone | None) -> str:
+    if user_tz is None or not _NAIVE_ISO_DT_RE.match(value):
+        return value
+    try:
+        parsed_dt = datetime.fromisoformat(value)
+    except ValueError:
+        return value
+    if parsed_dt.tzinfo is not None:
+        return value
+    return parsed_dt.replace(tzinfo=user_tz.tzinfo).isoformat()
+
+
+def _coerce_scalar_str(value: str, types: set[str]) -> object:
+    stripped = value.strip()
+    if "boolean" in types and stripped.lower() in ("true", "false"):
+        return stripped.lower() == "true"
+    if "integer" in types and _INT_STR_RE.match(stripped):
+        return int(stripped)
+    if "number" in types and _FLOAT_STR_RE.match(stripped):
+        return float(stripped)
+    return value
+
+
+def _coerce_value_for_schema(
+    value: object,
+    prop: Mapping[str, JsonValue],
+    user_tz: Timezone | None,
+) -> object:
+    if not isinstance(value, str):
+        return value
+    if _has_datetime_format(prop):
+        value = _coerce_datetime_str(value, user_tz)
+    types = _allowed_types(prop)
+    if "string" in types:
+        return value
+    if _is_string_array_schema(prop):
+        return [value]
+    return _coerce_scalar_str(value, types)
+
+
+def _coerce_args(
+    json_schema: dict[str, JsonValue],
+    data: dict[str, object],
+    config: RunnableConfig | None,
+) -> dict[str, object]:
+    """Apply safe, lossless schema-guided boundary coercions on a copy of data."""
+    resolved = inline_local_refs(json_schema)
+    raw_props = resolved.get("properties")
+    if not isinstance(raw_props, dict):
+        return dict(data)
+    raw_required = resolved.get("required")
+    required = (
+        {name for name in raw_required if isinstance(name, str)}
+        if isinstance(raw_required, list)
+        else set()
+    )
+    raw_tz = read_agent_configurable(config).user_timezone if config is not None else None
+    user_tz = Timezone.try_parse(raw_tz) if raw_tz else None
+
+    coerced: dict[str, object] = {}
+    for key, value in data.items():
+        prop = raw_props.get(key)
+        if not isinstance(prop, dict):
+            coerced[key] = value
+            continue
+        if value is None and key not in required and not _allows_null(prop):
+            continue
+        coerced[key] = _coerce_value_for_schema(value, prop, user_tz)
+    return coerced
+
+
+def _validate_args(
+    tool: BaseTool,
+    data: dict[str, object],
+    config: RunnableConfig | None = None,
+) -> dict[str, object] | DispatchError:
+    """Validate and safely coerce data against the tool's schema, or return INVALID_ARGS.
+
+    Provider-side constrained decoding is gone under the proxy — this check
+    applies safe lossless boundary coercions first and fails loud on real errors.
     """
     schema = tool.tool_call_schema
     if not (isinstance(schema, type) and issubclass(schema, BaseModel)):
-        # Dict-style JSON schemas (some MCP adapters) have no Pydantic model to
-        # coerce through; the tool's own run performs its validation.
+        if isinstance(schema, dict) and "properties" in schema:
+            return _coerce_args(cast("dict[str, JsonValue]", schema), data, config)
         return data
+    coerced = _coerce_args(args_schema_of(tool), data, config)
     try:
-        model = schema.model_validate(data)
+        model = schema.model_validate(coerced)
     except ValidationError as e:
         return _invalid_args_error(tool, e)
     # exclude_unset so tool-side defaults stay the tool's own — mirrors the

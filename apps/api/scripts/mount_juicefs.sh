@@ -353,6 +353,37 @@ launch_system_subdir() {
 # visible" window out of the sandbox entirely; we never need an unrestricted
 # mount in here.
 
+# Fast TCP reachability probe for single-host metadata URLs (postgres/redis/mysql).
+# Avoids burning the 90s wait_mounted window when the metadata host is unreachable
+# (e.g. private/local DB from cloud E2B), while preserving the 90s wait for slow
+# reachable CockroachDB/Neon Sync2 sessions. Non-TCP schemes pass through.
+meta_host_reachable() {
+    command -v python3 >/dev/null 2>&1 || return 0
+    python3 - <<'PY' >/dev/null 2>&1
+import os, socket, sys
+from urllib.parse import urlsplit
+
+url = os.environ.get("JFS_META_URL", "")
+ports = {"postgres": 5432, "postgresql": 5432, "redis": 6379, "rediss": 6379, "mysql": 3306}
+parts = urlsplit(url)
+scheme = (parts.scheme or "").lower()
+if scheme not in ports or not parts.hostname or "," in parts.hostname:
+    sys.exit(0)
+port = parts.port or ports[scheme]
+try:
+    with socket.create_connection((parts.hostname, port), timeout=5):
+        pass
+except OSError:
+    sys.exit(1)
+PY
+}
+
+if ! meta_host_reachable; then
+    echo "WARN: juicefs metadata host unreachable — falling back to ephemeral /workspace" >&2
+    ensure_workspace_writable
+    exit 0
+fi
+
 # Mount the primary RW /users mount FIRST and ALONE, then the read-only secondaries.
 # NOT concurrent: the primary's RW NewSession does a full xorm Sync2 schema validation
 # over every jfs_* table, which over high-latency CockroachDB (200ms-2.8s/op from an
@@ -369,6 +400,9 @@ launch_user_subdir
 # secondaries below mount in ~3s once started, so the real acquire cost is this
 # primary window, well under MOUNT_SCRIPT_TIMEOUT_SECONDS=120 in lifecycle.py.
 if ! wait_mounted "$JFS_MOUNT" 90; then
+    pkill -f "juicefs mount" 2>/dev/null || true
+    umount -l "$JFS_MOUNT" 2>/dev/null || true
+    fusermount -u -z "$JFS_MOUNT" 2>/dev/null || true
     echo "WARN: juicefs user --subdir mount failed (metadata DB or R2 " \
          "unreachable) — falling back to ephemeral /workspace" >&2
     ensure_workspace_writable
@@ -381,6 +415,9 @@ chown "$SANDBOX_UID:$SANDBOX_GID" "$JFS_MOUNT" 2>/dev/null || true
 chmod 0750 "$JFS_MOUNT" 2>/dev/null || true
 mkdir -p "$WORKSPACE"
 if ! mount --bind "$JFS_MOUNT" "$WORKSPACE"; then
+    pkill -f "juicefs mount" 2>/dev/null || true
+    umount -l "$JFS_MOUNT" 2>/dev/null || true
+    fusermount -u -z "$JFS_MOUNT" 2>/dev/null || true
     echo "WARN: bind-mount $JFS_MOUNT → $WORKSPACE failed — " \
          "falling back to ephemeral /workspace" >&2
     ensure_workspace_writable
@@ -400,6 +437,8 @@ mkdir -p "$WORKSPACE/skills"
 chown "$SANDBOX_UID:$SANDBOX_GID" "$WORKSPACE/skills" 2>/dev/null || true
 if wait_mounted "$JFS_SKILLS_MOUNT" 30 && mount --bind "$JFS_SKILLS_MOUNT" "$WORKSPACE/skills"; then
     mount -o remount,bind,ro "$WORKSPACE/skills" 2>/dev/null || true
+else
+    pkill -f "juicefs mount.*${JFS_SKILLS_MOUNT}$" 2>/dev/null || true
 fi
 
 # Shared-system overlay — best-effort. Backs /workspace/.system with the system
@@ -418,6 +457,8 @@ else
     launch_system_subdir
     if wait_mounted "$JFS_SYSTEM_MOUNT" 30 && mount --bind "$JFS_SYSTEM_MOUNT" "$WORKSPACE/.system"; then
         mount -o remount,bind,ro "$WORKSPACE/.system" 2>/dev/null || true
+    else
+        pkill -f "juicefs mount.*${JFS_SYSTEM_MOUNT}$" 2>/dev/null || true
     fi
 fi
 

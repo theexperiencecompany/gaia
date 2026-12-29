@@ -1903,3 +1903,116 @@ class TestDispatchConfigTimezone:
         with patch("app.memory.user_time.user_repository.get", new=lookup):
             with pytest.raises(ConnectionError, match="mongo down"):
                 await dispatch_config_for(USER_ID)
+
+
+class _CoercionArgs(BaseModel):
+    query: str
+    max_results: int = 25
+    threshold: float = 0.5
+    include_drafts: bool = False
+    labels: list[str] = Field(default_factory=list)
+    start_datetime: str = Field(default="", json_schema_extra={"format": "date-time"})
+    tag_or_id: str | int = ""
+
+
+@pytest.mark.unit
+class TestBoundaryArgumentCoercion:
+    async def test_drops_optional_none_wraps_str_array_and_coerces_scalars_without_mutating_input(
+        self,
+    ) -> None:
+        tool = _tool(name="CALENDAR_SEARCH", schema=_CoercionArgs)
+        raw_input: dict[str, object] = {
+            "query": "standup",
+            "max_results": "40",
+            "threshold": "0.75",
+            "include_drafts": "true",
+            "labels": "inbox",
+            "start_datetime": "2026-07-15T10:30:00",
+            "tag_or_id": "25",
+            "optional_null": None,
+        }
+        # Also include an actual optional schema field passed as None when schema forbids null.
+        raw_input["max_results"] = None
+        snapshot = dict(raw_input)
+        cfg: RunnableConfig = {
+            "configurable": {"user_id": USER_ID, "user_timezone": "Asia/Kolkata"}
+        }
+        with (
+            patch(
+                f"{MODULE}.resolve_tool",
+                new=AsyncMock(return_value=ResolvedTool(tool.name, tool, is_integration=True)),
+            ),
+            patch(f"{MODULE}.capture"),
+            patch(f"{MODULE}.spawn_logged_task"),
+        ):
+            res = await dispatch_tool(
+                user_id=USER_ID,
+                tool_name="CALENDAR_SEARCH",
+                data=raw_input,
+                config=cfg,
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
+            )
+
+        assert res.ok is True
+        assert raw_input == snapshot
+        invoked = tool.ainvoke.await_args.args[0]
+        assert "max_results" not in invoked
+        assert invoked["threshold"] == pytest.approx(0.75)
+        assert invoked["include_drafts"] is True
+        assert invoked["labels"] == ["inbox"]
+        assert invoked["start_datetime"] == "2026-07-15T10:30:00+05:30"
+        assert invoked["tag_or_id"] == "25"
+
+    async def test_int_string_coerces_and_already_offset_datetime_is_preserved(self) -> None:
+        tool = _tool(name="CALENDAR_SEARCH", schema=_CoercionArgs)
+        cfg: RunnableConfig = {
+            "configurable": {"user_id": USER_ID, "user_timezone": "America/New_York"}
+        }
+        with (
+            patch(
+                f"{MODULE}.resolve_tool",
+                new=AsyncMock(return_value=ResolvedTool(tool.name, tool, is_integration=True)),
+            ),
+            patch(f"{MODULE}.capture"),
+            patch(f"{MODULE}.spawn_logged_task"),
+        ):
+            res = await dispatch_tool(
+                user_id=USER_ID,
+                tool_name="CALENDAR_SEARCH",
+                data={
+                    "query": "sync",
+                    "max_results": "15",
+                    "include_drafts": "false",
+                    "start_datetime": "2026-07-15T10:30:00Z",
+                },
+                config=cfg,
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
+            )
+
+        assert res.ok is True
+        invoked = tool.ainvoke.await_args.args[0]
+        assert invoked["max_results"] == 15
+        assert invoked["include_drafts"] is False
+        assert invoked["start_datetime"] == "2026-07-15T10:30:00Z"
+
+    async def test_genuinely_invalid_numeric_string_still_fails_with_invalid_args(self) -> None:
+        tool = _tool(name="CALENDAR_SEARCH", schema=_CoercionArgs)
+        with (
+            patch(
+                f"{MODULE}.resolve_tool",
+                new=AsyncMock(return_value=ResolvedTool(tool.name, tool, is_integration=True)),
+            ),
+            patch(f"{MODULE}.capture"),
+        ):
+            res = await dispatch_tool(
+                user_id=USER_ID,
+                tool_name="CALENDAR_SEARCH",
+                data={"query": "sync", "max_results": "not-a-number"},
+                config=CONFIG,
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
+            )
+
+        assert res.ok is False
+        assert res.error is not None
+        assert res.error.kind is DispatchErrorKind.INVALID_ARGS
+        tool.ainvoke.assert_not_awaited()
