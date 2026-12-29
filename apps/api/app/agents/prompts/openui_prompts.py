@@ -76,7 +76,7 @@ Math in $$...$$; single $ is literal ($8).
 SURFACE POLICY (first match wins):
 1. Native-card tool data: no component ({_suppression_list}). Reports/dashboards/plans/comparisons/memos/docs -> artifacts (call_executor).
 2. Email compose/send: draft flow + compose card, never :::openui or TextDocument.
-3. Casual chat, one-liner, opinion, feelings, short casual list: plain text.
+3. User formatting constraints (no bold, plain text, strict word/sentence caps), casual chat, one-liner, opinion, feelings, short casual list: plain text.
 4. Visual data requires :::openui (plain text wastes UI):
    - Numbers/stats/trend: BarChart, PieChart (or HorizontalBarChart, LineChart, Card via get_openui_spec).
    - Steps: Steps (commands in details).

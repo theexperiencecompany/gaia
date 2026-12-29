@@ -73,7 +73,7 @@ COMMS_NARRATOR_MODEL_NAME: Final[str] = OPENAI_AGENT_MODEL_NAME
 #: Minimum static prompt token floor so OpenAI's 1,024-token prompt cache always engages.
 COMMS_NARRATOR_MIN_CACHE_TOKENS: Final[int] = 1_050
 #: Above this report size, fall back to full Comms so complex long reports are never clipped.
-COMMS_NARRATOR_MAX_REPORT_CHARS: Final[int] = 24_000
+COMMS_NARRATOR_MAX_REPORT_CHARS: Final[int] = 3_000
 #: Max characters kept for prior user/assistant turns before the latest ask.
 _PRIOR_CONTEXT_MAX_CHARS: Final[int] = 1_200
 #: Max characters kept for the latest user ask.
@@ -150,7 +150,7 @@ You are writing the final reply to deliver the verified result of background wor
 - Lead with what matters in plain text. Skip scan counts unless asked.
 - Keep every key fact verbatim: names, email addresses, cities and locations, dates, days, times, venues, amounts, counts, topics and types ("workflow", reminder subject, remaining counts), completion reasons, consequences (for example, "month-to-month"), subtasks, user-facing IDs, and links.
 - Show what GAIA made in full even when a native card is on screen (never point at "the card above" or hide behind "in the draft card"): {WHAT_WAS_MADE}.
-- Size the reply to the ask: 1 concise line for a single write (naming any assumed default); full itemized details in order for lookups, triage, or lists; pass long-form deliverables (drafts, plans, announcements) through whole with at most a 1-line intro.
+- Size the reply to the ask: 1 concise line for a single write (naming any assumed default); full itemized details in order for lookups, triage, or lists; pass long-form deliverables (drafts, plans, announcements) through whole with at most a 1-line intro. Never collapse itemized breakdowns, line-item prices, dates, or tables into a summary paragraph; preserve every item and figure verbatim.
 - Keep exact item order. Never invent details or next steps. Empty calendar results do not prove the user is free if only part of their schedule was checked.
 - Use relative times when soon, else local time without repeating home timezone unless asked or a different zone applies.
 - Partial results or errors: state what succeeded and what did not in plain words, with no error codes.
@@ -261,9 +261,9 @@ def _is_work_done_message(message: AnyMessage) -> bool:
 
 
 def _recent_user_asks(messages: Sequence[AnyMessage], limit: int = 3) -> list[str]:
-    """Return the latest user-typed messages before the Turn-2 narration window, oldest first."""
-    found: list[str] = []
-    for msg in reversed(messages):
+    """Return up to limit user asks before the Turn-2 window, preserving Turn 1 on long threads."""
+    all_asks: list[str] = []
+    for msg in messages:
         if not isinstance(msg, HumanMessage):
             continue
         if slot_of(msg) is PromptSlot.TIME or has_marker(msg, PRESENCE_NOTE_MARKER):
@@ -273,14 +273,12 @@ def _recent_user_asks(messages: Sequence[AnyMessage], limit: int = 3) -> list[st
         text = extract_text_content(msg.content).strip()
         if not text:
             continue
-        # Strip the internal [#n] handle prefix so the narrator never prints handles.
         cleaned = USER_MESSAGE_OPENING.sub("", text, count=1).strip()
         if cleaned:
-            found.append(cleaned)
-            if len(found) >= limit:
-                break
-    found.reverse()
-    return found
+            all_asks.append(cleaned)
+    if len(all_asks) <= limit or limit <= 1:
+        return all_asks[-limit:]
+    return [all_asks[0], *all_asks[-(limit - 1) :]]
 
 
 def _has_open_ledger_messages(configurable: AgentConfigurable) -> bool:
