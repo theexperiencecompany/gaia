@@ -178,8 +178,8 @@ groups:
             model:
               refId: A
               expr: |
-                histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job="gaia-api", handler!~"/metrics|/health.*|/favicon.ico|/api/v1/chat-stream|/api/v1/bot/chat-stream|/api/v1/sandbox/execute|/api/v1/upload|.*/events"}[15m])))
-                and on() (sum(increase(http_request_duration_seconds_count{job="gaia-api", handler!~"/metrics|/health.*|/favicon.ico|/api/v1/chat-stream|/api/v1/bot/chat-stream|/api/v1/sandbox/execute|/api/v1/upload|.*/events"}[15m])) >= 100)
+                histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job="gaia-api", handler!~"/metrics|/health.*|/favicon.ico|/api/v1/chat-stream|/api/v1/bot/chat-stream|/api/v1/sandbox/execute|/api/v1/upload|.*/events|/api/v1/bot/conversations/to-follow"}[15m])))
+                and on() (sum(increase(http_request_duration_seconds_count{job="gaia-api", handler!~"/metrics|/health.*|/favicon.ico|/api/v1/chat-stream|/api/v1/bot/chat-stream|/api/v1/sandbox/execute|/api/v1/upload|.*/events|/api/v1/bot/conversations/to-follow"}[15m])) >= 100)
               instant: true
           - refId: B
             datasourceUid: __expr__
@@ -662,8 +662,8 @@ groups:
             model:
               refId: A
               expr: |
-                histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job="gaia-api", handler!~"/metrics|/health.*|/favicon.ico|/api/v1/chat-stream|/api/v1/bot/chat-stream|/api/v1/sandbox/execute|/api/v1/upload|.*/events"}[15m])))
-                and on() (sum(increase(http_request_duration_seconds_count{job="gaia-api", handler!~"/metrics|/health.*|/favicon.ico|/api/v1/chat-stream|/api/v1/bot/chat-stream|/api/v1/sandbox/execute|/api/v1/upload|.*/events"}[15m])) >= 100)
+                histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job="gaia-api", handler!~"/metrics|/health.*|/favicon.ico|/api/v1/chat-stream|/api/v1/bot/chat-stream|/api/v1/sandbox/execute|/api/v1/upload|.*/events|/api/v1/bot/conversations/to-follow"}[15m])))
+                and on() (sum(increase(http_request_duration_seconds_count{job="gaia-api", handler!~"/metrics|/health.*|/favicon.ico|/api/v1/chat-stream|/api/v1/bot/chat-stream|/api/v1/sandbox/execute|/api/v1/upload|.*/events|/api/v1/bot/conversations/to-follow"}[15m])) >= 100)
               instant: true
           - refId: B
             datasourceUid: __expr__
