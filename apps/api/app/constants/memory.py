@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 import os
+from pathlib import Path
 
 
 @dataclass(frozen=True)
@@ -61,6 +62,11 @@ try:
     ONNX_INTRA_OP_THREADS = max(1, int(os.getenv("MEMORY_ONNX_THREADS", "4")))
 except ValueError:
     ONNX_INTRA_OP_THREADS = 4
+# The Python the model processes run on: onnxruntime has no build for the app's. The image sets it;
+# a checkout has the environment scripts/dev/sync-models.sh makes.
+MODEL_PYTHON = os.getenv("MEMORY_MODEL_PYTHON") or str(
+    Path(__file__).resolve().parents[4] / ".venv-models" / "bin" / "python"
+)
 # Calls a model process works on at once, so one long batch of embeddings does not hold up a query.
 MODEL_PROCESS_THREADS = 4
 # jina-reranker-v1-turbo-en (~150MB) measurably beats ms-marco-MiniLM on

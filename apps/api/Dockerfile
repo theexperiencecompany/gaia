@@ -20,7 +20,8 @@
 # Runtime versions are declared once: .python-version for Python, mise.toml
 # for Rust. Docker cannot read a file in a FROM line, so these ARGs mirror
 # them and tools/lints/check_tool_pins.py fails when one disagrees.
-ARG PYTHON_VERSION=3.12.15
+ARG PYTHON_VERSION=3.15.3
+ARG MODELS_PYTHON_VERSION=3.14
 ARG RUST_VERSION=1.99.1
 # Node version is declared once in .node-version; this default mirrors it and
 # tools/lints/check_tool_pins.py fails if the two disagree.
@@ -47,7 +48,9 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 # MEMORY_BAKED_MODELS_DIR. Keyed only on these ARGs and scripts/bake_models.py,
 # so the layer is shared across every build. The repo ids must equal LOCAL_EMBEDDING_MODEL.name and
 # RERANKER_MODEL_NAME in app/constants/memory.py (scripts/ci/audit.sh model-pin).
-FROM python:${PYTHON_VERSION}-slim AS models
+# onnxruntime writes the files, and has no build for the app's Python: MODELS_PYTHON_VERSION, the
+# minor version scripts/dev/sync-models.sh installs the models' own environment on.
+FROM python:${MODELS_PYTHON_VERSION}-slim AS models
 ARG HF_HUB_VERSION=1.5.0
 # Writes the model files the runtime reads: never newer than uv.lock's onnxruntime.
 ARG ONNXRUNTIME_VERSION=1.32.0
@@ -63,6 +66,21 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     pip install --only-binary :all: "huggingface_hub==${HF_HUB_VERSION}" "onnxruntime==${ONNXRUNTIME_VERSION}" \
     && python /bake_models.py /opt/models \
        "${EMBEDDING_MODEL}@${EMBEDDING_MODEL_REVISION}" "${RERANKER_MODEL}@${RERANKER_MODEL_REVISION}"
+
+# ---- The local models' environment, which app.embeddings starts its processes in ----
+FROM python:${PYTHON_VERSION}-slim AS model-env
+WORKDIR /app
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /bin/
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_INSTALL_DIR=/opt/models-python
+ARG UV_DEFAULT_INDEX=https://pypi.org/simple
+ENV UV_DEFAULT_INDEX=${UV_DEFAULT_INDEX}
+COPY pyproject.toml uv.lock ./
+COPY apps/api/pyproject.toml ./apps/api/
+COPY libs/pyproject.toml ./libs/
+COPY apps/voice-agent/pyproject.toml ./apps/voice-agent/
+COPY tools/db-migration/pyproject.toml ./tools/db-migration/
+COPY scripts/dev/sync-models.sh ./scripts/dev/
+RUN --mount=type=cache,target=/root/.cache/uv bash scripts/dev/sync-models.sh /opt/models-env
 
 # ---- Builder: install the Python dependency closure (no browsers here) ----
 FROM python:${PYTHON_VERSION}-slim AS builder
@@ -107,7 +125,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 # Vendored test suites (pandas, scipy, numpy, pyarrow, ...) are never imported at
 # runtime; dropping them before the runtime COPY saves ~120 MB.
-RUN find /usr/local/lib/python3.12/site-packages -type d -name tests -prune -exec rm -rf {} +
+RUN find /usr/local/lib/python3.15/site-packages -type d -name tests -prune -exec rm -rf {} +
 
 # NOTE: crawl4ai-setup deliberately does NOT run here. Its browser downloads
 # live in the `browsers` stage (keyed on tool versions, not uv.lock) and its
@@ -241,8 +259,12 @@ RUN chmod 0755 /opt/obscura/obscura /opt/obscura/obscura-worker
 COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /bin/
 
 # Copy Python packages and entry points from builder
-COPY --from=builder /usr/local/lib/python3.12/site-packages /usr/local/lib/python3.12/site-packages
+COPY --from=builder /usr/local/lib/python3.15/site-packages /usr/local/lib/python3.15/site-packages
 COPY --from=builder /usr/local/bin /usr/local/bin
+
+# The local models' environment and its Python
+COPY --from=model-env /opt/models-python /opt/models-python
+COPY --from=model-env /opt/models-env /opt/models-env
 
 # Copy Playwright's Chromium (see the browsers stage)
 COPY --from=browsers /opt/browsers /opt/browsers
@@ -284,7 +306,8 @@ ENV ENV=production \
     PYTHONPATH=/app/apps/api \
     PLAYWRIGHT_BROWSERS_PATH=/opt/browsers \
     OBSCURA_BIN=/opt/obscura/obscura \
-    MEMORY_BAKED_MODELS_DIR=/opt/models
+    MEMORY_BAKED_MODELS_DIR=/opt/models \
+    MEMORY_MODEL_PYTHON=/opt/models-env/bin/python
 
 # Copy workspace pyproject files (needed for uv run --group)
 COPY pyproject.toml uv.lock ./

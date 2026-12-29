@@ -10,6 +10,10 @@ so the environment has to be in place first.
 import os
 from unittest.mock import patch
 
+from tests.model_libraries import stand_in_for_missing_libraries
+
+stand_in_for_missing_libraries()
+
 os.environ["ENV"] = "development"
 # A dev .env's DEV_AUTH_BYPASS_EMAIL would short-circuit WorkOSAuthMiddleware here too.
 # Forced empty, not popped: load_dotenv(override=False) at settings import won't

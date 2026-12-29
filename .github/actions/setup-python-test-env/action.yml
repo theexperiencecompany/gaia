@@ -63,6 +63,11 @@ runs:
       # the same audited code as every other install path.
       run: uv sync --frozen --package gaia --group backend --group dev --group contracts # NOSONAR githubactions:S8541
 
+    # The local models' processes, on a Python of their own: the memory tests and the bake test start them.
+    - name: Sync the local models' environment
+      shell: bash
+      run: bash scripts/dev/sync-models.sh
+
     # The browser build is keyed by the installed Playwright, which --frozen holds to uv.lock.
     - name: Read the Playwright version
       if: inputs.chromium == 'true'

@@ -2,17 +2,27 @@
 
 import asyncio
 from collections.abc import Callable
+import json
+import subprocess
 import time
 
-from fastembed.rerank.cross_encoder import TextCrossEncoder
 import pytest
 
-from app.constants.memory import MODEL_CACHE_DIR, RERANKER_MODEL_NAME
+from app.constants.memory import MODEL_CACHE_DIR, MODEL_PYTHON, RERANKER_MODEL_NAME
 from app.embeddings import local
 from app.embeddings.model_process import ModelProcess
 
 #: A turn of the loop this late is one nothing else could run in.
 _STALL_SECONDS = 0.05
+
+#: fastembed's own scores, from the models' Python: it has no build for the app's.
+_FASTEMBED_SCORES = """
+import json, sys
+from fastembed.rerank.cross_encoder import TextCrossEncoder
+name, cache, query, documents = json.loads(sys.argv[1])
+model = TextCrossEncoder(model_name=name, cache_dir=cache)
+print(json.dumps([float(score) for score in model.rerank(query, documents)]))
+"""
 
 
 async def _stalled_share(load: Callable[[], object]) -> float:
@@ -58,9 +68,11 @@ def test_the_reranker_scores_as_fastembed_does() -> None:
         "The user's sister is called Anna.",
         "",
     ]
-    fastembed = TextCrossEncoder(model_name=RERANKER_MODEL_NAME, cache_dir=MODEL_CACHE_DIR)
+    asked = json.dumps([RERANKER_MODEL_NAME, MODEL_CACHE_DIR, query, [d[:1000] for d in documents]])
+    fastembed = subprocess.run(
+        [MODEL_PYTHON, "-c", _FASTEMBED_SCORES, asked], capture_output=True, text=True, check=True
+    )
 
     assert local.rerank_local_sync(query, documents) == pytest.approx(
-        [float(score) for score in fastembed.rerank(query, [d[:1000] for d in documents])],
-        abs=1e-3,
+        json.loads(fastembed.stdout.splitlines()[-1]), abs=1e-3
     )
