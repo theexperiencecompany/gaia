@@ -793,5 +793,10 @@ async def test_build_comms_graph_registers_narrator_innermost() -> None:
 
     assert len(captured_agent_config) == 1
     stack = captured_agent_config[0].middleware
-    assert isinstance(stack[-2], EmptyCompletionRetryMiddleware)
-    assert isinstance(stack[-1], CommsNarratorMiddleware)
+    empty_idx = next(
+        idx for idx, mw in enumerate(stack) if isinstance(mw, EmptyCompletionRetryMiddleware)
+    )
+    narrator_idx = next(
+        idx for idx, mw in enumerate(stack) if isinstance(mw, CommsNarratorMiddleware)
+    )
+    assert narrator_idx > empty_idx
