@@ -163,15 +163,15 @@ async def _use_sandbox(
 
 
 async def _install(sbx: AsyncSandbox) -> None:
-    """Write the API's runner files and install the pinned browser-use unless the sandbox has it."""
+    """Write the API's runner files and install the pinned browser-use in parallel."""
     await asyncio.gather(
         *(
             sbx.files.write(str(SANDBOX_BROWSER_RUNNER_DIR / source.name), source.read_text())
             for source in RUNNER_SOURCES
-        )
-    )
-    await sbx.commands.run(
-        SANDBOX_BROWSER_INSTALL_COMMAND, timeout=SANDBOX_BROWSER_INSTALL_TIMEOUT_SECONDS
+        ),
+        sbx.commands.run(
+            SANDBOX_BROWSER_INSTALL_COMMAND, timeout=SANDBOX_BROWSER_INSTALL_TIMEOUT_SECONDS
+        ),
     )
 
 

@@ -455,20 +455,36 @@ async def _sync_local_session_to_sandbox(
         )
 
 
+_ENSURED_CWDS: set[tuple[str, str]] = set()
+_ENSURED_CWDS_MAX = 2048
+
+
+async def _ensure_cwd(sbx: CodingSandbox, cwd: str) -> None:
+    """Ensure cwd exists once per (sandbox_id, cwd) to avoid redundant RPCs."""
+    if not cwd:
+        return
+    sandbox_id = str(getattr(sbx, "sandbox_id", "") or "")
+    key = (sandbox_id, cwd)
+    if sandbox_id and key in _ENSURED_CWDS:
+        return
+    with contextlib.suppress(Exception):
+        await sbx.files.make_dir(cwd)
+        if sandbox_id:
+            if len(_ENSURED_CWDS) >= _ENSURED_CWDS_MAX:
+                _ENSURED_CWDS.clear()
+            _ENSURED_CWDS.add(key)
+
+
 async def _execute_invocation(*, run: _BashInvocation, run_todo_id: str | None) -> _BashResult:
     """Run one prepared invocation in the sandbox: env, lab setup, dispatch, artifacts."""
     try:
         async with fs_timer(FsOps.TOOL_BASH), acquire_sandbox(run.user_id) as sbx:
-            if run.cwd:
-                # Session dirs are created on demand, so a resolved cwd may
-                # not exist yet. `make_dir` creates parents and no-ops if it
-                # already exists.
-                with contextlib.suppress(Exception):
-                    await sbx.files.make_dir(run.cwd)
-            await _sync_local_session_to_sandbox(
-                sbx, user_id=run.user_id, session_id=run.session_id
+            # Overlap independent sandbox pre-flight RPCs instead of serializing 3 round-trips.
+            _, _, execute_env = await asyncio.gather(
+                _ensure_cwd(sbx, run.cwd),
+                _sync_local_session_to_sandbox(sbx, user_id=run.user_id, session_id=run.session_id),
+                _build_execute_env(run, sbx),
             )
-            execute_env = await _build_execute_env(run, sbx)
             lab_result = await _lab_run_and_env(
                 user_id=run.user_id, run_todo_id=run_todo_id, sbx=sbx, base_env=execute_env
             )
@@ -557,10 +573,12 @@ async def _publish_artifacts(
     host/sandbox clock drift) is linked, so a command never shares every file in the session.
     Fields and records are NUL-delimited, which no filename can contain: <path>\0<size>\0<mtime>\0.
     """
+    quoted_artifacts = sh_quote(session_artifacts(session_id))
     enumerate_cmd = (
-        f"find {sh_quote(session_artifacts(session_id))} -type f "
+        f"test -d {quoted_artifacts} && "
+        f"find {quoted_artifacts} -type f "
         f"! -name '*{WORKSPACE_TMP_SUFFIX}' "
-        f"-printf '%P\\0%s\\0%T@\\0' 2>/dev/null"
+        f"-printf '%P\\0%s\\0%T@\\0' 2>/dev/null || true"
     )
     links: dict[str, str] = {}
     try:

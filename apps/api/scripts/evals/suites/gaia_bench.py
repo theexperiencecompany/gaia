@@ -799,8 +799,13 @@ class DevExecutorTransport:
         final_answer = extract_final_answer(text)
         tool_calls = self._extract_tool_calls(payload)
         usage = self._extract_usage(payload)
+        raw_timings = payload.get("timings")
         raw_records: list[dict[str, Any]] = []
         end_state: dict[str, object] = {"final_answer": final_answer}
+        if isinstance(raw_timings, dict):
+            timings_dict: dict[str, Any] = {str(k): v for k, v in raw_timings.items()}
+            end_state["timings"] = timings_dict
+            raw_records.append({"kind": "timings", **timings_dict})
         if usage is not None:
             tokens_in = int(usage["input_tokens"])
             tokens_out = int(usage["output_tokens"])
@@ -1023,14 +1028,21 @@ class DevExecutorTransport:
                 continue
             args_preview = entry.get("args_preview")
             preview = args_preview if isinstance(args_preview, str) else ""
-            calls.append(
-                {
-                    "name": name,
-                    "args": preview,
-                    "args_preview": preview,
-                    "failed": bool(entry.get("failed", False)),
-                }
+            raw_dur = entry.get("duration_ms")
+            duration_ms = (
+                float(raw_dur)
+                if isinstance(raw_dur, int | float) and not isinstance(raw_dur, bool)
+                else None
             )
+            item: dict[str, object] = {
+                "name": name,
+                "args": preview,
+                "args_preview": preview,
+                "failed": bool(entry.get("failed", False)),
+            }
+            if duration_ms is not None:
+                item["duration_ms"] = duration_ms
+            calls.append(item)
         return calls
 
 

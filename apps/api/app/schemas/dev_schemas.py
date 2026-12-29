@@ -126,6 +126,30 @@ class DevToolCall(BaseModel):
     name: str
     args_preview: str = ""
     failed: bool = False
+    duration_ms: float | None = None
+
+
+class DevToolTimingSummary(BaseModel):
+    """Aggregated wall timing for one tool name during a dev agent run."""
+
+    calls: int = 0
+    total_ms: float = 0.0
+    max_ms: float = 0.0
+    errors: int = 0
+
+
+class DevRunTimings(BaseModel):
+    """End-to-end execution timing breakdown recorded for a dev agent run."""
+
+    total_ms: float = 0.0
+    prep_ms: float = 0.0
+    llm_ms: float = 0.0
+    llm_calls: int = 0
+    first_llm_ttft_ms: float | None = None
+    tool_ms: float = 0.0
+    tool_calls: int = 0
+    sandbox_acquire_ms: float = 0.0
+    by_tool: dict[str, DevToolTimingSummary] = Field(default_factory=dict)
 
 
 class DevAgentRunResponse(BaseModel):
@@ -145,6 +169,7 @@ class DevAgentRunResponse(BaseModel):
     and quietly flatter the agent.
     """
     usage: DevRunUsage | None = None
+    timings: DevRunTimings | None = None
     tool_calls: list[DevToolCall] = Field(default_factory=list)
 
 

@@ -19,6 +19,7 @@ from langchain_core.outputs import ChatGenerationChunk, GenerationChunk, LLMResu
 from app.constants.llm import LLM_LABEL_METADATA_KEY
 from app.models.agent_models import LlmCallMetadata
 from app.services.latency_metrics import observe_llm_ttft
+from app.services.run_timings import record_llm_ttft
 
 
 class LLMTtftCallback(BaseCallbackHandler):
@@ -76,7 +77,9 @@ class LLMTtftCallback(BaseCallbackHandler):
             return
         start, model, lane, agent = entry
         self._observed.add(key)
-        observe_llm_ttft(time.perf_counter() - start, model=model, lane=lane, agent=agent)
+        elapsed_s = time.perf_counter() - start
+        observe_llm_ttft(elapsed_s, model=model, lane=lane, agent=agent)
+        record_llm_ttft(elapsed_s * 1000.0)
 
     @override
     def on_llm_end(

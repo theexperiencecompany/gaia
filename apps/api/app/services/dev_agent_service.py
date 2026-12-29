@@ -10,9 +10,11 @@ the auth bypass — see create_app. Under GAIA_SIM_MODE the graphs already resol
 scripted LLM stub, so directive-bearing tasks run deterministically.
 """
 
+from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import json
+import time
 from typing import cast
 from uuid import uuid4
 
@@ -29,8 +31,15 @@ from app.agents.tools.core.shown_args import shown_tool_args
 from app.constants.log_tags import LogTag
 from app.helpers.agent_helpers import AgentIdentity, AgentLane, AgentTurn, build_agent_config
 from app.models.agent_models import AgentConfigurable, AgentRunnableConfig, AgentUserContext
-from app.schemas.dev_schemas import DevAgentRunResponse, DevRunUsage, DevToolCall
+from app.schemas.dev_schemas import (
+    DevAgentRunResponse,
+    DevRunTimings,
+    DevRunUsage,
+    DevToolCall,
+    DevToolTimingSummary,
+)
 from app.services.dev_service import ensure_dev_conversation, require_dev_user
+from app.services.run_timings import RunTimings, record_phase_timing, run_timings_scope
 from app.utils.errors import create_error
 from app.utils.user_preferences_utils import onboarding_preferences
 from shared.py.wide_events import log
@@ -112,13 +121,19 @@ def _format_args_preview(args: Mapping[str, object]) -> str:
     return rendered[:_MAX_ARGS_PREVIEW_CHARS] + "..."
 
 
-def _extract_tool_calls(messages: Sequence[AnyMessage]) -> list[DevToolCall]:
+def _extract_tool_calls(
+    messages: Sequence[AnyMessage], timings: RunTimings | None = None
+) -> list[DevToolCall]:
     """Build a concise tool-call trace from the run's streamed AI and Tool messages."""
     results_by_id: dict[str, ToolMessage] = {
         message.tool_call_id: message
         for message in messages
         if isinstance(message, ToolMessage) and message.tool_call_id
     }
+    durations_by_name: dict[str, deque[float]] = {}
+    if timings is not None:
+        for entry in timings.tools:
+            durations_by_name.setdefault(entry.name, deque()).append(entry.duration_ms)
     tool_calls: list[DevToolCall] = []
     call: ToolCall
     for message in messages:
@@ -131,14 +146,42 @@ def _extract_tool_calls(messages: Sequence[AnyMessage]) -> list[DevToolCall]:
             shown = shown_tool_args(name, call.get("args") or {})
             call_id = call.get("id")
             result = results_by_id.get(call_id) if isinstance(call_id, str) else None
+            bucket = durations_by_name.get(name)
+            duration_ms = bucket.popleft() if bucket else None
             tool_calls.append(
                 DevToolCall(
                     name=name,
                     args_preview=_format_args_preview(shown),
                     failed=tool_call_failed(result) if result is not None else False,
+                    duration_ms=duration_ms,
                 )
             )
     return tool_calls
+
+
+def _build_dev_timings(timings: RunTimings) -> DevRunTimings:
+    """Convert the run's accumulated timings into the API response model."""
+    total_ms = round(max(0.0, (time.perf_counter() - timings.started) * 1000.0), 1)
+    rollups = timings.tool_rollups()
+    return DevRunTimings(
+        total_ms=total_ms,
+        prep_ms=round(timings.phases.get("prep", 0.0), 1),
+        llm_ms=round(timings.llm_ms, 1),
+        llm_calls=timings.llm_calls,
+        first_llm_ttft_ms=timings.first_llm_ttft_ms,
+        tool_ms=round(sum(entry.duration_ms for entry in timings.tools), 1),
+        tool_calls=len(timings.tools),
+        sandbox_acquire_ms=round(timings.phases.get("sandbox_acquire", 0.0), 1),
+        by_tool={
+            name: DevToolTimingSummary(
+                calls=rollup.calls,
+                total_ms=round(rollup.total_ms, 1),
+                max_ms=round(rollup.max_ms, 1),
+                errors=rollup.errors,
+            )
+            for name, rollup in rollups.items()
+        },
+    )
 
 
 async def _dev_base_configurable(
@@ -186,21 +229,26 @@ async def run_executor_direct(
     email: str, task: str, conversation_id: str | None = None, model: str | None = None
 ) -> DevAgentRunResponse:
     """Run the executor agent directly with a task, returning its final message."""
-    configurable, user_id, cid = await _dev_base_configurable(
-        email, conversation_id, "executor_agent", model
-    )
-    await ensure_dev_conversation(user_id, cid)
-    ctx, error = await prepare_executor_execution(task=task, configurable=configurable)
-    if ctx is None:
-        raise create_error(
-            message="Executor agent unavailable",
-            why=error or "prepare_executor_execution returned no context",
-            status_code=503,
+    with run_timings_scope() as timings:
+        prep_started = time.perf_counter()
+        configurable, user_id, cid = await _dev_base_configurable(
+            email, conversation_id, "executor_agent", model
         )
-    before_usage = _snapshot_model_usage()
-    outcome = await execute_subagent_stream(ctx)
-    usage = _extract_run_usage(before_usage, outcome)
-    tool_calls = _extract_tool_calls(outcome.run_messages)
+        await ensure_dev_conversation(user_id, cid)
+        ctx, error = await prepare_executor_execution(task=task, configurable=configurable)
+        record_phase_timing("prep", (time.perf_counter() - prep_started) * 1000.0)
+        if ctx is None:
+            raise create_error(
+                message="Executor agent unavailable",
+                why=error or "prepare_executor_execution returned no context",
+                status_code=503,
+            )
+        before_usage = _snapshot_model_usage()
+        outcome = await execute_subagent_stream(ctx)
+        usage = _extract_run_usage(before_usage, outcome)
+        tool_calls = _extract_tool_calls(outcome.run_messages, timings)
+        run_timings = _build_dev_timings(timings)
+        log.set(timings=timings.to_wide_event())
     log.info(
         f"{LogTag.DEV} ran executor directly",
         email=email,
@@ -209,6 +257,10 @@ async def run_executor_direct(
         response_length=len(outcome.text),
         tool_calls_count=len(tool_calls),
         llm_calls=usage.llm_calls if usage is not None else 0,
+        total_ms=run_timings.total_ms,
+        llm_ms=run_timings.llm_ms,
+        tool_ms=run_timings.tool_ms,
+        prep_ms=run_timings.prep_ms,
     )
     run_configurable: AgentConfigurable = ctx.configurable
     return DevAgentRunResponse(
@@ -219,5 +271,6 @@ async def run_executor_direct(
         message=outcome.text,
         converged=not outcome.stalled,
         usage=usage,
+        timings=run_timings,
         tool_calls=tool_calls,
     )

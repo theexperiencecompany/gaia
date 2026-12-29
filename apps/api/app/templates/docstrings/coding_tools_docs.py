@@ -6,7 +6,7 @@ installed packages, and any state created by the agent survive across
 conversations.
 """
 
-BASH_TOOL = """Run a shell command in the user's persistent sandbox (Python, Node.js, Linux tools; pip/npm persist, no sudo, no interactive TTY).
+BASH_TOOL = """Run a shell command in the user's persistent sandbox (Python stdlib urllib/json/csv/zipfile + ThreadPoolExecutor for multi-URL APIs, Node.js, Linux tools; pip install -q/npm persist, no sudo/TTY).
 Dirs (`./GUIDE.md`): `./scratch/` work, `./user-uploaded/` read-only (copy first), `./artifacts/` shown to user (HTML/MD/images inline, else download).
 Never use bash to read, write, append, list, or search files (use instant `read`/`write`/`edit`/`grep`/`query_json`; bash spins up a slow sandbox).
 Code mode (batch calls in one script to save context): `from gaia import execute, schema`; `execute(tool_name, data)` returns parsed JSON or raises `GaiaToolError`. Get args from `retrieve_tools` first; call `schema(tool_name)` or read `/workspace/.gaia/tools/<TOOL_NAME>.json` before assuming output shapes. "No module named 'gaia'" means use `execute` tool instead.

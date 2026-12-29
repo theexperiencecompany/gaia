@@ -56,6 +56,7 @@ from app.services.providers.provider_credentials_service import (
     ProviderConfig,
     resolve as resolve_e2b_config,
 )
+from app.services.run_timings import record_phase_timing
 from app.services.sandbox.errors import (
     CodeExecutionDisabledError,
     SandboxAcquisitionError,
@@ -1069,8 +1070,10 @@ async def acquire_sandbox(user_id: str) -> AsyncGenerator[CodingSandbox]:
     pool = get_sandbox_pool()
     template_id = await _template_for(user_id)
     async with pool.distributed_lock(user_id):
+        acquire_started = time.perf_counter()
         async with fs_timer(FsOps.SBX_ACQUIRE):
             entry = await _acquire_or_create(user_id, template_id)
+        record_phase_timing("sandbox_acquire", (time.perf_counter() - acquire_started) * 1000.0)
         entry.refcount += 1
         _record(refcount=entry.refcount)
         sandbox_dead = False

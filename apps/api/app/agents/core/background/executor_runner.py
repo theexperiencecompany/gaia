@@ -120,6 +120,7 @@ from app.services.latency_metrics import (
     observe_executor_ttft,
     span,
 )
+from app.services.run_timings import record_phase_timing, run_timings_scope
 from app.utils.background_tasks import spawn_background_task
 from app.utils.errors import ConversationNotFoundError
 from app.utils.redis_utils import RedisPoolManager
@@ -475,68 +476,76 @@ async def _execute_executor(
     """
     ctx: SubagentExecutionContext | None = None
     stream_id = run.stream_id
-    try:
-        with span() as elapsed_prep:
-            ctx, error = await prepare_executor_execution(
-                task=task,
-                configurable=configurable,
-                stream_id=stream_id,
-            )
-        log.set(executor={"prep_ms": round(elapsed_prep() * 1000.0, 2)})
-        if error or ctx is None:
-            log.error(f"{LogTag.AGENT} Executor prep failed", error=error)
-            return _ExecutorResult(
-                error or "Executor agent not available",
-                "error",
-                error_type=EXECUTOR_ERROR_PREP_FAILED,
-            )
-        # Equivalent under mutation: build_agent_config always sets "configurable".
-        run_configurable = ctx.config.setdefault("configurable", {})  # pragma: no mutate
-        if message_id := run.render_message_id:
-            ctx.configurable["bot_message_id"] = message_id
-            run_configurable["bot_message_id"] = message_id
-        ctx.slot_ends_at = time.monotonic() + EXECUTOR_TIME_SLOT_SECONDS
-        # An owner is stopped with the process and runs its job again itself.
-        ctx.slot_ends_with_process = not run.owner_continues
-        if run.resumes:
-            ctx = resume_subagent(ctx)
-        progress = ProgressRecorder(
-            run.conversation_id, build_lock_value(stream_id, run.task_id or "")
-        )
-        writer, drain_deltas = _stream_writer(run)
+    with run_timings_scope() as timings:
         try:
-            outcome = await execute_subagent_stream(ctx=ctx, stream_writer=progress.wrap(writer))
-        finally:
-            # Before finalize deletes the record.
-            await progress.settle()
-            # The task's live cards reach the stream before its WorkFinished.
-            await drain_deltas()
-        if not outcome.answered and not outcome.stopped:
-            # Nothing reported means nothing confirmed: the worst case, never "done".
-            log.error(f"{LogTag.AGENT} Executor ended without an answer", stream_id=stream_id)
-            return _ExecutorResult(
-                EXECUTOR_CRASH_MESSAGE, "error", ctx=ctx, error_type=EXECUTOR_ERROR_NO_ANSWER
+            with span() as elapsed_prep:
+                ctx, error = await prepare_executor_execution(
+                    task=task,
+                    configurable=configurable,
+                    stream_id=stream_id,
+                )
+            prep_ms = round(elapsed_prep() * 1000.0, 2)
+            record_phase_timing("prep", prep_ms)
+            log.set(executor={"prep_ms": prep_ms})
+            if error or ctx is None:
+                log.error(f"{LogTag.AGENT} Executor prep failed", error=error)
+                return _ExecutorResult(
+                    error or "Executor agent not available",
+                    "error",
+                    error_type=EXECUTOR_ERROR_PREP_FAILED,
+                )
+            # Equivalent under mutation: build_agent_config always sets "configurable".
+            run_configurable = ctx.config.setdefault("configurable", {})  # pragma: no mutate
+            if message_id := run.render_message_id:
+                ctx.configurable["bot_message_id"] = message_id
+                run_configurable["bot_message_id"] = message_id
+            ctx.slot_ends_at = time.monotonic() + EXECUTOR_TIME_SLOT_SECONDS
+            # An owner is stopped with the process and runs its job again itself.
+            ctx.slot_ends_with_process = not run.owner_continues
+            if run.resumes:
+                ctx = resume_subagent(ctx)
+            progress = ProgressRecorder(
+                run.conversation_id, build_lock_value(stream_id, run.task_id or "")
             )
-        return _ExecutorResult(
-            outcome.text,
-            "final",
-            ctx=ctx,
-            stopped=outcome.stopped,
-            paused=outcome.paused,
-            turns=outcome.turns,
-            segments=outcome.segments,
-            spawns=outcome.spawns,
-            checkins=outcome.checkins,
-            watch_cut=outcome.watch_cut,
-        )
-    except Exception as e:
-        # The raw exception is for the log, never for comms: a bare string (often
-        # empty) is not a story, so comms invented one and offered to re-run work
-        # that may have half-landed. Say what happened and ask instead.
-        log.error(f"{LogTag.AGENT} Executor run failed", stream_id=stream_id, error=str(e))
-        return _ExecutorResult(
-            EXECUTOR_CRASH_MESSAGE, "error", ctx=ctx, error_type=type(e).__name__
-        )
+            writer, drain_deltas = _stream_writer(run)
+            try:
+                outcome = await execute_subagent_stream(
+                    ctx=ctx, stream_writer=progress.wrap(writer)
+                )
+            finally:
+                # Before finalize deletes the record.
+                await progress.settle()
+                # The task's live cards reach the stream before its WorkFinished.
+                await drain_deltas()
+            if not outcome.answered and not outcome.stopped:
+                # Nothing reported means nothing confirmed: the worst case, never "done".
+                log.error(f"{LogTag.AGENT} Executor ended without an answer", stream_id=stream_id)
+                return _ExecutorResult(
+                    EXECUTOR_CRASH_MESSAGE, "error", ctx=ctx, error_type=EXECUTOR_ERROR_NO_ANSWER
+                )
+            return _ExecutorResult(
+                outcome.text,
+                "final",
+                ctx=ctx,
+                stopped=outcome.stopped,
+                paused=outcome.paused,
+                turns=outcome.turns,
+                segments=outcome.segments,
+                spawns=outcome.spawns,
+                checkins=outcome.checkins,
+                watch_cut=outcome.watch_cut,
+            )
+        except Exception as e:
+            # The raw exception is for the log, never for comms: a bare string (often
+            # empty) is not a story, so comms invented one and offered to re-run work
+            # that may have half-landed. Say what happened and ask instead.
+            log.error(f"{LogTag.AGENT} Executor run failed", stream_id=stream_id, error=str(e))
+            return _ExecutorResult(
+                EXECUTOR_CRASH_MESSAGE, "error", ctx=ctx, error_type=type(e).__name__
+            )
+        finally:
+            if timings.has_activity():
+                log.set(timings=timings.to_wide_event())
 
 
 async def _nothing_to_drain() -> None:

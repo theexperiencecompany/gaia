@@ -197,7 +197,10 @@ class TestRunExecutorDirect:
         ) as seams:
             response = await run_executor_direct("dev@gaia.local", "do it", "conv-1")
 
-        assert response == DevAgentRunResponse(
+        assert response.timings is not None
+        assert response.timings.total_ms >= 0.0
+        assert response.timings.prep_ms >= 0.0
+        assert response.model_copy(update={"timings": None}) == DevAgentRunResponse(
             user_id="u1",
             conversation_id="conv-1",
             thread_id="exec-t",

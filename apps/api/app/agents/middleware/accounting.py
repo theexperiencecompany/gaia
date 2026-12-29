@@ -60,6 +60,7 @@ from app.services.cost_budget import (
 )
 from app.services.latency_metrics import observe_llm_call
 from app.services.limit_hits import capture_limit_hit, current_limit_origin
+from app.services.run_timings import record_llm_timing
 from app.services.usage_heads_up import notify_monthly_heads_up_once
 from app.utils.background_tasks import spawn_background_task
 from shared.py.analytics import UserId
@@ -358,6 +359,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
             observe_llm_call(
                 invoke_ms / 1000.0, model=_serving_model(ai_msg, lane), agent=self.agent_name
             )
+            record_llm_timing(invoke_ms)
         start = self._pop_stamp(self._start_ts, thread_id)
         log.set_ns(
             "model",

@@ -29,6 +29,7 @@ from starlette.types import Message, Receive, Scope, Send
 from app.api.v1.middleware.auth import get_current_user
 from app.api.v1.middleware.internal_caller_metrics import observe_internal_caller_response
 from app.config.loggers import request_logger
+from app.services.run_timings import begin_run_timings, current_run_timings
 from app.services.turn_timings import begin_turn_timings
 from app.utils.auth_utils import carries_internal_token
 from app.utils.loggable_path import loggable_request_path
@@ -134,8 +135,10 @@ class LoggingMiddleware(BaseHTTPMiddleware):
         if request.url.path in self._SKIP_PATHS:
             return await call_next(request)
 
-        # First thing on arrival: a chat turn's ingress is measured from here.
-        begin_turn_timings(started=time.perf_counter())
+        # First thing on arrival: a chat turn's ingress and run timings are measured from here.
+        perf_started = time.perf_counter()
+        begin_turn_timings(started=perf_started)
+        begin_run_timings(started=perf_started)
 
         # Fresh wide event for this request — ContextVar isolated per async task
         wide_log.reset()
@@ -227,6 +230,13 @@ class LoggingMiddleware(BaseHTTPMiddleware):
 
         # Merge all context accumulated by route handlers and services
         self._attach_user_context(request)
+        run_timings = current_run_timings()
+        if (
+            run_timings is not None
+            and run_timings.has_activity()
+            and "timings" not in wide_log.get()
+        ):
+            wide_log.set(timings=run_timings.to_wide_event())
         wide_event_context = wide_log.get()
 
         context = {

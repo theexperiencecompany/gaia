@@ -59,6 +59,7 @@ from app.override.langgraph_bigtool.utils import (
 )
 from app.services.analytics_service import capture
 from app.services.latency_metrics import observe_tool_call
+from app.services.run_timings import record_tool_timing
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import ToolUsed
 from shared.py.wide_events import log
@@ -487,9 +488,9 @@ class MiddlewareExecutor:
             if chain.tool_result is not None:
                 result = chain.tool_result
             else:
-                observe_tool_call(
-                    perf_counter() - chain_start, tool_name=metric_name, status="error"
-                )
+                elapsed_s = perf_counter() - chain_start
+                observe_tool_call(elapsed_s, tool_name=metric_name, status="error")
+                record_tool_timing(metric_name, elapsed_s * 1000.0, failed=True)
                 if chain.tool_attempted:
                     # The tool itself raised: retrying would run its side effects again.
                     raise
@@ -497,11 +498,13 @@ class MiddlewareExecutor:
                 # closed. The tool never runs on a check that did not complete.
                 return _middleware_failure_message(tool_name, tool_call.get("id") or "")
         failed = isinstance(result, ToolMessage) and tool_call_failed(result)
+        elapsed_s = perf_counter() - chain_start
         observe_tool_call(
-            perf_counter() - chain_start,
+            elapsed_s,
             tool_name=metric_name,
             status="error" if failed else "success",
         )
+        record_tool_timing(metric_name, elapsed_s * 1000.0, failed=failed)
         return result
 
     def has_wrap_model_call(self) -> bool:
