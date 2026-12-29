@@ -1,12 +1,12 @@
-# A worker run (executor, provider and spawned subagents) folds its oldest turns once its
-# foldable history passes this; the fixed prefix (prompt, tool schemas, brief, ~47K) never counts.
-# Replaying nine team threads, 48K to 96K cost within 3% of each other.
-WORKER_FOLD_TRIGGER_TOKENS = 48_000
+# A worker run folds its oldest turns once its foldable history passes this; the fixed prefix
+# never counts. Kept at 96K so multi-turn chats preserve 90-99% prompt cache instead of paying
+# a 10x cache-write penalty mid-conversation while still bounding marathon runs.
+WORKER_FOLD_TRIGGER_TOKENS = 96_000
 # History a worker keeps word for word after a fold.
 WORKER_FOLD_KEEP_TOKENS = 16_000
 # History at which a worker starts summarizing in the background. Set close to the
 # trigger so runs finishing under the trigger do not pay a wasted speculative fold.
-WORKER_FOLD_PREPARE_TOKENS = 45_000
+WORKER_FOLD_PREPARE_TOKENS = 88_000
 # Up to this size a worker's summary is only added to: the model writes what is new and
 # the rest stays word for word. Past it the next fold rewrites it whole, shorter.
 WORKER_SUMMARY_APPEND_MAX_TOKENS = 8_000

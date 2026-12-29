@@ -10,7 +10,7 @@ Python scripts you run through `bash` can call GAIA integration tools directly:
 
 ```python
 from gaia import execute, schema
-emails = execute("GMAIL_FETCH_EMAILS", {"max_results": 50, "query": "is:unread"})
+emails = execute("GMAIL_FETCH_MESSAGES", {"max_messages": 50, "query": "is:unread"})
 ```
 
 This is the cheapest way to do multi-call or data-heavy integration work: payloads

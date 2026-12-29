@@ -8,6 +8,7 @@ Just importing this module will register all hooks automatically.
 # Import all hook modules to trigger their decorators
 from . import (
     file_upload_hooks,  # noqa: F401 -- imported for @register_hook side effects
+    github_hooks,  # noqa: F401 -- imported for @register_hook side effects
     gmail_hooks,  # noqa: F401 -- imported for @register_hook side effects
     outlook_hooks,  # noqa: F401 -- imported for @register_hook side effects
     reddit_hooks,  # noqa: F401 -- imported for @register_hook side effects

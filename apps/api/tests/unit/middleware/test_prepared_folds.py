@@ -457,7 +457,7 @@ async def test_a_summary_past_the_cap_is_rewritten_whole(append_up_to: int | Non
     assert "Reply with the summary only." in model.system_prompts[1]
     assert "<messages>" in sent
     assert "<recorded>\n" not in sent
-    assert "SUMMARY 1" in sent[sent.rindex("<progress>") :]
+    assert "SUMMARY 1" in sent[sent.index("<progress>\n") : sent.index("</progress>")]
 
 
 async def test_a_summary_written_before_records_were_kept_is_rewritten_not_lost() -> None:
@@ -625,5 +625,5 @@ def test_workers_prepare_a_keep_ahead_of_the_trigger_and_comms_never_does() -> N
         ),
         "comms_agent": ("comms_agent", None, WORKER_SUMMARY_APPEND_MAX_TOKENS),
     }
-    assert WORKER_FOLD_PREPARE_TOKENS == 45_000
+    assert WORKER_FOLD_PREPARE_TOKENS == 88_000
     assert WORKER_FOLD_PREPARE_TOKENS < WORKER_FOLD_TRIGGER_TOKENS

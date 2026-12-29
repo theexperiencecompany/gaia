@@ -336,7 +336,7 @@ Python scripts you run here can call GAIA integration tools directly; the
 import works from any directory (PYTHONPATH is injected per bash run):
 
     from gaia import execute, schema
-    emails = execute("GMAIL_FETCH_EMAILS", {"max_results": 50})
+    emails = execute("GMAIL_FETCH_MESSAGES", {"max_messages": 50})
 
 Check a tool's return shape BEFORE consuming its fields: `schema("TOOL_NAME")`
 in the script, or read `/workspace/.gaia/tools/<TOOL_NAME>.json`. Read the

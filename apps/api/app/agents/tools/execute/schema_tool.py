@@ -22,7 +22,7 @@ async def get_tool_schema(
     config: RunnableConfig,
     tool_name: Annotated[
         str,
-        "Exact tool name, verbatim from retrieve_tools (e.g. 'GMAIL_FETCH_EMAILS').",
+        "Exact tool name, verbatim from retrieve_tools (e.g. 'GMAIL_FETCH_MESSAGES').",
     ],
 ) -> str:
     """Full contract for one integration tool: args plus the deepest return shape.

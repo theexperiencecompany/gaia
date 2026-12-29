@@ -370,3 +370,18 @@ class TestCatalogMaterialization:
         ):
             await resolver.resolve_tool("u1", "ASANA_CREATE_TASK")
         service.get_tools_by_name.assert_awaited_once_with(["ASANA_CREATE_TASK"])
+
+    async def test_excluded_composio_slug_is_never_materialized(self) -> None:
+        """Regression: guessing retired GMAIL_FETCH_EMAILS bypassed exclude_tools and fetched raw MIME dumps."""
+        client = MagicMock()
+        client.resolve_tool_owner = AsyncMock(return_value=None)
+        service = MagicMock()
+        service.get_tools_by_name = AsyncMock(return_value=[])
+        with (
+            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=_registry_with({}))),
+            patch("app.services.mcp.mcp_client.get_mcp_client", new=AsyncMock(return_value=client)),
+            patch(f"{MODULE}.get_composio_service", return_value=service),
+        ):
+            resolved = await resolver.resolve_tool("u1", "GMAIL_FETCH_EMAILS")
+        assert resolved is None
+        service.get_tools_by_name.assert_not_awaited()

@@ -53,7 +53,7 @@ class GetMyTasksInput(WireModel):
     )
     limit: int = Field(
         default=20,
-        le=50,
+        le=100,
         description="Maximum number of issues to return",
     )
 
@@ -89,7 +89,7 @@ class SearchIssuesInput(WireModel):
     )
     limit: int = Field(
         default=20,
-        le=50,
+        le=100,
         description="Maximum number of issues to return",
     )
 
@@ -267,7 +267,7 @@ class GetIssueActivityInput(WireModel):
     )
     limit: int = Field(
         default=10,
-        le=50,
+        le=100,
         description="Maximum number of history entries to return",
     )
 
@@ -334,7 +334,7 @@ class GetNotificationsInput(WireModel):
     )
     limit: int = Field(
         default=20,
-        le=50,
+        le=100,
         description="Maximum number of notifications to return",
     )
 

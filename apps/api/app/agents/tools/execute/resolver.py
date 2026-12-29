@@ -13,6 +13,7 @@ also shrinks what a leaked token can reach.
 """
 
 import asyncio
+from functools import cache
 from typing import NamedTuple
 
 from langchain_core.tools import BaseTool
@@ -147,8 +148,28 @@ async def _resolve_mcp_tool(user_id: str | None, tool_name: str) -> ResolvedTool
     return None
 
 
+@cache
+def _excluded_composio_tools() -> frozenset[str]:
+    """Composio slugs superseded or forbidden by OAuth integration configs.
+
+    Toolkit loading filters these via exclude_tools, so on-demand
+    materialization enforces the same boundary and blocks retired slugs like
+    GMAIL_FETCH_EMAILS from bypassing GMAIL_FETCH_MESSAGES.
+    """
+    from app.config.oauth_config import OAUTH_INTEGRATIONS  # noqa: PLC0415 -- deferred
+
+    excluded: set[str] = set()
+    for integration in OAUTH_INTEGRATIONS:
+        subagent = integration.subagent_config
+        if subagent and subagent.exclude_tools:
+            excluded.update(subagent.exclude_tools)
+    return frozenset(excluded)
+
+
 async def _materialize_composio_tool(tool_name: str) -> ResolvedTool | None:
     """Materialize one catalog tool by slug, without registering its whole toolkit."""
+    if tool_name in _excluded_composio_tools():
+        return None
     cached = _materialized_composio_tools.get(tool_name)
     if cached is not None:
         return ResolvedTool(
