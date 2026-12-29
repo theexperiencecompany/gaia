@@ -2652,18 +2652,6 @@
         "title": "BatchSyncResponse",
         "type": "object"
       },
-      "BlobKind": {
-        "description": "What a stored blob is; its kind decides who may read it (BLOB_AUDIENCE).",
-        "enum": [
-          "avatar",
-          "chat_upload",
-          "generated_image",
-          "support_attachment",
-          "link_snapshot"
-        ],
-        "title": "BlobKind",
-        "type": "string"
-      },
       "BlobStoreKind": {
         "description": "Where uploaded and generated files live; the value is the BLOB_STORE setting.",
         "enum": [
@@ -13379,8 +13367,13 @@
             "type": "string"
           },
           "kind": {
-            "$ref": "#/components/schemas/BlobKind",
-            "default": "chat_upload"
+            "default": "chat_upload",
+            "enum": [
+              "chat_upload",
+              "generated_image"
+            ],
+            "title": "Kind",
+            "type": "string"
           },
           "page_wise_summary": {
             "anyOf": [

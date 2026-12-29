@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from enum import StrEnum
 from types import MappingProxyType
+from typing import Literal
 
 # Timeout for downloading a Cloudinary-hosted blob (e.g. seeding an upload into
 # a freshly created conversation's sandbox).
@@ -115,7 +116,8 @@ class BlobKind(StrEnum):
 
 
 #: What the files table holds a row for: every blob that belongs to a chat.
-FILE_KINDS = (BlobKind.CHAT_UPLOAD, BlobKind.GENERATED_IMAGE)
+FileKind = Literal[BlobKind.CHAT_UPLOAD, BlobKind.GENERATED_IMAGE]
+FILE_KINDS: tuple[FileKind, ...] = (BlobKind.CHAT_UPLOAD, BlobKind.GENERATED_IMAGE)
 
 
 class BlobAudience(StrEnum):

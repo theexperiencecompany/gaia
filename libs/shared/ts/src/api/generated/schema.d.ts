@@ -8301,12 +8301,6 @@ export interface components {
             missing: string[];
         };
         /**
-         * BlobKind
-         * @description What a stored blob is; its kind decides who may read it (BLOB_AUDIENCE).
-         * @enum {string}
-         */
-        BlobKind: "avatar" | "chat_upload" | "generated_image" | "support_attachment" | "link_snapshot";
-        /**
          * BlobStoreKind
          * @description Where uploaded and generated files live; the value is the BLOB_STORE setting.
          * @enum {string}
@@ -13097,8 +13091,12 @@ export interface components {
             file_id: string;
             /** Filename */
             filename: string;
-            /** @default chat_upload */
-            kind?: components["schemas"]["BlobKind"];
+            /**
+             * Kind
+             * @default chat_upload
+             * @enum {string}
+             */
+            kind?: "chat_upload" | "generated_image";
             /** Page Wise Summary */
             page_wise_summary?: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -24833,7 +24831,6 @@ export type BatchEventUpdateRequest = components['schemas']['BatchEventUpdateReq
 export type BatchEventUpdateResponse = components['schemas']['BatchEventUpdateResponse'];
 export type BatchSyncRequest = components['schemas']['BatchSyncRequest'];
 export type BatchSyncResponse = components['schemas']['BatchSyncResponse'];
-export type BlobKind = components['schemas']['BlobKind'];
 export type BlobStoreKind = components['schemas']['BlobStoreKind'];
 export type Body_bot_transcribe_bot_audio = components['schemas']['Body_bot_transcribe_bot_audio'];
 export type Body_file_upload_file_endpoint = components['schemas']['Body_file_upload_file_endpoint'];

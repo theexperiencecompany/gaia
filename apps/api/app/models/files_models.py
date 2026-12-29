@@ -2,7 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.constants.files import BlobKind
+from app.constants.files import BlobKind, FileKind
 from app.models.document_models import OwnedDocument
 from app.models.field_types import Int64, MediaType, NonBlankStr, WireJsonObject
 
@@ -41,7 +41,7 @@ class FileDocument(OwnedDocument):
     """
 
     file_id: NonBlankStr
-    kind: BlobKind = BlobKind.CHAT_UPLOAD
+    kind: FileKind = BlobKind.CHAT_UPLOAD
     filename: str
     type: MediaType
     size: Int64
