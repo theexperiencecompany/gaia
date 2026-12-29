@@ -30,6 +30,7 @@ from app.agents.middleware.summarization import (
     RunFolds,
     WorkspaceArchivingSummarizationMiddleware,
 )
+from app.agents.middleware.tool_dedupe import ToolDedupeMiddleware
 from app.agents.tools.core.tool_runtime_config import ToolRuntimeConfig
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
 from app.constants.general import COMMS_AGENT_NAME, SPAWN_AGENT_NAME
@@ -272,6 +273,9 @@ def create_executor_middleware(
         BrowserSessionToolsMiddleware(),
         BrowserStopMiddleware(),
         *stack,
+        # Innermost tool-call wrapper: deduplicates exact repeated read-only lookups
+        # within one run while keeping LoopGuardMiddleware's repeat counters intact.
+        ToolDedupeMiddleware(),
     ]
 
 

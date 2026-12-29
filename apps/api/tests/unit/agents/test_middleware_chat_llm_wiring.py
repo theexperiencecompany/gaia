@@ -48,6 +48,7 @@ from app.agents.middleware.subagent import SubagentMiddleware
 from app.agents.middleware.summarization import (
     WorkspaceArchivingSummarizationMiddleware,
 )
+from app.agents.middleware.tool_dedupe import ToolDedupeMiddleware
 from app.agents.tools.core.tool_runtime_config import ToolRuntimeConfig
 from app.constants.llm import CODING_TOOL_NAMES, EXECUTOR_SEGMENT_STEPS
 from app.constants.summarization import (
@@ -506,6 +507,7 @@ class TestExecutorStackComposition:
             WorkspaceCompactionMiddleware,
             MediaDescriptionMiddleware,
             LoopGuardMiddleware,
+            ToolDedupeMiddleware,
         ]
 
     def test_the_executor_spawn_wiring_reaches_the_middleware(self) -> None:

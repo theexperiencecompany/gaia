@@ -11,6 +11,10 @@ Full page content is returned untruncated; callers decide on any length limits.
 
 from abc import ABC, abstractmethod
 import asyncio
+from collections import OrderedDict
+from collections.abc import Generator
+from contextlib import contextmanager
+from contextvars import ContextVar
 import html as html_lib
 import json
 import re
@@ -36,6 +40,7 @@ from app.services.providers.provider_credentials_service import (
     ProviderConfig,
     resolve as resolve_firecrawl_config,
 )
+from app.services.run_timings import current_run_timings
 from app.utils.configured import configured
 from app.utils.crawl4ai_utils import CrawlBatchParams, batch_fetch_with_crawl4ai
 from app.utils.exceptions import FetchError
@@ -91,6 +96,170 @@ _LOADING_STUB_TEXTS = frozenset({"loading", "loading...", "please wait", "please
 _SPA_ROOT_IDS = frozenset({"root", "__next", "app", "__nuxt"})
 _SPA_ROOT_TAGS = frozenset({"app-root"})
 _SPA_SHELL_MAX_CHARS = 250
+
+_BOT_WALL_TRACKED_ENGINES = frozenset({"httpx", "crawl4ai"})
+_BOT_WALL_MAX_RUNS = 256
+_BOT_WALL_MAX_DOMAINS_PER_RUN = 128
+_BOT_WALL_FALLBACK_TTL_SECONDS = 120.0
+_BOT_WALL_ERROR_MARKERS = (
+    "blocked shell",
+    "js-only",
+    "cloudflare",
+    "anti-bot",
+    "bot-wall",
+    "bot wall",
+    "verifying your browser",
+    "checking your browser",
+    "verify you are human",
+    "just a moment",
+    "attention required",
+    "ddos-guard",
+    "cf-browser-verification",
+    "captcha",
+    "access denied",
+    "http 403",
+    "403 forbidden",
+    "status 403",
+    "status code 403",
+    "client error '403",
+    "http 429",
+    "429 too many requests",
+    "client error '429",
+)
+_BOT_WALL_ESCALATION_SUFFIX = (
+    'load browser_open via retrieve_tools(exact_tool_names=["browser_open"]) '
+    "or try an open mirror/PDF/public API"
+)
+
+
+class _DomainBotWallMemory:
+    """Bounded per-run record of domains that bot-walled individual fetch engines."""
+
+    __slots__ = ("_entries", "_max_domains", "_ttl_seconds")
+
+    def __init__(
+        self,
+        *,
+        max_domains: int = _BOT_WALL_MAX_DOMAINS_PER_RUN,
+        ttl_seconds: float | None = None,
+    ) -> None:
+        # host -> (blocked_engine_names, updated_monotonic)
+        self._entries: OrderedDict[str, tuple[set[str], float]] = OrderedDict()
+        self._max_domains = max_domains
+        self._ttl_seconds = ttl_seconds
+
+    def is_blocked(self, host: str, engine: str) -> bool:
+        """Return True if host is currently remembered as bot-walled for engine."""
+        if not host or engine not in _BOT_WALL_TRACKED_ENGINES:
+            return False
+        entry = self._entries.get(host)
+        if entry is None:
+            return False
+        engines, updated_at = entry
+        if self._ttl_seconds is not None and (time.monotonic() - updated_at) > self._ttl_seconds:
+            self._entries.pop(host, None)
+            return False
+        self._entries.move_to_end(host)
+        return engine in engines
+
+    def mark_blocked(self, host: str, engine: str) -> None:
+        """Record that host bot-walled engine for the remainder of this scope."""
+        if not host or engine not in _BOT_WALL_TRACKED_ENGINES:
+            return
+        now = time.monotonic()
+        entry = self._entries.get(host)
+        if entry is None or (
+            self._ttl_seconds is not None and (now - entry[1]) > self._ttl_seconds
+        ):
+            engines: set[str] = {engine}
+        else:
+            engines = entry[0]
+            engines.add(engine)
+        self._entries[host] = (engines, now)
+        self._entries.move_to_end(host)
+        while len(self._entries) > self._max_domains:
+            self._entries.popitem(last=False)
+
+    def clear(self) -> None:
+        """Remove all remembered bot-walled domains from this memory."""
+        self._entries.clear()
+
+
+_bot_wall_scope: ContextVar[_DomainBotWallMemory | None] = ContextVar(
+    "webpage_bot_wall_memory", default=None
+)
+# Automatic per-run isolation keyed by the active RunTimings object (shared across
+# asyncio.gather tasks within one run, isolated across concurrent users/runs).
+_run_bot_wall_memories: OrderedDict[tuple[int, float], _DomainBotWallMemory] = OrderedDict()
+# Short-TTL bounded fallback for unscoped utility calls outside any active run scope.
+_fallback_bot_wall_memory = _DomainBotWallMemory(
+    max_domains=_BOT_WALL_MAX_DOMAINS_PER_RUN,
+    ttl_seconds=_BOT_WALL_FALLBACK_TTL_SECONDS,
+)
+
+
+def _active_bot_wall_memory() -> _DomainBotWallMemory:
+    """Return the bot-wall memory bound to the current scope/run, or the bounded fallback."""
+    scoped = _bot_wall_scope.get()
+    if scoped is not None:
+        return scoped
+    timings = current_run_timings()
+    if timings is not None:
+        run_key = (id(timings), timings.started)
+        memory = _run_bot_wall_memories.get(run_key)
+        if memory is None:
+            memory = _DomainBotWallMemory()
+            _run_bot_wall_memories[run_key] = memory
+            while len(_run_bot_wall_memories) > _BOT_WALL_MAX_RUNS:
+                _run_bot_wall_memories.popitem(last=False)
+        else:
+            _run_bot_wall_memories.move_to_end(run_key)
+        return memory
+    return _fallback_bot_wall_memory
+
+
+@contextmanager
+def domain_bot_wall_scope() -> Generator[_DomainBotWallMemory]:
+    """Bind a fresh per-run domain bot-wall memory to the current async context."""
+    memory = _DomainBotWallMemory()
+    token = _bot_wall_scope.set(memory)
+    try:
+        yield memory
+    finally:
+        _bot_wall_scope.reset(token)
+
+
+def reset_bot_wall_memory() -> None:
+    """Clear all in-process domain bot-wall memories (primarily for test isolation)."""
+    scoped = _bot_wall_scope.get()
+    if scoped is not None:
+        scoped.clear()
+    _run_bot_wall_memories.clear()
+    _fallback_bot_wall_memory.clear()
+
+
+def _is_bot_wall_error(exc: Exception) -> bool:
+    """Return True when a fetch failure indicates an anti-bot or JS-challenge wall."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        status = exc.response.status_code
+        if status in {403, 429}:
+            return True
+        if status == 503:
+            headers = exc.response.headers
+            server = (headers.get("server") or "").lower()
+            if "cf-mitigated" in headers or "cloudflare" in server or "ddos-guard" in server:
+                return True
+        return False
+
+    if isinstance(exc, FetchError):
+        if exc.status_code in {403, 429}:
+            return True
+        message = exc.message.lower()
+    else:
+        message = str(exc).lower()
+
+    return any(marker in message for marker in _BOT_WALL_ERROR_MARKERS)
+
 
 _YOUTUBE_HOSTS = frozenset({"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"})
 _YOUTU_BE_HOSTS = frozenset({"youtu.be", "www.youtu.be"})
@@ -693,17 +862,25 @@ async def default_fetchers() -> list[WebpageFetcher]:
 async def _fetch_first_success(url: str, fetchers: list[WebpageFetcher] | None = None) -> str:
     """Try each configured engine in order, returning the first success.
 
-    Records every engine attempt (outcome, latency, content length) in a single
-    webpage_fetch wide-event field, keyed by host for high-cardinality drill-down.
+    Remembers domains that bot-walled httpx or crawl4ai within the active run
+    so subsequent URLs on the same domain skip wasted round-trips and escalate
+    immediately. Records every engine attempt (outcome, latency, content
+    length) in a single webpage_fetch wide-event field, keyed by host.
     """
     fetchers = fetchers if fetchers is not None else await default_fetchers()
-    host = urlparse(url).hostname or ""
+    host = (urlparse(url).hostname or "").lower()
+    bot_wall_memory = _active_bot_wall_memory()
     attempts: list[dict[str, Any]] = []
     errors: list[str] = []
+    skipped_bot_wall_engines: list[str] = []
 
     for fetcher in fetchers:
         if not fetcher.is_configured():
             attempts.append({"engine": fetcher.name, "outcome": "unconfigured"})
+            continue
+        if host and bot_wall_memory.is_blocked(host, fetcher.name):
+            attempts.append({"engine": fetcher.name, "outcome": "skipped_bot_wall"})
+            skipped_bot_wall_engines.append(fetcher.name)
             continue
         start = time.monotonic()
         try:
@@ -717,6 +894,8 @@ async def _fetch_first_success(url: str, fetchers: list[WebpageFetcher] | None =
                     "latency_ms": _elapsed_ms(start),
                 }
             )
+            if host and _is_bot_wall_error(e):
+                bot_wall_memory.mark_blocked(host, fetcher.name)
             errors.append(f"{fetcher.name}: {e}")
             log.warning(
                 "fetch failed", name=fetcher.name, error=str(e), error_type=type(e).__name__
@@ -734,6 +913,13 @@ async def _fetch_first_success(url: str, fetchers: list[WebpageFetcher] | None =
         return content
 
     log.set(webpage_fetch={"host": host, "engine_used": None, "attempts": attempts})
+    if skipped_bot_wall_engines and not errors:
+        skipped = ", ".join(skipped_bot_wall_engines)
+        raise FetchError(
+            f"domain '{host}' is blocked by anti-bot protection ({skipped} skipped); "
+            f"{_BOT_WALL_ESCALATION_SUFFIX}",
+            url=url,
+        )
     raise FetchError("; ".join(errors) or "all fetchers failed", url=url)
 
 

@@ -26,6 +26,7 @@ from app.agents.middleware import (
     create_comms_middleware,
     create_executor_middleware,
 )
+from app.agents.middleware.comms_narrator import CommsNarratorMiddleware
 from app.agents.middleware.subagent import SubagentMiddleware
 from app.agents.prompts.openui_prompts import get_openui_spec
 from app.agents.tools import memory_tools
@@ -235,6 +236,10 @@ async def build_comms_graph(
     middleware = create_comms_middleware(
         lookup_tools=frozenset(lookup.name for lookup in COMMS_LOOKUPS), chat_llm=chat_llm
     )
+    # Innermost in the comms wrap_model_call chain: sits inside LLMAccountingMiddleware
+    # (budget wall still applies) and EmptyCompletionRetryMiddleware (empty/broken retry
+    # appends EMPTY_COMPLETION_RETRY_NOTICE and falls back to full gpt-5.6-luna Comms).
+    middleware.append(CommsNarratorMiddleware(chat_llm=chat_llm))
 
     pre_model_hooks = comms_pre_model_hooks()
 

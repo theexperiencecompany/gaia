@@ -32,6 +32,7 @@ from app.agents.middleware.subagent import SubagentMiddleware
 from app.agents.middleware.summarization import (
     WorkspaceArchivingSummarizationMiddleware,
 )
+from app.agents.middleware.tool_dedupe import ToolDedupeMiddleware
 
 __all__ = [
     "BigtoolRuntime",
@@ -41,6 +42,7 @@ __all__ = [
     "MediaDescriptionMiddleware",
     "MiddlewareExecutor",
     "SubagentMiddleware",
+    "ToolDedupeMiddleware",
     "WorkspaceArchivingSummarizationMiddleware",
     "WorkspaceCompactionMiddleware",
     "create_comms_history_fold",

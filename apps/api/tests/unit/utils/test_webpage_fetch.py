@@ -13,6 +13,7 @@ from app.constants.search import (
     CRAWL4AI_PAGE_TIMEOUT_MS,
     CRAWL4AI_SINGLE_TOTAL_TIMEOUT_SECONDS,
 )
+from app.services.run_timings import run_timings_scope
 from app.utils import webpage_fetch
 from app.utils.crawl4ai_utils import CrawlBatchParams
 from app.utils.exceptions import FetchError
@@ -27,6 +28,8 @@ from app.utils.webpage_fetch import (
     _parse_caption_payload,
     _pick_caption_track,
     default_fetchers,
+    domain_bot_wall_scope,
+    reset_bot_wall_memory,
 )
 from tests.helpers import InMemoryCredentialStore
 
@@ -821,3 +824,193 @@ async def test_httpx_fetcher_uses_identifying_user_agent_for_wikimedia() -> None
 
     assert "Brick history." in markdown
     assert route.calls.last.request.headers["User-Agent"].startswith("GAIA-Assistant/")
+
+
+# ---------------------------------------------------------------------------
+# In-run domain bot-wall memory
+# ---------------------------------------------------------------------------
+
+
+class _ScriptedFetcher(WebpageFetcher):
+    """Test fetcher recording every URL it was asked to fetch and scripted outcomes."""
+
+    def __init__(
+        self,
+        name: str,
+        *,
+        configured: bool = True,
+        behavior: Callable[[str], str | Exception] | None = None,
+    ) -> None:
+        self.name = name
+        self._configured = configured
+        self._behavior = behavior
+        self.urls_called: list[str] = []
+
+    def is_configured(self) -> bool:
+        return self._configured
+
+    async def fetch(self, url: str) -> str:
+        self.urls_called.append(url)
+        if self._behavior is None:
+            return f"{self.name}:{url}"
+        outcome = self._behavior(url)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+
+def _http_status_error(
+    url: str, status_code: int, headers: dict[str, str] | None = None
+) -> httpx.HTTPStatusError:
+    req = httpx.Request("GET", url)
+    resp = httpx.Response(status_code, headers=headers or {}, request=req)
+    return httpx.HTTPStatusError(f"Client error '{status_code}'", request=req, response=resp)
+
+
+async def test_bot_wall_memory_skips_httpx_on_same_domain_and_escalates_to_crawl4ai() -> None:
+    """After httpx hits a 403/JS bot-wall on domain D, the next URL on D skips httpx straight to crawl4ai."""
+    httpx_fetcher = _ScriptedFetcher(
+        "httpx",
+        behavior=lambda url: (
+            _http_status_error(url, 403) if "walled.example" in url else f"fast-httpx:{url}"
+        ),
+    )
+    crawl4ai_fetcher = _ScriptedFetcher("crawl4ai", behavior=lambda url: f"rendered:{url}")
+
+    with domain_bot_wall_scope():
+        first = await _fetch_first_success(
+            "https://walled.example/article-1",
+            fetchers=[httpx_fetcher, crawl4ai_fetcher],
+        )
+        second = await _fetch_first_success(
+            "https://walled.example/article-2",
+            fetchers=[httpx_fetcher, crawl4ai_fetcher],
+        )
+        # Different domain still uses fast httpx normally.
+        other = await _fetch_first_success(
+            "https://open.example/page",
+            fetchers=[httpx_fetcher, crawl4ai_fetcher],
+        )
+
+    assert first == "rendered:https://walled.example/article-1"
+    assert second == "rendered:https://walled.example/article-2"
+    assert other == "fast-httpx:https://open.example/page"
+    assert httpx_fetcher.urls_called == [
+        "https://walled.example/article-1",
+        "https://open.example/page",
+    ]
+    assert crawl4ai_fetcher.urls_called == [
+        "https://walled.example/article-1",
+        "https://walled.example/article-2",
+    ]
+
+
+async def test_bot_wall_memory_fast_escalates_to_browser_open_when_both_httpx_and_crawl4ai_blocked() -> (
+    None
+):
+    """When both httpx and crawl4ai hit bot-walls on domain D, subsequent URLs on D fail fast pointing to browser_open."""
+    httpx_fetcher = _ScriptedFetcher(
+        "httpx",
+        behavior=lambda url: FetchError("httpx returned a JS-only or blocked shell", url=url),
+    )
+    crawl4ai_fetcher = _ScriptedFetcher(
+        "crawl4ai",
+        behavior=lambda url: FetchError("Verifying your browser - Cloudflare", url=url),
+    )
+    unconfigured_firecrawl = FirecrawlFetcher(None)
+
+    with domain_bot_wall_scope():
+        with pytest.raises(FetchError):
+            await _fetch_first_success(
+                "https://cf-locked.example/p1",
+                fetchers=[httpx_fetcher, crawl4ai_fetcher, unconfigured_firecrawl],
+            )
+
+        with pytest.raises(FetchError) as exc_info:
+            await _fetch_first_success(
+                "https://cf-locked.example/p2",
+                fetchers=[httpx_fetcher, crawl4ai_fetcher, unconfigured_firecrawl],
+            )
+
+    assert "anti-bot" in exc_info.value.message.lower()
+    assert "browser_open" in exc_info.value.message
+    # Neither engine was invoked a second time on the blocked domain.
+    assert httpx_fetcher.urls_called == ["https://cf-locked.example/p1"]
+    assert crawl4ai_fetcher.urls_called == ["https://cf-locked.example/p1"]
+
+
+async def test_non_bot_wall_http_404_does_not_poison_domain_memory() -> None:
+    """A 404 on one path must NOT cause httpx to be skipped for other valid pages on the same domain."""
+    httpx_fetcher = _ScriptedFetcher(
+        "httpx",
+        behavior=lambda url: (
+            _http_status_error(url, 404) if url.endswith("/missing") else f"ok:{url}"
+        ),
+    )
+    crawl4ai_fetcher = _ScriptedFetcher("crawl4ai", behavior=lambda url: f"crawl:{url}")
+
+    with domain_bot_wall_scope():
+        await _fetch_first_success(
+            "https://docs.example/missing",
+            fetchers=[httpx_fetcher, crawl4ai_fetcher],
+        )
+        ok = await _fetch_first_success(
+            "https://docs.example/valid",
+            fetchers=[httpx_fetcher, crawl4ai_fetcher],
+        )
+
+    assert ok == "ok:https://docs.example/valid"
+    assert httpx_fetcher.urls_called == [
+        "https://docs.example/missing",
+        "https://docs.example/valid",
+    ]
+
+
+async def test_bot_wall_memory_is_isolated_between_runs_and_shared_across_gather() -> None:
+    """Run B must not inherit Run A's bot-walled domains, while gather tasks inside Run A share memory."""
+    import asyncio
+
+    httpx_a = _ScriptedFetcher("httpx", behavior=lambda url: _http_status_error(url, 403))
+    crawl_a = _ScriptedFetcher("crawl4ai", behavior=lambda url: f"crawl-a:{url}")
+
+    with run_timings_scope():
+        # First call inside a gathered child task marks the domain in Run A's shared memory.
+        (first,) = await asyncio.gather(
+            _fetch_first_success("https://iso.example/one", fetchers=[httpx_a, crawl_a])
+        )
+        # Subsequent call in Run A skips httpx.
+        second = await _fetch_first_success("https://iso.example/two", fetchers=[httpx_a, crawl_a])
+
+    assert first == "crawl-a:https://iso.example/one"
+    assert second == "crawl-a:https://iso.example/two"
+    assert httpx_a.urls_called == ["https://iso.example/one"]
+
+    # Separate run (Run B) starts clean and tries httpx normally.
+    httpx_b = _ScriptedFetcher("httpx", behavior=lambda url: f"httpx-b:{url}")
+    crawl_b = _ScriptedFetcher("crawl4ai", behavior=lambda url: f"crawl-b:{url}")
+
+    with run_timings_scope():
+        run_b_result = await _fetch_first_success(
+            "https://iso.example/two", fetchers=[httpx_b, crawl_b]
+        )
+
+    assert run_b_result == "httpx-b:https://iso.example/two"
+    assert httpx_b.urls_called == ["https://iso.example/two"]
+    assert crawl_b.urls_called == []
+
+
+async def test_reset_bot_wall_memory_clears_unscoped_fallback() -> None:
+    reset_bot_wall_memory()
+    httpx_1 = _ScriptedFetcher("httpx", behavior=lambda url: _http_status_error(url, 403))
+    crawl_1 = _ScriptedFetcher("crawl4ai", behavior=lambda url: f"crawl:{url}")
+
+    await _fetch_first_success("https://fallback.example/a", fetchers=[httpx_1, crawl_1])
+    await _fetch_first_success("https://fallback.example/b", fetchers=[httpx_1, crawl_1])
+    assert httpx_1.urls_called == ["https://fallback.example/a"]
+
+    reset_bot_wall_memory()
+    httpx_2 = _ScriptedFetcher("httpx", behavior=lambda url: f"fresh:{url}")
+    result = await _fetch_first_success("https://fallback.example/c", fetchers=[httpx_2, crawl_1])
+    assert result == "fresh:https://fallback.example/c"
+    assert httpx_2.urls_called == ["https://fallback.example/c"]
+    reset_bot_wall_memory()

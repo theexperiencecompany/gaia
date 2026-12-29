@@ -53,7 +53,7 @@ from app.constants.llm import (
 )
 from app.constants.log_tags import LogTag
 from app.constants.providers import OVERRIDE_PROVIDERS
-from app.models.agent_models import AgentConfigurable
+from app.models.agent_models import AgentConfigurable, AgentRunnableConfig
 from app.models.payment_models import PlanType
 from app.services.payments.payment_service import payment_service
 from shared.py.wide_events import log
@@ -386,10 +386,29 @@ async def resolve_lane(
     )
 
 
+def apply_lane_to_config(config: AgentRunnableConfig, lane: ModelLane) -> None:
+    """Rebind a prepared AgentRunnableConfig to lane in place, keeping configurable identity intact.
+
+    Clears stale binding keys (provider, model, reasoning, model_kwargs), stamps the new
+    lane and binding keys, and updates TTFT metadata so downstream calls and spawned
+    subagents inherit the routed lane consistently.
+    """
+    configurable = config.setdefault("configurable", {})
+    for key in BINDING_FIELD_IDS:
+        configurable.pop(key, None)
+    configurable[LANE_FIELD_ID] = lane.to_configurable()
+    configurable.update(lane.binding_keys())
+    metadata = config.get("metadata")
+    if isinstance(metadata, dict):
+        metadata["lane_provider"] = lane.provider.value
+        metadata["lane_model"] = lane.model or "default"
+
+
 __all__ = [
     "AgentRole",
     "LLMProviderName",
     "ModelLane",
+    "apply_lane_to_config",
     "dev_model_id",
     "dev_option",
     "dev_option_for",

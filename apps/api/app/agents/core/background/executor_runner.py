@@ -64,6 +64,7 @@ from app.agents.core.subagents.subagent_runner import (
     thread_state,
 )
 from app.agents.core.work_made import made_in_apps
+from app.agents.llm.difficulty_router import apply_executor_difficulty_routing
 from app.agents.prompts.comms_prompts import outcome_delivery_note
 from app.constants.agents import NON_WAKING_TAGS, AgentTag, wrap_agent_payload
 from app.constants.browser import BrowserTool
@@ -504,6 +505,18 @@ async def _execute_executor(
             ctx.slot_ends_with_process = not run.owner_continues
             if run.resumes:
                 ctx = resume_subagent(ctx)
+            else:
+                initial_state = getattr(ctx, "initial_state", None)
+                initial_messages = (
+                    initial_state.get("messages") if isinstance(initial_state, dict) else None
+                )
+                apply_executor_difficulty_routing(
+                    ctx.config,
+                    task=task,
+                    source_configurable=configurable,
+                    initial_messages=initial_messages,
+                    resumes=False,
+                )
             progress = ProgressRecorder(
                 run.conversation_id, build_lock_value(stream_id, run.task_id or "")
             )

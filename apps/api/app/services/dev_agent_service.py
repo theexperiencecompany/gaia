@@ -26,6 +26,11 @@ from app.agents.core.subagents.subagent_runner import (
     execute_subagent_stream,
     prepare_executor_execution,
 )
+from app.agents.llm.difficulty_router import (
+    AUTO_ROUTING_MODEL_KEY,
+    apply_executor_difficulty_routing,
+    is_explicit_dev_override,
+)
 from app.agents.llm.lane import AgentRole, dev_option_for
 from app.agents.tools.core.shown_args import shown_tool_args
 from app.constants.log_tags import LogTag
@@ -213,7 +218,9 @@ async def _dev_base_configurable(
         # ran a different model than real chat.
         lane=AgentLane(
             role=AgentRole.EXECUTOR,
-            dev_option=dev_option_for(model, use_defaults=model is None),
+            dev_option=None
+            if model == AUTO_ROUTING_MODEL_KEY
+            else dev_option_for(model, use_defaults=model is None),
         ),
         # A real chat run always has one, and the approval gate refuses every gated call without it.
         turn=AgentTurn(
@@ -242,6 +249,18 @@ async def run_executor_direct(
                 message="Executor agent unavailable",
                 why=error or "prepare_executor_execution returned no context",
                 status_code=503,
+            )
+        if hasattr(ctx, "config"):
+            initial_state = getattr(ctx, "initial_state", None)
+            initial_messages = (
+                initial_state.get("messages") if isinstance(initial_state, dict) else None
+            )
+            apply_executor_difficulty_routing(
+                ctx.config,
+                task=task,
+                source_configurable=configurable,
+                initial_messages=initial_messages,
+                explicit_override=is_explicit_dev_override(model),
             )
         before_usage = _snapshot_model_usage()
         outcome = await execute_subagent_stream(ctx)
