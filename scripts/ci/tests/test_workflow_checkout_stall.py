@@ -44,7 +44,7 @@ def _steps(steps: list[dict[str, Any]]) -> Iterator[dict[str, Any]]:
 
 
 def test_every_checkout_of_a_merge_batch_is_cut_off_after_a_minute_and_tried_again() -> None:
-    """Git's own limits missed three stalls on 29 December: each sat in git fetch until its job's time limit."""
+    """Git's own limits missed three stalls on 29 December: each checkout hung until its job's time limit."""
     once = []
     for name in BATCH:
         for job_name, job in yaml.safe_load((WORKFLOWS / name).read_text())["jobs"].items():
