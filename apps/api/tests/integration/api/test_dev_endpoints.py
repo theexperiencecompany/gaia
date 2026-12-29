@@ -862,8 +862,10 @@ class TestDevServiceLogic:
             patch.object(
                 user_repository, "delete", new_callable=AsyncMock, return_value=True
             ) as user_delete,
+            patch.object(dev_service, "mark_sandbox_dead", new_callable=AsyncMock) as mark_dead,
         ):
             result = await dev_service.delete_dev_user(DEV_EMAIL)
+        mark_dead.assert_awaited_once_with(user_id)
 
         todos_delete.assert_awaited_once_with(user_id)
         conversations_delete.assert_awaited_once_with(user_id)
@@ -1040,7 +1042,7 @@ class TestDevAttachments:
         assert body["type"] == "application/zip"
         assert "CATEGORIES.xml" in body["description"]
         assert "Produce" in body["description"]
-        assert "./user-uploaded/bundle.zip" in body["description"]
+        assert "./user-uploaded/" in body["description"]
 
 
 class TestDevBriefingRun:

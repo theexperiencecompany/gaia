@@ -51,6 +51,18 @@ _BROWSER_HEADERS = {
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "en-US,en;q=0.5",
 }
+_WIKIMEDIA_DOMAINS = (
+    "wikipedia.org",
+    "wikimedia.org",
+    "wiktionary.org",
+    "wikidata.org",
+    "wikisource.org",
+    "wikiquote.org",
+)
+_WIKIMEDIA_HEADERS = {
+    **_BROWSER_HEADERS,
+    "User-Agent": "GAIA-Assistant/1.0 (+https://heygaia.io)",
+}
 _HTTPX_TIMEOUT = 15.0
 _MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 _MAX_PDF_RESPONSE_BYTES = 10 * 1024 * 1024
@@ -538,6 +550,16 @@ async def _read_response_bytes(response: httpx.Response, *, url: str) -> tuple[b
     return body, bool(is_pdf), cast(str, response.encoding)
 
 
+def _headers_for_url(url: str, *, is_youtube: bool) -> dict[str, str]:
+    """Choose compliant request headers for url (Wikimedia requires an identifying User-Agent)."""
+    if is_youtube:
+        return _YOUTUBE_WATCH_HEADERS
+    host = (urlparse(url).hostname or "").lower()
+    if any(host == domain or host.endswith(f".{domain}") for domain in _WIKIMEDIA_DOMAINS):
+        return _WIKIMEDIA_HEADERS
+    return _BROWSER_HEADERS
+
+
 class HttpxFetcher(WebpageFetcher):
     """Keyless last-resort fetcher (httpx + BeautifulSoup + html2text + PDF extraction)."""
 
@@ -553,7 +575,7 @@ class HttpxFetcher(WebpageFetcher):
         """Fetch the page over HTTP and convert its main content, YouTube video, or PDF to markdown."""
         video_id = _extract_youtube_video_id(url)
         fetch_url = f"https://www.youtube.com/watch?v={video_id}" if video_id else url
-        headers = _YOUTUBE_WATCH_HEADERS if video_id else _BROWSER_HEADERS
+        headers = _headers_for_url(fetch_url, is_youtube=video_id is not None)
 
         async with httpx.AsyncClient(
             transport=checked_transport(),

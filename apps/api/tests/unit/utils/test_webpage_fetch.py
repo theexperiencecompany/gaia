@@ -729,3 +729,17 @@ async def test_httpx_fetcher_rejects_angular_app_root_spa_shell() -> None:
         pytest.raises(FetchError, match="JS-only"),
     ):
         await HttpxFetcher().fetch("https://spa.example/profile")
+
+
+@respx.mock
+async def test_httpx_fetcher_uses_identifying_user_agent_for_wikimedia() -> None:
+    html = "<html><body><main><h1>Lego</h1><p>Brick history.</p></main></body></html>"
+    route = respx.get("https://en.wikipedia.org/wiki/Lego").mock(
+        return_value=httpx.Response(200, text=html)
+    )
+
+    with patch("app.utils.url_safety._resolve", _resolver({"en.wikipedia.org": "208.80.154.224"})):
+        markdown = await HttpxFetcher().fetch("https://en.wikipedia.org/wiki/Lego")
+
+    assert "Brick history." in markdown
+    assert route.calls.last.request.headers["User-Agent"].startswith("GAIA-Assistant/")

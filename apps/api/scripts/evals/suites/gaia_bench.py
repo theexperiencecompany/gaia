@@ -51,8 +51,10 @@ back to character-based estimates marked estimated=True in raw.
 
 from __future__ import annotations
 
+import asyncio
 from collections import Counter
 from collections.abc import Coroutine
+import contextlib
 from dataclasses import dataclass
 import os
 from pathlib import Path
@@ -764,11 +766,16 @@ class DevExecutorTransport:
         attachment_record: dict[str, object] = {"kind": "attachment", "delivery": "none"}
         async with httpx.AsyncClient(timeout=timeout) as client:
             await self._mint_user(client, email)
-            if attachment is not None:
-                attachment_record = await self._attach(client, email, conversation_id, attachment)
-            elif ATTACHMENT_INLINED in case.tags:
-                attachment_record = {"kind": "attachment", "delivery": "inlined"}
-            payload = await self._run_executor(client, email, task, conversation_id)
+            try:
+                if attachment is not None:
+                    attachment_record = await self._attach(
+                        client, email, conversation_id, attachment
+                    )
+                elif ATTACHMENT_INLINED in case.tags:
+                    attachment_record = {"kind": "attachment", "delivery": "inlined"}
+                payload = await self._run_executor(client, email, task, conversation_id)
+            finally:
+                await self._cleanup_user(client, email)
         text = self._extract_message(payload)
         if not text:
             return CaseRun(case_id=case.id, error="executor returned an empty message")
@@ -838,13 +845,41 @@ class DevExecutorTransport:
             raw=raw_records,
         )
 
+    @staticmethod
+    async def _post_retry_429(
+        client: httpx.AsyncClient,
+        url: str,
+        *,
+        json: dict[str, object] | None = None,
+        data: dict[str, str] | None = None,
+        files: dict[str, tuple[str, bytes, str]] | None = None,
+    ) -> httpx.Response:
+        for attempt in range(4):
+            resp = await client.post(url, json=json, data=data, files=files)
+            if resp.status_code != 429:
+                return resp
+            raw_after = resp.headers.get("retry-after", "")
+            try:
+                delay = max(1.0, min(65.0, float(raw_after)))
+            except ValueError:
+                delay = float(min(30, 5 * (attempt + 1)))
+            await asyncio.sleep(delay)
+        return await client.post(url, json=json, data=data, files=files)
+
     async def _mint_user(self, client: httpx.AsyncClient, email: str) -> None:
-        resp = await client.post(f"{DEV_API_BASE}/api/v1/dev/users", json={"email": email})
+        resp = await self._post_retry_429(
+            client, f"{DEV_API_BASE}/api/v1/dev/users", json={"email": email}
+        )
         if resp.status_code not in (200, 201):
             raise RuntimeError(
                 f"dev users endpoint failed: HTTP {resp.status_code}: {_body_snippet(resp)}"
             )
         await grant_pro(client, DEV_API_BASE, email)
+
+    async def _cleanup_user(self, client: httpx.AsyncClient, email: str) -> None:
+        """Delete the throwaway dev user so its E2B sandbox VM is released immediately."""
+        with contextlib.suppress(Exception):
+            await client.delete(f"{DEV_API_BASE}/api/v1/dev/users/{email}")
 
     async def _attach(
         self,
@@ -859,7 +894,8 @@ class DevExecutorTransport:
         ingest would let the agent answer from the question text alone and be
         scored as if it had read the file.
         """
-        resp = await client.post(
+        resp = await self._post_retry_429(
+            client,
             f"{DEV_API_BASE}/api/v1/dev/attachments",
             data={"email": email, "conversation_id": conversation_id},
             files={
@@ -892,7 +928,8 @@ class DevExecutorTransport:
     async def _run_executor(
         self, client: httpx.AsyncClient, email: str, task: str, conversation_id: str
     ) -> dict[str, object]:
-        resp = await client.post(
+        resp = await self._post_retry_429(
+            client,
             f"{DEV_API_BASE}/api/v1/dev/executor",
             json={"email": email, "task": task, "conversation_id": conversation_id},
         )

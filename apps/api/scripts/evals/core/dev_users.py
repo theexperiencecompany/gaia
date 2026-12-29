@@ -14,6 +14,8 @@ the grant races the paywall. Getting that wrong shows up as a report full of
 
 from __future__ import annotations
 
+import asyncio
+
 import httpx
 
 from app.models.user_models import OnboardingPreferences
@@ -41,13 +43,32 @@ def _raise_refused(step: str, response: httpx.Response) -> None:
         raise RuntimeError(f"{step} refused: HTTP {response.status_code}: {response.text[:200]}")
 
 
+async def _post_with_429_retry(
+    client: httpx.AsyncClient, url: str, *, json: dict[str, object], max_retries: int = 4
+) -> httpx.Response:
+    """Retry local dev requests that hit the per-minute anonymous IP rate limit."""
+    for attempt in range(max_retries):
+        response = await client.post(url, json=json)
+        if response.status_code != 429:
+            return response
+        raw_after = response.headers.get("retry-after", "")
+        try:
+            delay = max(1.0, min(65.0, float(raw_after)))
+        except ValueError:
+            delay = float(min(30, 5 * (attempt + 1)))
+        await asyncio.sleep(delay)
+    return await client.post(url, json=json)
+
+
 async def mint(
     client: httpx.AsyncClient, api_url: str, email: str, name: str = DEFAULT_NAME
 ) -> None:
     """Create the dev user. Idempotent on the API side, so a re-run is safe."""
     _raise_refused(
         "dev user mint",
-        await client.post(f"{api_url}/api/v1/dev/users", json={"email": email, "name": name}),
+        await _post_with_429_retry(
+            client, f"{api_url}/api/v1/dev/users", json={"email": email, "name": name}
+        ),
     )
 
 
@@ -55,7 +76,9 @@ async def grant_pro(client: httpx.AsyncClient, api_url: str, email: str) -> None
     """Give the dev user a subscription through the API under test, whose database holds the user."""
     _raise_refused(
         "dev Pro grant",
-        await client.post(f"{api_url}/api/v1/dev/seed", json={"email": email, "pro": True}),
+        await _post_with_429_retry(
+            client, f"{api_url}/api/v1/dev/seed", json={"email": email, "pro": True}
+        ),
     )
 
 

@@ -67,6 +67,7 @@ from app.services.platform_link_service import (
     PlatformLinkService,
     link_conflict_error,
 )
+from app.services.sandbox.lifecycle import mark_sandbox_dead
 from app.services.todos.todo_service import TodoService
 from app.services.triggers.subscription_service import teardown_subscriptions
 from app.utils.errors import ConversationAlreadyExistsError, create_error
@@ -338,6 +339,8 @@ async def delete_dev_user(email: str) -> DeleteDevUserResponse:
     for todo in await todo_repository.list_for_user(user_id):
         if todo.trigger_subscriptions and todo.id:
             await teardown_subscriptions(todo.id, user_id, reason="user_deleted")
+
+    await mark_sandbox_dead(user_id)
 
     @unit_of_work
     async def delete_rows() -> DevDeletedCounts:
