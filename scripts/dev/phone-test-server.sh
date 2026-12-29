@@ -19,9 +19,8 @@ api_port=8410
 stub_port=10410
 postgres_port=6540
 redis_port=7540
-rabbit_port=6780
 min_free_gb=15
-containers=(gaia-phone-test-postgres gaia-phone-test-redis gaia-phone-test-rabbitmq)
+containers=(gaia-phone-test-postgres gaia-phone-test-redis)
 services=(gaia-phone-test-llm gaia-phone-test-api)
 # The images CI's service tests run on (scripts/ci/lib/service-images.sh).
 source "$root/scripts/ci/lib/service-images.sh"
@@ -63,7 +62,6 @@ FRONTEND_URL=http://localhost:3000
 DATABASE_URL=postgresql://gaia:gaia@127.0.0.1:$postgres_port/gaia
 POSTGRES_URL=postgresql://gaia:gaia@127.0.0.1:$postgres_port/gaia
 REDIS_URL=redis://127.0.0.1:$redis_port/0
-RABBITMQ_URL=amqp://guest:guest@127.0.0.1:$rabbit_port/
 DEV_AUTH_BYPASS_EMAIL=delivered+phone-default@resend.dev
 GAIA_SIM_MODE=1
 LLM_STUB_PORT=$stub_port
@@ -118,7 +116,6 @@ cmd_up() {
   container gaia-phone-test-postgres -e POSTGRES_USER=gaia -e POSTGRES_PASSWORD=gaia -e POSTGRES_DB=gaia \
     -p "127.0.0.1:$postgres_port:5432" gaia-postgres:phone-test
   container gaia-phone-test-redis -p "127.0.0.1:$redis_port:6379" "$REDIS_IMAGE"
-  container gaia-phone-test-rabbitmq -p "127.0.0.1:$rabbit_port:5672" "$RABBITMQ_IMAGE"
   until docker exec gaia-phone-test-postgres pg_isready -q -h 127.0.0.1 -U gaia; do sleep 1; done
   mise exec -- uv sync --frozen --quiet --directory "$root/apps/api" --group backend
   # Migrates the database to head on its way.

@@ -12,7 +12,6 @@ const SERVICE_NAMES: Record<string, string> = {
   migrate: "data update",
   postgres: "PostgreSQL",
   redis: "Redis",
-  rabbitmq: "RabbitMQ",
   "bot-telegram": "Telegram bot",
   "bot-discord": "Discord bot",
   "bot-slack": "Slack bot",
@@ -25,7 +24,6 @@ const IMAGE_NAMES: Record<string, string> = {
   caddy: "proxy",
   postgres: "PostgreSQL",
   redis: "Redis",
-  rabbitmq: "RabbitMQ",
   "gaia-bot-telegram": "Telegram bot",
   "gaia-bot-discord": "Discord bot",
   "gaia-bot-slack": "Slack bot",
@@ -34,7 +32,6 @@ const IMAGE_NAMES: Record<string, string> = {
 const DEPENDENCY_NAMES: Record<string, string> = {
   postgres: "PostgreSQL",
   redis: "Redis",
-  rabbitmq: "RabbitMQ",
 };
 
 /** A compose service's plain name; an unknown service keeps its own. */

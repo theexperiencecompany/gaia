@@ -224,8 +224,7 @@ describe("getInfrastructureVariables", () => {
     const vars = getInfrastructureVariables();
     expect(vars).toContain("REDIS_URL");
     expect(vars).toContain("POSTGRES_URL");
-    expect(vars).toContain("RABBITMQ_URL");
-    expect(vars).toHaveLength(3);
+    expect(vars).toHaveLength(2);
   });
 });
 

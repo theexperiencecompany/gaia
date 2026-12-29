@@ -38,7 +38,6 @@ jobs:
       # chat flow, which is most of the suite.
       E2E_SIM: "1"
       SIM_STACK_LOGS: ${{ github.workspace }}/sim-stack
-      GAIA_RABBITMQ_SKIP_WORKER_VHOSTS: "1"
       # Dodo test mode, the same code path as production. The payment tests are
       # tagged `payments` and skip when the key is absent (forks).
       DODO_PAYMENTS_API_KEY: ${{ secrets.DODO_PAYMENTS_API_KEY }}
@@ -53,7 +52,7 @@ jobs:
           fetch-depth: 2
 
       # Installs Node + pnpm deps and starts the test services (Redis,
-      # Postgres, Chroma, RabbitMQ) the API boots against.
+      # Postgres) the API boots against.
       - parallel:
           - name: Install the packages the suite and its stack use
             uses: ./.github/actions/setup-node-pnpm

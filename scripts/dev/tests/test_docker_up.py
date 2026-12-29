@@ -90,8 +90,6 @@ def test_a_worktree_start_creates_its_postgres_database(tmp_path: Path) -> None:
         "FAKE_STATE": str(tmp_path),
         "GAIA_WT_SLOT": "5",
         "WT_REDIS_PORT": "7850",
-        "RABBITMQ_VHOST": "wt50",
-        "RABBITMQ_URL": "amqp://guest:guest@localhost:5672/wt50",  # pragma: allowlist secret
         "POSTGRES_URL": "postgresql://postgres:postgres@localhost:5432/gaia_wt50",  # pragma: allowlist secret
     }
 

@@ -507,7 +507,6 @@ describe("checkComposeContainers", () => {
     const stdout = [
       "postgres|running",
       "redis|running",
-      "rabbitmq|running",
       "gaia-backend|restarting",
       // gaia-web missing entirely
       "proxy|exited",

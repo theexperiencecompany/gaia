@@ -211,8 +211,8 @@ LOCAL_LOG_DIR = Path("verify-logs/mutation")
 LOCAL_WORKERS_PER_LANE = 2
 # Measured: a lane's mutmut process holds ~0.5 GB and each forked worker ~0.15 GB more.
 LOCAL_LANE_MEMORY_BYTES = 2 * 1024**3
-# Worker ids the services lanes share out, one per mutant child: test-services.sh makes 16
-# RabbitMQ vhosts, gw0 being the unit lanes'.
+# Worker ids the services lanes share out, one per mutant child:
+# gw0 is the unit lanes'.
 LOCAL_SERVICES_WORKERS = 15
 LOCAL_MAX_SERVICES_LANES = 7
 # Held for a whole local run: each run clears LOCAL_LOG_DIR, which a second one would do mid-run.
@@ -1556,8 +1556,6 @@ def forget_clean(store: Path, work: ModuleWork, key: str) -> None:
 def _with_services(args: list[str]) -> None:
     """Start over as a command of this machine's test-services lane, which exports the endpoints."""
     sys.stdout.flush()
-    # What CI's contract slices start: no contract test talks to RabbitMQ.
-    os.environ.setdefault("GAIA_TEST_SERVICES_ONLY", "postgres,redis")
     services = [str(SCRIPT_DIR / "test-services.sh"), "exec", "--"]
     os.execvp("bash", ["bash", *services, sys.executable, str(SCRIPT_DIR / "mutation.py"), *args])
 

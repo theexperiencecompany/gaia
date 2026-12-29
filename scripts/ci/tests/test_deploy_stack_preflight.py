@@ -91,7 +91,6 @@ def _deploy(
         "loki-config.yaml",
         "promtail-config.yaml",
         "blackbox.yml",
-        "rabbitmq-enabled-plugins",
     ):
         (obs / name).write_text("x\n")
     (tmp_path / ".infra/docker/docker-compose.prod.yml").write_text("services: {}\n")

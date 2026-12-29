@@ -40,7 +40,7 @@ missing services rather than on anything you changed. Bring the same backing
 services up natively instead:
 
 ```bash
-sudo ./scripts/dev/sandbox-services.sh up      # redis, rabbitmq, postgres
+sudo ./scripts/dev/sandbox-services.sh up      # redis, postgres
 ./scripts/dev/sandbox-services.sh seed         # the rows the API refuses to boot without
 ./scripts/dev/sandbox-services.sh status
 source scripts/dev/sandbox-env.sh              # no .env in a fresh sandbox; also exports DEV_USER from mise.toml
@@ -55,13 +55,12 @@ curl -X POST localhost:8000/api/v1/dev/users \
   -H 'content-type: application/json' -d "{\"email\":\"$DEV_USER\",\"name\":\"Dev User\"}"
 ```
 
-Two things that will cost you an hour if you don't know them, both encoded in
-those scripts: RabbitMQ must run as the `rabbitmq` user, not root; and
+One thing that will cost you an hour if you don't know it:
 `LOG_FORMAT=json` makes `configure_file_logging()` a no-op, so logs go to
 stdout and `apps/api/logs/` stays empty — that is correct behavior, not a
 broken sink (see `reading-gaia-logs`).
 
-**Worktrees are isolated.** In a linked worktree run `mise run wt:env` once: it writes `.env.worktree` with a slot no other worktree holds, so this worktree gets its own ports (API, web, stub, bots), its own Postgres database (`POSTGRES_URL=.../gaia_wt<offset>`), a private Redis (ARQ queue, streams, worker health key) and its own RabbitMQ vhost. mise loads it for every task. Without it, dev processes in a linked worktree refuse to start and say so, instead of falling back to `:8000` and the shared `postgres` database. Two sim stacks in two worktrees run side by side. `mise dev` preflights the ports and names the process holding a taken one. Full workflow: **`parallel-worktrees` skill**.
+**Worktrees are isolated.** In a linked worktree run `mise run wt:env` once: it writes `.env.worktree` with a slot no other worktree holds, so this worktree gets its own ports (API, web, stub, bots), its own Postgres database (`POSTGRES_URL=.../gaia_wt<offset>`), and a private Redis (ARQ queue, streams, worker health key). mise loads it for every task. Without it, dev processes in a linked worktree refuse to start and say so, instead of falling back to `:8000` and the shared `postgres` database. Two sim stacks in two worktrees run side by side. `mise dev` preflights the ports and names the process holding a taken one. Full workflow: **`parallel-worktrees` skill**.
 
 **WorkOS keys.** `DevelopmentSettings` still requires `WORKOS_API_KEY` / `WORKOS_CLIENT_ID` / `WORKOS_COOKIE_PASSWORD` even under the bypass (WorkOS is never called). Dummy values are fine locally; missing ones fail startup.
 
@@ -257,7 +256,7 @@ Flags (see `apps/bots/harness/src/cli.ts`):
 
 Details:
 - `--emulate <platform>` pulls that platform's real `PLATFORM_LIMITS` / `STREAMING_DEFAULTS` / markdown converter from `libs/shared/ts/src/bots/` — the only residual is a conformance-locked `supportsEdit` map (`apps/bots/harness/src/emulation.ts`).
-- Requires the same `apps/bots/.env` a real bot uses (`GAIA_API_URL`, `GAIA_BOT_API_KEY`, `FRONTEND_URL`, `BOT_LOG_HASH_SECRET`) and a running API (real LLM, or the `--sim` stub via §3). Set `RABBITMQ_URL` to record proactive `outbound-delivery` events through the real outbound consumer (a loud warning prints when it is unset).
+- Requires the same `apps/bots/.env` a real bot uses (`GAIA_API_URL`, `GAIA_BOT_API_KEY`, `FRONTEND_URL`, `BOT_LOG_HASH_SECRET`) and a running API (real LLM, or the `--sim` stub via §3).
 - Transcript is JSONL events (`inbound`, `send`, `edit`, `typing`, `ephemeral`, `rich`, `split`, `outbound-delivery`, `reaction`) with final rendered payloads — assert on that, not on logs. Types: `apps/bots/harness/src/transcript.types.ts`.
 - A scenario turn is one `send` or a `burst` of messages at `afterMs` gaps, sent without waiting for each other's replies; every platform posts each one at once and the turn ends once the conversation is idle with every reply shown. Inbound events are recorded on arrival. Order assertions: `delivered` (every message's final text in first-appearance order, proactive deliveries included), `bubbles` (the same without proactive deliveries) and `reactedTo` (which inbound positions got a reaction). Example: `scenarios/burst-during-work.yaml`.
 - A golden conformance suite (`apps/bots/__tests__/harness/conformance.test.ts`, wired into `mise test:bots`) drives the harness and the real adapter with only the SDK faked and fails CI if their output diverges. WhatsApp webhook replay lives in `apps/bots/__tests__/whatsapp/webhook-replay.e2e.test.ts`. See `apps/bots/CLAUDE.md`.
