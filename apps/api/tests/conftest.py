@@ -37,8 +37,10 @@ from starlette.types import Receive, Scope, Send
 
 from tests._harness.waits import never
 from tests.hypothesis_profiles import load_profile as load_hypothesis_profile
+from tests.model_libraries import stand_in_for_missing_libraries
 
 load_hypothesis_profile()
+stand_in_for_missing_libraries()
 
 # ---------------------------------------------------------------------------
 # Environment setup — runs at import time, before any app module is loaded.

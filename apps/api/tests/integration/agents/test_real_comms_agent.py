@@ -822,7 +822,9 @@ class TestCommsLookupsCloseOnInterruption:
         )
 
         assert [results[call].status for call in ("s1", "s2", "s3", "s4")] == ["success"] * 4
-        assert [call.kwargs["query"] for call in search.await_args_list] == ["a", "b", "c", "d"]
+        searched = [call.kwargs["query"] for call in search.await_args_list]
+        # One round's searches run at the same time, so either may start first.
+        assert (sorted(searched[:2]), searched[2:]) == (["a", "b"], ["c", "d"])
 
     async def test_a_message_absorbed_mid_run_closes_lookups_and_the_model_answers_and_hands_off(
         self,
