@@ -5,12 +5,13 @@
  * - interactive approval cards via surface.sendCard vs the card's own text without it
  * - the web search card and the Gmail thread card are not delivered on any bot platform (web only)
  */
-import { getFixture } from "@gaia/shared";
+
 import {
   type Card,
   ConversationFollower,
   type FollowSurface,
 } from "@gaia/shared/bots";
+import { getFixture } from "@gaia/shared/chat/fixtures";
 import { describe, expect, it, vi } from "vitest";
 import { ToolTimelineSchema } from "../../../../../libs/shared/ts/src/conversation/entries";
 import {
