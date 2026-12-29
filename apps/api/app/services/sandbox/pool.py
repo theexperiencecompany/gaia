@@ -147,6 +147,7 @@ _pool_singleton: SandboxPool | None = None
     name="e2b_sandbox_pool",
     required_keys=[],
     strategy=MissingKeyStrategy.WARN,
+    warmup=False,
 )
 async def init_sandbox_pool() -> SandboxPool:
     """Lazy-provider factory; also memoizes the module-level singleton.

@@ -3,8 +3,6 @@
 from enum import StrEnum
 from typing import Final
 
-from composio.core.models.webhook_events import ConnectionStatusEnum
-
 # Limits for LLM context to prevent overwhelming responses
 MAX_SUGGESTED_FOR_LLM = 10
 
@@ -41,16 +39,10 @@ INTEGRATION_STATUS_UPDATE_EVENT: Final = "integration_status_update"
 # cancelled. Arbitrary budget — every test patches it, so mutating the literal proves nothing.
 WEBHOOK_TASK_TIMEOUT: Final = 120.0
 
-# Statuses where the user's grant is genuinely dead and only they can fix it —
-# the SDK's own terminal set. INACTIVE is deliberately NOT here: it means
-# someone turned the account off on purpose, so "reconnect" would be the wrong fix.
-DEAD_CONNECTION_STATUSES: Final = frozenset(
-    {
-        ConnectionStatusEnum.EXPIRED.value,
-        ConnectionStatusEnum.REVOKED.value,
-        ConnectionStatusEnum.FAILED.value,
-    }
-)
+# Terminal Composio connection statuses (pinned to ConnectionStatusEnum in unit tests
+# so importing constants never pulls the Composio/OpenAI SDKs into server boot).
+# INACTIVE is deliberately omitted: someone turned the account off on purpose.
+DEAD_CONNECTION_STATUSES: Final = frozenset({"EXPIRED", "REVOKED", "FAILED"})
 
 # --- Multi-account (Composio) ------------------------------------------------
 MAX_ACCOUNTS_PER_INTEGRATION: Final = 5

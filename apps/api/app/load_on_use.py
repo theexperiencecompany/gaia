@@ -24,7 +24,7 @@ IMPORTED_FOR_EFFECT = (
 #: Define metrics, which must read zero from start-up: an alert misses the first failure of one that appears with it.
 METRIC_MODULES = (
     "app.agents.llm.metrics",
-    "app.agents.tools.execute.dispatch",
+    "app.agents.tools.execute.metrics",
     "app.api.v1.middleware.internal_caller_metrics",
     "app.db.metrics",
     "app.memory.metrics",

@@ -21,7 +21,6 @@ import uuid
 from langchain_core.messages import ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
-from prometheus_client import Counter
 from pydantic import BaseModel, ValidationError
 
 from app.agents.tools.execute.account_choice import choose_account, tool_used, with_account
@@ -40,6 +39,7 @@ from app.agents.tools.execute.effect_claims import (
     key_reused,
 )
 from app.agents.tools.execute.exposure import exposure_refusal, ticket_refusal
+from app.agents.tools.execute.metrics import EXECUTE_DISPATCH_TOTAL as _EXECUTE_DISPATCH_TOTAL
 from app.agents.tools.execute.resolver import ResolvedTool, resolve_tool
 from app.agents.tools.execute.schema_notation import render_args_budgeted
 from app.agents.tools.execute.tool_info import args_schema_of
@@ -72,22 +72,9 @@ from app.models.workflow_execution_models import envelope_failure
 from app.services.analytics_service import capture
 from app.services.hil.connector_risk import read_connector_call
 from app.services.tool_shape_service import record_observed_shape
-from app.utils.prometheus_registry import register_once
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import ToolExecuteFailed
 from shared.py.wide_events import log, spawn_logged_task
-
-# Health metric of the proxy migration: invalid_args/ok is the
-# retries-per-successful-action ratio. Charted in Grafana; labels are the
-# closed outcome set below, never tool names (unbounded cardinality).
-_EXECUTE_DISPATCH_TOTAL = register_once(
-    "gaia_execute_dispatch_total",
-    lambda: Counter(
-        "gaia_execute_dispatch_total",
-        "Proxied tool dispatches by outcome",
-        ["outcome"],
-    ),
-)
 
 
 class ToolExecutionResult(BaseModel):

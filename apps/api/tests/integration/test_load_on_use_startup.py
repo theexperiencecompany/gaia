@@ -10,9 +10,30 @@ import pytest
 
 API_DIR = Path(__file__).resolve().parents[2]
 
+#: Heavy SDK trees that must stay unloaded across `import app.main` (boot before first feature use).
+FORBIDDEN_AT_BOOT = (
+    "composio",
+    "composio_client",
+    "crawl4ai",
+    "langchain_core",
+    "langchain_openai",
+    "langchain_openrouter",
+    "langsmith",
+    "openai",
+    "openrouter",
+    "opentelemetry",
+    "playwright",
+)
+
+#: Ratcheted ceiling on modules loaded by `import app.main` (measured ~1,583 on Python 3.15).
+BOOT_MODULES_BUDGET = 1900
+
+#: Ratcheted ceiling on Linux VmRSS (MB) after `import app.main` (measured ~130-165 MB on Python 3.15).
+BOOT_RSS_BUDGET_MB = 220
+
 #: Builds the app as the server does, then loads everything that waited and reports what that changed.
 PROBE = """
-import json, sys
+import json, os, sys
 import tests.offline_env, tests.model_libraries
 tests.model_libraries.stand_in_for_missing_libraries()
 import app.main
@@ -21,6 +42,19 @@ from prometheus_client import REGISTRY
 CONTAINERS = (dict, list, set)
 # The limiter files each limit under its handler's name, as the handler is defined: never late.
 WITH_ITS_HANDLER = ("limiter._route_limits", "limiter._Limiter__marked_for_limiting")
+FORBIDDEN = (
+    "composio",
+    "composio_client",
+    "crawl4ai",
+    "langchain_core",
+    "langchain_openai",
+    "langchain_openrouter",
+    "langsmith",
+    "openai",
+    "openrouter",
+    "opentelemetry",
+    "playwright",
+)
 
 def ours():
     return [(n, m) for n, m in list(sys.modules.items()) if m and n.split(".")[0] in ("app", "shared")]
@@ -40,6 +74,14 @@ def sizes():
     return found
 
 at_start, before, broken = len(sys.modules), sizes(), []
+loaded_forbidden = [name for name in FORBIDDEN if name in sys.modules]
+boot_rss_mb = None
+if os.path.isfile("/proc/self/status"):
+    with open("/proc/self/status") as handle:
+        for line in handle:
+            if line.startswith("VmRSS:"):
+                boot_rss_mb = round(int(line.split()[1]) / 1024, 1)
+                break
 
 from app.services.email.service import jinja_env
 emails = [jinja_env.get_template(name).name for name in jinja_env.list_templates(extensions=["html"])]
@@ -57,7 +99,15 @@ while True:
 after = sizes()
 grew = [key for key in before if after.get(key) != before[key] and not key.endswith(WITH_ITS_HANDLER)]
 grew += [key for key in after if key.startswith("metric ") and key not in before]
-print(json.dumps({"at_start": at_start, "in_all": len(sys.modules), "broken": broken, "grew": grew, "emails": emails}))
+print(json.dumps({
+    "at_start": at_start,
+    "in_all": len(sys.modules),
+    "boot_rss_mb": boot_rss_mb,
+    "loaded_forbidden": loaded_forbidden,
+    "broken": broken,
+    "grew": grew,
+    "emails": emails,
+}))
 """
 
 
@@ -79,4 +129,8 @@ def test_everything_that_waits_loads_and_registers_nothing_late() -> None:
     assert report["broken"] == []
     assert report["grew"] == []
     assert report["emails"] != []
+    assert report["loaded_forbidden"] == []
     assert report["at_start"] < report["in_all"] / 2
+    assert report["at_start"] <= BOOT_MODULES_BUDGET
+    if report["boot_rss_mb"] is not None:
+        assert report["boot_rss_mb"] <= BOOT_RSS_BUDGET_MB

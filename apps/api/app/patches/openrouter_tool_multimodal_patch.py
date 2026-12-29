@@ -16,9 +16,9 @@ itself. Import fails loudly if either private name goes away.
 from typing import Any
 
 from langchain_core.messages import BaseMessage
-from langchain_openrouter import chat_models
+import langchain_openrouter.chat_models as _chat_models
 
-_original_convert_message_to_dict = chat_models._convert_message_to_dict
+_original_convert_message_to_dict = _chat_models._convert_message_to_dict
 
 
 def _convert_message_to_dict(message: BaseMessage) -> dict[str, Any]:
@@ -26,13 +26,13 @@ def _convert_message_to_dict(message: BaseMessage) -> dict[str, Any]:
     if message_dict.get("role") == "tool":
         # Plain-string content (the overwhelming majority of tool results) is
         # returned unchanged — `_format_message_content` only rewrites lists.
-        message_dict["content"] = chat_models._format_message_content(message_dict["content"])
+        message_dict["content"] = _chat_models._format_message_content(message_dict["content"])
     return message_dict
 
 
 def apply() -> None:
     """Rebind the module-level name _create_message_dicts resolves at call time."""
-    chat_models._convert_message_to_dict = _convert_message_to_dict  # ty: ignore[invalid-assignment]  # the patch replaces it on purpose
+    _chat_models._convert_message_to_dict = _convert_message_to_dict  # ty: ignore[invalid-assignment]  # the patch replaces it on purpose
 
 
 apply()
