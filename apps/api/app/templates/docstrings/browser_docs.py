@@ -5,8 +5,8 @@ from app.constants.browser import BROWSER_APPROVAL_STOP
 #: The caption under a step's photo is GAIA narrating its own work, never a line addressed to the user.
 STEP_CAPTION = 'Past-tense caption of this step shown under its photo ("Opened your AWS support case"), never an instruction.'
 
-BROWSER_OPEN = """Open a page in this chat's persistent browser (drive with `browser_python` until `browser_close`; saved logins load automatically).
-Use ONLY for live website interaction (forms, bookings, clicks). Before browser_open check CONNECTED INTEGRATIONS and direct integration tools (no suitable direct tool wins over the browser); use `web_search_tool`/`fetch_webpages` for public reads.
+BROWSER_OPEN = """Open a page in this chat's persistent browser (then drive with `browser_python` — click/scroll/seek/`screenshot()` — until `browser_close`; saved logins load automatically).
+Use for live website interaction (forms, bookings, clicks) or JS-blocked/interactive public pages & video frames when `fetch_webpages` fails or returns an empty shell. Before browser_open check CONNECTED INTEGRATIONS and direct integration tools (direct tool wins); prefer `web_search_tool`/`fetch_webpages` for simple static reads.
 Args: task (one sentence shown to user), url (exact http/https URL as given), goal (opening step caption), secrets (`{"password": {"value": "...", "site": "github.com"}}`; type via `type_secret`)."""
 
 BROWSER_PYTHON = f"""Run sync Python (never await) in this chat's persistent browser REPL; variables persist, last expression prints. Batch a whole step per call.

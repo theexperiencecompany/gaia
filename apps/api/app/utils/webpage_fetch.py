@@ -76,10 +76,18 @@ _JS_SHELL_MARKERS = (
     "you need to enable javascript",
     "just a moment...",
     "checking your browser",
+    "verifying your browser",
+    "verify you are human",
+    "checking if the site connection is secure",
+    "attention required! | cloudflare",
+    "ddos-guard",
+    "please enable cookies",
+    "access denied",
     "cf-browser-verification",
     "please turn javascript on",
 )
 _JS_SHELL_MAX_CHARS = 400
+_LOADING_STUB_TEXTS = frozenset({"loading", "loading...", "please wait", "please wait..."})
 _SPA_ROOT_IDS = frozenset({"root", "__next", "app", "__nuxt"})
 _SPA_ROOT_TAGS = frozenset({"app-root"})
 _SPA_SHELL_MAX_CHARS = 250
@@ -451,7 +459,14 @@ class Crawl4aiFetcher(WebpageFetcher):
             ),
         )
         content = contents.get(url, "")
-        if content.strip():
+        stripped = content.strip()
+        if stripped:
+            lowered = stripped.lower()
+            if (
+                len(stripped) <= _JS_SHELL_MAX_CHARS
+                and any(m in lowered for m in _JS_SHELL_MARKERS)
+            ) or lowered in _LOADING_STUB_TEXTS:
+                raise FetchError("crawl4ai returned a JS-only or blocked shell", url=url)
             return content
         raise FetchError(errors.get(url, "crawl4ai returned no content"), url=url)
 

@@ -640,6 +640,12 @@ DEV_MODEL_OPTIONS: dict[str, DevModelOption] = {
         reasoning=True,
         reasoning_effort="high",
     ),
+    "gpt-6.2-sol-xhigh": DevModelOption(
+        provider=LLMProviderName.OPENAI,
+        model="gpt-6.2-sol",
+        reasoning=True,
+        reasoning_effort="xhigh",
+    ),
     "gpt-6.3-astra": DevModelOption(
         provider=LLMProviderName.OPENAI,
         model="gpt-6.3-astra",
@@ -651,6 +657,12 @@ DEV_MODEL_OPTIONS: dict[str, DevModelOption] = {
         model="gpt-6.3-astra",
         reasoning=True,
         reasoning_effort="high",
+    ),
+    "gpt-6.3-astra-xhigh": DevModelOption(
+        provider=LLMProviderName.OPENAI,
+        model="gpt-6.3-astra",
+        reasoning=True,
+        reasoning_effort="xhigh",
     ),
 }
 
