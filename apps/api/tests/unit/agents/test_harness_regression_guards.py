@@ -151,7 +151,7 @@ def test_summarization_middleware_uses_runnable_binding_and_anti_hijack_trailer(
 
 @pytest.mark.unit
 async def test_fetch_webpages_multi_url_truncation_names_single_url_refetch() -> None:
-    huge = "x" * 30_000
+    huge = "x" * 210_000
     with patch(
         "app.agents.tools.webpage_tool.fetch_webpage",
         new=AsyncMock(side_effect=[huge, "small page"]),
