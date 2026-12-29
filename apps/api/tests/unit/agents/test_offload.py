@@ -142,10 +142,73 @@ def test_extract_offload_records_ignores_leading_whitespace() -> None:
         '{"a": 1, "b": "c"}',  # no collection at all
         '{"a": [1, 2]}',  # a list of scalars is not records
         '{"a": []}',  # nothing to split out
-        '{"a": {"b": [{"x": 1}], "c": {"d": 1}}}',  # a nested object beside the records
         '{"a": 1}\n{"b": 2}',  # JSONL is already records
         "not json",
     ],
 )
 def test_extract_offload_records_declines_what_has_no_single_record_list(text: str) -> None:
     assert extract_offload_records(text) is None
+
+
+@pytest.mark.parametrize(
+    "payload, expected_records, expected_meta",
+    [
+        (
+            {
+                "data": {
+                    "issues": [{"id": "1", "title": "Fix bug"}],
+                    "page_info": {"hasNextPage": True, "endCursor": "c1"},
+                },
+                "error": None,
+                "successful": True,
+            },
+            [{"id": "1", "title": "Fix bug"}],
+            {
+                "error": None,
+                "successful": True,
+                "data.page_info.hasNextPage": True,
+                "data.page_info.endCursor": "c1",
+            },
+        ),
+        (
+            {
+                "data": {
+                    "assigned_issues": [{"id": 10, "title": "Add drive"}],
+                    "assigned_prs": [],
+                    "review_requests": [],
+                    "notifications": [],
+                },
+                "error": None,
+                "successful": True,
+            },
+            [{"id": 10, "title": "Add drive"}],
+            {"error": None, "successful": True},
+        ),
+        (
+            {
+                "data": {
+                    "results": [{"id": "p1", "object": "page"}],
+                    "page_or_database": {},
+                    "has_more": False,
+                },
+                "error": None,
+                "successful": True,
+            },
+            [{"id": "p1", "object": "page"}],
+            {"error": None, "successful": True, "data.has_more": False},
+        ),
+    ],
+    ids=["pagination_dict_sibling", "empty_list_siblings", "empty_dict_sibling"],
+)
+def test_extract_offload_records_unwraps_real_envelopes_with_metadata_and_empty_siblings(
+    payload: dict[str, object],
+    expected_records: list[dict[str, object]],
+    expected_meta: dict[str, object],
+) -> None:
+    import json
+
+    extracted = extract_offload_records(json.dumps(payload))
+
+    assert extracted is not None
+    assert extracted.records == expected_records
+    assert extracted.metadata == expected_meta

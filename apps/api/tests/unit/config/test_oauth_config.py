@@ -210,3 +210,35 @@ class TestUserToolkitLayer:
         resolved = [i for i in known_integrations() if i.id == "attio"]
         assert [i.origin for i in resolved] == ["instance"]
         assert get_integration_by_id("splitwise") is not None
+
+
+@pytest.mark.unit
+class TestNormalizedIntegrationSlugResolution:
+    @pytest.mark.parametrize(
+        "raw, expected_id",
+        [
+            ("google_drive", "googledrive"),
+            ("google-drive", "googledrive"),
+            ("Google Drive", "googledrive"),
+            ("cal_com", "calcom"),
+            ("CAL", "calcom"),
+            ("google-docs", "googledocs"),
+            ("google_sheets", "googlesheets"),
+            ("google_calendar", "googlecalendar"),
+            ("microsoft-teams", "microsoft_teams"),
+        ],
+    )
+    def test_get_integration_by_id_and_find_by_name_normalize_separators(
+        self, raw: str, expected_id: str
+    ) -> None:
+        from app.config.oauth_config import find_integration_by_name
+
+        by_id = get_integration_by_id(raw)
+        by_name = find_integration_by_name(raw)
+        assert by_id is not None and by_id.id == expected_id
+        assert by_name is not None and by_name.id == expected_id
+
+    def test_separator_only_or_unknown_slug_returns_none(self) -> None:
+        assert get_integration_by_id("") is None
+        assert get_integration_by_id("___") is None
+        assert get_integration_by_id("not_a_real_integration") is None

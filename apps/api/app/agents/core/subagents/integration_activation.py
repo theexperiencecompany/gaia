@@ -64,9 +64,9 @@ from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.models.subagent_models import Subagent
 from app.services.integrations.integration_accounts import get_account_record
 from app.services.integrations.integration_checker import request_integration_connection
+from app.services.integrations.integration_status import get_live_connected_integration_ids
 from app.services.integrations.user_integrations import (
     check_user_has_integration,
-    get_connected_integration_ids,
 )
 from app.services.mcp.mcp_client import get_mcp_client
 from app.services.mcp.mcp_errors import MCP_SIGNED_OUT_ERRORS
@@ -786,7 +786,7 @@ async def preload_connected_opening(
         nonlocal connected_cache
         if connected_cache is None:
             connected_cache = (
-                set(await get_connected_integration_ids(user_id)) if user_id else set[str]()
+                set(await get_live_connected_integration_ids(user_id)) if user_id else set[str]()
             )
         return connected_cache
 

@@ -703,3 +703,42 @@ def test_an_array_after_blank_lines_is_read_as_an_array(tmp_path: Path) -> None:
     target = tmp_path / "rows.json"
     target.write_text('\n  [\n  {"a": 1},\n  {"a": 2}\n]')
     assert _load_records(target) == ([{"a": 1}, {"a": 2}], 0, False)
+
+
+async def test_query_json_unwraps_single_line_and_pretty_enveloped_json_files(
+    tmp_path: Path,
+) -> None:
+    envelope = {
+        "data": {
+            "issues": [
+                {"identifier": "GAIA-1", "title": "Auth bug", "priority": 1},
+                {"identifier": "GAIA-2", "title": "Docs polish", "priority": 3},
+            ],
+            "page_info": {"hasNextPage": False},
+        },
+        "error": None,
+        "successful": True,
+    }
+    single_line = tmp_path / "linear_single.jsonl"
+    single_line.write_text(json.dumps(envelope))
+    pretty = tmp_path / "linear_pretty.json"
+    pretty.write_text(json.dumps(envelope, indent=2))
+
+    for file_path in (single_line, pretty):
+        with _mock_resolve(file_path):
+            out = await query_json.ainvoke(
+                {
+                    "path": file_path.name,
+                    "where": [{"field": "priority", "op": "equals", "value": 1}],
+                    "fields": ["identifier", "title"],
+                },
+                config=CONFIG,
+            )
+        assert "Error" not in out
+        assert json.loads(out) == {"identifier": "GAIA-1", "title": "Auth bug"}
+
+
+def test_load_records_keeps_plain_single_object_unchanged(tmp_path: Path) -> None:
+    target = tmp_path / "plain.jsonl"
+    target.write_text(json.dumps({"id": "u1", "status": "ok"}))
+    assert _load_records(target) == ([{"id": "u1", "status": "ok"}], 0, False)

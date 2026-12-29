@@ -456,6 +456,7 @@ class _RankedHits(NamedTuple):
     total_candidates: int
     limit: int
     loaded: _LoadedMatches = _LoadedMatches((), {})
+    connected_to_activate: Sequence[tuple[str, str]] = ()
 
 
 class _SearchHitStats(NamedTuple):
@@ -908,6 +909,24 @@ async def _load_best_matches(
     return _LoadedMatches(bound, docs)
 
 
+def _connected_inactive_named_in(
+    query: str | None,
+    connected_integrations: Mapping[str, str | None],
+    active_namespaces: AbstractSet[str],
+) -> list[tuple[str, str]]:
+    """Connected provider integrations named in query whose tool space is not active yet."""
+    if not query or not connected_integrations:
+        return []
+    matches: list[tuple[str, str]] = []
+    for provider in providers_named_in(query):
+        if provider.id not in connected_integrations:
+            continue
+        if provider.config.tool_space and provider.config.tool_space in active_namespaces:
+            continue
+        matches.append((provider.id, connected_integrations[provider.id] or provider.name))
+    return matches
+
+
 def _discovery_next_step(
     total_candidates: int,
     not_connected_lines: list[str],
@@ -915,12 +934,17 @@ def _discovery_next_step(
     loaded: _LoadedMatches,
     has_mcp_integrations: bool,
     has_new_integrations: bool,
+    connected_to_activate: Sequence[tuple[str, str]] = (),
 ) -> dict[str, object]:
     """The payload's next instruction, plus the nothing-matched flag when it applies."""
-    if total_candidates == 0 and not_connected_lines:
-        # Nothing else matched: the missing connection is the whole answer, so
-        # there is no broader query worth retrying.
-        return {"next": " ".join(not_connected_lines)}
+    activate_lines = [
+        f'{name} is connected but not active yet: call activate_integration(integration_id="{iid}") '
+        "to load its tools and schemas."
+        for iid, name in connected_to_activate
+    ]
+    if total_candidates == 0 and (not_connected_lines or activate_lines):
+        # Nothing else matched: activation or missing connection is the whole answer.
+        return {"next": " ".join([*activate_lines, *not_connected_lines])}
     if total_candidates == 0:
         return {
             "search_matched_nothing": True,
@@ -955,7 +979,7 @@ def _discovery_next_step(
             "activate_integration(id) anyway — that call is what shows the user "
             "the connect card."
         )
-    return {"next": " ".join([*not_connected_lines, *steps])}
+    return {"next": " ".join([*activate_lines, *not_connected_lines, *steps])}
 
 
 def _render_discovery_response(
@@ -968,14 +992,13 @@ def _render_discovery_response(
 ) -> str:
     """Render discovery hits as the JSON the model acts on, then the docs of the tools it loaded.
 
-    Only real tools are listed, plus two pointer kinds the model passes to
-    activate_integration: ``mcp_integration:`` (MCP integrations, whose tools
-    live in namespaces discovery enters only once activated) and
-    ``integration:`` (not-yet-connected integrations; activating one renders
-    its connect card). ``connected_integrations`` only labels each tool entry
-    with its source. ``not_connected`` lists provider integrations the query
-    names that the user has not connected; their line leads ``next``.
+    Only real tools are listed, plus pointer kinds the model passes to
+    activate_integration: mcp_integration (MCP integrations, whose tools
+    live in namespaces discovery enters only once activated), connected
+    inactive provider integrations named in the query, and integration
+    (not-yet-connected integrations; activating one renders its connect card).
     """
+    connected_to_activate = hits.connected_to_activate
     bindable: list[str] = []
     mcp: list[tuple[str, str | None]] = []
     new: list[tuple[str, str | None]] = []
@@ -1009,6 +1032,10 @@ def _render_discovery_response(
         "mcp_integrations": [_id_entry(p) for p in mcp],
         "new_integrations": [_id_entry(p) for p in new],
     }
+    if connected_to_activate:
+        payload["connected_integrations_to_activate"] = [
+            {"id": iid, "name": name} for iid, name in connected_to_activate
+        ]
     if hits.total_candidates > hits.limit:
         payload["truncated"] = {"shown": len(hits.tools), "total": hits.total_candidates}
     if not_connected:
@@ -1022,6 +1049,7 @@ def _render_discovery_response(
             loaded=hits.loaded,
             has_mcp_integrations=bool(mcp),
             has_new_integrations=bool(new),
+            connected_to_activate=connected_to_activate,
         )
     )
     if query:
@@ -1358,8 +1386,13 @@ async def _discover_tools(
 
     final_tools = _deduplicate_and_sort(all_results, limit)
     # A scoped worker searches its own, connected space; only the main
-    # context can be asked about an integration it has not connected.
+    # context can be asked about an integration it has not connected or activated.
     not_connected = await _unconnected_named_in(user_id, query) if scope.include_subagents else []
+    connected_to_activate = (
+        _connected_inactive_named_in(query, connected_integrations, active_namespaces)
+        if scope.include_subagents
+        else []
+    )
     loaded = await _load_best_matches(
         scope,
         tool_registry,
@@ -1368,25 +1401,26 @@ async def _discover_tools(
         user_mcp_tools.names,
     )
 
-    log.set(
-        tool_retrieval={
-            "mode": "discovery",
-            "query": user_text_shape(query),
-            "tool_space": tool_space,
-            "user_id": user_id,
-            "namespaces_searched": sorted(user_namespaces),
-            "active_namespaces": sorted(active_namespaces),
-            "tools_discovered": len(final_tools),
-            "tools_bound": len(loaded.bound),
-            "tools_proxied": len(loaded.docs),
-            "catalog_hits": stats.catalog_hits,
-            "public_hits": stats.public_hits,
-            "per_namespace_hits": stats.per_namespace_hits,
-            "candidates_after_filter": len(all_results),
-            "catalog_preview": stats.catalog_preview,
-            "not_connected": [integration.id for integration in not_connected],
-        }
-    )
+    retrieval_event: dict[str, object] = {
+        "mode": "discovery",
+        "query": user_text_shape(query),
+        "tool_space": tool_space,
+        "user_id": user_id,
+        "namespaces_searched": sorted(user_namespaces),
+        "active_namespaces": sorted(active_namespaces),
+        "tools_discovered": len(final_tools),
+        "tools_bound": len(loaded.bound),
+        "tools_proxied": len(loaded.docs),
+        "catalog_hits": stats.catalog_hits,
+        "public_hits": stats.public_hits,
+        "per_namespace_hits": stats.per_namespace_hits,
+        "candidates_after_filter": len(all_results),
+        "catalog_preview": stats.catalog_preview,
+        "not_connected": [integration.id for integration in not_connected],
+    }
+    if connected_to_activate:
+        retrieval_event["connected_to_activate"] = [iid for iid, _ in connected_to_activate]
+    log.set(tool_retrieval=retrieval_event)
     if stats.catalog_hits == 0:
         log.warning(
             f"{LogTag.TOOL} retrieve_tools: 0 catalog hits — check that index_tools_to_store actually wrote docs for this namespace",
@@ -1398,7 +1432,7 @@ async def _discover_tools(
         tools_to_bind=list(loaded.bound),
         response=final_tools,
         response_text=_render_discovery_response(
-            _RankedHits(final_tools, len(all_results), limit, loaded),
+            _RankedHits(final_tools, len(all_results), limit, loaded, connected_to_activate),
             tool_registry,
             connected_integrations,
             query,

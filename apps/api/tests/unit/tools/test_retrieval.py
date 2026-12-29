@@ -1981,3 +1981,61 @@ class TestCustomMcpPointerEntitlement:
         )
 
         assert await _discovered_pointers(set(), [pointer]) == ["mcp_integration:notes (Notes)"]
+
+
+@pytest.mark.unit
+class TestConnectedInactiveProviderDiscovery:
+    async def test_query_naming_connected_inactive_provider_guides_activation(self) -> None:
+        """Querying for a connected but unactivated app (like Google Drive) surfaces its activation id."""
+        store = search_store(lambda _op: [])
+        mock_registry = MagicMock()
+        mock_registry.get_tool_names.return_value = []
+        mock_registry.get_category_of_tool.return_value = None
+        mock_registry.get_tool_meta.return_value = None
+
+        with (
+            patch(
+                "app.agents.tools.core.retrieval.get_tool_registry",
+                new_callable=AsyncMock,
+                return_value=mock_registry,
+            ),
+            patch(
+                "app.agents.tools.core.retrieval._get_user_context",
+                new_callable=AsyncMock,
+                return_value=({"general", "googledrive"}, {"googledrive": "Google Drive"}),
+            ),
+            patch(
+                "app.agents.tools.core.retrieval._active_integration_targets",
+                new_callable=AsyncMock,
+                return_value={},
+            ),
+            patch(
+                "app.agents.tools.core.retrieval._user_mcp_tools",
+                new_callable=AsyncMock,
+                return_value=retrieval._UserMcpTools(set(), {}),
+            ),
+            patch(
+                "app.agents.tools.core.retrieval.search_public_integrations",
+                new_callable=AsyncMock,
+                return_value=[],
+            ),
+            patch(
+                "app.agents.tools.core.retrieval._unconnected_named_in",
+                new_callable=AsyncMock,
+                return_value=[],
+            ),
+        ):
+            fn = retrieval.get_retrieve_tools_function(tool_space="general")
+            result = await fn(
+                store=store,
+                config={"configurable": {"user_id": "u1", "conversation_id": "c1"}},
+                query="List my 5 most recent Google Drive files",
+                exact_tool_names=[],
+            )
+
+        payload = json.loads(result["response_text"])
+        assert payload["connected_integrations_to_activate"] == [
+            {"id": "googledrive", "name": "Google Drive"}
+        ]
+        assert 'activate_integration(integration_id="googledrive")' in payload["next"]
+        assert "search_matched_nothing" not in payload

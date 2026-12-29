@@ -514,3 +514,57 @@ class TestInternalSubagentsAreNeverForeignProviders:
 
     def test_a_provider_listed_after_an_internal_subagent_still_flags(self) -> None:
         assert _named_ids("put it in Todoist") == ["todoist"]
+
+    @pytest.mark.parametrize(
+        "raw, expected_id",
+        [
+            ("google_drive", "googledrive"),
+            ("google-drive", "googledrive"),
+            ("Google Drive", "googledrive"),
+            ("GOOGLEDRIVE", "googledrive"),
+            ("cal_com", "calcom"),
+            ("cal-com", "calcom"),
+            ("Cal.com", "calcom"),
+            ("cal", "calcom"),
+            ("google-docs", "googledocs"),
+            ("google_docs", "googledocs"),
+            ("google_calendar", "googlecalendar"),
+            ("google_sheets", "googlesheets"),
+            ("microsoft-teams", "microsoft_teams"),
+            ("post_hog", "posthog"),
+        ],
+    )
+    def test_canonical_slug_normalization_resolves_separators_and_case(
+        self, raw: str, expected_id: str
+    ) -> None:
+        resolved = get_subagent_by_id(raw)
+        assert resolved is not None
+        assert resolved.id == expected_id
+
+    @pytest.mark.parametrize("raw", ["", "   ", "___", "---", "unknown_app_xyz"])
+    def test_separator_only_or_unknown_slug_returns_none(self, raw: str) -> None:
+        assert get_subagent_by_id(raw) is None
+
+    def test_ambiguous_normalized_slug_returns_none(self) -> None:
+        _clear_registry_cache()
+        first = _make_real_oauth_integration(
+            integration_id="foo_bar",
+            short_name=None,
+            provider="foo_bar",
+            agent_name="foo_bar_agent",
+        )
+        second = _make_real_oauth_integration(
+            integration_id="foobar", short_name=None, provider="foobar", agent_name="foobar_agent"
+        )
+        with (
+            patch("app.config.oauth_config.OAUTH_INTEGRATIONS", [first, second]),
+            patch("app.agents.core.subagents.registry.BUILTIN_SUBAGENTS", ()),
+        ):
+            assert get_subagent_by_id("foo-bar") is None
+            assert get_subagent_by_id("foo_bar") is not None
+            assert get_subagent_by_id("foobar") is not None
+
+    def test_providers_named_in_matches_underscore_and_hyphen_forms(self) -> None:
+        assert _named_ids("Search my google_drive files") == ["googledrive"]
+        assert _named_ids("Check my cal-com availability") == ["calcom"]
+        assert _named_ids("Open google-docs") == ["googledocs"]

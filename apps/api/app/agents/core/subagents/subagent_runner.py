@@ -130,7 +130,7 @@ from app.models.stream_events import ReasoningPayload, ToolOutputPayload
 from app.override.langgraph_bigtool.utils import NUDGE_CONTINUE_NODE, State
 from app.services.conversation.quiet_thread import cache_expired, stale_executor_history
 from app.services.files import FileService
-from app.services.integrations.user_integrations import get_connected_integration_ids
+from app.services.integrations.integration_status import get_live_connected_integration_ids
 from app.services.latency_metrics import observe_subagent_run
 from app.utils.tool_events import normalize_custom_event
 from shared.py.wide_events import log
@@ -1254,6 +1254,7 @@ _INTERNAL_OPEN_SIGNALS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("gaia_knowledge_guide", _GAIA_KNOWLEDGE_SIGNAL),
 )
 # Implicit domain cues intersected with ONLY the user's connected integrations (cap 2, sorted for 30m cache).
+# Each matched group adds at most one provider and is skipped when the request already names one in that group.
 _CONNECTED_DOMAIN_SIGNALS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
     (
         re.compile(
@@ -1270,7 +1271,14 @@ _CONNECTED_DOMAIN_SIGNALS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] =
             r"invite|free time|am i free|busy tomorrow|busy today|offsite)\b",
             re.IGNORECASE,
         ),
-        ("googlecalendar", "outlook", "calcom", "calendly"),
+        ("googlecalendar", "outlook"),
+    ),
+    (
+        re.compile(
+            r"\b(cal\.?com|calcom|calendly|booking links?|scheduling links?|event types?|bookings?)\b",
+            re.IGNORECASE,
+        ),
+        ("calcom", "calendly"),
     ),
     (
         re.compile(
@@ -1288,14 +1296,14 @@ _CONNECTED_DOMAIN_SIGNALS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] =
     ),
     (
         re.compile(
-            r"\b(ticket|tickets|issue|issues|sprint|backlog|bug|bugs|linear)\b",
+            r"\b(ticket|tickets|issue|issues|sprint|backlog|bug|bugs)\b",
             re.IGNORECASE,
         ),
         ("linear", "jira", "github"),
     ),
     (
         re.compile(
-            r"\b(pull request|pull requests|prs?|repo|repository|commit|commits|github)\b",
+            r"\b(pull request|pull requests|prs?|repo|repository|commit|commits)\b",
             re.IGNORECASE,
         ),
         ("github",),
@@ -1305,7 +1313,7 @@ _CONNECTED_DOMAIN_SIGNALS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] =
         ("googlesheets",),
     ),
     (
-        re.compile(r"\b(google docs?|notion|wiki page)\b", re.IGNORECASE),
+        re.compile(r"\b(google docs?|wiki page)\b", re.IGNORECASE),
         ("googledocs", "notion"),
     ),
     (
@@ -1313,7 +1321,7 @@ _CONNECTED_DOMAIN_SIGNALS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] =
         ("googledrive", "dropbox"),
     ),
     (
-        re.compile(r"\b(slack|slack channel|dm on|microsoft teams)\b", re.IGNORECASE),
+        re.compile(r"\b(slack channel|dm on|microsoft teams)\b", re.IGNORECASE),
         ("slack", "microsoft_teams"),
     ),
 )
@@ -1481,14 +1489,27 @@ def _append_already_active_note(
 _AUTO_OPENS_WITH_CAP = 2
 
 
-def _candidate_external_providers(text: str, existing: Sequence[str]) -> list[str]:
-    """Return ordered explicit + implicit domain provider IDs not already in existing."""
+def _candidate_external_provider_groups(
+    text: str, existing: Sequence[str]
+) -> tuple[list[str], list[tuple[str, ...]]]:
+    """Return explicit named provider IDs plus fallback domain groups not already covered."""
     explicit = [sa.id for sa in providers_named_in(text) if sa.id not in existing]
+    covered = set(existing) | set(explicit)
+    domain_groups = [
+        providers
+        for pattern, providers in _CONNECTED_DOMAIN_SIGNALS
+        if not any(provider_id in covered for provider_id in providers) and pattern.search(text)
+    ]
+    return explicit, domain_groups
+
+
+def _candidate_external_providers(text: str, existing: Sequence[str]) -> list[str]:
+    """Return ordered explicit + uncovered implicit domain provider IDs not already in existing."""
+    explicit, domain_groups = _candidate_external_provider_groups(text, existing)
     domain = [
         provider_id
-        for pattern, providers in _CONNECTED_DOMAIN_SIGNALS
-        if pattern.search(text)
-        for provider_id in providers
+        for group in domain_groups
+        for provider_id in group
         if provider_id not in existing and provider_id not in explicit
     ]
     return [*explicit, *dict.fromkeys(domain)]
@@ -1518,15 +1539,22 @@ async def _extend_opens_with_named(
     _extend_internal_opens_with(opens_with, text)
     if len(opens_with) >= _AUTO_OPENS_WITH_CAP:
         return opens_with
-    candidates = _candidate_external_providers(text, opens_with)
-    if not candidates:
+    explicit, domain_groups = _candidate_external_provider_groups(text, opens_with)
+    if not explicit and not domain_groups:
         return opens_with
-    connected = await get_connected_integration_ids(user_id)
-    for sa_id in candidates:
-        if sa_id in connected:
+    connected = await get_live_connected_integration_ids(user_id)
+    for sa_id in explicit:
+        if sa_id in connected and sa_id not in opens_with:
             opens_with.append(sa_id)
             if len(opens_with) >= _AUTO_OPENS_WITH_CAP:
+                return opens_with
+    for group in domain_groups:
+        for provider_id in group:
+            if provider_id in connected and provider_id not in opens_with:
+                opens_with.append(provider_id)
                 break
+        if len(opens_with) >= _AUTO_OPENS_WITH_CAP:
+            break
     return opens_with
 
 

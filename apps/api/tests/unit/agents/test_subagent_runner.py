@@ -1325,7 +1325,7 @@ class TestPrepareExecutorExecution:
         build_config = AsyncMock(return_value={"configurable": {"thread_id": "executor_t1"}})
         graph, config, system, context = self._prepare_patches(build_config)
         connected = patch(
-            "app.agents.core.subagents.subagent_runner.get_connected_integration_ids",
+            "app.agents.core.subagents.subagent_runner.get_live_connected_integration_ids",
             new_callable=AsyncMock,
             return_value=set(),
         )
@@ -1342,7 +1342,7 @@ class TestPrepareExecutorExecution:
         from app.agents.core.subagents.subagent_runner import _extend_opens_with_named
 
         with patch(
-            "app.agents.core.subagents.subagent_runner.get_connected_integration_ids",
+            "app.agents.core.subagents.subagent_runner.get_live_connected_integration_ids",
             new_callable=AsyncMock,
             return_value={"gmail", "linear"},
         ):
@@ -1352,6 +1352,71 @@ class TestPrepareExecutorExecution:
             ]
             assert await _extend_opens_with_named([], "what is on my calendar?", "u1") == []
             assert await _extend_opens_with_named([], "create a pdf report", "u1") == ["docgen"]
+
+    @pytest.mark.asyncio
+    async def test_extend_opens_with_named_avoids_rival_cold_toolkits_in_same_domain(self):
+        from app.agents.core.subagents.subagent_runner import _extend_opens_with_named
+
+        all_connected = {
+            "calcom",
+            "github",
+            "gmail",
+            "googlecalendar",
+            "googledocs",
+            "googledrive",
+            "googlesheets",
+            "linear",
+            "notion",
+            "outlook",
+        }
+        with patch(
+            "app.agents.core.subagents.subagent_runner.get_live_connected_integration_ids",
+            new_callable=AsyncMock,
+            return_value=all_connected,
+        ):
+            # Explicit Linear prompt must NEVER eagerly register 790 GitHub tools.
+            assert await _extend_opens_with_named([], "Show my open Linear issues", "u1") == [
+                "linear"
+            ]
+            # Calendar prompts (explicit or implicit) must NEVER register 175 Cal.com tools or Outlook.
+            assert await _extend_opens_with_named(
+                [], "What is on my Google Calendar today?", "u1"
+            ) == ["googlecalendar"]
+            assert await _extend_opens_with_named([], "What is on my calendar today?", "u1") == [
+                "googlecalendar"
+            ]
+            # Cal.com booking prompt opens ONLY calcom.
+            assert await _extend_opens_with_named([], "Show my Cal.com bookings", "u1") == [
+                "calcom"
+            ]
+            # Google Drive & Docs open on turn 1 via live connected status (incl. underscore slug).
+            assert await _extend_opens_with_named(
+                [], "List my 5 most recent Google Drive files", "u1"
+            ) == ["googledrive"]
+            assert await _extend_opens_with_named([], "Search my google_drive files", "u1") == [
+                "googledrive"
+            ]
+            assert await _extend_opens_with_named(
+                [], "List my 5 most recent Google Docs", "u1"
+            ) == ["googledocs"]
+            # Implicit multi-domain & explicit multi-app prompts still open both apps cleanly.
+            assert await _extend_opens_with_named([], "Check my inbox and calendar", "u1") == [
+                "gmail",
+                "googlecalendar",
+            ]
+            assert await _extend_opens_with_named(
+                [], "Show my open Linear issues and GitHub PRs", "u1"
+            ) == ["github", "linear"]
+
+        # Explicit Google Docs prompt when only Notion is connected must NOT falsely open Notion.
+        with patch(
+            "app.agents.core.subagents.subagent_runner.get_live_connected_integration_ids",
+            new_callable=AsyncMock,
+            return_value={"notion"},
+        ):
+            assert (
+                await _extend_opens_with_named([], "List my 5 most recent Google Docs", "u1") == []
+            )
 
     @pytest.mark.asyncio
     async def test_the_dev_executor_model_comms_stashed_becomes_this_runs_dev_option(self):
@@ -1842,7 +1907,7 @@ class TestPrepareExecutorExecution:
                 return_value=[gmail, slack, notion],
             ),
             patch(
-                "app.agents.core.subagents.subagent_runner.get_connected_integration_ids",
+                "app.agents.core.subagents.subagent_runner.get_live_connected_integration_ids",
                 new_callable=AsyncMock,
                 return_value={"gmail", "notion"},
             ) as mock_connected,
@@ -1870,7 +1935,7 @@ class TestPrepareExecutorExecution:
             system,
             assemble,
             patch(
-                "app.agents.core.subagents.subagent_runner.get_connected_integration_ids",
+                "app.agents.core.subagents.subagent_runner.get_live_connected_integration_ids",
                 new_callable=AsyncMock,
             ) as mock_connected,
         ):

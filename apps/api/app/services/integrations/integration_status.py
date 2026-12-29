@@ -38,6 +38,12 @@ async def get_all_integrations_status(user_id: str) -> dict[str, bool]:
     return {**base, **dict.fromkeys(stale_mcp_ids, False)}
 
 
+async def get_live_connected_integration_ids(user_id: str) -> set[str]:
+    """Return connected integration ids from the cached DB + Composio live status map."""
+    statuses = await get_all_integrations_status(user_id)
+    return {iid for iid, is_connected in statuses.items() if is_connected}
+
+
 @Cacheable(ttl=86400, key_pattern=f"{OAUTH_STATUS_KEY}:{{user_id}}")
 async def _get_cached_integrations_status(user_id: str) -> dict[str, bool]:
     """Return connection status for every integration for user_id.

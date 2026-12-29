@@ -209,44 +209,20 @@ def replace_record_list(payload: object, path: tuple[str, ...], replacement: obj
     return updated
 
 
-def _records_in(value: object, path: str) -> OffloadRecords | None:
-    """Descend a JSON object to its single list of objects, when every other field is a scalar."""
-    if is_json_array(value):
-        records = [item for item in value if is_json_object(item)]
-        if value and len(records) == len(value):
-            return OffloadRecords(records=records, metadata={})
-        return None
-    if not is_json_object(value):
-        return None
-    scalars: dict[str, JSONScalar] = {}
-    nested: list[tuple[str, object]] = []
-    for key, item in value.items():
-        if item is None or isinstance(item, (str, int, float, bool)):
-            scalars[f"{path}{key}"] = item
-        else:
-            nested.append((key, item))
-    if len(nested) != 1:
-        return None
-    key, item = nested[0]
-    found = _records_in(item, f"{path}{key}.")
-    if found is None:
-        return None
-    return OffloadRecords(records=found.records, metadata={**scalars, **found.metadata})
-
-
 def extract_offload_records(text: str) -> OffloadRecords | None:
-    """Split out the record list an enveloped object carries, e.g. {"data": {"messages": [...]}}.
+    """Split out the single record list an enveloped JSON object carries.
 
-    None for anything else: a top-level array is already queryable as-is, and an
-    object holding two collections (or none) has no single record set to split out.
+    None for top-level arrays, JSONL, plain text, or objects with zero or
+    multiple non-empty record lists. Delegates to locate_record_list so sibling
+    pagination objects, empty dicts, and empty sibling lists all unwrap cleanly
+    while preserving scalar metadata.
     """
     if not text.lstrip().startswith("{"):
         return None
-    try:
-        payload = json.loads(text)
-    except (RecursionError, ValueError):
+    located = locate_record_list(text, allow_empty=False)
+    if located is None or not located.path:
         return None
-    return _records_in(payload, "")
+    return OffloadRecords(records=located.records, metadata=located.metadata)
 
 
 def tools_for_offload(info: OffloadInfo) -> list[str]:

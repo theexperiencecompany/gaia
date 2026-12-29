@@ -263,6 +263,168 @@ class TestUniversalResponseSlimmer:
         assert len(slimmed) == 45
         assert len(json.dumps(slimmed, ensure_ascii=False, separators=(",", ":"))) <= 16_000
 
+    def test_small_count_payload_over_max_chars_still_slims_cleanly(self) -> None:
+        """A 2-record payload exceeding max_chars (like GITHUB_CUSTOM_GATHER_CONTEXT) must slim inline."""
+        raw = json.dumps(
+            {
+                "data": {
+                    "assigned_issues": [
+                        {
+                            "id": i,
+                            "number": 100 + i,
+                            "title": f"Large issue {i}",
+                            "state": "open",
+                            "html_url": f"https://github.com/org/repo/issues/{100 + i}",
+                            "events_url": f"https://api.github.com/issues/{i}/events",
+                            "node_id": f"I_kwDO{i}",
+                            "assignee": {
+                                "id": 1,
+                                "login": "founder",
+                                "avatar_url": "https://avatars.example.com/1",
+                                "followers_url": "https://api.github.com/u/1/followers",
+                            },
+                            "labels": [{"id": 1, "name": "priority", "color": "ff0000"}],
+                            "body": f"Spec {i}: " + ("detailed requirements text " * 900),
+                        }
+                        for i in (1, 2)
+                    ],
+                    "assigned_prs": [],
+                    "review_requests": [],
+                },
+                "successful": True,
+                "error": None,
+            }
+        )
+        assert len(raw) > COMPACTION_MAX_OUTPUT_CHARS
+
+        slimmed = slim_structured_payload(raw, max_chars=COMPACTION_MAX_OUTPUT_CHARS)
+
+        assert slimmed is not None
+        assert slimmed.record_count == 2
+        assert slimmed.slimmed_chars <= COMPACTION_MAX_OUTPUT_CHARS
+        assert slimmed.prose_excerpted is True
+        first = slimmed.records[0]
+        assert first["assignee"] == "founder"
+        assert first["labels"] == ["priority"]
+        assert "events_url" not in first
+        assert "node_id" not in first
+
+    def test_hundred_record_graphql_list_with_long_descriptions_fits_under_32kb(self) -> None:
+        """GraphQL nodes wrappers, state dicts, and 100 bulky descriptions slim under 32 KB."""
+        issues = [
+            {
+                "id": f"00000000-0000-0000-0000-{i:012d}",
+                "identifier": f"ENG-{i}",
+                "title": f"Investigate slow build slice {i}",
+                "state": {"name": "Backlog"},
+                "priority": 0,
+                "assignee": None,
+                "labels": {"nodes": [{"id": f"lbl-{i}", "name": "ci-slower"}]},
+                "description": f"Run {i} slowed down.\n\n" + ("benchmark detail line " * 55),
+            }
+            for i in range(1, 101)
+        ]
+        raw = json.dumps(
+            {
+                "data": {"issues": issues, "page_info": {"hasNextPage": True, "endCursor": "e1"}},
+                "error": None,
+                "successful": True,
+            }
+        )
+        assert len(raw) > 130_000
+
+        slimmed = slim_structured_payload(raw, max_chars=COMPACTION_MAX_OUTPUT_CHARS)
+
+        assert slimmed is not None
+        assert slimmed.record_count == 100
+        assert slimmed.slimmed_chars <= COMPACTION_MAX_OUTPUT_CHARS
+        assert slimmed.prose_excerpted is True
+        first = slimmed.records[0]
+        assert first["identifier"] == "ENG-1"
+        assert first["state"] == "Backlog"
+        assert first["labels"] == ["ci-slower"]
+
+    def test_rich_text_typed_properties_and_shared_constants_collapse_universally(self) -> None:
+        """Rich-text spans, typed property wrappers, covers, and repeated constants collapse."""
+        pages = [
+            {
+                "id": f"page-{i:04d}",
+                "object": "page",
+                "archived": False,
+                "in_trash": False,
+                "created_by": {"id": "user-uuid-1", "object": "user"},
+                "last_edited_by": {"id": "user-uuid-1", "object": "user"},
+                "created_time": "2026-01-01T00:00:00.000Z",
+                "url": f"https://example.com/p/doc-{i}",
+                "cover": {
+                    "type": "file",
+                    "file": {"url": "https://s3.example.com/signed?" + ("sig=" * 120)},
+                },
+                "properties": {
+                    "Title": {
+                        "id": "title",
+                        "type": "title",
+                        "title": [
+                            {
+                                "type": "text",
+                                "plain_text": f"Doc {i}",
+                                "annotations": {"bold": False, "italic": False, "color": "default"},
+                                "text": {"content": f"Doc {i}", "link": None},
+                            }
+                        ],
+                    },
+                    "Status": {
+                        "id": "st1",
+                        "type": "select",
+                        "select": {"id": "o1", "name": "Active", "color": "green"},
+                    },
+                    "Links": {
+                        "id": "rel1",
+                        "type": "relation",
+                        "has_more": False,
+                        "relation": [{"id": "rel-a"}, {"id": "rel-b"}],
+                    },
+                },
+            }
+            for i in range(1, 81)
+        ]
+        raw = json.dumps({"data": {"results": pages, "page_or_database": {}}, "successful": True})
+        assert len(raw) > 100_000
+
+        slimmed = slim_structured_payload(raw, max_chars=COMPACTION_MAX_OUTPUT_CHARS)
+
+        assert slimmed is not None
+        assert slimmed.slimmed_chars <= COMPACTION_MAX_OUTPUT_CHARS
+        first = slimmed.records[0]
+        assert "cover" not in first
+        assert first["properties"] == {
+            "Title": "Doc 1",
+            "Status": "Active",
+            "Links": ["rel-a", "rel-b"],
+        }
+        assert first["url"] == "https://example.com/p/doc-1"
+
+    def test_oversized_non_prose_string_field_is_trimmed_when_over_budget(self) -> None:
+        """Long text under arbitrary field names (not just body/description) still trims cleanly."""
+        items = [
+            {
+                "id": f"rec-{i}",
+                "title": f"Record {i}",
+                "raw_transcript": f"Transcript {i}: " + ("spoken words " * 200),
+            }
+            for i in range(1, 25)
+        ]
+        raw = json.dumps({"items": items})
+        assert len(raw) > COMPACTION_MAX_OUTPUT_CHARS
+
+        slimmed = slim_structured_payload(raw, max_chars=COMPACTION_MAX_OUTPUT_CHARS)
+
+        assert slimmed is not None
+        assert slimmed.slimmed_chars <= COMPACTION_MAX_OUTPUT_CHARS
+        assert slimmed.prose_excerpted is True
+        assert slimmed.records[0]["id"] == "rec-1"
+        assert str(slimmed.records[0]["raw_transcript"]).endswith("…")
+
 
 class TestCompactionUniversalSlimmingInvariant:
     async def test_raw_payload_spills_losslessly_before_returning_slimmed_inline(self) -> None:

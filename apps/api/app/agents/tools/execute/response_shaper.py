@@ -19,12 +19,16 @@ from app.agents.workspace.offload import (
     replace_record_list,
 )
 from app.constants.summarization import COMPACTION_MAX_OUTPUT_CHARS
-from app.utils.narrowing import is_json_object
+from app.utils.narrowing import is_json_array, is_json_object
 
 SLIM_MIN_RECORDS = 6
 SLIM_MIN_CHARS = 8_000
 MIN_PROSE_EXCERPT_CHARS = 80
+MIN_TIGHT_PROSE_CHARS = 40
 MAX_PROSE_EXCERPT_CHARS = 160
+MAX_SMALL_LIST_PROSE_CHARS = 2_000
+OVERSIZED_STRING_CHARS = 240
+_MAX_SLIM_DEPTH = 6
 
 _KEEP_URL_KEYS = frozenset(
     {
@@ -37,6 +41,25 @@ _KEEP_URL_KEYS = frozenset(
         "download_url",
     }
 )
+_PRESERVED_SCALAR_KEYS = _KEEP_URL_KEYS | frozenset(
+    {
+        "id",
+        "identifier",
+        "key",
+        "number",
+        "title",
+        "name",
+        "subject",
+        "state",
+        "status",
+        "created_at",
+        "updated_at",
+        "created_time",
+        "last_edited_time",
+        "date",
+        "timestamp",
+    }
+)
 _PLUMBING_KEYS = frozenset(
     {
         "avatar_url",
@@ -47,6 +70,12 @@ _PLUMBING_KEYS = frozenset(
         "self_link",
         "_links",
         "merge_commit_sha",
+        "cover",
+        "banner_url",
+        "thumbnail_url",
+        "icon_url",
+        "photo_url",
+        "profile_image_url",
     }
 )
 _IDENTITY_CONTAINER_KEYS = frozenset(
@@ -58,6 +87,9 @@ _IDENTITY_CONTAINER_KEYS = frozenset(
         "creator",
         "created_by",
         "updated_by",
+        "last_edited_by",
+        "edited_by",
+        "modified_by",
         "merged_by",
         "reporter",
         "sender",
@@ -140,6 +172,21 @@ _PROSE_KEYS = frozenset(
         "text",
     }
 )
+_RICH_TEXT_SPAN_KEYS = frozenset(
+    {
+        "plain_text",
+        "text",
+        "annotations",
+        "marks",
+        "style",
+        "type",
+        "href",
+        "link",
+        "mention",
+        "equation",
+    }
+)
+_TYPED_WRAPPER_META_KEYS = frozenset({"id", "type", "object", "has_more"})
 
 
 @dataclass(frozen=True)
@@ -176,10 +223,18 @@ def _collapse_identity_dict(value: object, *, force_identity_key: bool) -> str |
         if isinstance(raw, str) and raw.strip():
             primary = raw.strip()
             break
-    if primary is None:
-        return None
     keys = list(value.keys())
     plumbing_matches = sum(1 for key in keys if _is_identity_key_or_url(key))
+    if primary is None:
+        raw_id = value.get("id")
+        if (
+            force_identity_key
+            and plumbing_matches == len(keys)
+            and isinstance(raw_id, (str, int))
+            and str(raw_id).strip()
+        ):
+            return str(raw_id).strip()
+        return None
     if plumbing_matches == len(keys):
         return primary
     if force_identity_key and plumbing_matches >= len(keys) / 2:
@@ -187,6 +242,81 @@ def _collapse_identity_dict(value: object, *, force_identity_key: bool) -> str |
         if not has_prose:
             return primary
     return None
+
+
+def _collapse_label_dict(value: Mapping[str, object]) -> str | None:
+    """Collapse a small named-option or status dict (for example state or select) to its name."""
+    raw_name = value.get("name")
+    if not isinstance(raw_name, str) or not raw_name.strip():
+        return None
+    if all(k in _LABEL_PLUMBING_KEYS or k.lower().endswith("_url") for k in value):
+        return raw_name.strip()
+    return None
+
+
+def _collapse_rich_text_list(value: Sequence[object]) -> str | None:
+    """Collapse a list of structured rich-text spans into their joined plain text."""
+    if not value or not all(is_json_object(item) for item in value):
+        return None
+    parts: list[str] = []
+    for item in value:
+        if not is_json_object(item):
+            return None
+        if not all(k in _RICH_TEXT_SPAN_KEYS for k in item):
+            return None
+        plain = item.get("plain_text")
+        if isinstance(plain, str):
+            parts.append(plain)
+            continue
+        text_obj = item.get("text")
+        if is_json_object(text_obj) and isinstance(text_obj.get("content"), str):
+            parts.append(str(text_obj["content"]))
+            continue
+        return None
+    return "".join(parts).strip()
+
+
+def _unwrap_connection(value: Mapping[str, object]) -> list[object] | None:
+    """Unwrap single-key GraphQL connection wrappers ({nodes: [...]} or {edges: [{node: ...}]})."""
+    if len(value) != 1:
+        return None
+    nodes = value.get("nodes")
+    if is_json_array(nodes):
+        return nodes
+    edges = value.get("edges")
+    if is_json_array(edges) and all(is_json_object(edge) and "node" in edge for edge in edges):
+        return [edge["node"] for edge in edges if is_json_object(edge)]
+    return None
+
+
+def _unwrap_typed_wrapper(value: Mapping[str, object]) -> tuple[bool, object]:
+    """Unwrap typed property wrappers like {id, type: 'title', title: ...} into their inner value."""
+    kind = value.get("type")
+    if not isinstance(kind, str) or not kind or kind not in value:
+        return False, value
+    if value.get("has_more") is True:
+        return False, value
+    if not all(k == kind or k in _TYPED_WRAPPER_META_KEYS for k in value):
+        return False, value
+    inner = value[kind]
+    if isinstance(inner, bool):
+        return False, value
+    return True, inner
+
+
+def _collapse_id_ref_list(value: Sequence[object]) -> list[str | int] | None:
+    """Collapse a list of single-key id reference dicts ([{id: ...}]) into plain id scalars."""
+    if not value:
+        return None
+    ids: list[str | int] = []
+    for item in value:
+        if not is_json_object(item) or set(item.keys()) != {"id"}:
+            return None
+        raw_id = item.get("id")
+        if not isinstance(raw_id, (str, int)) or isinstance(raw_id, bool):
+            return None
+        ids.append(raw_id)
+    return ids
 
 
 def _collapse_identity_list(value: Sequence[object]) -> list[str] | None:
@@ -222,6 +352,11 @@ def _collapse_label_list(value: Sequence[object]) -> list[str] | None:
 
 
 def _slim_list_value(key: str, value: Sequence[object], *, depth: int) -> object:
+    if not value:
+        return []
+    rich_text = _collapse_rich_text_list(value)
+    if rich_text is not None:
+        return rich_text
     if key.lower() in _IDENTITY_LIST_KEYS:
         identities = _collapse_identity_list(value)
         if identities is not None:
@@ -229,7 +364,10 @@ def _slim_list_value(key: str, value: Sequence[object], *, depth: int) -> object
     labels = _collapse_label_list(value)
     if labels is not None:
         return labels
-    if depth < 1 and all(is_json_object(item) for item in value):
+    id_refs = _collapse_id_ref_list(value)
+    if id_refs is not None:
+        return id_refs
+    if depth < _MAX_SLIM_DEPTH and all(is_json_object(item) for item in value):
         nested_list = [
             _slim_mapping(item, depth=depth + 1) for item in value if is_json_object(item)
         ]
@@ -237,29 +375,49 @@ def _slim_list_value(key: str, value: Sequence[object], *, depth: int) -> object
     return value
 
 
+def _slim_value(key: str, value: object, *, depth: int) -> object:
+    """Recursively slim one field value; returns None when empty/collapsible to nothing."""
+    if value is None or value == {} or value == []:
+        return None
+    if is_json_object(value):
+        return _slim_object_value(key, value, depth=depth)
+    if isinstance(value, list):
+        slimmed_list = _slim_list_value(key, value, depth=depth)
+        return None if slimmed_list in ("", [], {}) else slimmed_list
+    return value
+
+
+def _slim_object_value(key: str, value: Mapping[str, object], *, depth: int) -> object:
+    """Slim a nested dict: unwrap connections, typed wrappers, identity refs, and named labels."""
+    connection = _unwrap_connection(value)
+    if connection is not None:
+        return _slim_value(key, connection, depth=depth)
+    unwrapped, inner = _unwrap_typed_wrapper(value)
+    if unwrapped:
+        return _slim_value(key, inner, depth=depth)
+    collapsed = _collapse_identity_dict(
+        value, force_identity_key=(key.lower() in _IDENTITY_CONTAINER_KEYS)
+    )
+    if collapsed is not None:
+        return collapsed
+    label = _collapse_label_dict(value)
+    if label is not None:
+        return label
+    if depth < _MAX_SLIM_DEPTH:
+        nested = _slim_mapping(value, depth=depth + 1)
+        return nested or None
+    return value
+
+
 def _slim_mapping(record: Mapping[str, object], *, depth: int = 0) -> dict[str, object]:
-    """Drop null/empty fields, API plumbing keys, and verbose identity/label objects."""
+    """Drop null/empty fields, API plumbing keys, and verbose nested metadata objects."""
     slim: dict[str, object] = {}
     for key, value in record.items():
         if value is None or value == {} or value == [] or _is_plumbing_key(key):
             continue
-        if is_json_object(value):
-            collapsed = _collapse_identity_dict(
-                value, force_identity_key=(key.lower() in _IDENTITY_CONTAINER_KEYS)
-            )
-            if collapsed is not None:
-                slim[key] = collapsed
-            elif depth < 2:
-                nested = _slim_mapping(value, depth=depth + 1)
-                if nested:
-                    slim[key] = nested
-            else:
-                slim[key] = value
-            continue
-        if isinstance(value, list):
-            slim[key] = _slim_list_value(key, value, depth=depth)
-            continue
-        slim[key] = value
+        slimmed = _slim_value(key, value, depth=depth)
+        if slimmed is not None and slimmed != {} and slimmed != []:
+            slim[key] = slimmed
     return slim
 
 
@@ -270,42 +428,62 @@ def _excerpt_prose(text: str, max_chars: int) -> str:
     return collapsed[: max_chars - 1].rstrip() + "…"
 
 
-def _water_fill_prose(
+def _is_trimmable_string(key: str, value: object, *, include_oversized: bool) -> bool:
+    if not isinstance(value, str):
+        return False
+    lowered = key.lower()
+    if lowered in _PROSE_KEYS:
+        collapsed = " ".join(value.split())
+        return len(collapsed) > MIN_PROSE_EXCERPT_CHARS or "\n" in value
+    return (
+        include_oversized
+        and lowered not in _PRESERVED_SCALAR_KEYS
+        and len(value) > OVERSIZED_STRING_CHARS
+    )
+
+
+def _water_fill_strings(
     records: list[dict[str, object]],
     *,
     target_chars: int,
     envelope_overhead: int,
+    max_cap: int,
+    include_oversized: bool = False,
 ) -> tuple[list[dict[str, object]], bool]:
-    """Excerpt prose fields uniformly across all records so every item fits inline."""
-    long_prose_count = 0
+    """Excerpt prose or oversized string fields uniformly across all records so they fit inline."""
+    long_count = 0
     non_prose_chars = 2
     for record in records:
         skeleton: dict[str, object] = {}
         for key, value in record.items():
-            if key.lower() in _PROSE_KEYS and isinstance(value, str):
-                collapsed = " ".join(value.split())
-                if len(collapsed) > MIN_PROSE_EXCERPT_CHARS or "\n" in value:
-                    long_prose_count += 1
-                    skeleton[key] = ""
-                    continue
+            if _is_trimmable_string(key, value, include_oversized=include_oversized):
+                long_count += 1
+                skeleton[key] = ""
+                continue
             skeleton[key] = value
         non_prose_chars += len(json.dumps(skeleton, separators=(",", ":"), default=str)) + 1
 
-    if long_prose_count == 0:
+    if long_count == 0:
         return records, False
 
-    remaining = max(0, target_chars - envelope_overhead - non_prose_chars)
-    cap = max(
-        MIN_PROSE_EXCERPT_CHARS,
-        min(MAX_PROSE_EXCERPT_CHARS, remaining // long_prose_count),
-    )
+    remaining = target_chars - envelope_overhead - non_prose_chars
+    per_field = remaining // long_count
+    # Only drop pure prose keys when non-prose fields alone already fill the budget;
+    # arbitrary non-prose strings are excerpted down to MIN_TIGHT_PROSE_CHARS, never dropped.
+    drop_prose = (not include_oversized) and per_field < MIN_TIGHT_PROSE_CHARS
+    cap = 0 if drop_prose else min(max_cap, max(MIN_TIGHT_PROSE_CHARS, per_field))
 
     changed = False
     excerpted: list[dict[str, object]] = []
     for record in records:
         updated: dict[str, object] = {}
         for key, value in record.items():
-            if key.lower() in _PROSE_KEYS and isinstance(value, str):
+            if isinstance(value, str) and _is_trimmable_string(
+                key, value, include_oversized=include_oversized
+            ):
+                if drop_prose and key.lower() in _PROSE_KEYS:
+                    changed = True
+                    continue
                 snippet = _excerpt_prose(value, cap)
                 if snippet != value:
                     changed = True
@@ -315,6 +493,70 @@ def _water_fill_prose(
             updated[key] = value
         excerpted.append(updated)
     return excerpted, changed
+
+
+def _trim_nested_strings(value: object, *, cap: int) -> tuple[object, bool]:
+    """Cap oversized string values inside nested dicts/lists when a record still exceeds budget."""
+    if isinstance(value, str):
+        if len(value) <= cap:
+            return value, False
+        return _excerpt_prose(value, cap), True
+    if is_json_object(value):
+        changed = False
+        out: dict[str, object] = {}
+        for key, item in value.items():
+            if key.lower() in _PRESERVED_SCALAR_KEYS and isinstance(item, str):
+                out[key] = item
+                continue
+            trimmed, item_changed = _trim_nested_strings(item, cap=cap)
+            changed = changed or item_changed
+            out[key] = trimmed
+        return out, changed
+    if isinstance(value, list):
+        changed = False
+        out_list: list[object] = []
+        for item in value:
+            trimmed, item_changed = _trim_nested_strings(item, cap=cap)
+            changed = changed or item_changed
+            out_list.append(trimmed)
+        return out_list, changed
+    return value, False
+
+
+def _fit_records_to_budget(
+    records: list[dict[str, object]],
+    *,
+    target_chars: int,
+    envelope_overhead: int,
+) -> tuple[list[dict[str, object]], bool]:
+    """Progressively tighten prose, oversized strings, and nested strings to fit target_chars."""
+    max_cap = (
+        MAX_PROSE_EXCERPT_CHARS if len(records) >= SLIM_MIN_RECORDS else MAX_SMALL_LIST_PROSE_CHARS
+    )
+    slimmed, changed = _water_fill_strings(
+        records,
+        target_chars=target_chars,
+        envelope_overhead=envelope_overhead,
+        max_cap=max_cap,
+    )
+    if len(_serialize_compact(slimmed)) + envelope_overhead <= target_chars:
+        return slimmed, changed
+    slimmed, more_changed = _water_fill_strings(
+        slimmed,
+        target_chars=target_chars,
+        envelope_overhead=envelope_overhead,
+        max_cap=max_cap,
+        include_oversized=True,
+    )
+    changed = changed or more_changed
+    if len(_serialize_compact(slimmed)) + envelope_overhead <= target_chars:
+        return slimmed, changed
+    nested_trimmed: list[dict[str, object]] = []
+    for record in slimmed:
+        trimmed, rec_changed = _trim_nested_strings(record, cap=MAX_PROSE_EXCERPT_CHARS)
+        changed = changed or rec_changed
+        nested_trimmed.append(trimmed if is_json_object(trimmed) else record)
+    return nested_trimmed, changed
 
 
 def _serialize_compact(payload: object) -> str:
@@ -327,13 +569,44 @@ def slim_records_for_preview(
     budget: int,
 ) -> tuple[list[dict[str, object]], bool]:
     """Slim a list of dict records for bounded inline previews."""
-    if len(records) < SLIM_MIN_RECORDS:
+    if not records:
+        return records, False
+    raw_len = len(_serialize_compact(records))
+    if len(records) < SLIM_MIN_RECORDS and raw_len <= budget:
         return records, False
     slimmed = [_slim_mapping(record) for record in records]
-    rendered_len = len(_serialize_compact(slimmed))
-    if rendered_len <= budget:
+    if len(_serialize_compact(slimmed)) <= budget:
         return slimmed, False
-    return _water_fill_prose(slimmed, target_chars=budget, envelope_overhead=256)
+    return _fit_records_to_budget(slimmed, target_chars=budget, envelope_overhead=256)
+
+
+def _hoist_shared_constant_fields(
+    records: list[dict[str, object]],
+) -> tuple[list[dict[str, object]], dict[str, JSONScalar]]:
+    """Factor scalar fields identical on every record out once so large lists fit inline losslessly."""
+    if len(records) < SLIM_MIN_RECORDS:
+        return records, {}
+    shared: dict[str, JSONScalar] = {}
+    first = records[0]
+    for key, val in first.items():
+        if val is not None and not isinstance(val, (str, int, float, bool)):
+            continue
+        if all(
+            key in rec and rec[key] == val and type(rec[key]) is type(val) for rec in records[1:]
+        ):
+            shared[key] = val
+    if not shared:
+        return records, {}
+    hoisted = [{k: v for k, v in rec.items() if k not in shared} for rec in records]
+    return hoisted, shared
+
+
+def _attach_shared_fields(rebuilt: object, shared: dict[str, JSONScalar]) -> object:
+    if not shared:
+        return rebuilt
+    if is_json_object(rebuilt):
+        return {**rebuilt, "_shared_record_fields": shared}
+    return {"_shared_record_fields": shared, "records": rebuilt}
 
 
 def slim_structured_payload(
@@ -347,7 +620,9 @@ def slim_structured_payload(
         return None
     parsed = decode_json_payload(content_str)
     located = locate_record_list(parsed, allow_empty=False)
-    if located is None or len(located.records) < SLIM_MIN_RECORDS:
+    if located is None:
+        return None
+    if len(located.records) < SLIM_MIN_RECORDS and raw_chars <= max_chars:
         return None
 
     slimmed_records = [_slim_mapping(record) for record in located.records]
@@ -358,13 +633,22 @@ def slim_structured_payload(
     if len(rendered) > max_chars:
         shell = replace_record_list(parsed, located.path, [])
         envelope_overhead = len(_serialize_compact(shell)) + 64
-        slimmed_records, prose_excerpted = _water_fill_prose(
+        slimmed_records, prose_excerpted = _fit_records_to_budget(
             slimmed_records,
             target_chars=max_chars,
             envelope_overhead=envelope_overhead,
         )
         if prose_excerpted:
             rebuilt = replace_record_list(parsed, located.path, slimmed_records)
+            rendered = _serialize_compact(rebuilt)
+
+    if len(rendered) > max_chars:
+        hoisted_records, shared = _hoist_shared_constant_fields(slimmed_records)
+        if shared:
+            slimmed_records = hoisted_records
+            rebuilt = _attach_shared_fields(
+                replace_record_list(parsed, located.path, slimmed_records), shared
+            )
             rendered = _serialize_compact(rebuilt)
 
     if len(rendered) >= raw_chars and not prose_excerpted:

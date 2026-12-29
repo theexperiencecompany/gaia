@@ -7,7 +7,16 @@ Defines integrations, scopes, display properties, and subagent configurations.
 
 from collections.abc import Callable, Sequence
 from functools import update_wrapper
+import re
 from typing import Generic, TypeVar
+
+_INTEGRATION_SLUG_SEP_RE = re.compile(r"[\s._-]+")
+
+
+def normalize_integration_slug(raw: str) -> str:
+    """Normalize an integration slug or display name by lowercasing and stripping separators."""
+    return _INTEGRATION_SLUG_SEP_RE.sub("", raw.strip().lower())
+
 
 from app.agents.prompts.memory_prompts import (
     AGENTMAIL_MEMORY_PROMPT,
@@ -2268,9 +2277,36 @@ def set_user_toolkit_integrations(integrations: Sequence[OAuthIntegration]) -> N
     _instance_catalog_version += 1
 
 
+def _integration_normalized_keys(integration: OAuthIntegration) -> frozenset[str]:
+    """Return normalized match keys for one catalog integration across all canonical identifiers."""
+    candidates: list[str] = [
+        integration.id,
+        integration.name,
+        integration.provider,
+        *integration.legacy_ids,
+    ]
+    if integration.short_name:
+        candidates.append(integration.short_name)
+    if integration.composio_config and integration.composio_config.toolkit:
+        candidates.append(integration.composio_config.toolkit)
+    return frozenset(norm for raw in candidates if (norm := normalize_integration_slug(raw)))
+
+
+def _resolve_unique_normalized(raw: str) -> OAuthIntegration | None:
+    """Return the sole catalog integration matching raw after separator/case normalization."""
+    norm = normalize_integration_slug(raw)
+    if not norm:
+        return None
+    matches = [i for i in known_integrations() if norm in _integration_normalized_keys(i)]
+    return matches[0] if len(matches) == 1 else None
+
+
 def get_integration_by_id(integration_id: str) -> OAuthIntegration | None:
-    """Return the matching integration, or None if no integration has this id."""
-    return next((i for i in known_integrations() if i.id == integration_id), None)
+    """Return the matching integration by exact id or unambiguous normalized slug."""
+    exact = next((i for i in known_integrations() if i.id == integration_id), None)
+    if exact is not None:
+        return exact
+    return _resolve_unique_normalized(integration_id)
 
 
 #: Other URLs users paste for a built-in server; each resolves to that integration.
@@ -2296,9 +2332,9 @@ def get_integration_by_server_url(server_url: str) -> OAuthIntegration | None:
 
 
 def find_integration_by_name(name: str) -> OAuthIntegration | None:
-    """Return the integration whose id, name or short name equals the given name (case-insensitive)."""
+    """Return the integration matching by exact id, name, short name, or normalized slug."""
     search_name = name.lower().strip()
-    return next(
+    exact = next(
         (
             i
             for i in known_integrations()
@@ -2306,6 +2342,9 @@ def find_integration_by_name(name: str) -> OAuthIntegration | None:
         ),
         None,
     )
+    if exact is not None:
+        return exact
+    return _resolve_unique_normalized(name)
 
 
 def canonical_integration_id(integration_id: str) -> str:

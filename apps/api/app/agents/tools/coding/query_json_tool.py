@@ -21,6 +21,7 @@ from langchain_core.tools import tool
 from pydantic import BaseModel
 
 from app.agents.tools.coding._context import canonical_rel, get_session_id, get_user_id
+from app.agents.workspace.offload import locate_record_list
 from app.constants.log_tags import LogTag
 from app.constants.offload import (
     MAX_FILTER_OUTPUT_CHARS,
@@ -152,35 +153,39 @@ async def query_json(
     return _format_result(result, dropped=dropped, truncated=truncated)
 
 
-def _load_records(target: Path) -> tuple[list[JSONRecord], int, bool]:
-    """Read a JSON-array or JSONL file into a list of dict records (bounded).
+def _unwrap_single_envelope(
+    records: list[JSONRecord], *, truncated: bool
+) -> tuple[list[JSONRecord], bool]:
+    """Unwrap a single enveloped JSON object (such as a Composio data wrapper) into its record list."""
+    if len(records) != 1:
+        return records, truncated
+    located = locate_record_list(records[0], allow_empty=False)
+    if located is None or not located.path:
+        return records, truncated
+    unwrapped: list[JSONRecord] = [
+        {str(k): cast("JSONValue", v) for k, v in rec.items()} for rec in located.records
+    ]
+    if len(unwrapped) > MAX_QUERY_RECORDS:
+        return unwrapped[:MAX_QUERY_RECORDS], True
+    return unwrapped, truncated
 
-    Reads AT MOST ``MAX_QUERY_INPUT_BYTES`` (never the whole file — a multi-GB file
-    would OOM the process) and parses AT MOST ``MAX_QUERY_RECORDS`` records.
-    """
-    with target.open("rb") as fh:
-        raw = fh.read(MAX_QUERY_INPUT_BYTES + 1)  # cap+1 to detect overflow, no more
-    truncated = len(raw) > MAX_QUERY_INPUT_BYTES
-    text = raw[:MAX_QUERY_INPUT_BYTES].decode("utf-8", "replace")
 
-    if text.lstrip().startswith("["):
-        try:
-            data = cast("JSONValue", json.loads(text))
-        except (RecursionError, ValueError):
-            # Array-shaped but unparseable — almost always the byte cap cut it off.
-            # Signal truncation instead of re-parsing as JSONL (which would drop
-            # every pretty-printed line and hide the real cause).
-            return [], 0, True
-        records = [r for r in data if isinstance(r, dict)] if isinstance(data, list) else []
-        if len(records) > MAX_QUERY_RECORDS:
-            records = records[:MAX_QUERY_RECORDS]
-            truncated = True
-        return records, 0, truncated
+def _load_json_array(text: str, *, truncated: bool) -> tuple[list[JSONRecord], int, bool]:
+    try:
+        data = cast("JSONValue", json.loads(text))
+    except (RecursionError, ValueError):
+        return [], 0, True
+    records = [r for r in data if isinstance(r, dict)] if isinstance(data, list) else []
+    if len(records) > MAX_QUERY_RECORDS:
+        return records[:MAX_QUERY_RECORDS], 0, True
+    return records, 0, truncated
 
-    records = []
+
+def _load_jsonl_records(text: str, *, truncated: bool) -> tuple[list[JSONRecord], int, bool]:
+    records: list[JSONRecord] = []
     dropped = 0
-    for line in text.splitlines():
-        line = line.strip()
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
         if not line:
             continue
         try:
@@ -193,8 +198,37 @@ def _load_records(target: Path) -> tuple[list[JSONRecord], int, bool]:
         else:
             dropped += 1
         if len(records) >= MAX_QUERY_RECORDS:
-            truncated = True
-            break
+            return records, dropped, True
+    return records, dropped, truncated
+
+
+def _load_records(target: Path) -> tuple[list[JSONRecord], int, bool]:
+    """Read a JSON-array, JSON-object envelope, or JSONL file into dict records (bounded).
+
+    Reads AT MOST MAX_QUERY_INPUT_BYTES (never the whole file — a multi-GB file
+    would OOM the process) and parses AT MOST MAX_QUERY_RECORDS records.
+    """
+    with target.open("rb") as fh:
+        raw = fh.read(MAX_QUERY_INPUT_BYTES + 1)  # cap+1 to detect overflow, no more
+    truncated = len(raw) > MAX_QUERY_INPUT_BYTES
+    text = raw[:MAX_QUERY_INPUT_BYTES].decode("utf-8", "replace")
+    stripped = text.lstrip()
+
+    if stripped.startswith("["):
+        return _load_json_array(text, truncated=truncated)
+
+    records, dropped, truncated = _load_jsonl_records(text, truncated=truncated)
+    if not records and stripped.startswith("{"):
+        try:
+            obj = cast("JSONValue", json.loads(text))
+        except (RecursionError, ValueError):
+            return records, dropped, truncated
+        if isinstance(obj, dict):
+            records, truncated = _unwrap_single_envelope([obj], truncated=truncated)
+            return records, 0, truncated
+
+    if dropped == 0 and len(records) == 1:
+        records, truncated = _unwrap_single_envelope(records, truncated=truncated)
     return records, dropped, truncated
 
 

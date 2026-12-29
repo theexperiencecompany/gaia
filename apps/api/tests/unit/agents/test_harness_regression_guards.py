@@ -359,3 +359,71 @@ def test_gmail_metadata_headers_preserve_signals_and_mail_templates() -> None:
         assert required in headers_lower, f"missing header {required}"
     assert "payload/headers" in GMAIL_METADATA_FIELDS
     assert "snippet" in GMAIL_METADATA_FIELDS
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_canonical_integration_slug_normalization_handles_separators_universally() -> None:
+    """Separator variants like google_drive, cal_com, and google-docs resolve canonically."""
+    from app.agents.core.subagents.registry import get_subagent_by_id
+    from app.config.oauth_config import get_integration_by_id
+
+    for alias, canonical in (
+        ("google_drive", "googledrive"),
+        ("google-docs", "googledocs"),
+        ("cal_com", "calcom"),
+        ("google_calendar", "googlecalendar"),
+    ):
+        sa = get_subagent_by_id(alias)
+        integ = get_integration_by_id(alias)
+        assert sa is not None and sa.id == canonical, f"{alias} -> {sa}"
+        assert integ is not None and integ.id == canonical, f"{alias} -> {integ}"
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+async def test_opening_domain_matching_never_loads_unrelated_rival_cold_toolkits() -> None:
+    """Linear prompts must not eagerly register GitHub; Calendar prompts must not register Cal.com."""
+    from app.agents.core.subagents.subagent_runner import _extend_opens_with_named
+
+    connected = {"linear", "github", "googlecalendar", "calcom", "outlook", "googledrive"}
+    with patch(
+        "app.agents.core.subagents.subagent_runner.get_live_connected_integration_ids",
+        new_callable=AsyncMock,
+        return_value=connected,
+    ):
+        assert await _extend_opens_with_named([], "List my open Linear issues", "u1") == ["linear"]
+        assert await _extend_opens_with_named([], "What is on my Google Calendar today?", "u1") == [
+            "googlecalendar"
+        ]
+        assert await _extend_opens_with_named([], "What is on my calendar today?", "u1") == [
+            "googlecalendar"
+        ]
+        assert await _extend_opens_with_named(
+            [], "List my 5 most recent Google Drive files", "u1"
+        ) == ["googledrive"]
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_offload_extract_unwraps_envelopes_with_pagination_or_empty_siblings() -> None:
+    """Envelopes with page_info dicts or empty sibling lists unwrap into query_json-ready records."""
+    from app.agents.workspace.offload import extract_offload_records
+
+    linear_like = json.dumps(
+        {
+            "data": {"issues": [{"id": "1", "title": "Bug"}], "page_info": {"hasNextPage": False}},
+            "error": None,
+            "successful": True,
+        }
+    )
+    github_like = json.dumps(
+        {
+            "data": {"assigned_issues": [{"id": 2, "title": "PR"}], "assigned_prs": []},
+            "error": None,
+            "successful": True,
+        }
+    )
+    for raw in (linear_like, github_like):
+        extracted = extract_offload_records(raw)
+        assert extracted is not None and len(extracted.records) == 1
