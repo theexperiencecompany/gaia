@@ -71,14 +71,14 @@ class _Running:
         if self._idle_timeout_s is None or self._waiting or self.ended:
             return
         self._cancel_idle_timer_locked()
-        timer = threading.Timer(self._idle_timeout_s, self._close_if_idle)
+        timer = threading.Timer(self._idle_timeout_s, lambda: self._close_if_idle(timer))
         timer.daemon = True
         self._idle_timer = timer
         timer.start()
 
-    def _close_if_idle(self) -> None:
+    def _close_if_idle(self, timer: threading.Timer) -> None:
         with self._changing:
-            if self._waiting or self.ended:
+            if self._idle_timer is not timer:
                 return
             self._closing_idle.set()
             self._idle_timer = None

@@ -199,7 +199,8 @@ class TestAModelProcess:
             running = process._running
             assert running is not None
             assert running.send("echo").result(8) == "echo"
-            slow = _call(process, "wait")
+            # send() registers the call synchronously before returning, so "wait" is guaranteed in _waiting.
+            slow = running.send("wait")
             # A second call settling while `slow` is still waiting must not arm the idle timer.
             assert process.call("still busy") == "still busy"
             assert running._idle_timer is None
@@ -224,32 +225,44 @@ class TestAModelProcess:
             first_pid = process.call("pid")
             running = process._running
             assert running is not None
+            stale_timer = running._idle_timer
+            assert stale_timer is not None
 
-            # While a call is waiting, _close_if_idle must be a no-op.
-            slow = _call(process, "wait")
-            threading.Event().wait(0.05)
-            running._close_if_idle()
+            # While a call is waiting (registered synchronously via send()), the timer is cleared
+            # so a late callback from the canceled timer is a no-op.
+            slow = running.send("wait")
+            assert running._idle_timer is None
+            running._close_if_idle(stale_timer)
             assert not running.ended
             assert _call(process, "release").result(8) == "released"
             assert slow.result(8) == "waited"
 
-            # Once idle, _close_if_idle marks the process closed: try_send returns None,
-            # send fails cleanly, and ModelProcess.call respawns a fresh worker.
-            # Reproduce the exact race where call() selects running just before _close_if_idle fires.
+            # A stale timer callback from before the call must not close the worker or clear the new timer.
+            new_timer = running._idle_timer
+            assert new_timer is not None
+            running._close_if_idle(stale_timer)
+            assert not running.ended
+            assert running._idle_timer is new_timer
+
+            # Once idle with the active timer, _close_if_idle marks the process closed:
+            # try_send returns None, send fails cleanly, and ModelProcess.call respawns a fresh worker.
             original_try_send = running.try_send
             calls_seen = 0
 
             def raced_try_send(payload: object) -> Future[object] | None:
                 nonlocal calls_seen
                 calls_seen += 1
-                running._close_if_idle()
+                active = running._idle_timer
+                assert active is not None
+                running._close_if_idle(active)
                 return original_try_send(payload)
 
             monkeypatch.setattr(running, "try_send", raced_try_send)
             second_pid = process.call("pid")
+            monkeypatch.setattr(running, "try_send", original_try_send)
             assert calls_seen == 1
             assert running.ended is True
-            assert original_try_send("pid") is None
+            assert running.try_send("pid") is None
             with pytest.raises(ModelProcessError, match="^the test process ended before it"):
                 running.send("pid").result(8)
             assert second_pid != first_pid
@@ -274,7 +287,9 @@ class TestAModelProcess:
             broken.close.side_effect = BrokenPipeError("child already exited")
             running._process.stdin = broken
 
-            running._close_if_idle()
+            active = running._idle_timer
+            assert active is not None
+            running._close_if_idle(active)
 
             assert running.ended is True
             broken.close.assert_called_once_with()

@@ -7,7 +7,7 @@ import pytest
 
 from app.constants.memory import MEMORY_TRIM_CRON_MINUTES
 from app.workers.tasks.memory_trim_tasks import memory_trim_cron, trim_freed_memory_task
-from tests.helpers import captured_wide_event
+from tests.helpers import WideEventRecorder, captured_wide_event
 
 
 @pytest.mark.unit
@@ -45,10 +45,15 @@ async def test_trim_freed_memory_task_collects_before_trimming_off_the_event_loo
 
 @pytest.mark.unit
 async def test_memory_trim_cron_runs_behind_the_worker_envelope() -> None:
+    recorder = WideEventRecorder()
     with (
+        patch("shared.py.wide_events._loguru", recorder),
         patch("app.workers.tasks.memory_trim_tasks.gc.collect", return_value=0),
         patch("app.workers.tasks.memory_trim_tasks.return_freed_memory", return_value=False),
     ):
-        report = await memory_trim_cron().coroutine({})
+        report = await memory_trim_cron().coroutine({"job_id": "trim-cron-1"})
 
     assert report == "collected=0 trimmed=False"
+    assert len(recorder.events) == 1
+    assert recorder.events[0]["job_id"] == "trim-cron-1"
+    assert recorder.events[0]["memory_trim"] == {"collected": 0, "trimmed": False}
