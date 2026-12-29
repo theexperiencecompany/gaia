@@ -277,9 +277,9 @@ async def pages_offered() -> list[WrittenPage]:
         )
         return pages
     offered = {i.id for i in (*all_integrations(), *MCP_DIRECTORY)} | {app.slug for app in composio}
-    withdrawn = [page.integration_id for page in pages if page.integration_id not in offered]
-    log.set_ns("written_pages", withdrawn=len(withdrawn), withdrawn_ids=withdrawn[:20])
-    return [page for page in pages if page.integration_id in offered]
+    listed = [page for page in pages if page.integration_id in offered]
+    log.set_ns("written_pages", withdrawn=len(pages) - len(listed))
+    return listed
 
 
 async def apps_like(integration_id: str) -> list[SimilarApp]:
