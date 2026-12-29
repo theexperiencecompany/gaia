@@ -1519,6 +1519,161 @@ groups:
           severity: critical
           service: host
 
+      # 16b. Backend true memory footprint (RSS + swap) > 1 GiB for 30m.
+      # Cold-memory reclaim moves idle pages into zswap/swap so RSS alone can look
+      # flat at ~200 MB while a leak silently grows swap; summing RSS + swap catches
+      # both RAM growth and hidden swap bloat.
+      - uid: gaia-backend-total-memory-high
+        title: Backend total memory footprint (RAM + swap) is high
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                max(
+                  container_memory_rss{name=~"gaia-prod_gaia-backend\\..*"}
+                  + container_memory_swap{name=~"gaia-prod_gaia-backend\\..*"}
+                )
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [1073741824] }
+        noDataState: OK
+        execErrState: OK
+        for: 30m
+        annotations:
+          summary: >-
+            {{ if $values.B }}gaia-backend total memory (RSS + swap) has stayed at
+            {{ $values.B.Value | humanize1024 }}B for 30 minutes (threshold 1 GiB){{ else }}Unable
+            to read gaia-backend total memory — this rule could not be evaluated, which
+            almost always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            The backend container's combined RAM and swap footprint has exceeded 1 GiB
+            for 30 minutes, indicating a memory leak or heavy eager-import regression
+            hidden behind cold-memory reclaim. Check "True Memory Footprint (RSS + Swap)"
+            and container smaps/zswap to see whether heap or swap is climbing.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-backend-total-memory-high
+          __dashboardUid__: gaia-containers
+          __panelId__: "12"
+        labels:
+          severity: warning
+          service: api
+
+      # 16c. Voice worker true memory footprint (RSS + swap) > 400 MiB for 30m.
+      # Idle voice-agent-worker sits under 100 MiB and a live call peaks ~250-300 MiB,
+      # so >400 MiB sustained for 30m signals a leaked call session or eager model load.
+      - uid: gaia-voice-memory-high
+        title: Voice worker memory footprint (RAM + swap) is high
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                max(
+                  container_memory_rss{name=~"gaia-prod_voice-agent-worker\\..*"}
+                  + container_memory_swap{name=~"gaia-prod_voice-agent-worker\\..*"}
+                )
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [419430400] }
+        noDataState: OK
+        execErrState: OK
+        for: 30m
+        annotations:
+          summary: >-
+            {{ if $values.B }}voice-agent-worker total memory (RSS + swap) has stayed at
+            {{ $values.B.Value | humanize1024 }}B for 30 minutes (threshold 400 MiB){{ else }}Unable
+            to read voice-agent-worker total memory — this rule could not be evaluated, which
+            almost always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            The voice worker stays under 100 MiB idle and ~300 MiB on a call. Staying
+            above 400 MiB for 30 minutes means a call leaked state, a local inference
+            runner loaded eagerly, or idle threads stopped shutting down cleanly.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-voice-memory-high
+          __dashboardUid__: gaia-containers
+          __panelId__: "12"
+        labels:
+          severity: warning
+          service: voice
+
+      # 16d. Container swap thrashing: >200 major page faults/sec for 15m.
+      # Catches cold-memory disk-swap writeback (e.g. zswap shrinker spilling compressed
+      # pages onto disk) before request latency degrades for users.
+      - uid: gaia-swap-thrashing
+        title: A container is thrashing swap
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                max by (swarm_service) (
+                  label_replace(
+                    rate(container_memory_failures_total{failure_type="pgmajfault", scope="container", name=~"gaia-prod_.*"}[5m]),
+                    "swarm_service", "$1", "name", "(gaia-prod_[^.]+).*"
+                  )
+                )
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [200] }
+        noDataState: OK
+        execErrState: OK
+        for: 15m
+        annotations:
+          headline: >-
+            {{ if $values.B }}{{ reReplaceAll "gaia-prod_" "" $labels.swarm_service }} is thrashing swap{{ else }}A container is thrashing swap{{ end }}
+          summary: >-
+            {{ if $values.B }}{{ $labels.swarm_service }} is taking
+            {{ printf "%.0f" $values.B.Value }} major page faults/s over 5 minutes
+            (threshold 200/s){{ else }}Unable to read container major page fault
+            rates — this rule could not be evaluated, which almost always means
+            Prometheus is down or unreachable.{{ end }}
+          description: >-
+            Sustained major page faults mean hot working-set pages are being faulted
+            back from zswap or disk swap on every request, adding tail latency. Check
+            /sys/module/zswap/parameters/shrinker_enabled (must be N) and whether the
+            cold-memory reclaim target is below the container's active working set.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-swap-thrashing
+          __dashboardUid__: gaia-containers
+          __panelId__: "13"
+        labels:
+          severity: warning
+          service: host
+
       # 17. Redis memory > 85% of maxmemory. On the cache instance that means
       # eviction; on jfs_meta_redis (noeviction) it means metadata writes are
       # about to start failing — hence the job label in the summary.
