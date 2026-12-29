@@ -14,7 +14,8 @@ from app.constants.general import FINISH_TASK_NAME
 
 @tool(
     description=(
-        "Finish and return the full deliverable in `result` (actual items/data, never a summary)."
+        "Finish and return the deliverable in result (actual data, never a summary; "
+        "preserve any requested exact format or closing line verbatim)."
     )
 )
 async def finish_task(

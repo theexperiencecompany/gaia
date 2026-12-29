@@ -11,11 +11,15 @@ Full page content is returned untruncated; callers decide on any length limits.
 
 from abc import ABC, abstractmethod
 import asyncio
+import html as html_lib
+import json
+import re
 import time
 from typing import Any, cast, override
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from bs4 import BeautifulSoup
+from defusedxml import ElementTree as DefusedET
 from firecrawl import FirecrawlApp
 import html2text
 import httpx
@@ -66,6 +70,307 @@ _JS_SHELL_MARKERS = (
 _JS_SHELL_MAX_CHARS = 400
 _SPA_ROOT_IDS = frozenset({"root", "__next", "app", "__nuxt"})
 _SPA_SHELL_MAX_CHARS = 80
+
+_YOUTUBE_HOSTS = frozenset({"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"})
+_YOUTU_BE_HOSTS = frozenset({"youtu.be", "www.youtu.be"})
+_YOUTUBE_VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
+_YOUTUBE_WATCH_HEADERS = {
+    **_BROWSER_HEADERS,
+    "Accept-Language": "en-US,en;q=0.9",
+    "Cookie": "CONSENT=YES+cb",
+}
+_YT_PLAYER_RESPONSE_RE = re.compile(r"ytInitialPlayerResponse\s*=\s*")
+_YT_INNERTUBE_API_KEY_RE = re.compile(r'"INNERTUBE_API_KEY"\s*:\s*"([^"]+)"')
+_YT_INNERTUBE_PLAYER_URL = "https://www.youtube.com/youtubei/v1/player"
+_YT_ANDROID_CLIENT = {"clientName": "ANDROID", "clientVersion": "20.10.38"}
+_TRANSCRIPT_PARAGRAPH_WINDOW_SECONDS = 30.0
+_TRANSCRIPT_PARAGRAPH_MAX_CHARS = 400
+_TRANSCRIPT_UNAVAILABLE_NOTE = "[Transcript unavailable on this video]"
+
+
+def _extract_youtube_video_id(url: str) -> str | None:
+    """Return the 11-char YouTube video ID if url points to a YouTube video, else None."""
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    path_parts = [part for part in parsed.path.split("/") if part]
+    candidate = ""
+    if host in _YOUTUBE_HOSTS:
+        if path_parts == ["watch"]:
+            candidate = parse_qs(parsed.query).get("v", [""])[0]
+        elif len(path_parts) >= 2 and path_parts[0] in {"shorts", "embed", "live"}:
+            candidate = path_parts[1]
+    elif host in _YOUTU_BE_HOSTS and path_parts:
+        candidate = path_parts[0]
+    return candidate if _YOUTUBE_VIDEO_ID_RE.fullmatch(candidate) else None
+
+
+def _extract_yt_initial_player_response(page_html: str) -> dict[str, Any] | None:
+    """Extract the ytInitialPlayerResponse JSON object from YouTube watch HTML."""
+    match = _YT_PLAYER_RESPONSE_RE.search(page_html)
+    if not match:
+        return None
+    start = match.end()
+    if start >= len(page_html) or page_html[start] != "{":
+        return None
+    try:
+        parsed, _ = json.JSONDecoder().raw_decode(page_html, start)
+    except json.JSONDecodeError:
+        return None
+    return cast("dict[str, Any]", parsed) if isinstance(parsed, dict) else None
+
+
+def _pick_caption_track(tracks: list[Any]) -> dict[str, Any] | None:
+    """Pick the best caption track: manual English, auto-generated English, then first available."""
+    valid = [
+        track
+        for track in tracks
+        if isinstance(track, dict)
+        and isinstance(track.get("baseUrl"), str)
+        and bool(track["baseUrl"])
+    ]
+    if not valid:
+        return None
+    for track in valid:
+        lang = str(track.get("languageCode") or "").lower()
+        if lang.startswith("en") and track.get("kind") != "asr":
+            return track
+    for track in valid:
+        lang = str(track.get("languageCode") or "").lower()
+        if lang.startswith("en"):
+            return track
+    return valid[0]
+
+
+def _format_timestamp(seconds: float) -> str:
+    """Format a non-negative offset in seconds as M:SS or H:MM:SS."""
+    total = max(0, int(seconds))
+    hours, rem = divmod(total, 3600)
+    minutes, secs = divmod(rem, 60)
+    if hours:
+        return f"{hours}:{minutes:02d}:{secs:02d}"
+    return f"{minutes}:{secs:02d}"
+
+
+def _format_duration(length_seconds: object) -> str:
+    """Format videoDetails.lengthSeconds as M:SS, H:MM:SS, or unknown."""
+    if isinstance(length_seconds, (int, float)) and not isinstance(length_seconds, bool):
+        return _format_timestamp(float(length_seconds))
+    if isinstance(length_seconds, str) and length_seconds.isdigit():
+        return _format_timestamp(float(length_seconds))
+    return "unknown"
+
+
+def _format_transcript_cues(cues: list[tuple[float, str]]) -> str:
+    """Group timestamped caption cues into readable timestamped paragraphs."""
+    if not cues:
+        return ""
+    paragraphs: list[str] = []
+    para_start = cues[0][0]
+    para_parts: list[str] = []
+    para_chars = 0
+
+    for start, text in cues:
+        if para_parts and (
+            start - para_start >= _TRANSCRIPT_PARAGRAPH_WINDOW_SECONDS
+            or para_chars + len(text) + 1 > _TRANSCRIPT_PARAGRAPH_MAX_CHARS
+        ):
+            paragraphs.append(f"[{_format_timestamp(para_start)}] {' '.join(para_parts)}")
+            para_start = start
+            para_parts = []
+            para_chars = 0
+        para_parts.append(text)
+        para_chars += len(text) + 1
+
+    if para_parts:
+        paragraphs.append(f"[{_format_timestamp(para_start)}] {' '.join(para_parts)}")
+    return "\n\n".join(paragraphs)
+
+
+def _parse_json3_captions(raw: str) -> list[tuple[float, str]]:
+    """Parse YouTube json3 caption JSON into (start_seconds, text) cues."""
+    try:
+        data: object = json.loads(raw)
+    except json.JSONDecodeError:
+        return []
+    if not isinstance(data, dict):
+        return []
+    events = data.get("events")
+    if not isinstance(events, list):
+        return []
+
+    cues: list[tuple[float, str]] = []
+    for event in events:
+        if not isinstance(event, dict):
+            continue
+        segs = event.get("segs")
+        if not isinstance(segs, list):
+            continue
+        parts: list[str] = []
+        for seg in segs:
+            if isinstance(seg, dict):
+                utf8 = seg.get("utf8")
+                if isinstance(utf8, str):
+                    parts.append(utf8)
+        piece = "".join(parts)
+        cleaned = " ".join(html_lib.unescape(piece).split())
+        if not cleaned:
+            continue
+        t_start_ms = event.get("tStartMs", 0)
+        start_s = float(t_start_ms) / 1000.0 if isinstance(t_start_ms, (int, float)) else 0.0
+        cues.append((start_s, cleaned))
+    return cues
+
+
+def _parse_xml_captions(raw: str) -> list[tuple[float, str]]:
+    """Parse YouTube timedtext XML (both srv1 text and srv3 p elements) into cues."""
+    try:
+        root = DefusedET.fromstring(raw)
+    except DefusedET.ParseError:
+        return []
+
+    cues: list[tuple[float, str]] = []
+    # Format 1: <transcript><text start="1.23" dur="2.0">...</text></transcript>
+    for elem in root.iter("text"):
+        cleaned = " ".join(html_lib.unescape("".join(elem.itertext())).split())
+        if not cleaned:
+            continue
+        try:
+            start_s = float(elem.attrib.get("start", "0"))
+        except ValueError:
+            start_s = 0.0
+        cues.append((start_s, cleaned))
+    if cues:
+        return cues
+
+    # Format 3: <timedtext format="3"><body><p t="4220" d="1180"><s>...</s></p></body></timedtext>
+    for elem in root.iter("p"):
+        cleaned = " ".join(html_lib.unescape("".join(elem.itertext())).split())
+        if not cleaned:
+            continue
+        try:
+            start_s = float(elem.attrib.get("t", "0")) / 1000.0
+        except ValueError:
+            start_s = 0.0
+        cues.append((start_s, cleaned))
+    return cues
+
+
+def _parse_caption_payload(payload: str) -> str:
+    """Parse YouTube caption JSON3 or timedtext XML into formatted transcript markdown."""
+    stripped = payload.strip()
+    if not stripped:
+        return ""
+    cues = (
+        _parse_json3_captions(stripped)
+        if stripped.startswith("{")
+        else _parse_xml_captions(stripped)
+    )
+    return _format_transcript_cues(cues)
+
+
+def _caption_tracks_from_player_response(player_response: dict[str, Any]) -> list[Any]:
+    """Read captions.playerCaptionsTracklistRenderer.captionTracks defensively."""
+    captions = player_response.get("captions")
+    if not isinstance(captions, dict):
+        return []
+    renderer = captions.get("playerCaptionsTracklistRenderer")
+    if not isinstance(renderer, dict):
+        return []
+    tracks = renderer.get("captionTracks")
+    return tracks if isinstance(tracks, list) else []
+
+
+async def _fetch_caption_track_text(client: httpx.AsyncClient, base_url: str) -> str:
+    """Fetch and parse one YouTube caption track URL through the SSRF guard."""
+    try:
+        async with open_public_http_url(
+            base_url, lambda hop: client.stream("GET", hop)
+        ) as response:
+            response.raise_for_status()
+            body, _, encoding = await _read_response_bytes(response, url=base_url)
+    except (httpx.HTTPError, FetchError, ValueError) as e:
+        log.warning("youtube caption fetch failed", error=str(e), error_type=type(e).__name__)
+        return ""
+    return _parse_caption_payload(body.decode(encoding or "utf-8", errors="replace"))
+
+
+async def _fetch_innertube_caption_tracks(
+    client: httpx.AsyncClient,
+    page_html: str,
+    *,
+    video_id: str,
+) -> list[Any]:
+    """Fallback to Innertube ANDROID player API when web timedtext returns an empty body."""
+    key_match = _YT_INNERTUBE_API_KEY_RE.search(page_html)
+    if not key_match:
+        return []
+    innertube_url = f"{_YT_INNERTUBE_PLAYER_URL}?key={key_match.group(1)}"
+    request_payload = {
+        "context": {"client": _YT_ANDROID_CLIENT},
+        "videoId": video_id,
+    }
+    try:
+        async with open_public_http_url(
+            innertube_url, lambda hop: client.stream("POST", hop, json=request_payload)
+        ) as response:
+            response.raise_for_status()
+            body, _, encoding = await _read_response_bytes(response, url=innertube_url)
+        data: object = json.loads(body.decode(encoding or "utf-8", errors="replace"))
+    except (httpx.HTTPError, FetchError, ValueError, json.JSONDecodeError) as e:
+        log.warning("youtube innertube fetch failed", error=str(e), error_type=type(e).__name__)
+        return []
+    return (
+        _caption_tracks_from_player_response(cast("dict[str, Any]", data))
+        if isinstance(data, dict)
+        else []
+    )
+
+
+async def _extract_youtube_markdown(
+    client: httpx.AsyncClient,
+    page_html: str,
+    *,
+    video_id: str,
+) -> str | None:
+    """Extract YouTube video metadata and transcript from watch HTML, or None to fall through."""
+    player_response = _extract_yt_initial_player_response(page_html)
+    if not player_response:
+        return None
+    video_details = player_response.get("videoDetails")
+    if not isinstance(video_details, dict) or not video_details:
+        return None
+
+    title = str(video_details.get("title") or "").strip() or f"YouTube Video ({video_id})"
+    author = str(video_details.get("author") or "").strip() or "unknown"
+    duration = _format_duration(video_details.get("lengthSeconds"))
+    description = str(video_details.get("shortDescription") or "").strip()
+    canonical_url = f"https://www.youtube.com/watch?v={video_id}"
+
+    transcript = ""
+    tracks = _caption_tracks_from_player_response(player_response)
+    track = _pick_caption_track(tracks)
+    if track is not None:
+        transcript = await _fetch_caption_track_text(client, str(track["baseUrl"]))
+        if not transcript:
+            # YouTube web timedtext URLs can return HTTP 200 with an empty body without a
+            # Proof-of-Origin token; retry via the ANDROID Innertube player endpoint.
+            innertube_tracks = await _fetch_innertube_caption_tracks(
+                client, page_html, video_id=video_id
+            )
+            innertube_track = _pick_caption_track(innertube_tracks)
+            if innertube_track is not None:
+                transcript = await _fetch_caption_track_text(
+                    client, str(innertube_track["baseUrl"])
+                )
+
+    sections = [
+        f"# {title}",
+        f"Channel: {author} | Duration: {duration} | URL: {canonical_url}",
+    ]
+    if description:
+        sections.append(f"\n## Description\n{description}")
+    sections.append(f"\n## Transcript\n{transcript or _TRANSCRIPT_UNAVAILABLE_NOTE}")
+    return "\n".join(sections)
 
 
 def _looks_like_js_shell(soup: BeautifulSoup, markdown: str) -> bool:
@@ -244,26 +549,35 @@ class HttpxFetcher(WebpageFetcher):
 
     @override
     async def fetch(self, url: str) -> str:
-        """Fetch the page over HTTP and convert its main content or PDF text to markdown."""
+        """Fetch the page over HTTP and convert its main content, YouTube video, or PDF to markdown."""
+        video_id = _extract_youtube_video_id(url)
+        fetch_url = f"https://www.youtube.com/watch?v={video_id}" if video_id else url
+        headers = _YOUTUBE_WATCH_HEADERS if video_id else _BROWSER_HEADERS
+
         async with httpx.AsyncClient(
             transport=checked_transport(),
             timeout=_HTTPX_TIMEOUT,
             follow_redirects=False,
-            headers=_BROWSER_HEADERS,
+            headers=headers,
         ) as client:
             try:
                 async with open_public_http_url(
-                    url, lambda hop: client.stream("GET", hop)
+                    fetch_url, lambda hop: client.stream("GET", hop)
                 ) as response:
                     response.raise_for_status()
                     body, is_pdf, encoding = await _read_response_bytes(response, url=url)
             except ValueError as e:
                 raise FetchError(str(e), url=url) from e
 
-        if is_pdf:
-            return await _extract_pdf_markdown(body, url)
+            if is_pdf:
+                return await _extract_pdf_markdown(body, url)
 
-        html = body.decode(encoding, errors="replace")
+            html = body.decode(encoding, errors="replace")
+
+            if video_id is not None:
+                youtube_markdown = await _extract_youtube_markdown(client, html, video_id=video_id)
+                if youtube_markdown is not None:
+                    return youtube_markdown
 
         soup = BeautifulSoup(html, "lxml")
         has_spa_script = soup.find("script") is not None

@@ -8,9 +8,24 @@ Content-Type does not match the actual bytes.
 
 from __future__ import annotations
 
+import io
+import zipfile
+
 from fastapi import HTTPException, UploadFile, status
 
+from app.constants.files import (
+    FLAC_MIME,
+    M4A_MIME,
+    MP3_MIME,
+    OGG_MIME,
+    WAV_MIME,
+    X_M4A_MIME,
+    ZIP_MIME,
+)
+
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+MAX_ZIP_ENTRIES = 200
+MAX_ZIP_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
 
 # Allowed (content-type, magic-bytes-prefix) pairs.
 # Each entry: (content_type, cloudinary resource_type, list of byte signatures)
@@ -43,6 +58,13 @@ _ALLOWED_TYPES: dict[str, tuple[str, tuple[bytes, ...]]] = {
         "raw",
         (b"PK\x03\x04",),
     ),
+    MP3_MIME: ("raw", (b"ID3", b"\xff\xfb", b"\xff\xf3", b"\xff\xf2", b"\xff\xfa")),
+    WAV_MIME: ("raw", (b"RIFF",)),
+    M4A_MIME: ("raw", ()),
+    X_M4A_MIME: ("raw", ()),
+    OGG_MIME: ("raw", (b"OggS",)),
+    FLAC_MIME: ("raw", (b"fLaC",)),
+    ZIP_MIME: ("raw", (b"PK\x03\x04", b"PK\x05\x06")),
 }
 
 # The accepted content types, derived from the allowlist above so a caller that
@@ -185,6 +207,81 @@ def verify_webp_container(content: bytes) -> None:
         )
 
 
+def verify_wav_container(content: bytes) -> None:
+    """Confirm RIFF payloads are actually WAVE audio containers."""
+    if len(content) < 12 or not content.startswith(b"RIFF") or content[8:12] != b"WAVE":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="File content does not match the claimed content type.",
+        )
+
+
+def verify_mp4_container(content: bytes) -> None:
+    """Confirm MP4/M4A payloads carry an ISO Base Media ftyp box header at bytes 4:8."""
+    if len(content) < 8 or content[4:8] != b"ftyp":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="File content does not match the claimed content type.",
+        )
+
+
+def verify_safe_zip(content: bytes) -> None:
+    """Confirm a ZIP payload is well-formed, bounded against zip bombs, and free of unsafe entries."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            entries = archive.infolist()
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="File content is not a valid ZIP archive.",
+        ) from exc
+
+    if len(entries) > MAX_ZIP_ENTRIES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"ZIP archive exceeds the {MAX_ZIP_ENTRIES}-entry limit.",
+        )
+
+    total_uncompressed = 0
+    for info in entries:
+        member = info.filename
+        raw_has_null = False
+        offset = info.header_offset
+        if offset + 30 <= len(content) and content[offset : offset + 4] == b"PK\x03\x04":
+            raw_name_len = int.from_bytes(content[offset + 26 : offset + 28], "little")
+            raw_has_null = b"\x00" in content[offset + 30 : offset + 30 + raw_name_len]
+        if "\x00" in member or raw_has_null:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="ZIP archive contains an entry with a null byte in its path.",
+            )
+        if member.startswith(("/", "\\")) or (len(member) >= 2 and member[1] == ":"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="ZIP archive contains an entry with an absolute path.",
+            )
+        if ".." in member.replace("\\", "/").split("/"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="ZIP archive contains a path traversal entry.",
+            )
+        for ext in _filename_extensions(member):
+            if ext in _DANGEROUS_EXTENSIONS:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"ZIP archive contains a disallowed entry extension (.{ext}).",
+                )
+        total_uncompressed += info.file_size
+        if total_uncompressed > MAX_ZIP_UNCOMPRESSED_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    f"ZIP archive uncompressed size exceeds the "
+                    f"{MAX_ZIP_UNCOMPRESSED_BYTES // (1024 * 1024)} MB limit."
+                ),
+            )
+
+
 async def validate_upload(file: UploadFile, content_length: int | None) -> tuple[bytes, str, str]:
     """
     Full upload validation pipeline. Raises HTTPException on any failure.
@@ -198,4 +295,10 @@ async def validate_upload(file: UploadFile, content_length: int | None) -> tuple
     verify_magic_bytes(content, signatures)
     if normalized == "image/webp":
         verify_webp_container(content)
+    elif normalized == WAV_MIME:
+        verify_wav_container(content)
+    elif normalized in (M4A_MIME, X_M4A_MIME):
+        verify_mp4_container(content)
+    elif normalized == ZIP_MIME:
+        verify_safe_zip(content)
     return content, normalized, resource_type

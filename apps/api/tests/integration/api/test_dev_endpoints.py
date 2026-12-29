@@ -41,7 +41,7 @@ from app.schemas.dev_schemas import (
 from app.services import dev_service
 from app.services.briefing.errors import BriefingGenerationError
 from app.services.platform_link_service import PlatformLinkService
-from app.utils.errors import AppError
+from app.utils.errors import AppError, ConversationAlreadyExistsError
 from shared.py.ids import new_object_id
 from tests.helpers import captured_wide_event, last_await
 
@@ -161,6 +161,10 @@ def _ingestion_edges_stubbed(capture_metadata=None):
             "app.services.dev_service.require_dev_user",
             new_callable=AsyncMock,
             return_value=user,
+        ),
+        patch(
+            "app.services.dev_service.ensure_dev_conversation",
+            new_callable=AsyncMock,
         ),
         patch(
             "app.services.files.service.blob_store",
@@ -1009,11 +1013,34 @@ class TestDevAttachments:
             async with client:
                 response = await client.post(
                     "/api/v1/dev/attachments",
-                    data={"email": DEV_EMAIL, "conversation_id": "conv-zip-1"},
-                    files={"file": ("archive.zip", b"PK\x03\x04zip", "application/zip")},
+                    data={"email": DEV_EMAIL, "conversation_id": "conv-mkv-1"},
+                    files={"file": ("clip.mkv", b"\x1aE\xdf\xa3mkv", "video/x-matroska")},
                 )
 
         assert response.status_code == 415, response.text
+
+    async def test_upload_extracts_real_zip_listing_and_preview(self, app):
+        """A valid .zip passes validation and lists its entries and small text previews."""
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("CATEGORIES.xml", "<cats><cat>Produce</cat></cats>")
+            archive.writestr("report.pdf", b"%PDF-1.4")
+
+        with _ingestion_edges_stubbed():
+            client = await _client(app)
+            async with client:
+                response = await client.post(
+                    "/api/v1/dev/attachments",
+                    data={"email": DEV_EMAIL, "conversation_id": "conv-zip-1"},
+                    files={"file": ("bundle.zip", buf.getvalue(), "application/zip")},
+                )
+
+        assert response.status_code == 201, response.text
+        body = response.json()
+        assert body["type"] == "application/zip"
+        assert "CATEGORIES.xml" in body["description"]
+        assert "Produce" in body["description"]
+        assert "./user-uploaded/bundle.zip" in body["description"]
 
 
 class TestDevBriefingRun:
@@ -1123,8 +1150,52 @@ async def test_a_dev_attachment_carries_its_declared_length_to_the_upload() -> N
     user = SimpleNamespace(id="u1")
     with (
         patch.object(dev_service, "require_dev_user", AsyncMock(return_value=user)),
+        patch.object(dev_service, "ensure_dev_conversation", AsyncMock()) as ensure_conv,
         patch.object(dev_service.FileService, "upload", AsyncMock(return_value=document)) as upload,
     ):
         await dev_service.attach_dev_file("a@b.c", "c1", MagicMock(), 12)
 
+    ensure_conv.assert_awaited_once_with("u1", "c1")
     assert last_await(upload).kwargs["content_length"] == 12
+
+
+class TestEnsureDevConversation:
+    async def test_creates_conversation_when_absent(self) -> None:
+        with (
+            patch.object(
+                conversation_repository, "exists", AsyncMock(return_value=False)
+            ) as mock_exists,
+            patch.object(conversation_repository, "create", AsyncMock()) as mock_create,
+        ):
+            await dev_service.ensure_dev_conversation("u1", "conv-fresh")
+
+        mock_exists.assert_awaited_once_with("conv-fresh", user_id="u1")
+        mock_create.assert_awaited_once()
+        created_doc = mock_create.call_args.args[0]
+        assert created_doc.user_id == "u1"
+        assert created_doc.conversation_id == "conv-fresh"
+
+    async def test_noop_when_conversation_already_exists(self) -> None:
+        with (
+            patch.object(
+                conversation_repository, "exists", AsyncMock(return_value=True)
+            ) as mock_exists,
+            patch.object(conversation_repository, "create", AsyncMock()) as mock_create,
+        ):
+            await dev_service.ensure_dev_conversation("u1", "conv-existing")
+
+        mock_exists.assert_awaited_once_with("conv-existing", user_id="u1")
+        mock_create.assert_not_awaited()
+
+    async def test_handles_concurrent_creation_race_gracefully(self) -> None:
+        with (
+            patch.object(conversation_repository, "exists", AsyncMock(return_value=False)),
+            patch.object(
+                conversation_repository,
+                "create",
+                AsyncMock(side_effect=ConversationAlreadyExistsError(message="exists")),
+            ) as mock_create,
+        ):
+            await dev_service.ensure_dev_conversation("u1", "conv-race")
+
+        mock_create.assert_awaited_once()

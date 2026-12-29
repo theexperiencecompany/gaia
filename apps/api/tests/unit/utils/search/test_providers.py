@@ -5,6 +5,7 @@ respx — no real network) to prove the JSON/HTML is mapped onto the shared
 SearchResultItem shape correctly.
 """
 
+import json
 from unittest.mock import AsyncMock
 
 import httpx
@@ -17,7 +18,7 @@ from app.services.providers import provider_credentials_service
 from app.services.providers.provider_credentials_service import ProviderConfig, resolve
 from app.utils.search.providers.brave import BraveProvider
 from app.utils.search.providers.duckduckgo import DuckDuckGoProvider
-from app.utils.search.providers.exa import ExaProvider
+from app.utils.search.providers.exa import ExaProvider, _split_site_operators
 from app.utils.search.providers.searxng import SearxngProvider
 from tests.helpers import InMemoryCredentialStore
 
@@ -142,6 +143,77 @@ async def test_exa_zero_score_is_kept() -> None:
     response = await ExaProvider().search("query", 5)
 
     assert response.results[0].score == 0.0
+
+
+@pytest.mark.parametrize(
+    ("query", "expected_query", "expected_include", "expected_exclude"),
+    [
+        ("site:youtube.com python asyncio", "python asyncio", ["youtube.com"], []),
+        (
+            "python -site:pinterest.com -site:quora.com",
+            "python",
+            [],
+            ["pinterest.com", "quora.com"],
+        ),
+        (
+            "site:https://github.com/numpy/numpy/issues float16 overflow",
+            "numpy/numpy/issues float16 overflow",
+            ["github.com"],
+            [],
+        ),
+        (
+            "SITE:YouTube.com site:youtube.com demo -SITE:reddit.com/r/spam",
+            "demo",
+            ["youtube.com"],
+            ["reddit.com"],
+        ),
+        ("site:example.com", "site:example.com", ["example.com"], []),
+        (
+            "website:example.com site:notadomain hello",
+            "website:example.com site:notadomain hello",
+            [],
+            [],
+        ),
+    ],
+)
+def test_split_site_operators(
+    query: str,
+    expected_query: str,
+    expected_include: list[str],
+    expected_exclude: list[str],
+) -> None:
+    cleaned, include_domains, exclude_domains = _split_site_operators(query)
+
+    assert cleaned == expected_query
+    assert include_domains == expected_include
+    assert exclude_domains == expected_exclude
+
+
+@respx.mock
+async def test_exa_request_uses_auto_type_and_domain_filters() -> None:
+    route = respx.post(_EXA_ENDPOINT).mock(return_value=httpx.Response(200, json=_EXA_PAYLOAD))
+
+    await ExaProvider().search("site:github.com/numpy/numpy/issues -site:pinterest.com float16", 7)
+
+    body = json.loads(route.calls.last.request.content)
+    assert body["type"] == "auto"
+    assert body["query"] == "numpy/numpy/issues float16"
+    assert body["numResults"] == 7
+    assert body["includeDomains"] == ["github.com"]
+    assert body["excludeDomains"] == ["pinterest.com"]
+
+
+@respx.mock
+async def test_exa_plain_query_omits_empty_domain_filters() -> None:
+    route = respx.post(_EXA_ENDPOINT).mock(return_value=httpx.Response(200, json=_EXA_PAYLOAD))
+
+    await ExaProvider().search("python 3.12 release date", 5)
+
+    body = json.loads(route.calls.last.request.content)
+    assert body["type"] == "auto"
+    assert body["query"] == "python 3.12 release date"
+    assert "includeDomains" not in body
+    assert "excludeDomains" not in body
 
 
 @respx.mock

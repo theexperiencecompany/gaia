@@ -30,6 +30,7 @@ from app.db.repositories.user_mascots import user_mascot_repository
 from app.db.repositories.users import user_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.chat_models import ConversationModel, ConversationSource
+from app.models.conversation_models import ConversationDocument
 from app.models.files_models import FileDocument
 from app.models.mascot_models import Mascot
 from app.models.notification.notification_models import (
@@ -68,7 +69,7 @@ from app.services.platform_link_service import (
 )
 from app.services.todos.todo_service import TodoService
 from app.services.triggers.subscription_service import teardown_subscriptions
-from app.utils.errors import create_error
+from app.utils.errors import ConversationAlreadyExistsError, create_error
 from shared.py.wide_events import log
 
 
@@ -107,6 +108,29 @@ async def mint_dev_user(email: str, name: str | None = None) -> UserDocument:
     return user_doc
 
 
+async def ensure_dev_conversation(user_id: str, conversation_id: str) -> None:
+    """Idempotently ensure a conversation head exists for a dev user and id.
+
+    The files table enforces a foreign key to conversations(conversation_id, user_id),
+    and executor preparation reads the conversation row for open items. Dev runs
+    frequently mint a fresh conversation_id on the client, so seed the head row
+    before uploading or executing.
+    """
+    if await conversation_repository.exists(conversation_id, user_id=user_id):
+        return
+    try:
+        await conversation_repository.create(
+            ConversationDocument(
+                user_id=user_id,
+                conversation_id=conversation_id,
+                description="Dev conversation",
+                source=ConversationSource.WEB,
+            )
+        )
+    except ConversationAlreadyExistsError:
+        return
+
+
 async def attach_dev_file(
     email: str,
     conversation_id: str,
@@ -121,6 +145,7 @@ async def attach_dev_file(
     uses, since prepare_executor_execution reconstructs uploads from that id alone.
     """
     user = await require_dev_user(email)
+    await ensure_dev_conversation(user.id, conversation_id)
     # CacheInvalidator erases the wrapped function's return type; FileService.upload
     # is declared -> FileDocument, so this is correct by construction.
     document = await FileService.upload(

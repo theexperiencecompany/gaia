@@ -37,7 +37,8 @@ attachment:inlined
     cases prove the agent can reason over the content, NOT that upload works.
 
 skipped
-    No ingestion path at all (audio, archives, .pdb). The case gets
+    No ingestion path at all (unsupported extensions or files exceeding the
+    product's upload size limit). The case gets
     expected["skip_reason"] naming the limitation, and the transport returns
     a failed CaseRun carrying it (core/runner.py has no native skip concept — it
     records any run with error set as failed). load_cases prints the
@@ -67,7 +68,15 @@ from opik.evaluation.metrics import base_metric, score_result
 from opik.evaluation.metrics.base_metric import BaseMetric
 import pandas as pd
 
-from app.constants.files import CSV_MIME, DOCX_MIME, PDF_MIME, PPTX_MIME, XLSX_MIME
+from app.constants.files import (
+    CSV_MIME,
+    DOCX_MIME,
+    MP3_MIME,
+    PDF_MIME,
+    PPTX_MIME,
+    XLSX_MIME,
+    ZIP_MIME,
+)
 from app.utils.upload_validation import ALLOWED_CONTENT_TYPES, MAX_UPLOAD_BYTES
 from scripts.evals.core.cost import EvalCostTracker, estimate_tokens
 from scripts.evals.core.dev_users import grant_pro
@@ -106,25 +115,31 @@ CONTRACT_LINE = (
     "no abbreviations, and write digits in plain text unless specified otherwise. "
     "If you are asked for a comma separated list, apply the number and string rules to each element."
 )
+FINAL_ANSWER_REMINDER = (
+    'Remember: end your final answer with exact format "FINAL ANSWER: [YOUR FINAL ANSWER]".'
+)
 FINAL_ANSWER_RE = re.compile(r"\bfinal\s*answer\s*:\s*", re.IGNORECASE)
 TASK_FIELD_MAX = 20_000
 ATTACH_BUDGET = 18_000
 MIN_ATTACH_BUDGET = 500
 
 # Content type the harness declares per attachment extension. A browser supplies
-# this on a real upload; the harness has to. Office/PDF types come from the
-# product's own constants, images are literals the allowlist has no constant for.
+# this on a real upload; the harness has to. Office/PDF/audio/zip types come from
+# the product's own constants; images and plain text are literals.
 UPLOAD_CONTENT_TYPES: dict[str, str] = {
     ".csv": CSV_MIME,
     ".docx": DOCX_MIME,
     ".jpeg": "image/jpeg",
     ".jpg": "image/jpeg",
     ".json": "application/json",
+    ".mp3": MP3_MIME,
+    ".pdb": "text/plain",
     ".pdf": PDF_MIME,
     ".png": "image/png",
     ".pptx": PPTX_MIME,
     ".txt": "text/plain",
     ".xlsx": XLSX_MIME,
+    ".zip": ZIP_MIME,
 }
 
 # Fail at import rather than 415 a fifth of the benchmark case-by-case if the
@@ -742,7 +757,7 @@ class DevExecutorTransport:
             raise RuntimeError(
                 f"{case.id}: setup['attachment'] must be an AttachmentSpec, got {type(attachment)}"
             )
-        task = f"{CONTRACT_LINE}\n\n{case.prompt}"
+        task = f"{CONTRACT_LINE}\n\n{case.prompt}\n\n{FINAL_ANSWER_REMINDER}"
         timeout = httpx.Timeout(600.0, connect=30.0)
         attachment_record: dict[str, object] = {"kind": "attachment", "delivery": "none"}
         async with httpx.AsyncClient(timeout=timeout) as client:
@@ -1104,7 +1119,19 @@ def _run_self_test() -> int:
         (
             "attachments: the formats GAIA carries route to the real upload path",
             sorted(
-                {".xlsx", ".png", ".jpg", ".pdf", ".docx", ".pptx", ".csv", ".txt"}
+                {
+                    ".xlsx",
+                    ".png",
+                    ".jpg",
+                    ".pdf",
+                    ".docx",
+                    ".pptx",
+                    ".csv",
+                    ".txt",
+                    ".mp3",
+                    ".zip",
+                    ".pdb",
+                }
                 - set(UPLOAD_CONTENT_TYPES)
             ),
             [],
@@ -1112,18 +1139,8 @@ def _run_self_test() -> int:
         # Unsupported formats are classified before any download, so these need
         # no network and no HF_TOKEN.
         (
-            "attachments: .zip is skipped, naming the product limitation",
-            _skip_reason_names_the_allowlist(".zip"),
-            True,
-        ),
-        (
-            "attachments: .mp3 is skipped, naming the product limitation",
-            _skip_reason_names_the_allowlist(".mp3"),
-            True,
-        ),
-        (
-            "attachments: .pdb is skipped, naming the product limitation",
-            _skip_reason_names_the_allowlist(".pdb"),
+            "attachments: .mkv is skipped, naming the product limitation",
+            _skip_reason_names_the_allowlist(".mkv"),
             True,
         ),
     ]

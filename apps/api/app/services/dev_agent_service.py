@@ -30,7 +30,7 @@ from app.constants.log_tags import LogTag
 from app.helpers.agent_helpers import AgentIdentity, AgentLane, AgentTurn, build_agent_config
 from app.models.agent_models import AgentConfigurable, AgentRunnableConfig, AgentUserContext
 from app.schemas.dev_schemas import DevAgentRunResponse, DevRunUsage, DevToolCall
-from app.services.dev_service import require_dev_user
+from app.services.dev_service import ensure_dev_conversation, require_dev_user
 from app.utils.errors import create_error
 from app.utils.user_preferences_utils import onboarding_preferences
 from shared.py.wide_events import log
@@ -189,6 +189,7 @@ async def run_executor_direct(
     configurable, user_id, cid = await _dev_base_configurable(
         email, conversation_id, "executor_agent", model
     )
+    await ensure_dev_conversation(user_id, cid)
     ctx, error = await prepare_executor_execution(task=task, configurable=configurable)
     if ctx is None:
         raise create_error(

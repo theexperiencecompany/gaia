@@ -1,6 +1,7 @@
 """Webpage fetch failover behaviour and the httpx engine's HTML->markdown parse."""
 
 from collections.abc import Callable
+import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -20,7 +21,11 @@ from app.utils.webpage_fetch import (
     FirecrawlFetcher,
     HttpxFetcher,
     WebpageFetcher,
+    _extract_youtube_video_id,
+    _extract_yt_initial_player_response,
     _fetch_first_success,
+    _parse_caption_payload,
+    _pick_caption_track,
     default_fetchers,
 )
 from tests.helpers import InMemoryCredentialStore
@@ -488,3 +493,224 @@ async def test_a_firecrawl_scrape_returns_the_pages_markdown() -> None:
 async def test_a_firecrawl_scrape_without_markdown_fails_the_fetch(document: object) -> None:
     with pytest.raises(FetchError, match="firecrawl returned no markdown"):
         await _firecrawl_returning(document).fetch("https://example.com")
+
+
+# ---------------------------------------------------------------------------
+# Native YouTube extraction in HttpxFetcher
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("url", "expected_id"),
+    [
+        ("https://www.youtube.com/watch?v=L1vXCYZAYYM", "L1vXCYZAYYM"),
+        ("https://youtube.com/watch?v=aircAruvnKk&t=42s", "aircAruvnKk"),
+        ("https://m.youtube.com/watch?v=jNQXAC9IVRw", "jNQXAC9IVRw"),
+        ("https://youtu.be/dQw4w9WgXcQ?si=abc", "dQw4w9WgXcQ"),
+        ("https://www.youtube.com/shorts/L1vXCYZAYYM", "L1vXCYZAYYM"),
+        ("https://www.youtube.com/@3blue1brown", None),
+        ("https://www.youtube.com/watch?v=short", None),
+        ("https://example.com/watch?v=L1vXCYZAYYM", None),
+    ],
+)
+def test_extract_youtube_video_id(url: str, expected_id: str | None) -> None:
+    assert _extract_youtube_video_id(url) == expected_id
+
+
+def test_extract_yt_initial_player_response_handles_nested_braces_in_strings() -> None:
+    payload = {
+        "videoDetails": {
+            "title": 'Brace {test} "quoted" \\} end',
+            "author": "Channel",
+            "lengthSeconds": "95",
+        }
+    }
+    html = (
+        f"<html><script>var ytInitialPlayerResponse = {json.dumps(payload)};"
+        "var other = {not: 'included'};</script></html>"
+    )
+
+    extracted = _extract_yt_initial_player_response(html)
+
+    assert extracted == payload
+    assert _extract_yt_initial_player_response("<html><body>no player json</body></html>") is None
+
+
+def test_pick_caption_track_prefers_manual_english_then_asr_then_first() -> None:
+    fr = {"languageCode": "fr", "baseUrl": "https://www.youtube.com/api/timedtext?lang=fr"}
+    en_asr = {
+        "languageCode": "en",
+        "kind": "asr",
+        "baseUrl": "https://www.youtube.com/api/timedtext?lang=en&kind=asr",
+    }
+    en_manual = {
+        "languageCode": "en-US",
+        "baseUrl": "https://www.youtube.com/api/timedtext?lang=en-US",
+    }
+
+    assert _pick_caption_track([fr, en_asr, en_manual]) == en_manual
+    assert _pick_caption_track([fr, en_asr]) == en_asr
+    assert _pick_caption_track([fr]) == fr
+    assert _pick_caption_track([]) is None
+
+
+def test_parse_caption_payload_handles_xml_and_json3() -> None:
+    srv1_xml = (
+        '<?xml version="1.0" encoding="utf-8"?>'
+        "<transcript>"
+        '<text start="1.5" dur="2.0">Hello &amp;amp; welcome</text>'
+        '<text start="4.0" dur="2.0">to the demo.</text>'
+        "</transcript>"
+    )
+    assert _parse_caption_payload(srv1_xml) == "[0:01] Hello & welcome to the demo."
+
+    srv3_xml = (
+        '<?xml version="1.0" encoding="utf-8"?>'
+        '<timedtext format="3"><body>'
+        '<p t="65000" d="1200"><s>Line</s><s> one</s></p>'
+        "</body></timedtext>"
+    )
+    assert _parse_caption_payload(srv3_xml) == "[1:05] Line one"
+
+    json3 = json.dumps(
+        {
+            "events": [
+                {"tStartMs": 12000, "segs": [{"utf8": "First "}, {"utf8": "part."}]},
+                {"tStartMs": 50000, "segs": [{"utf8": "Next paragraph."}]},
+            ]
+        }
+    )
+    assert _parse_caption_payload(json3) == "[0:12] First part.\n\n[0:50] Next paragraph."
+
+
+@respx.mock
+async def test_httpx_fetcher_extracts_youtube_metadata_and_transcript() -> None:
+    player_response = {
+        "videoDetails": {
+            "title": "Neural Networks Explained",
+            "author": "Test Channel",
+            "lengthSeconds": "125",
+            "shortDescription": "Intro to neural nets.",
+        },
+        "captions": {
+            "playerCaptionsTracklistRenderer": {
+                "captionTracks": [
+                    {
+                        "languageCode": "en",
+                        "baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=en",
+                    }
+                ]
+            }
+        },
+    }
+    watch_html = f"<html><script>var ytInitialPlayerResponse = {json.dumps(player_response)};</script></html>"
+    caption_xml = (
+        '<transcript><text start="4.2" dur="2.0">This is a 3.</text>'
+        '<text start="7.0" dur="3.0">It&#39;s handwritten.</text></transcript>'
+    )
+    respx.get("https://www.youtube.com/watch?v=aircAruvnKk").mock(
+        return_value=httpx.Response(200, text=watch_html)
+    )
+    respx.get("https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=en").mock(
+        return_value=httpx.Response(200, text=caption_xml)
+    )
+
+    with patch("app.utils.url_safety._resolve", _resolver({"www.youtube.com": "142.250.190.78"})):
+        markdown = await HttpxFetcher().fetch("https://youtu.be/aircAruvnKk")
+
+    assert "# Neural Networks Explained" in markdown
+    assert (
+        "Channel: Test Channel | Duration: 2:05 | URL: https://www.youtube.com/watch?v=aircAruvnKk"
+        in markdown
+    )
+    assert "## Description\nIntro to neural nets." in markdown
+    assert "## Transcript\n[0:04] This is a 3. It's handwritten." in markdown
+
+
+@respx.mock
+async def test_httpx_fetcher_retries_youtube_captions_via_innertube_on_empty_web_body() -> None:
+    web_player = {
+        "videoDetails": {"title": "Innertube Fallback", "author": "Author", "lengthSeconds": "60"},
+        "captions": {
+            "playerCaptionsTracklistRenderer": {
+                "captionTracks": [
+                    {
+                        "languageCode": "en",
+                        "baseUrl": "https://www.youtube.com/api/timedtext?v=jNQXAC9IVRw&web=1",
+                    }
+                ]
+            }
+        },
+    }
+    android_player = {
+        "captions": {
+            "playerCaptionsTracklistRenderer": {
+                "captionTracks": [
+                    {
+                        "languageCode": "en",
+                        "baseUrl": "https://www.youtube.com/api/timedtext?v=jNQXAC9IVRw&android=1",
+                    }
+                ]
+            }
+        }
+    }
+    watch_html = (
+        f'<html><script>"INNERTUBE_API_KEY":"fake-key";'
+        f"var ytInitialPlayerResponse = {json.dumps(web_player)};</script></html>"
+    )
+    respx.get("https://www.youtube.com/watch?v=jNQXAC9IVRw").mock(
+        return_value=httpx.Response(200, text=watch_html)
+    )
+    respx.get("https://www.youtube.com/api/timedtext?v=jNQXAC9IVRw&web=1").mock(
+        return_value=httpx.Response(200, text="")
+    )
+    respx.post("https://www.youtube.com/youtubei/v1/player?key=fake-key").mock(
+        return_value=httpx.Response(200, json=android_player)
+    )
+    respx.get("https://www.youtube.com/api/timedtext?v=jNQXAC9IVRw&android=1").mock(
+        return_value=httpx.Response(
+            200,
+            text='<timedtext format="3"><body><p t="1000">From android client.</p></body></timedtext>',
+        )
+    )
+
+    with patch("app.utils.url_safety._resolve", _resolver({"www.youtube.com": "142.250.190.78"})):
+        markdown = await HttpxFetcher().fetch("https://www.youtube.com/watch?v=jNQXAC9IVRw")
+
+    assert "## Transcript\n[0:01] From android client." in markdown
+
+
+@respx.mock
+async def test_httpx_fetcher_youtube_without_captions_notes_unavailable() -> None:
+    player_response = {
+        "videoDetails": {
+            "title": "Silent Video",
+            "author": "Creator",
+            "lengthSeconds": "30",
+            "shortDescription": "",
+        }
+    }
+    watch_html = f"<html><script>var ytInitialPlayerResponse = {json.dumps(player_response)};</script></html>"
+    respx.get("https://www.youtube.com/watch?v=L1vXCYZAYYM").mock(
+        return_value=httpx.Response(200, text=watch_html)
+    )
+
+    with patch("app.utils.url_safety._resolve", _resolver({"www.youtube.com": "142.250.190.78"})):
+        markdown = await HttpxFetcher().fetch("https://www.youtube.com/shorts/L1vXCYZAYYM")
+
+    assert "# Silent Video" in markdown
+    assert "## Description" not in markdown
+    assert "## Transcript\n[Transcript unavailable on this video]" in markdown
+
+
+@respx.mock
+async def test_httpx_fetcher_youtube_falls_through_when_player_response_missing() -> None:
+    html = "<html><body><main><h1>Fallback Page</h1><p>Regular HTML body.</p></main></body></html>"
+    respx.get("https://www.youtube.com/watch?v=L1vXCYZAYYM").mock(
+        return_value=httpx.Response(200, text=html)
+    )
+
+    with patch("app.utils.url_safety._resolve", _resolver({"www.youtube.com": "142.250.190.78"})):
+        markdown = await HttpxFetcher().fetch("https://www.youtube.com/watch?v=L1vXCYZAYYM")
+
+    assert "Regular HTML body." in markdown

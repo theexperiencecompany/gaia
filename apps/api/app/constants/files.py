@@ -24,6 +24,15 @@ ODT_MIME = "application/vnd.oasis.opendocument.text"
 ODS_MIME = "application/vnd.oasis.opendocument.spreadsheet"
 ODP_MIME = "application/vnd.oasis.opendocument.presentation"
 
+# Archive and audio MIME types accepted by upload validation and processed locally/via STT.
+ZIP_MIME = "application/zip"
+MP3_MIME = "audio/mpeg"
+WAV_MIME = "audio/wav"
+M4A_MIME = "audio/mp4"
+X_M4A_MIME = "audio/x-m4a"
+OGG_MIME = "audio/ogg"
+FLAC_MIME = "audio/flac"
+
 # Bounds how long a request waits for local document extraction (e.g. a
 # decompression-bomb DOCX/XLSX); does not stop the worker thread (no
 # cooperative cancellation). Bomb memory is bounded by MAX_UPLOAD_BYTES.

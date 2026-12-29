@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from unittest.mock import MagicMock
 
 import httpx
@@ -14,6 +15,8 @@ from scripts.evals.core.types import Case
 from scripts.evals.suites.gaia_bench import (
     CONTRACT_LINE,
     DEV_API_BASE,
+    FINAL_ANSWER_REMINDER,
+    UPLOAD_CONTENT_TYPES,
     DevExecutorTransport,
     extract_final_answer,
     question_scorer,
@@ -31,6 +34,12 @@ def test_contract_line_states_official_gaia_formatting_rules() -> None:
     assert "no articles" in lowered
     assert "no abbreviations" in lowered
     assert "comma separated list" in lowered
+
+
+def test_upload_content_types_include_audio_zip_and_pdb() -> None:
+    assert UPLOAD_CONTENT_TYPES[".mp3"] == "audio/mpeg"
+    assert UPLOAD_CONTENT_TYPES[".zip"] == "application/zip"
+    assert UPLOAD_CONTENT_TYPES[".pdb"] == "text/plain"
 
 
 @pytest.mark.parametrize(
@@ -86,7 +95,7 @@ async def test_dev_executor_transport_wires_real_usage_and_tool_calls() -> None:
     respx.post(f"{DEV_API_BASE}/api/v1/dev/seed").mock(
         return_value=httpx.Response(200, json={"pro": True})
     )
-    respx.post(f"{DEV_API_BASE}/api/v1/dev/executor").mock(
+    executor_route = respx.post(f"{DEV_API_BASE}/api/v1/dev/executor").mock(
         return_value=httpx.Response(
             200,
             json={
@@ -129,6 +138,10 @@ async def test_dev_executor_transport_wires_real_usage_and_tool_calls() -> None:
         run = await transport.run(case, MagicMock(spec=EvalConfig), tracker, provider)
 
     assert run.error is None
+    sent_payload = json.loads(executor_route.calls.last.request.read())
+    assert sent_payload["task"].startswith(CONTRACT_LINE)
+    assert sent_payload["task"].endswith(FINAL_ANSWER_REMINDER)
+    assert run.messages[0]["content"] == sent_payload["task"]
     assert run.tokens_in == 24_500
     assert run.tokens_out == 410
     assert tracker.case_totals(case.id) == (24_500, 410)

@@ -8,11 +8,14 @@ import re
 import threading
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
+import zipfile
 
+import httpx
 from langchain_core.messages import AIMessage
 from langchain_openrouter import ChatOpenRouter
 from PIL import Image
 import pytest
+import respx
 from tests.helpers import captured_wide_event
 
 from app.agents.llm.exceptions import LLMNotConfiguredError
@@ -23,6 +26,7 @@ from app.constants.files import (
     DOCX_MIME,
     EPUB_MIME,
     IMAGE_SUMMARY_NO_VISION_PROVIDER,
+    MP3_MIME,
     ODP_MIME,
     ODS_MIME,
     ODT_MIME,
@@ -30,12 +34,14 @@ from app.constants.files import (
     RTF_MIME,
     SUMMARY_LLM_MAX_CONCURRENCY,
     XLSX_MIME,
+    ZIP_MIME,
 )
 from app.constants.llm import HELPER_MAX_OUTPUT_TOKENS
 from app.constants.log_tags import LogTag
 from app.models.files_models import DocumentPageModel, DocumentSummaryModel
 from app.services.files import file_utils
 from app.services.files.file_utils import DocumentProcessor, generate_file_summary
+from app.services.providers.provider_credentials_service import ProviderConfig
 from app.utils import local_document_parser
 
 # ---------------------------------------------------------------------------
@@ -165,6 +171,18 @@ class TestProcessFileRouting:
         result = await processor.process_file(b"imgdata", "image/png", "photo.png")
         processor.process_image.assert_awaited_once_with(b"imgdata")
         assert result == "image desc"
+
+    async def test_audio_routes_to_process_audio(self, processor: DocumentProcessor) -> None:
+        processor.process_audio = AsyncMock(return_value="Audio transcript (clip.mp3):\n\nhi")
+        result = await processor.process_file(b"mp3data", MP3_MIME, "clip.mp3")
+        processor.process_audio.assert_awaited_once_with(b"mp3data", MP3_MIME, "clip.mp3")
+        assert result == "Audio transcript (clip.mp3):\n\nhi"
+
+    async def test_zip_routes_to_process_zip(self, processor: DocumentProcessor) -> None:
+        processor.process_zip = AsyncMock(return_value="ZIP archive (bundle.zip)")
+        result = await processor.process_file(b"PK\x03\x04", ZIP_MIME, "bundle.zip")
+        processor.process_zip.assert_awaited_once_with(b"PK\x03\x04", "bundle.zip")
+        assert result == "ZIP archive (bundle.zip)"
 
     @pytest.mark.parametrize("content_type", ["image/jpeg", "image/gif", "image/webp"])
     async def test_various_image_types_route_to_process_image(
@@ -831,3 +849,149 @@ class TestGenerateFileSummary:
         await generate_file_summary(b"b", "text/plain", "b.txt", user_id="u-test")
 
         assert mock_proc_cls.call_count == 2
+
+
+# ---------------------------------------------------------------------------
+# process_audio
+# ---------------------------------------------------------------------------
+
+
+class TestProcessAudio:
+    @respx.mock
+    async def test_transcribes_with_deepgram_primary(
+        self, processor: DocumentProcessor, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(file_utils.settings, "DEEPGRAM_API_KEY", "dg-test-key")
+        monkeypatch.setattr(file_utils, "resolved_config", lambda _provider: None)
+        route = respx.post("https://api.deepgram.com/v1/listen").mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "results": {
+                        "channels": [
+                            {"alternatives": [{"transcript": "Pie recipe needs 3 cups flour."}]}
+                        ]
+                    }
+                },
+            )
+        )
+
+        result = await processor.process_audio(b"\xff\xfb\x50\xc4", MP3_MIME, "homework.mp3")
+
+        assert route.called
+        request = route.calls.last.request
+        assert request.headers["Authorization"] == "Token dg-test-key"
+        assert request.headers["Content-Type"] == MP3_MIME
+        assert request.url.params["model"] == "nova-2"
+        assert request.url.params["smart_format"] == "true"
+        assert request.url.params["punctuate"] == "true"
+        assert request.content == b"\xff\xfb\x50\xc4"
+        assert result == "Audio transcript (homework.mp3):\n\nPie recipe needs 3 cups flour."
+
+    async def test_falls_back_to_openai_when_deepgram_absent(
+        self, processor: DocumentProcessor, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(file_utils.settings, "DEEPGRAM_API_KEY", None)
+        monkeypatch.setattr(
+            file_utils,
+            "resolved_config",
+            lambda _provider: ProviderConfig(api_key="oa-test-key"),
+        )
+        mock_transcribe = AsyncMock(return_value="Whisper transcript text.")
+        monkeypatch.setattr(file_utils, "transcribe", mock_transcribe)
+
+        result = await processor.process_audio(b"\xff\xfb\x50\xc4", MP3_MIME, "memo.mp3")
+
+        mock_transcribe.assert_awaited_once()
+        access, clip = mock_transcribe.call_args.args
+        assert access.api_key == "oa-test-key"
+        assert clip.filename == "memo.mp3"
+        assert clip.content == b"\xff\xfb\x50\xc4"
+        assert clip.content_type == MP3_MIME
+        assert mock_transcribe.call_args.kwargs == {"user_id": processor.user_id}
+        assert result == "Audio transcript (memo.mp3):\n\nWhisper transcript text."
+
+    @respx.mock
+    async def test_falls_back_to_openai_when_deepgram_errors(
+        self, processor: DocumentProcessor, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(file_utils.settings, "DEEPGRAM_API_KEY", "dg-test-key")
+        monkeypatch.setattr(
+            file_utils,
+            "resolved_config",
+            lambda _provider: ProviderConfig(api_key="oa-test-key"),
+        )
+        dg_route = respx.post("https://api.deepgram.com/v1/listen").mock(
+            return_value=httpx.Response(503, text="service unavailable")
+        )
+        mock_transcribe = AsyncMock(return_value="Recovered by Whisper.")
+        monkeypatch.setattr(file_utils, "transcribe", mock_transcribe)
+
+        result = await processor.process_audio(b"\xff\xfb\x50\xc4", MP3_MIME, "clip.mp3")
+
+        assert dg_route.called
+        mock_transcribe.assert_awaited_once()
+        assert result == "Audio transcript (clip.mp3):\n\nRecovered by Whisper."
+
+    async def test_returns_clear_note_when_no_provider_configured(
+        self, processor: DocumentProcessor, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(file_utils.settings, "DEEPGRAM_API_KEY", None)
+        monkeypatch.setattr(file_utils, "resolved_config", lambda _provider: None)
+
+        result = await processor.process_audio(b"\xff\xfb\x50\xc4", MP3_MIME, "clip.mp3")
+
+        assert "no transcription provider" in result.lower()
+
+
+# ---------------------------------------------------------------------------
+# process_zip
+# ---------------------------------------------------------------------------
+
+
+def _build_zip(entries: dict[str, bytes]) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for name, data in entries.items():
+            archive.writestr(name, data)
+    return buf.getvalue()
+
+
+class TestProcessZip:
+    async def test_lists_entries_previews_text_and_reminds_workspace_path(
+        self, processor: DocumentProcessor
+    ) -> None:
+        payload = _build_zip(
+            {
+                "food_duplicates.xls": b"\xd0\xcf\x11\xe0binary",
+                "CATEGORIES.xml": b"<categories><item>Fruit</item></categories>",
+                "notes.csv": b"name,count\napple,3\n",
+            }
+        )
+
+        result = await processor.process_zip(payload, "archive.zip")
+
+        assert "ZIP archive (archive.zip) — 3 entries:" in result
+        assert "- food_duplicates.xls (10 bytes)" in result
+        assert "- CATEGORIES.xml (43 bytes)" in result
+        assert "- notes.csv (19 bytes)" in result
+        assert "--- CATEGORIES.xml ---" in result
+        assert "<item>Fruit</item>" in result
+        assert "--- notes.csv ---" in result
+        assert "apple,3" in result
+        assert "./user-uploaded/archive.zip" in result
+
+    async def test_bounds_large_text_previews_to_budget(self, processor: DocumentProcessor) -> None:
+        payload = _build_zip({"big.xml": ("<row>data</row>\n" * 1_000).encode("utf-8")})
+
+        result = await processor.process_zip(payload, "big.zip")
+
+        assert "...[truncated]" in result
+        assert len(result) < 7_000
+        assert "./user-uploaded/big.zip" in result
+
+    async def test_empty_zip_reports_zero_entries(self, processor: DocumentProcessor) -> None:
+        result = await processor.process_zip(_build_zip({}), "empty.zip")
+
+        assert "0 entries" in result
+        assert "./user-uploaded/empty.zip" in result

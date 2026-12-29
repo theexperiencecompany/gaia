@@ -28,10 +28,32 @@ from shared.py.wide_events import log
 _NO_URLS_RETRIEVED_MSG = (
     "Search failed: no URLs were retrieved. Do NOT fabricate any URLs or results."
 )
+_BLOCKED_FETCH_MARKERS = (
+    "403",
+    "cloudflare",
+    "anti-bot",
+    "captcha",
+    "forbidden",
+    "js challenge",
+    "js-only",
+    "429",
+)
+_BLOCKED_FETCH_TIP = (
+    "Tip: if blocked by anti-bot/JS, try browser_open or search for an open mirror/PDF/public API."
+)
 _SECRET_QUERY_RE = re.compile(
     r"\b(?:sk-(?:live|proj|ant|test)-[A-Za-z0-9_-]{6,}|gsk_[A-Za-z0-9]{10,}|"
     r"gh[pous]_[A-Za-z0-9]{12,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,})\b"
 )
+
+
+def _format_fetch_failure(url: str, error: Exception) -> str:
+    """Format one failed URL line, adding a fallback tip when the error looks like a block."""
+    error_text = str(error)
+    lowered = error_text.lower()
+    if any(marker in lowered for marker in _BLOCKED_FETCH_MARKERS):
+        return f"\n[Fetch failed for {url}: {error_text}. {_BLOCKED_FETCH_TIP}]\n"
+    return f"\n[Fetch failed for {url}: {error_text}]\n"
 
 
 @tool
@@ -70,7 +92,7 @@ async def fetch_webpages(
                     raise page_content
                 err_msg = f"Error processing {processed_urls[i]}: {page_content!s}"
                 writer({"progress": err_msg})
-                combined_content += f"\n[Fetch failed for {processed_urls[i]}: {page_content!s}]\n"
+                combined_content += _format_fetch_failure(processed_urls[i], page_content)
                 continue
 
             if per_url_cap is not None and len(page_content) > per_url_cap:

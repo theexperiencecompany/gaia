@@ -130,15 +130,17 @@ PARENT_CONFIGURABLE = {"thread_id": "parent-thread"}
 def _direct_run(
     prepare_target: str, prepared: tuple[object, ...], outcome: SubagentOutcome
 ) -> Generator[SimpleNamespace]:
-    """Stand in for the dev user lookup, the config build and the graph run of a direct run."""
+    """Stand in for the dev user lookup, conversation seeding, config build and graph run of a direct run."""
     seams = SimpleNamespace(
         dev_user=AsyncMock(return_value=_dev_user_doc()),
+        ensure_conv=AsyncMock(),
         build=AsyncMock(return_value={"configurable": PARENT_CONFIGURABLE}),
         prepare=AsyncMock(return_value=prepared),
         execute=AsyncMock(return_value=outcome),
     )
     with (
         patch(f"{MODULE}.require_dev_user", seams.dev_user),
+        patch(f"{MODULE}.ensure_dev_conversation", seams.ensure_conv),
         patch(f"{MODULE}.build_agent_config", seams.build),
         patch(f"{MODULE}.{prepare_target}", seams.prepare),
         patch(f"{MODULE}.execute_subagent_stream", seams.execute),
@@ -202,10 +204,38 @@ class TestRunExecutorDirect:
             agent="executor_agent",
             message="the answer",
         )
+        seams.ensure_conv.assert_awaited_once_with("u1", "conv-1")
         seams.prepare.assert_awaited_once_with(task="do it", configurable=PARENT_CONFIGURABLE)
         seams.execute.assert_awaited_once_with(ctx)
         seams.dev_user.assert_awaited_once_with("dev@gaia.local")
         assert seams.build.call_args.kwargs["identity"].agent_name == "executor_agent"
+
+    async def test_it_ensures_the_conversation_exists_before_preparing_execution(self) -> None:
+        order: list[str] = []
+        ctx = SimpleNamespace(agent_name="executor_agent", configurable={"thread_id": "exec-t"})
+
+        async def _record_ensure(user_id: str, cid: str) -> None:
+            order.append(f"ensure:{user_id}:{cid}")
+
+        async def _record_prepare(**_kwargs: object) -> tuple[object, None]:
+            order.append("prepare")
+            return ctx, None
+
+        with (
+            patch(f"{MODULE}.require_dev_user", AsyncMock(return_value=_dev_user_doc())),
+            patch(f"{MODULE}.ensure_dev_conversation", AsyncMock(side_effect=_record_ensure)),
+            patch(
+                f"{MODULE}.build_agent_config",
+                AsyncMock(return_value={"configurable": PARENT_CONFIGURABLE}),
+            ),
+            patch(f"{MODULE}.prepare_executor_execution", AsyncMock(side_effect=_record_prepare)),
+            patch(
+                f"{MODULE}.execute_subagent_stream", AsyncMock(return_value=SubagentOutcome("ok"))
+            ),
+        ):
+            await run_executor_direct("dev@gaia.local", "do it", "conv-fresh")
+
+        assert order == ["ensure:u1:conv-fresh", "prepare"]
 
     async def test_a_stalled_run_is_reported_as_not_converged(self) -> None:
         ctx = SimpleNamespace(agent_name="executor_agent", configurable={"thread_id": "exec-t"})
@@ -294,6 +324,7 @@ class TestRunExecutorDirect:
 
         with (
             patch(f"{MODULE}.require_dev_user", AsyncMock(return_value=_dev_user_doc())),
+            patch(f"{MODULE}.ensure_dev_conversation", AsyncMock()),
             patch(
                 f"{MODULE}.build_agent_config",
                 AsyncMock(return_value={"configurable": PARENT_CONFIGURABLE}),

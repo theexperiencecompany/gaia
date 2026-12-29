@@ -4,9 +4,12 @@ PDF/DOCX/XLSX/PPTX/CSV are extracted locally (no network call) via local_documen
 """
 
 import asyncio
+import io
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
+import zipfile
 
+import httpx
 from langchain_core.messages import BaseMessage
 
 from app.agents.llm.client import (
@@ -18,8 +21,10 @@ from app.agents.llm.client import (
 )
 from app.agents.llm.exceptions import LLMNotConfiguredError
 from app.agents.llm.image_codec import ImageCodec, InvalidImageError
+from app.agents.llm.openai_sdk import AudioClip, OpenAIAccess, transcribe
 from app.agents.llm.vision import describe_image
 from app.agents.prompts.image_prompts import DOCUMENT_IMAGE_SUMMARY_PROMPT
+from app.config.settings import settings
 from app.constants.files import (
     CSV_MIME,
     DOC_MIME,
@@ -38,6 +43,7 @@ from app.constants.files import (
     RTF_MIME,
     SUMMARY_LLM_MAX_CONCURRENCY,
     XLSX_MIME,
+    ZIP_MIME,
 )
 from app.constants.llm_ledger import DOCUMENT_CHUNK_LABEL
 from app.constants.log_tags import LogTag
@@ -57,6 +63,53 @@ _SCANNED_PDF_NEEDS_OCR = (
     "which isn't set up on this GAIA instance. An admin can add a LlamaParse key "
     "in Settings → Providers & Tools."
 )
+_AUDIO_NO_TRANSCRIPTION_PROVIDER = (
+    "Audio not transcribed: no transcription provider (Deepgram or OpenAI) is configured "
+    "on this GAIA instance."
+)
+_DEEPGRAM_LISTEN_URL = "https://api.deepgram.com/v1/listen"
+_DEEPGRAM_PARAMS = {"model": "nova-2", "smart_format": "true", "punctuate": "true"}
+_DEEPGRAM_TIMEOUT_SECONDS = 45.0
+_MAX_AUDIO_TRANSCRIPT_CHARS = 50_000
+_ZIP_PREVIEW_EXTS = frozenset(
+    {".txt", ".md", ".csv", ".tsv", ".json", ".xml", ".yaml", ".yml", ".ini", ".cfg", ".log"}
+)
+_ZIP_MAX_PREVIEW_TOTAL_CHARS = 6_000
+
+
+def _extract_deepgram_transcript(payload: object) -> str:
+    """Extract results.channels[0].alternatives[0].transcript from a Deepgram response."""
+    if not isinstance(payload, dict):
+        raise ValueError("Deepgram response must be a JSON object")
+    results = payload.get("results")
+    channels = results.get("channels") if isinstance(results, dict) else None
+    if not isinstance(channels, list) or not channels:
+        raise ValueError("Deepgram response missing results.channels")
+    first_channel = channels[0]
+    alternatives = first_channel.get("alternatives") if isinstance(first_channel, dict) else None
+    if not isinstance(alternatives, list) or not alternatives:
+        raise ValueError("Deepgram response missing channel alternatives")
+    first_alt = alternatives[0]
+    transcript = first_alt.get("transcript") if isinstance(first_alt, dict) else None
+    if not isinstance(transcript, str):
+        raise ValueError("Deepgram response missing transcript string")
+    return transcript.strip()
+
+
+async def _transcribe_with_deepgram(file_content: bytes, content_type: str, api_key: str) -> str:
+    """Transcribe pre-recorded audio using Deepgram's listen endpoint."""
+    async with httpx.AsyncClient(timeout=_DEEPGRAM_TIMEOUT_SECONDS) as client:
+        response = await client.post(
+            _DEEPGRAM_LISTEN_URL,
+            params=_DEEPGRAM_PARAMS,
+            headers={
+                "Authorization": f"Token {api_key}",
+                "Content-Type": content_type,
+            },
+            content=file_content,
+        )
+    response.raise_for_status()
+    return _extract_deepgram_transcript(response.json())
 
 
 def _chunk_markdown(markdown: str, max_chunk_chars: int = MAX_CHUNK_CHARS) -> list[str]:
@@ -128,23 +181,32 @@ class DocumentProcessor:
     def parser(self, value: "LlamaParse") -> None:
         self._parser = value
 
+    async def _dispatch_file(
+        self, file_content: bytes, content_type: str, filename: str
+    ) -> str | list[DocumentSummaryModel] | DocumentSummaryModel:
+        if content_type.startswith("image/"):
+            return await self.process_image(file_content)
+        if content_type.startswith("audio/"):
+            return await self.process_audio(file_content, content_type, filename)
+        if content_type == ZIP_MIME:
+            return await self.process_zip(file_content, filename)
+        if content_type == PDF_MIME:
+            return await self.process_doc(file_content)
+        suffix = _OFFICE_SUFFIX_BY_MIME.get(content_type)
+        if suffix is not None:
+            return await self.process_office_document(file_content, suffix=suffix)
+        if content_type.startswith("text/") or content_type == "application/json":
+            return await self.process_text(file_content)
+        ext = Path(filename).suffix.lower()
+        return f"File of type {ext} (no content extraction available)"
+
     async def process_file(
         self, file_content: bytes, content_type: str, filename: str
     ) -> str | list[DocumentSummaryModel] | DocumentSummaryModel:
         """Process and summarize a file based on its content type."""
         log.set(filename=filename, content_type=content_type)
         try:
-            if content_type.startswith("image/"):
-                return await self.process_image(file_content)
-            if content_type == PDF_MIME:
-                return await self.process_doc(file_content)
-            suffix = _OFFICE_SUFFIX_BY_MIME.get(content_type)
-            if suffix is not None:
-                return await self.process_office_document(file_content, suffix=suffix)
-            if content_type.startswith("text/") or content_type == "application/json":
-                return await self.process_text(file_content)
-            ext = Path(filename).suffix.lower()
-            return f"File of type {ext} (no content extraction available)"
+            return await self._dispatch_file(file_content, content_type, filename)
         except ProviderNotConfiguredError:
             log.warning(f"{LogTag.TOOL} Scanned PDF skipped: no OCR provider", filename=filename)
             return _SCANNED_PDF_NEEDS_OCR.format(filename=filename)
@@ -187,6 +249,121 @@ class DocumentProcessor:
             log.warning(f"{LogTag.TOOL} No vision provider for an uploaded image", error=str(e))
             return IMAGE_SUMMARY_NO_VISION_PROVIDER
         return description or _IMAGE_SUMMARY_UNAVAILABLE
+
+    async def process_audio(self, file_content: bytes, content_type: str, filename: str) -> str:
+        """Transcribe an uploaded audio file via Deepgram (primary) or OpenAI Whisper (fallback).
+
+        Keeps the verbatim transcript (bounded cleanly if massive) so both chat
+        context and pgvector search contain the exact spoken words. Never crashes
+        an upload when no transcription provider is configured.
+        """
+        deepgram_key = settings.DEEPGRAM_API_KEY
+        openai_cfg: ProviderConfig | None = resolved_config(CredentialProviderName.OPENAI)
+        openai_key = openai_cfg.api_key if openai_cfg else None
+
+        if not deepgram_key and not openai_key:
+            log.warning(
+                f"{LogTag.TOOL} Audio skipped: no transcription provider",
+                filename=filename,
+                content_type=content_type,
+            )
+            return _AUDIO_NO_TRANSCRIPTION_PROVIDER
+
+        transcript: str | None = None
+        if deepgram_key:
+            try:
+                transcript = await _transcribe_with_deepgram(
+                    file_content, content_type, deepgram_key
+                )
+            except Exception as e:
+                if openai_key:
+                    log.warning(
+                        f"{LogTag.TOOL} Deepgram transcription failed; falling back to OpenAI",
+                        filename=filename,
+                        error=str(e),
+                        error_type=type(e).__name__,
+                    )
+                else:
+                    log.error(
+                        f"{LogTag.TOOL} Deepgram transcription failed",
+                        filename=filename,
+                        error=str(e),
+                        error_type=type(e).__name__,
+                    )
+
+        if transcript is None and openai_key:
+            try:
+                transcript = (
+                    await transcribe(
+                        OpenAIAccess(
+                            api_key=openai_key,
+                            base_url=openai_cfg.base_url if openai_cfg else None,
+                        ),
+                        AudioClip(
+                            filename=filename,
+                            content=file_content,
+                            content_type=content_type,
+                        ),
+                        user_id=self.user_id,
+                    )
+                ).strip()
+            except Exception as e:
+                log.error(
+                    f"{LogTag.TOOL} OpenAI audio transcription failed",
+                    filename=filename,
+                    error=str(e),
+                    error_type=type(e).__name__,
+                )
+
+        if transcript is None:
+            return f"Audio transcription failed for {filename}."
+        if not transcript:
+            return f"Audio transcript ({filename}):\n\n(no speech detected)"
+        if len(transcript) > _MAX_AUDIO_TRANSCRIPT_CHARS:
+            transcript = transcript[:_MAX_AUDIO_TRANSCRIPT_CHARS] + "\n...[transcript truncated]"
+        return f"Audio transcript ({filename}):\n\n{transcript}"
+
+    async def process_zip(self, file_content: bytes, filename: str) -> str:
+        """Summarize a ZIP archive by listing entries and previewing small UTF-8 text files."""
+        with zipfile.ZipFile(io.BytesIO(file_content)) as archive:
+            entries = [info for info in archive.infolist() if not info.is_dir()]
+            reminder = f"The full archive is mounted at ./user-uploaded/{filename} for inspection."
+            if not entries:
+                return f"ZIP archive ({filename}) — 0 entries (empty).\n\n{reminder}"
+
+            lines = [f"ZIP archive ({filename}) — {len(entries)} entries:"]
+            for info in entries:
+                lines.append(f"- {info.filename} ({info.file_size:,} bytes)")
+
+            previewable = [
+                info
+                for info in entries
+                if Path(info.filename).suffix.lower() in _ZIP_PREVIEW_EXTS and info.file_size > 0
+            ]
+            previews: list[str] = []
+            remaining = _ZIP_MAX_PREVIEW_TOTAL_CHARS
+            for idx, info in enumerate(previewable):
+                if remaining <= 0:
+                    break
+                left = len(previewable) - idx
+                per_file_budget = min(remaining, max(1_500, remaining // left))
+                with archive.open(info) as member_file:
+                    raw = member_file.read(per_file_budget * 4 + 1)
+                if b"\x00" in raw:
+                    continue
+                decoded = raw.decode("utf-8", errors="replace")
+                truncated = len(decoded) > per_file_budget or len(raw) > per_file_budget * 4
+                snippet = decoded[:per_file_budget]
+                if truncated:
+                    snippet += "\n...[truncated]"
+                previews.append(f"--- {info.filename} ---\n{snippet}")
+                remaining -= len(decoded[:per_file_budget])
+
+        sections = ["\n".join(lines)]
+        if previews:
+            sections.append("Previews:\n" + "\n\n".join(previews))
+        sections.append(reminder)
+        return "\n\n".join(sections)
 
     async def process_doc(self, data: bytes) -> list[DocumentSummaryModel]:
         """Parse a PDF into per-page chunks and summarize each with the default model.

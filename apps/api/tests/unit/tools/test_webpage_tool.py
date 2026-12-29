@@ -179,7 +179,44 @@ class TestFetchWebpages:
 
         assert "Good content" in result["webpage_data"]
         assert "[Fetch failed for https://bad.com: Timeout]" in result["webpage_data"]
+        assert "Tip:" not in result["webpage_data"]
         assert len(result["fetched_urls"]) == 2
+
+    @pytest.mark.parametrize(
+        "error_message",
+        [
+            "403 Forbidden",
+            "Blocked by Cloudflare",
+            "anti-bot check triggered",
+            "CAPTCHA verification required",
+            "JS challenge detected",
+            "HTTP 429 Too Many Requests",
+        ],
+    )
+    @patch(f"{MODULE}.current_stream_writer")
+    @patch(f"{MODULE}.fetch_webpage", new_callable=AsyncMock)
+    async def test_blocked_fetch_error_includes_actionable_tip(
+        self,
+        mock_fetch: AsyncMock,
+        mock_writer_factory: MagicMock,
+        error_message: str,
+    ) -> None:
+        """Anti-bot/JS/rate-limit errors include a concise browser/mirror fallback hint."""
+        mock_writer_factory.return_value = _writer_mock()
+        mock_fetch.side_effect = RuntimeError(error_message)
+
+        from app.agents.tools.webpage_tool import fetch_webpages
+
+        result = await tool_coroutine(fetch_webpages, dict[str, Any])(
+            config=_make_config(),
+            urls=["https://protected.example"],
+        )
+
+        expected = (
+            f"[Fetch failed for https://protected.example: {error_message}. "
+            "Tip: if blocked by anti-bot/JS, try browser_open or search for an open mirror/PDF/public API.]"
+        )
+        assert expected in result["webpage_data"]
 
     @patch(f"{MODULE}.current_stream_writer")
     @patch(f"{MODULE}.fetch_webpage", new_callable=AsyncMock)
