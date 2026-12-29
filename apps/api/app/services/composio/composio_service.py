@@ -21,7 +21,10 @@ from composio_client.types.trigger_instance_upsert_response import (
 from langchain_core.tools import BaseTool
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.config.oauth_config import get_composio_integrations_by_provider
+from app.config.oauth_config import (
+    get_composio_integrations_by_provider,
+    get_integration_by_toolkit,
+)
 from app.config.settings import settings
 from app.constants.integrations import (
     COMPOSIO_ACCOUNT_DELETE_MAX,
@@ -241,7 +244,9 @@ class ComposioService:
                 for t in tools
             ]
 
-            await store_mcp_tools(toolkit_name.lower(), tool_metadata)
+            integration = get_integration_by_toolkit(toolkit_name)
+            integration_id = integration.id if integration is not None else toolkit_name.lower()
+            await store_mcp_tools(integration_id, tool_metadata)
             log.debug(
                 f"{LogTag.COMPOSIO} Stored Composio tool metadata for",
                 tool_metadata_count=len(tool_metadata),

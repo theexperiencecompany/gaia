@@ -143,6 +143,13 @@ def build(name: str, memory_mb: int = MEMORY_MB_DEFAULT, cpu_count: int = CPU_CO
                 "graphviz",
             ]
         )
+        # Common Python data, web, image, and document libraries baked into system Python
+        # so agent scripts run immediately without burning turns on runtime `pip install`.
+        .run_cmd(
+            "pip install --no-cache-dir "
+            "requests httpx beautifulsoup4 lxml pillow openpyxl pandas pypdf",
+            user="root",
+        )
         # No user_allow_other in /etc/fuse.conf: the API mounts JuiceFS as root, and leaving it
         # off closes a sudo-free re-mount path.
         .run_cmd(f"curl -fsSL {JUICEFS_TARBALL} -o /tmp/juicefs.tar.gz", user="root")

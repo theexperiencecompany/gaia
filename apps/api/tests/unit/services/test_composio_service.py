@@ -341,6 +341,24 @@ class TestStoreToolMetadata:
         mock_store.assert_awaited_once_with("gmail", [{"name": "TOOL_A", "description": "desc"}])
 
     @pytest.mark.asyncio
+    async def test_toolkit_alias_resolves_to_catalog_integration_id(self):
+        """Toolkits whose Composio slug differs from integration.id (e.g. CAL -> calcom) store under integration.id."""
+        svc = _make_service()
+        tool = MagicMock()
+        tool.name = "CAL_LIST_BOOKINGS"
+        tool.description = "list bookings"
+
+        with patch(
+            "app.services.composio.composio_service.store_mcp_tools",
+            new_callable=AsyncMock,
+        ) as mock_store:
+            await svc._store_tool_metadata("CAL", [tool])
+
+        mock_store.assert_awaited_once_with(
+            "calcom", [{"name": "CAL_LIST_BOOKINGS", "description": "list bookings"}]
+        )
+
+    @pytest.mark.asyncio
     async def test_a_tool_without_a_description_is_stored_with_an_empty_one(self):
         svc = _make_service()
         tool = SimpleNamespace(name="TOOL_B")

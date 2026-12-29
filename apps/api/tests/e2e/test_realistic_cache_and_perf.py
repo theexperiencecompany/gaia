@@ -614,7 +614,7 @@ async def test_280kb_github_json_skips_llm_digest_even_when_juicefs_unavailable(
     assert compacted is not None
     summary_llm.ainvoke.assert_not_called()
     assert compacted.additional_kwargs["compaction_strategy"] == "inline_preview_truncated"
-    assert '"total_count": 420' in str(compacted.content)
+    assert '"data.total_count": 420' in str(compacted.content)
 
 
 @pytest.mark.regression
