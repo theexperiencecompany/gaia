@@ -74,17 +74,35 @@ class _MockGitHub:
         reviews_by_pr: dict[int, list[dict[str, Any]]],
         comments_by_pr: dict[int, list[dict[str, Any]]] | None = None,
         admins: frozenset[str] = frozenset(),
+        *,
+        queued_prs: list[dict[str, Any]] | None = None,
     ) -> None:
         self.reviews_by_pr = reviews_by_pr
         self.comments_by_pr = comments_by_pr or {}
         self.admins = admins
+        self.queued_prs = queued_prs or []
         parent = self
+
+        def _pull_subresource(num: int, kind: str) -> list[dict[str, Any]]:
+            pr = next((item for item in parent.queued_prs if item["number"] == num), None)
+            if kind == "files":
+                return [{"filename": f} for f in (pr.get("files", ()) if pr else ())]
+            if kind == "commits":
+                return [{"commit": {"message": m}} for m in (pr.get("commits", ()) if pr else ())]
+            return parent.reviews_by_pr.get(num, [])
 
         class Handler(BaseHTTPRequestHandler):
             def _answer(self) -> object:
                 parts = self.path.partition("?")[0].split("/")
+                if parts[-1] == "pulls" and parts[-3] == "commits":
+                    return []
+                if parts[-1] == "issues":
+                    return [
+                        {"number": pr["number"], "title": pr["title"], "pull_request": {}}
+                        for pr in parent.queued_prs
+                    ]
                 if parts[-3] == "pulls":
-                    return parent.reviews_by_pr.get(int(parts[-2]), [])
+                    return _pull_subresource(int(parts[-2]), parts[-1])
                 if parts[-3] == "issues":
                     page = int(parse_qs(urlsplit(self.path).query)["page"][0])
                     comments = parent.comments_by_pr.get(int(parts[-2]), [])
@@ -331,3 +349,68 @@ def test_an_admin_approves_their_own_pr_by_comment_and_a_writer_cannot(
         mock_gh.close()
     assert proc.returncode == code, proc.stdout + proc.stderr
     assert ("org member(s): founder" if code == 0 else "/approve-ignores") in proc.stdout
+
+
+def test_rebased_gitea_mq_batch_resolves_admin_approved_pr_and_rejects_unapproved(
+    repo: Path,
+) -> None:
+    """gitea-mq tests rebased commits without (#N) suffixes or original head SHAs."""
+    _git(repo, "checkout", "-qb", "gitea-mq/batch/407")
+    (repo / "app.py").write_text((repo / "app.py").read_text() + "z = 1  # noqa: F841 ok\n")
+    _git(repo, "add", "app.py")
+    _git(repo, "commit", "-qm", "feat(obs): rebased commit without pr number")
+
+    queued = [
+        {
+            "number": 3100,
+            "title": "feat(obs): rebased commit without pr number",
+            "files": ["app.py"],
+            "commits": ["feat(obs): rebased commit without pr number"],
+        }
+    ]
+    base_env = {
+        **os.environ,
+        "GITHUB_ACTIONS": "true",
+        "GITHUB_EVENT_NAME": "push",
+        "CI_EVENT": "merge_group",
+        "GITHUB_REPOSITORY": "theexperiencecompany/gaia",
+        "GH_TOKEN": "test-token",
+        "HEAD_SHA": "deadbeef1234",
+        "PR_NUMBER": "",
+    }
+    base_env.pop("GITHUB_EVENT_PATH", None)
+
+    # Approved via admin /approve-ignores comment -> PASS.
+    approved_gh = _MockGitHub(
+        {},
+        {3100: [_comment("founder", "/approve-ignores")]},
+        frozenset({"founder"}),
+        queued_prs=queued,
+    )
+    try:
+        ok = subprocess.run(
+            [sys.executable, str(SCRIPT), "growth", "--base", "master", "--root", str(repo)],
+            env={**base_env, "GITHUB_API_URL": approved_gh.url},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    finally:
+        approved_gh.close()
+    assert ok.returncode == 0, ok.stdout + ok.stderr
+    assert "org member(s): founder" in ok.stdout
+
+    # Same rebased batch without approval -> FAIL CLOSED.
+    unapproved_gh = _MockGitHub({}, {3100: []}, frozenset({"founder"}), queued_prs=queued)
+    try:
+        denied = subprocess.run(
+            [sys.executable, str(SCRIPT), "growth", "--base", "master", "--root", str(repo)],
+            env={**base_env, "GITHUB_API_URL": unapproved_gh.url},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    finally:
+        unapproved_gh.close()
+    assert denied.returncode == 1, denied.stdout + denied.stderr
+    assert "#3100" in denied.stdout

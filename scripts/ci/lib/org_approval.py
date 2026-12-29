@@ -539,24 +539,76 @@ def _pr_number_from_env() -> int | None:
     return None
 
 
-def _pr_numbers_from_git_log(root: Path, base: str, paths: Sequence[str]) -> list[int]:
+def _commit_subjects(root: Path, base: str, paths: Sequence[str]) -> list[str]:
     args = ["log", "--format=%s", f"{base}..HEAD"]
     if paths:
         args.extend(["--", *sorted(set(paths))])
     try:
-        subjects = _git(root, *args).splitlines()
+        return [s.strip() for s in _git(root, *args).splitlines() if s.strip()]
     except subprocess.CalledProcessError:
         return []
+
+
+def _pr_numbers_from_git_log(root: Path, base: str, paths: Sequence[str]) -> list[int]:
     found: list[int] = []
     seen: set[int] = set()
-    for subject in subjects:
-        match = PR_SUBJECT_RE.search(subject.strip())
+    for subject in _commit_subjects(root, base, paths):
+        match = PR_SUBJECT_RE.search(subject)
         if match:
             num = int(match.group(1))
             if num not in seen:
                 seen.add(num)
                 found.append(num)
     return found
+
+
+def _pr_matches_subjects(gh: GitHub, repo: str, pr: int, title: str, subjects: set[str]) -> bool:
+    if title.strip() in subjects:
+        return True
+    commits = gh.get_list(f"repos/{repo}/pulls/{pr}/commits?per_page={COMMENTS_PER_PAGE}")
+    for item in commits:
+        commit_obj = item.get("commit")
+        if not isinstance(commit_obj, dict):
+            continue
+        first_line = text_of(cast("Json", commit_obj), "message").splitlines()[0].strip()
+        if first_line in subjects:
+            return True
+    return False
+
+
+def _pr_numbers_from_merge_queue(
+    root: Path, base: str, affected_paths: Sequence[str], gh: GitHub, repo: str
+) -> list[int]:
+    """Match rebased gitea-mq batch commits back to their queued PR(s) by files and subjects."""
+    affected = set(affected_paths)
+    if not affected:
+        return []
+    subjects = set(_commit_subjects(root, base, affected_paths) or _commit_subjects(root, base, ()))
+    if not subjects:
+        return []
+    try:
+        queued = gh.get_list(
+            f"repos/{repo}/issues?state=open&labels=merge-queue&per_page={COMMENTS_PER_PAGE}"
+        )
+    except GitHubError:
+        return []
+    matched: list[int] = []
+    for item in queued:
+        if "pull_request" not in item:
+            continue
+        number = item.get("number")
+        if not isinstance(number, int) or isinstance(number, bool):
+            continue
+        try:
+            files = gh.get_list(f"repos/{repo}/pulls/{number}/files?per_page={COMMENTS_PER_PAGE}")
+            touched = {text_of(f, "filename") for f in files}
+            if not (touched & affected):
+                continue
+            if _pr_matches_subjects(gh, repo, number, text_of(item, "title"), subjects):
+                matched.append(number)
+        except GitHubError:
+            continue
+    return sorted(matched)
 
 
 def resolve_pr_numbers(
@@ -576,10 +628,14 @@ def resolve_pr_numbers(
     if sha:
         try:
             pulls = gh.get_list(f"repos/{repo}/commits/{sha}/pulls")
-            return [field_of(p, "number", int) for p in pulls if isinstance(p.get("number"), int)]
+            from_sha = [
+                field_of(p, "number", int) for p in pulls if isinstance(p.get("number"), int)
+            ]
+            if from_sha:
+                return from_sha
         except GitHubError:
-            return []
-    return []
+            pass
+    return _pr_numbers_from_merge_queue(root, base, affected_paths, gh, repo)
 
 
 def verify_prs_org_approved(
