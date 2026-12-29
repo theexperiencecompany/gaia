@@ -714,3 +714,18 @@ async def test_httpx_fetcher_youtube_falls_through_when_player_response_missing(
         markdown = await HttpxFetcher().fetch("https://www.youtube.com/watch?v=L1vXCYZAYYM")
 
     assert "Regular HTML body." in markdown
+
+
+@respx.mock
+async def test_httpx_fetcher_rejects_angular_app_root_spa_shell() -> None:
+    html = (
+        "<html><head><title>Profile</title><script src='/main.js'></script></head>"
+        "<body><app-root>Loading profile data...</app-root></body></html>"
+    )
+    respx.get("https://spa.example/profile").mock(return_value=httpx.Response(200, text=html))
+
+    with (
+        patch("app.utils.url_safety._resolve", _resolver({"spa.example": "93.184.216.34"})),
+        pytest.raises(FetchError, match="JS-only"),
+    ):
+        await HttpxFetcher().fetch("https://spa.example/profile")

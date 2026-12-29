@@ -69,7 +69,8 @@ _JS_SHELL_MARKERS = (
 )
 _JS_SHELL_MAX_CHARS = 400
 _SPA_ROOT_IDS = frozenset({"root", "__next", "app", "__nuxt"})
-_SPA_SHELL_MAX_CHARS = 80
+_SPA_ROOT_TAGS = frozenset({"app-root"})
+_SPA_SHELL_MAX_CHARS = 250
 
 _YOUTUBE_HOSTS = frozenset({"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"})
 _YOUTU_BE_HOSTS = frozenset({"youtu.be", "www.youtu.be"})
@@ -581,7 +582,9 @@ class HttpxFetcher(WebpageFetcher):
 
         soup = BeautifulSoup(html, "lxml")
         has_spa_script = soup.find("script") is not None
-        has_spa_root = any(soup.find(id=root_id) is not None for root_id in _SPA_ROOT_IDS)
+        has_spa_root = any(soup.find(id=root_id) is not None for root_id in _SPA_ROOT_IDS) or any(
+            soup.find(tag_name) is not None for tag_name in _SPA_ROOT_TAGS
+        )
         for tag in soup(_NON_CONTENT_TAGS):
             tag.decompose()
         node = (
