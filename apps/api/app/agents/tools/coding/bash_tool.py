@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Mapping
 import contextlib
 from dataclasses import dataclass, replace
+from pathlib import Path
 import posixpath
 import time
 from typing import Annotated
@@ -60,6 +62,7 @@ from app.services.sandbox import (
     acquire_sandbox,
 )
 from app.services.sandbox.execute_client import WORKSPACE_LAYOUT, agent_run_grant
+from app.services.sandbox.lifecycle import host_uses_local_fallback
 from app.services.sandbox.script_run import (
     ScriptCommand,
     ScriptTimeoutError,
@@ -68,7 +71,7 @@ from app.services.sandbox.script_run import (
     run_foreground,
     script_refusal,
 )
-from app.services.storage import ArtifactInfo, FsOps, fs_timer
+from app.services.storage import ArtifactInfo, FsOps, fs_timer, session_root
 from app.services.triggers.subscription_service import unregister_subscription
 from app.templates.docstrings.coding_tools_docs import BASH_TOOL
 from shared.py.wide_events import log
@@ -384,6 +387,74 @@ def _prepare_invocation(
     )
 
 
+_LOCAL_SYNC_SUBDIRS = ("user-uploaded", "tool_outputs", "scratch")
+_LOCAL_SYNC_MAX_FILE_BYTES = 25 * 1024 * 1024
+_LOCAL_SYNC_CACHE_MAX = 2_000
+_SYNCED_LOCAL_FILES: dict[tuple[str, str, str], int] = {}
+
+
+def _pending_local_session_files(
+    *, sandbox_id: str, user_id: str, session_id: str
+) -> list[tuple[str, Path, int]]:
+    """Collect local fallback session files that are new or changed since the last sync."""
+    root = session_root(user_id, session_id)
+    pending: list[tuple[str, Path, int]] = []
+    for subdir in _LOCAL_SYNC_SUBDIRS:
+        base = root / subdir
+        if not base.is_dir():
+            continue
+        for path in base.rglob("*"):
+            if not path.is_file():
+                continue
+            try:
+                stat = path.stat()
+            except OSError:
+                continue
+            if stat.st_size > _LOCAL_SYNC_MAX_FILE_BYTES:
+                continue
+            rel = path.relative_to(root).as_posix()
+            if _SYNCED_LOCAL_FILES.get((sandbox_id, session_id, rel)) == stat.st_mtime_ns:
+                continue
+            pending.append((rel, path, stat.st_mtime_ns))
+    return pending
+
+
+async def _sync_local_session_to_sandbox(
+    sbx: CodingSandbox, *, user_id: str, session_id: str | None
+) -> None:
+    """Mirror local dev fallback session files into an ephemeral E2B sandbox for prod parity."""
+    if not session_id or not host_uses_local_fallback():
+        return
+    sandbox_id = str(getattr(sbx, "sandbox_id", "") or "")
+    pending = _pending_local_session_files(
+        sandbox_id=sandbox_id, user_id=user_id, session_id=session_id
+    )
+    if not pending:
+        return
+    if len(_SYNCED_LOCAL_FILES) > _LOCAL_SYNC_CACHE_MAX:
+        _SYNCED_LOCAL_FILES.clear()
+    base_remote = session_dir(session_id)
+
+    async def _push(rel: str, path: Path, mtime_ns: int) -> None:
+        data = await asyncio.to_thread(path.read_bytes)
+        remote_path = posixpath.join(base_remote, rel)
+        await sbx.files.make_dir(posixpath.dirname(remote_path))
+        await sbx.files.write(remote_path, data)
+        _SYNCED_LOCAL_FILES[(sandbox_id, session_id, rel)] = mtime_ns
+
+    results = await asyncio.gather(
+        *(_push(rel, path, mtime_ns) for rel, path, mtime_ns in pending),
+        return_exceptions=True,
+    )
+    synced = sum(1 for r in results if not isinstance(r, Exception))
+    if synced:
+        log.info(
+            f"{LogTag.SANDBOX} synced local fallback session files to sandbox",
+            session_id=session_id,
+            synced_count=synced,
+        )
+
+
 async def _execute_invocation(*, run: _BashInvocation, run_todo_id: str | None) -> _BashResult:
     """Run one prepared invocation in the sandbox: env, lab setup, dispatch, artifacts."""
     try:
@@ -394,6 +465,9 @@ async def _execute_invocation(*, run: _BashInvocation, run_todo_id: str | None) 
                 # already exists.
                 with contextlib.suppress(Exception):
                     await sbx.files.make_dir(run.cwd)
+            await _sync_local_session_to_sandbox(
+                sbx, user_id=run.user_id, session_id=run.session_id
+            )
             execute_env = await _build_execute_env(run, sbx)
             lab_result = await _lab_run_and_env(
                 user_id=run.user_id, run_todo_id=run_todo_id, sbx=sbx, base_env=execute_env

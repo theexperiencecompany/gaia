@@ -206,7 +206,7 @@ def _split_meta_url(url: str) -> tuple[str, str]:
     return sanitized, password
 
 
-def _host_uses_local_fallback() -> bool:
+def host_uses_local_fallback() -> bool:
     """Return True when the host spills workspaces to local dev disk instead of a FUSE mount."""
     if _local_fallback_root() is None:
         return False
@@ -214,6 +214,9 @@ def _host_uses_local_fallback() -> bool:
         return not _configured_mount_root().is_mount()
     except OSError:
         return True
+
+
+_host_uses_local_fallback = host_uses_local_fallback
 
 
 def _mount_env(user_id: str, shard_id: int) -> dict[str, str]:

@@ -641,3 +641,40 @@ class TestBashFailures:
         log_error.assert_not_called()
         # The sandbox still sees the failure, so its liveness probe can evict a dead one.
         assert acquire.return_value.__aexit__.await_args.args[0] is not None
+
+
+@pytest.mark.unit
+class TestLocalFallbackSessionSync:
+    async def test_uploads_are_mirrored_once_to_ephemeral_sandbox_in_local_dev(
+        self, tmp_path
+    ) -> None:
+        from app.agents.tools.coding import bash_tool
+
+        bash_tool._SYNCED_LOCAL_FILES.clear()
+        uploaded = tmp_path / "user-uploaded" / "sheet.xlsx"
+        uploaded.parent.mkdir(parents=True)
+        uploaded.write_bytes(b"PK\x03\x04excel-bytes")
+
+        sbx = fake_sandbox()
+        sbx.sandbox_id = "sbx-sync-1"
+        sbx.files.write = AsyncMock()
+        sbx.files.make_dir = AsyncMock()
+
+        with (
+            patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)),
+            patch(f"{MODULE}.host_uses_local_fallback", return_value=True),
+            patch(f"{MODULE}.session_root", return_value=tmp_path),
+            patch(f"{MODULE}._publish_artifacts", new=AsyncMock(return_value={})),
+        ):
+            await bash.ainvoke({"command": "ls user-uploaded"}, config=SESSION_CONFIG)
+            await bash.ainvoke({"command": "ls user-uploaded"}, config=SESSION_CONFIG)
+
+        upload_writes = [
+            call.args
+            for call in sbx.files.write.await_args_list
+            if "user-uploaded" in str(call.args[0])
+        ]
+        assert upload_writes == [
+            ("/workspace/sessions/conv1/user-uploaded/sheet.xlsx", b"PK\x03\x04excel-bytes")
+        ]
+        bash_tool._SYNCED_LOCAL_FILES.clear()
