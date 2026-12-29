@@ -58,6 +58,9 @@ def _load_suites() -> None:
         "trigger_gate",
         "reaction_ack",
         "longmemeval",
+        "personamem",
+        "multichallenge",
+        "agentdojo",
         "regression",
     ):
         import_module(f".suites.{_suite_module}", __package__)
