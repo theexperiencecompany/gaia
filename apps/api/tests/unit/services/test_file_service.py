@@ -1648,6 +1648,10 @@ class TestUploadFailureLogging:
         with (
             patch("app.services.files.service.capture"),
             patch(
+                "app.services.files.service.blob_store",
+                return_value=MagicMock(put=AsyncMock(), delete=AsyncMock()),
+            ),
+            patch(
                 "app.services.files.service.generate_file_summary",
                 new_callable=AsyncMock,
                 side_effect=RuntimeError("boom"),
