@@ -131,7 +131,7 @@ export function downloadOutboundArtifact(
  * Fetches an outbound artifact's bytes, enforcing this platform's file-size
  * cap. Returns the bytes, or `null` after sending a short "too large" note via
  * deliverOutbound when the artifact exceeds the limit — so an oversized file
- * tells the user instead of silently dead-lettering on a rejected upload.
+ * tells the user instead of silently giving up on a rejected upload.
  */
 async function fetchOutboundArtifact(
   deps: OutboundDeliveryDeps,

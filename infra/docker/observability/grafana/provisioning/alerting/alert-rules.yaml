@@ -2940,10 +2940,9 @@ groups:
           severity: warning
           service: api
 
-      # 15. A bot is dead-lettering its deliveries.
-      # gaia_bot_outbound_total{platform,outcome}: failed is a reply the bot gave
-      # up on and sent to the dead-letter queue. The API generated the reply, so
-      # nothing on the API side sees this. One instance per platform. No dashboard
+      # 15. A bot cannot deliver what GAIA wrote.
+      # gaia_bot_outbound_total{platform,outcome}: failed is a delivery the bot gave
+      # up on. The API generated the reply, so nothing on the API side sees this. One instance per platform. No dashboard
       # link: nothing charts the bot counters.
       - uid: gaia-bot-outbound-failing
         title: Bot replies are failing to deliver
@@ -2986,10 +2985,10 @@ groups:
             always means Prometheus is down or unreachable.{{ end }}
           description: >-
             GAIA wrote replies, briefs or notifications for users on this
-            platform and the bot could not send them. The messages are in that
-            platform's dead-letter queue and can be replayed. The bot logs each
-            one as a delivery failure with its reason: a revoked bot token, the
-            platform's API down or rate limiting, or a message the platform
+            platform and the bot could not send them. They stay owed, and the bot
+            tries them again when it reconnects. It logs each one as a delivery
+            failure with its reason: a revoked bot token, the platform's API down
+            or rate limiting, an unpaid balance, or a message the platform
             rejects.
           runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-bot-outbound-failing
         labels:

@@ -24,7 +24,7 @@ tests:
               platform: telegram
             exp_annotations:
               description: >-
-                GAIA wrote replies, briefs or notifications for users on this platform and the bot could not send them. The messages are in that platform's dead-letter queue and can be replayed. The bot logs each one as a delivery failure with its reason: a revoked bot token, the platform's API down or rate limiting, or a message the platform rejects.
+                GAIA wrote replies, briefs or notifications for users on this platform and the bot could not send them. They stay owed, and the bot tries them again when it reconnects. It logs each one as a delivery failure with its reason: a revoked bot token, the platform's API down or rate limiting, an unpaid balance, or a message the platform rejects.
               runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-bot-outbound-failing
 
   - name: gaia-bot-outbound-failing stays quiet when a tenth of a platform's deliveries fail
