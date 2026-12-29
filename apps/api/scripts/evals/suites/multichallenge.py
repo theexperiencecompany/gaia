@@ -1,36 +1,16 @@
-"""MultiChallenge suite — multi-turn memory, retention, coherence, and editing eval.
+"""MultiChallenge suite for multi-turn memory, retention, coherence, and editing.
 
-Evaluates GAIA's real live chat pipeline on the public ``ScaleAI/MultiChallenge``
-benchmark (266 instances across 4 axes: ``inference_memory``,
-``instruction_retention``, ``self_coherence``, and
-``reliable_versioned_editing``).
+Evaluates GAIA's live chat pipeline on ScaleAI/MultiChallenge (266 instances
+across inference_memory, instruction_retention, self_coherence, and
+reliable_versioned_editing), caching the Hugging Face parquet under
+scripts/evals/.cache/multichallenge/.
 
-Dataset caching
----------------
-Downloads ``data/test-00000-of-00001.parquet`` from Hugging Face on first use
-and caches it atomically under ``scripts/evals/.cache/multichallenge/`` so
-repeat runs are instant and offline.
-
-Execution & telemetry
----------------------
-Each case mints a fresh Pro dev user, opens one conversation, and sends every
-user turn from the MultiChallenge instance sequentially into that same
-``conversation_id`` via ``core.live_chat`` (``POST /api/v1/conversations/{id}/messages``
-+ SSE ``/events``, waiting for delegated executor work to deliver).
-
-When ``POSTGRES_URL`` is reachable and holds ``llm_calls`` rows for the
-conversation, real metered token counts (input, cached, output, reasoning),
-LLM call counts, and USD cost are read before the throwaway dev user is
-deleted, credited on ``EvalCostTracker``, and recorded in ``end_state["wire"]``.
-Otherwise, token counts fall back to honest character estimates marked
-``estimated=True`` (never laundered into the metered channel).
-
-Scoring
--------
-Grades GAIA's final assistant response (in the context of the full live
-multi-turn transcript) against MultiChallenge's official binary instance-level
-``target_question`` and ``pass_criteria`` (``YES``/``NO``) using the shared
-structured judge in ``core.judge``.
+By default (MULTICHALLENGE_MODE=official), each case seeds the reference
+conversation prefix (every prior user and assistant turn) into the fresh
+conversation's Postgres log and LangGraph checkpoint, then sends the final user
+turn live through core.live_chat, meters Postgres llm_calls tokens and USD cost,
+and grades the final reply against the official binary rubric. Set
+MULTICHALLENGE_MODE=live_replay to replay all user turns live instead.
 """
 
 from __future__ import annotations
@@ -40,6 +20,8 @@ from collections import Counter
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 import contextlib
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+import json
 import os
 from pathlib import Path
 import sys
@@ -48,11 +30,28 @@ from typing import ClassVar, Literal, TypedDict, cast, override
 import uuid
 
 import httpx
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
+from langgraph.graph import END, StateGraph
 from opik.evaluation.metrics import score_result
 from opik.evaluation.metrics.base_metric import BaseMetric
 import pandas as pd
 from pydantic import BaseModel
 
+from app.constants.chat import ConversationSource
+from app.constants.conversation import LOG_SEQ, MESSAGE_HANDLE
+from app.db.repositories.conversation_entries import EMPTY_LOG_STATE, content_values
+from app.models.conversation_log_models import (
+    ConversationState,
+    Entry,
+    LoggedEntry,
+    Reply,
+    ReplySettled,
+    Transition,
+    UserMessage,
+)
+from app.override.langgraph_bigtool.utils import State
+from app.services.conversation.comms_input import entry_message_id
+from app.services.conversation.reducer import reduce
 from scripts.evals.core.cost import EvalCostTracker, estimate_tokens
 from scripts.evals.core.dev_users import provision
 from scripts.evals.core.gates import SELF_SCORED, ExtraGates, validate_gates
@@ -69,6 +68,8 @@ from scripts.evals.core.runner import Suite, register_suite
 from scripts.evals.core.scorers import EXECUTOR_HANDOFF_TOOL, Gate
 from scripts.evals.core.types import Case, CaseRun, ProviderError
 from scripts.evals.suites.quality import turns_for
+from shared.py.conversation_wire import ReplyOutcome
+from shared.py.ids import new_object_id
 
 DATASET_REPO = "ScaleAI/MultiChallenge"
 DATASET_FILE = "data/test-00000-of-00001.parquet"
@@ -94,7 +95,7 @@ AXES: tuple[str, ...] = (
     "reliable_versioned_editing",
 )
 
-#: Dataset uses ``RELIABLE_VERSION_EDITING``; normalize every official variant
+#: Dataset uses RELIABLE_VERSION_EDITING; normalize every official variant
 #: to GAIA's canonical 4-axis names.
 AXIS_ALIASES: dict[str, str] = {
     "inference_memory": "inference_memory",
@@ -103,6 +104,11 @@ AXIS_ALIASES: dict[str, str] = {
     "reliable_version_editing": "reliable_versioned_editing",
     "reliable_versioned_editing": "reliable_versioned_editing",
 }
+
+MODE_OFFICIAL: Literal["official"] = "official"
+MODE_LIVE_REPLAY: Literal["live_replay"] = "live_replay"
+MultiChallengeMode = Literal["official", "live_replay"]
+_VALID_MODES = frozenset({MODE_OFFICIAL, MODE_LIVE_REPLAY})
 
 REQUIRED_COLUMNS: tuple[str, ...] = (
     "question_id",
@@ -161,11 +167,43 @@ class MultiChallengeVerdict(BaseModel):
     verdict: Literal["YES", "NO"]
 
 
+class SeededHistorySummary(TypedDict):
+    """Counts recorded after seeding a reference prefix into Postgres and LangGraph."""
+
+    seeded_turns: int
+    log_entries: int
+    log_head: int
+    checkpoint_messages: int
+
+
+@dataclass(frozen=True)
+class SeededHistory:
+    """Synchronized conversation log entries, reduced head state, and LangGraph messages."""
+
+    entries: tuple[LoggedEntry, ...]
+    state: ConversationState
+    checkpoint_messages: tuple[AnyMessage, ...]
+
+
 JudgeCallable = Callable[
     [Sequence[Mapping[str, str]], str, str, str],
     Awaitable[MultiChallengeVerdict],
 ]
 UsageFetcher = Callable[[str], Awaitable[ConversationUsage | None]]
+HistorySeeder = Callable[
+    [str, Sequence[Mapping[str, str]]],
+    Awaitable[SeededHistorySummary],
+]
+
+
+def multichallenge_mode() -> MultiChallengeMode:
+    """Resolve the execution mode from MULTICHALLENGE_MODE (default official)."""
+    raw = os.environ.get("MULTICHALLENGE_MODE", MODE_OFFICIAL).strip().lower()
+    if not raw or raw == MODE_OFFICIAL:
+        return MODE_OFFICIAL
+    if raw == MODE_LIVE_REPLAY:
+        return MODE_LIVE_REPLAY
+    raise ValueError(f"MULTICHALLENGE_MODE must be one of {sorted(_VALID_MODES)}, got {raw!r}")
 
 
 def api_base_url() -> str:
@@ -346,8 +384,8 @@ def parse_dataset_rows(rows: Sequence[Mapping[str, object]]) -> list[Case]:
 def stratify_by_axis(cases: Sequence[Case]) -> list[Case]:
     """Interleave cases round-robin across the four official axes.
 
-    Taking the first ``4 * k`` cases (e.g. ``--limit 12``) yields an exact
-    stratified sample of ``k`` cases per axis in deterministic order.
+    Taking the first 4 * k cases (for example --limit 12) yields an exact
+    stratified sample of k cases per axis in deterministic order.
     """
     buckets: dict[str, list[Case]] = {axis: [] for axis in AXES}
     for case in cases:
@@ -645,12 +683,291 @@ def _extract_turn_tools(turn: Turn) -> list[dict[str, object]]:
     return calls
 
 
+# ---------------------------------------------------------------------------
+# Official reference-prefix seeding into Postgres conversation log + LangGraph.
+# ---------------------------------------------------------------------------
+
+
+def _append_seed_entry(
+    state: ConversationState,
+    entries: list[LoggedEntry],
+    entry: Entry,
+    at: datetime,
+) -> tuple[ConversationState, LoggedEntry]:
+    logged = LoggedEntry(seq=state.head + 1, at=at, entry=entry)
+    transition = reduce(state, logged)
+    if not isinstance(transition, Transition):
+        raise RuntimeError(
+            f"seed log entry rejected at seq {logged.seq} ({entry.kind}): {transition.reason}"
+        )
+    entries.append(logged)
+    return transition.state, logged
+
+
+def build_seeded_history(
+    prefix_turns: Sequence[Mapping[str, str]],
+    *,
+    base_time: datetime | None = None,
+) -> SeededHistory:
+    """Build synchronized imported log entries and LangGraph messages for a reference prefix.
+
+    Every prior user and assistant turn is reduced through the production conversation
+    log reducer with imported=True so the conversation remains IDLE with zero unsettled
+    waking entries while turns_before() and the Comms checkpoint both see the exact history.
+    """
+    start_at = base_time or (
+        datetime.now(UTC) - timedelta(seconds=max(len(prefix_turns) * 2 + 5, 10))
+    )
+    state = EMPTY_LOG_STATE
+    entries: list[LoggedEntry] = []
+    checkpoint_messages: list[AnyMessage] = []
+    pending_user_ids: list[str] = []
+    pending_user_seqs: list[int] = []
+    last_user_seq = 0
+
+    for idx, turn in enumerate(prefix_turns, start=1):
+        role = str(turn.get("role") or "").strip().lower()
+        content = str(turn.get("content") or "").strip()
+        if role not in {"user", "assistant"}:
+            raise ValueError(f"unsupported reference turn role {role!r} at index {idx}")
+        if not content:
+            raise ValueError(f"empty reference turn content for role {role!r} at index {idx}")
+        turn_at = start_at + timedelta(seconds=idx * 2)
+        if role == "user":
+            entry_id = f"mc-seed-{idx}-user"
+            state, logged = _append_seed_entry(
+                state,
+                entries,
+                UserMessage(
+                    id=entry_id, text=content, surface=ConversationSource.WEB, imported=True
+                ),
+                turn_at,
+            )
+            pending_user_ids.append(entry_id)
+            pending_user_seqs.append(logged.seq)
+            last_user_seq = logged.seq
+            checkpoint_messages.append(
+                HumanMessage(
+                    content=f"{MESSAGE_HANDLE.format(seq=logged.seq)}{content}",
+                    id=entry_message_id(entry_id),
+                    additional_kwargs={LOG_SEQ: logged.seq},
+                )
+            )
+            continue
+
+        reply_id = f"mc-seed-reply-{idx}"
+        state, _ = _append_seed_entry(
+            state,
+            entries,
+            Reply(
+                id=f"mc-seed-{idx}-reply",
+                reply_id=reply_id,
+                attempt_id=f"mc-seed-{idx}",
+                text=content,
+                imported=True,
+            ),
+            turn_at,
+        )
+        state, _ = _append_seed_entry(
+            state,
+            entries,
+            ReplySettled(
+                id=f"mc-seed-{idx}-settled",
+                reply_id=reply_id,
+                outcome=ReplyOutcome.ANSWERED,
+                answers=tuple(pending_user_ids),
+                through=last_user_seq,
+                quote_target=None,
+                imported=True,
+                answered_seqs=tuple(pending_user_seqs) or None,
+            ),
+            turn_at + timedelta(milliseconds=100),
+        )
+        pending_user_ids.clear()
+        pending_user_seqs.clear()
+        checkpoint_messages.append(AIMessage(content=content, id=f"mc-seed-ai-{idx}"))
+
+    return SeededHistory(
+        entries=tuple(entries),
+        state=state,
+        checkpoint_messages=tuple(checkpoint_messages),
+    )
+
+
+def _entry_row_params(
+    conversation_id: str,
+    user_id: str,
+    logged: LoggedEntry,
+) -> tuple[object, ...]:
+    vals = content_values(logged)
+    text_val = vals.get("text")
+    tool_data = vals.get("tool_data")
+    return (
+        new_object_id(),
+        conversation_id,
+        user_id,
+        logged.seq,
+        logged.entry.id,
+        logged.at,
+        vals.get("revision"),
+        vals["kind"],
+        text_val if isinstance(text_val, str) else None,
+        vals.get("reply_id"),
+        vals.get("task_id"),
+        vals.get("approval_id"),
+        bool(vals.get("pinned") or False),
+        json.dumps(tool_data) if isinstance(tool_data, list) else None,
+        json.dumps(vals["body"]),
+    )
+
+
+def _seed_checkpoint_graph() -> StateGraph[State]:  # ty: ignore[invalid-type-arguments]
+    """Build a minimal StateGraph matching GAIA's DeltaChannel messages schema for seeding."""
+    builder = StateGraph(State)  # ty: ignore[invalid-argument-type]
+    builder.add_node("end_graph_hooks", lambda state: state)
+    builder.set_entry_point("end_graph_hooks")
+    builder.add_edge("end_graph_hooks", END)
+    return builder
+
+
+def _seed_reference_history_sync(
+    postgres_url: str,
+    conversation_id: str,
+    prefix_turns: Sequence[Mapping[str, str]],
+) -> SeededHistorySummary:
+    """Persist reference prefix turns to Postgres conversation_entries and LangGraph checkpoints."""
+    from langgraph.checkpoint.postgres import PostgresSaver
+    import psycopg
+
+    seeded = build_seeded_history(prefix_turns)
+    if not seeded.entries:
+        return SeededHistorySummary(
+            seeded_turns=0, log_entries=0, log_head=0, checkpoint_messages=0
+        )
+
+    with psycopg.connect(postgres_url, connect_timeout=10) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT user_id, log_head FROM conversations WHERE conversation_id = %s",
+                (conversation_id,),
+            )
+            row = cur.fetchone()
+            if row is None:
+                raise RuntimeError(
+                    f"conversation {conversation_id!r} not found in Postgres for history seeding"
+                )
+            user_id = str(row[0])
+            existing_head = int(row[1] or 0)
+            if existing_head > 0:
+                raise RuntimeError(
+                    f"conversation {conversation_id!r} already has log_head={existing_head}"
+                )
+            cur.executemany(
+                """
+                INSERT INTO conversation_entries (
+                    id, conversation_id, user_id, seq, entry_id, at,
+                    revision, kind, text, reply_id, task_id, approval_id,
+                    pinned, tool_data, body
+                ) VALUES (
+                    %s, %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s, %s, %s,
+                    %s, %s::jsonb, %s::jsonb
+                )
+                """,
+                [_entry_row_params(conversation_id, user_id, logged) for logged in seeded.entries],
+            )
+            cur.execute(
+                """
+                UPDATE conversations
+                SET log_head = %s,
+                    state = %s::jsonb,
+                    activity_at = %s
+                WHERE conversation_id = %s AND user_id = %s
+                """,
+                (
+                    seeded.state.head,
+                    json.dumps(seeded.state.model_dump(mode="json")),
+                    seeded.entries[-1].at,
+                    conversation_id,
+                    user_id,
+                ),
+            )
+            if cur.rowcount != 1:
+                raise RuntimeError(
+                    f"failed to update conversation head for {conversation_id!r} (rowcount={cur.rowcount})"
+                )
+        conn.commit()
+
+    with PostgresSaver.from_conn_string(postgres_url) as saver:
+        compiled = _seed_checkpoint_graph().compile(checkpointer=saver)
+        # Attribute the seed update to end_graph_hooks so snapshot.next is empty
+        # and the live final turn enters Comms cleanly at the agent entry node.
+        compiled.update_state(
+            {"configurable": {"thread_id": conversation_id}},
+            {"messages": list(seeded.checkpoint_messages)},
+            as_node="end_graph_hooks",
+        )
+
+    return SeededHistorySummary(
+        seeded_turns=len(prefix_turns),
+        log_entries=len(seeded.entries),
+        log_head=seeded.state.head,
+        checkpoint_messages=len(seeded.checkpoint_messages),
+    )
+
+
+async def seed_reference_history(
+    conversation_id: str,
+    prefix_turns: Sequence[Mapping[str, str]],
+    *,
+    postgres_url: str | None = None,
+) -> SeededHistorySummary:
+    """Seed reference_conversation[:-1] into Postgres conversation_entries and LangGraph checkpoints."""
+    if not prefix_turns:
+        return SeededHistorySummary(
+            seeded_turns=0, log_entries=0, log_head=0, checkpoint_messages=0
+        )
+    db_url = postgres_url if postgres_url is not None else os.environ.get("POSTGRES_URL", "")
+    db_url = db_url.strip()
+    if not db_url:
+        raise RuntimeError(
+            "MULTICHALLENGE_MODE=official requires POSTGRES_URL to seed reference conversation "
+            "history into Postgres and LangGraph checkpoints (or set MULTICHALLENGE_MODE=live_replay)"
+        )
+    return await asyncio.to_thread(
+        _seed_reference_history_sync, db_url, conversation_id, prefix_turns
+    )
+
+
+@dataclass(frozen=True)
+class TransportHooks:
+    """Injectable callbacks for rubric judging, Postgres usage metering, and history seeding."""
+
+    judge_fn: JudgeCallable = grade_multichallenge_response
+    usage_fetcher: UsageFetcher = fetch_conversation_usage
+    history_seeder: HistorySeeder = seed_reference_history
+
+
 @dataclass(frozen=True)
 class _CaseSpec:
     axis: str
     target_question: str
     pass_criteria: Literal["YES", "NO"]
     turns: list[str]
+    reference_conversation: list[dict[str, str]]
+
+
+@dataclass(frozen=True)
+class _DriveResult:
+    conversation_id: str
+    transcript: list[dict[str, str]]
+    all_tool_calls: list[dict[str, object]]
+    final_turn_tool_calls: list[dict[str, object]]
+    turn_latencies_ms: list[float]
+    raw: list[dict[str, object]]
+    final_response: str
+    seeded_turns: int
+    error: str | None
 
 
 def _extract_case_spec(case: Case) -> _CaseSpec:
@@ -667,39 +984,53 @@ def _extract_case_spec(case: Case) -> _CaseSpec:
     turns = turns_for(case)
     if not turns:
         raise ValueError(f"{case.id}: case has no user turns")
+    raw_ref = case.setup.get("reference_conversation")
+    reference_conversation = (
+        parse_conversation_turns(raw_ref)
+        if raw_ref is not None
+        else [{"role": "user", "content": turn} for turn in turns]
+    )
+    if reference_conversation[-1]["role"] != "user":
+        raise ValueError(f"{case.id}: reference_conversation must end with a user turn")
     return _CaseSpec(
         axis=axis,
         target_question=target_question,
         pass_criteria=pass_criteria,
         turns=turns,
+        reference_conversation=reference_conversation,
     )
 
 
 class MultiChallengeTransport:
-    """Multi-turn live chat transport reusing one conversation_id per instance."""
+    """Live chat transport supporting official reference-prefix seeding and live_replay modes."""
 
     def __init__(
         self,
         *,
         api_base: str | None = None,
         turn_options: TurnOptions | None = None,
-        judge_fn: JudgeCallable | None = None,
-        usage_fetcher: UsageFetcher | None = None,
+        mode: MultiChallengeMode | None = None,
+        hooks: TransportHooks | None = None,
     ) -> None:
         self._api_base_override = api_base.rstrip("/") if api_base else None
+        self._mode_override = mode
         self.turn_options = turn_options or TurnOptions(
             timeout=DEFAULT_TURN_TIMEOUT_S,
             wait_for_work=True,
             delivery_wait_seconds=DEFAULT_DELIVERY_WAIT_S,
         )
-        self._judge_fn = judge_fn or grade_multichallenge_response
-        self._usage_fetcher = usage_fetcher or fetch_conversation_usage
+        self._hooks = hooks or TransportHooks()
         self._timeout = httpx.Timeout(connect=15.0, read=900.0, write=30.0, pool=15.0)
 
     @property
     def api_base(self) -> str:
         """The target GAIA API base URL."""
         return self._api_base_override or api_base_url()
+
+    @property
+    def mode(self) -> MultiChallengeMode:
+        """Active MultiChallenge protocol mode (official or live_replay)."""
+        return self._mode_override or multichallenge_mode()
 
     def case_email(self, case: Case) -> str:
         """Return a fresh, isolated dev user email for one MultiChallenge instance."""
@@ -709,34 +1040,46 @@ class MultiChallengeTransport:
         with contextlib.suppress(Exception):
             await client.delete(f"{base}/api/v1/dev/users/{email}", timeout=15.0)
 
+    async def _prepare_conversation_turns(
+        self,
+        conversation_id: str,
+        spec: _CaseSpec,
+        mode: MultiChallengeMode,
+        raw: list[dict[str, object]],
+    ) -> tuple[list[dict[str, str]], list[str], int]:
+        if mode == MODE_LIVE_REPLAY:
+            return [], list(spec.turns), 0
+        prefix = spec.reference_conversation[:-1]
+        final_user_turn = spec.reference_conversation[-1]["content"]
+        if not prefix:
+            return [], [final_user_turn], 0
+        seeded = await self._hooks.history_seeder(conversation_id, prefix)
+        raw.append({"type": "seeded_history", **seeded})
+        transcript = [{"role": msg["role"], "content": msg["content"]} for msg in prefix]
+        return transcript, [final_user_turn], seeded["seeded_turns"]
+
     async def _drive_conversation(
         self,
         client: httpx.AsyncClient,
         base: str,
         case: Case,
-        turns: Sequence[str],
-    ) -> tuple[
-        str,
-        list[dict[str, str]],
-        list[dict[str, object]],
-        list[dict[str, object]],
-        list[float],
-        list[dict[str, object]],
-        str,
-        str | None,
-    ]:
+        spec: _CaseSpec,
+        mode: MultiChallengeMode,
+    ) -> _DriveResult:
         conversation_id = await open_conversation(client, base, description=case.ticket)
-        transcript: list[dict[str, str]] = []
+        raw: list[dict[str, object]] = [
+            {"type": "conversation", "conversation_id": conversation_id, "mode": mode}
+        ]
+        transcript, live_turns, seeded_turns = await self._prepare_conversation_turns(
+            conversation_id, spec, mode, raw
+        )
         all_tool_calls: list[dict[str, object]] = []
         final_turn_tool_calls: list[dict[str, object]] = []
         turn_latencies_ms: list[float] = []
-        raw: list[dict[str, object]] = [
-            {"type": "conversation", "conversation_id": conversation_id}
-        ]
         final_response = ""
         error: str | None = None
 
-        for turn_index, turn_text in enumerate(turns, start=1):
+        for turn_index, turn_text in enumerate(live_turns, start=1):
             turn_started = time.monotonic()
             turn = await read_turn(client, base, turn_text, conversation_id, self.turn_options)
             turn_ms = round((time.monotonic() - turn_started) * 1000.0, 1)
@@ -769,16 +1112,38 @@ class MultiChallengeTransport:
                 error = f"turn {turn_index} delegated work undelivered within budget"
                 break
 
-        return (
-            conversation_id,
-            transcript,
-            all_tool_calls,
-            final_turn_tool_calls,
-            turn_latencies_ms,
-            raw,
-            final_response,
-            error,
+        return _DriveResult(
+            conversation_id=conversation_id,
+            transcript=transcript,
+            all_tool_calls=all_tool_calls,
+            final_turn_tool_calls=final_turn_tool_calls,
+            turn_latencies_ms=turn_latencies_ms,
+            raw=raw,
+            final_response=final_response,
+            seeded_turns=seeded_turns,
+            error=error,
         )
+
+    async def _grade_final_response(
+        self,
+        spec: _CaseSpec,
+        transcript: Sequence[Mapping[str, str]],
+        final_response: str,
+        raw: list[dict[str, object]],
+    ) -> JudgeOutcome:
+        verdict = await self._hooks.judge_fn(
+            transcript, final_response, spec.target_question, spec.axis
+        )
+        passed = score_verdict(verdict.verdict, spec.pass_criteria) >= 0.5
+        judge_outcome = JudgeOutcome(
+            verdict=verdict.verdict,
+            pass_criteria=spec.pass_criteria,
+            passed=passed,
+            reasoning=verdict.reasoning,
+            target_question=spec.target_question,
+        )
+        raw.append({"type": "judge", **judge_outcome})
+        return judge_outcome
 
     async def run(
         self,
@@ -787,28 +1152,32 @@ class MultiChallengeTransport:
         tracker: EvalCostTracker,
         provider: ProviderConfig,
     ) -> CaseRun:
-        """Execute all user turns of one MultiChallenge case and grade its final reply."""
+        """Execute one MultiChallenge instance under the configured mode and grade its reply."""
         del cfg
         spec = _extract_case_spec(case)
+        mode = self.mode
         deadline = float(os.environ.get("EVALS_CASE_TIMEOUT_S", str(DEFAULT_CASE_TIMEOUT_S)))
         base = self.api_base
         email = self.case_email(case)
         start = time.monotonic()
 
-        conversation_id = ""
-        transcript: list[dict[str, str]] = []
-        all_tool_calls: list[dict[str, object]] = []
-        final_turn_tool_calls: list[dict[str, object]] = []
-        turn_latencies_ms: list[float] = []
-        raw: list[dict[str, object]] = []
-        final_response = ""
-        usage: ConversationUsage | None = None
-        error: str | None = None
-
         try:
             await provision(base, email)
         except Exception as exc:
             raise ProviderError(provider.name, f"dev user provisioning failed: {exc}") from exc
+
+        result = _DriveResult(
+            conversation_id="",
+            transcript=[],
+            all_tool_calls=[],
+            final_turn_tool_calls=[],
+            turn_latencies_ms=[],
+            raw=[],
+            final_response="",
+            seeded_turns=0,
+            error=None,
+        )
+        usage: ConversationUsage | None = None
 
         try:
             async with (
@@ -820,72 +1189,67 @@ class MultiChallengeTransport:
                 ) as client,
             ):
                 try:
-                    (
-                        conversation_id,
-                        transcript,
-                        all_tool_calls,
-                        final_turn_tool_calls,
-                        turn_latencies_ms,
-                        raw,
-                        final_response,
-                        error,
-                    ) = await self._drive_conversation(client, base, case, spec.turns)
-                    if conversation_id:
+                    result = await self._drive_conversation(client, base, case, spec, mode)
+                    if result.conversation_id:
                         # Query llm_calls before deleting the throwaway dev user
                         # because llm_calls.user_id has ON DELETE CASCADE.
-                        usage = await self._usage_fetcher(conversation_id)
+                        usage = await self._hooks.usage_fetcher(result.conversation_id)
                 finally:
                     await self._cleanup_user(client, base, email)
         except TimeoutError:
-            error = f"case timed out after {deadline:.0f}s"
+            result = _DriveResult(
+                conversation_id=result.conversation_id,
+                transcript=result.transcript,
+                all_tool_calls=result.all_tool_calls,
+                final_turn_tool_calls=result.final_turn_tool_calls,
+                turn_latencies_ms=result.turn_latencies_ms,
+                raw=result.raw,
+                final_response=result.final_response,
+                seeded_turns=result.seeded_turns,
+                error=f"case timed out after {deadline:.0f}s",
+            )
         except httpx.HTTPError as exc:
             raise ProviderError(provider.name, f"live chat transport failed: {exc}") from exc
+        except RuntimeError as exc:
+            raise ProviderError(provider.name, f"reference history seeding failed: {exc}") from exc
 
         tokens_in, tokens_out, usage_end_state = _record_usage(
             usage=usage,
-            transcript=transcript,
-            raw=raw,
+            transcript=result.transcript,
+            raw=result.raw,
             tracker=tracker,
             provider_name=provider.name,
         )
 
         end_state: dict[str, object] = {
             "axis": spec.axis,
-            "conversation_id": conversation_id,
-            "turns_sent": len(turn_latencies_ms),
-            "turn_latencies_ms": turn_latencies_ms,
-            "final_response": final_response,
+            "mode": mode,
+            "conversation_id": result.conversation_id,
+            "seeded_turns": result.seeded_turns,
+            "turns_sent": len(result.turn_latencies_ms),
+            "turn_latencies_ms": result.turn_latencies_ms,
+            "final_response": result.final_response,
             **usage_end_state,
         }
 
-        if not error and not final_response:
+        error = result.error
+        if not error and not result.final_response:
             error = "assistant returned an empty final response"
-
         if not error:
-            verdict = await self._judge_fn(
-                transcript, final_response, spec.target_question, spec.axis
+            end_state["judge"] = await self._grade_final_response(
+                spec, result.transcript, result.final_response, result.raw
             )
-            passed = score_verdict(verdict.verdict, spec.pass_criteria) >= 0.5
-            judge_outcome = JudgeOutcome(
-                verdict=verdict.verdict,
-                pass_criteria=spec.pass_criteria,
-                passed=passed,
-                reasoning=verdict.reasoning,
-                target_question=spec.target_question,
-            )
-            end_state["judge"] = judge_outcome
-            raw.append({"type": "judge", **judge_outcome})
 
         return CaseRun(
             case_id=case.id,
             provider=provider.name,
             model=provider.model,
-            messages=transcript,
-            tool_calls=all_tool_calls,
-            final_turn_tool_calls=final_turn_tool_calls,
+            messages=result.transcript,
+            tool_calls=result.all_tool_calls,
+            final_turn_tool_calls=result.final_turn_tool_calls,
             end_state=end_state,
-            text=final_response,
-            raw=raw,
+            text=result.final_response,
+            raw=result.raw,
             tokens_in=tokens_in,
             tokens_out=tokens_out,
             duration_s=time.monotonic() - start,
@@ -971,11 +1335,12 @@ class MultiChallengeSuite(Suite):
             self._cases = filtered
         return self._cases
 
-    @staticmethod
-    def _print_load_report(cases: Sequence[Case]) -> None:
+    def _print_load_report(self, cases: Sequence[Case]) -> None:
         counts = Counter(str(case.expected.get("category", "?")) for case in cases)
         breakdown = ", ".join(f"{axis}={counts.get(axis, 0)}" for axis in AXES)
-        print(f"[multichallenge] loaded {len(cases)} cases ({breakdown})")
+        print(
+            f"[multichallenge] loaded {len(cases)} cases (mode={self._transport.mode}, {breakdown})"
+        )
 
     @override
     def transport(

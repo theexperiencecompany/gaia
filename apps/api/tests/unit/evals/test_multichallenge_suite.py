@@ -8,6 +8,10 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import httpx
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
+from langchain_core.runnables import RunnableConfig
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import END, StateGraph
 import numpy as np
 import pandas as pd
 import pytest
@@ -22,21 +26,27 @@ from scripts.evals.core.runner import (
     TOKENS_METERED,
     _attribute_tokens,
 )
-from scripts.evals.core.types import CaseRun
+from scripts.evals.core.types import CaseRun, ProviderError
 from scripts.evals.suites.multichallenge import (
     AXES,
     GATE_NAME,
+    MODE_LIVE_REPLAY,
+    MODE_OFFICIAL,
     ConversationUsage,
     MultiChallengeMetric,
     MultiChallengeSuite,
     MultiChallengeTransport,
     MultiChallengeVerdict,
+    SeededHistorySummary,
+    TransportHooks,
     build_judge_prompt,
+    build_seeded_history,
     compose_turn_response,
     ensure_dataset_cached,
     extract_user_turns,
     filter_cases,
     format_axis_summary,
+    multichallenge_mode,
     normalize_axis,
     parse_conversation_turns,
     parse_dataset_rows,
@@ -44,6 +54,12 @@ from scripts.evals.suites.multichallenge import (
     stratify_by_axis,
     summarize_by_axis,
 )
+
+from app.constants.conversation import LOG_SEQ
+from app.db.repositories.conversation_entries import content_values, logged_from_row
+from app.models.conversation_log_models import CommsPhase
+from app.override.langgraph_bigtool.utils import State
+from app.services.conversation.turns_before import shown_turns
 
 pytestmark = pytest.mark.unit
 
@@ -354,11 +370,132 @@ def test_score_verdict_binary_matching(verdict: str, criteria: str, expected: fl
     assert score_verdict(verdict, criteria) == expected
 
 
-@respx.mock
-async def test_transport_reuses_conversation_id_meters_usage_and_grades_final_turn(
+# ---------------------------------------------------------------------------
+# Mode resolution & official reference-prefix seeding
+# ---------------------------------------------------------------------------
+
+
+def test_multichallenge_mode_defaults_to_official_and_validates(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    base = "http://127.0.0.1:8410"
+    monkeypatch.delenv("MULTICHALLENGE_MODE", raising=False)
+    assert multichallenge_mode() == MODE_OFFICIAL
+
+    monkeypatch.setenv("MULTICHALLENGE_MODE", "official")
+    assert multichallenge_mode() == MODE_OFFICIAL
+
+    monkeypatch.setenv("MULTICHALLENGE_MODE", "LIVE_REPLAY")
+    assert multichallenge_mode() == MODE_LIVE_REPLAY
+
+    monkeypatch.setenv("MULTICHALLENGE_MODE", "bogus")
+    with pytest.raises(ValueError, match="MULTICHALLENGE_MODE"):
+        multichallenge_mode()
+
+
+def test_build_seeded_history_round_trips_log_entries_and_langgraph_checkpoint() -> None:
+    prefix = [
+        {"role": "user", "content": "The summit is in June."},
+        {"role": "assistant", "content": "Noted, June summit."},
+        {"role": "user", "content": "Also avoid bold text."},
+        {"role": "assistant", "content": "Understood, plain text only."},
+    ]
+    seeded = build_seeded_history(prefix)
+
+    assert seeded.state.comms is CommsPhase.IDLE
+    assert seeded.state.open_reply is None
+    assert seeded.state.unsettled_waking == ()
+    assert seeded.state.head == len(seeded.entries)
+    assert seeded.state.settled_through == 4
+
+    # Production turns_before() helper sees every prior user and assistant turn in order.
+    assert shown_turns(seeded.entries) == prefix
+
+    # Every serialized DB row round-trips cleanly back through logged_from_row().
+    for logged in seeded.entries:
+        vals = content_values(logged)
+        text_val = vals.get("text")
+        tool_data = vals.get("tool_data")
+        row = {
+            "seq": logged.seq,
+            "at": logged.at,
+            "entry_id": logged.entry.id,
+            "kind": vals["kind"],
+            "text": text_val if isinstance(text_val, str) else None,
+            "reply_id": vals.get("reply_id"),
+            "task_id": vals.get("task_id"),
+            "approval_id": vals.get("approval_id"),
+            "pinned": bool(vals.get("pinned") or False),
+            "revision": vals.get("revision"),
+            "tool_data": tool_data if isinstance(tool_data, list) else None,
+            "body": vals["body"],
+        }
+        assert logged_from_row(row) == logged
+
+    # Checkpoint messages preserve exact order, [#seq] handles, and log_seq metadata.
+    assert len(seeded.checkpoint_messages) == 4
+    first_msg, second_msg = seeded.checkpoint_messages[0], seeded.checkpoint_messages[1]
+    assert isinstance(first_msg, HumanMessage)
+    assert first_msg.content == "[#1] The summit is in June."
+    assert first_msg.additional_kwargs.get(LOG_SEQ) == 1
+    assert isinstance(second_msg, AIMessage)
+    assert second_msg.content == "Noted, June summit."
+    assert LOG_SEQ not in second_msg.additional_kwargs
+
+    # LangGraph DeltaChannel round-trip: Comms-topology graph sees all seeded turns
+    # ahead of the live final turn and snapshot.next is empty after seeding.
+    saver = InMemorySaver()
+    seed_builder = StateGraph(State)  # ty: ignore[invalid-argument-type]
+    seed_builder.add_node("end_graph_hooks", lambda state: state)
+    seed_builder.set_entry_point("end_graph_hooks")
+    seed_builder.add_edge("end_graph_hooks", END)
+    seed_graph = seed_builder.compile(checkpointer=saver)
+    cfg: RunnableConfig = {"configurable": {"thread_id": "mc-seed-roundtrip"}}
+    seed_graph.update_state(
+        cfg,
+        {"messages": list(seeded.checkpoint_messages)},
+        as_node="end_graph_hooks",
+    )
+
+    seen_by_agent: list[AnyMessage] = []
+
+    def fake_agent(state: State) -> dict[str, object]:
+        seen_by_agent.extend(state["messages"])
+        return {"messages": [AIMessage(content="The summit is in June.")]}
+
+    comms_builder = StateGraph(State)  # ty: ignore[invalid-argument-type]
+    comms_builder.add_node("agent", fake_agent)
+    comms_builder.add_node("end_graph_hooks", lambda state: {})
+    comms_builder.set_entry_point("agent")
+    comms_builder.add_edge("agent", "end_graph_hooks")
+    comms_builder.add_edge("end_graph_hooks", END)
+    comms_graph = comms_builder.compile(checkpointer=saver)
+
+    snap = comms_graph.get_state(cfg)
+    assert snap.next == ()
+    assert len(snap.values["messages"]) == 4
+
+    comms_graph.invoke(
+        {
+            "messages": [
+                HumanMessage(
+                    content="[#7] Since the summit is in July, what else do I need?",
+                    id="log:final-user",
+                    additional_kwargs={LOG_SEQ: 7},
+                )
+            ]
+        },
+        cfg,
+    )
+    assert [m.content for m in seen_by_agent] == [
+        "[#1] The summit is in June.",
+        "Noted, June summit.",
+        "[#4] Also avoid bold text.",
+        "Understood, plain text only.",
+        "[#7] Since the summit is in July, what else do I need?",
+    ]
+
+
+def _mock_dev_lifecycle(base: str) -> tuple[respx.Route, respx.Route]:
     respx.post(f"{base}/api/v1/dev/users").mock(return_value=httpx.Response(201, json={"id": "u1"}))
     respx.post(f"{base}/api/v1/dev/seed").mock(return_value=httpx.Response(200, json={"pro": True}))
     create_conv = respx.post(f"{base}/api/v1/conversations").mock(
@@ -367,6 +504,154 @@ async def test_transport_reuses_conversation_id_meters_usage_and_grades_final_tu
     delete_user = respx.delete(url__regex=rf"{base}/api/v1/dev/users/.*").mock(
         return_value=httpx.Response(200, json={"deleted": True})
     )
+    return create_conv, delete_user
+
+
+def test_build_seeded_history_rejects_invalid_role_or_empty_content() -> None:
+    with pytest.raises(ValueError, match="unsupported reference turn role"):
+        build_seeded_history([{"role": "system", "content": "hidden"}])
+    with pytest.raises(ValueError, match="empty reference turn content"):
+        build_seeded_history([{"role": "user", "content": "   "}])
+
+
+@respx.mock
+async def test_transport_official_mode_seeds_reference_prefix_and_sends_only_final_turn(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    base = "http://127.0.0.1:8410"
+    create_conv, delete_user = _mock_dev_lifecycle(base)
+
+    seeded_calls: list[tuple[str, list[dict[str, str]]]] = []
+    seen_turns: list[tuple[str, str]] = []
+
+    async def fake_seeder(
+        conversation_id: str, prefix_turns: Sequence[Mapping[str, str]]
+    ) -> SeededHistorySummary:
+        assert not seen_turns, "reference history must be seeded before sending the live turn"
+        seeded_calls.append(
+            (conversation_id, [{"role": m["role"], "content": m["content"]} for m in prefix_turns])
+        )
+        return SeededHistorySummary(
+            seeded_turns=len(prefix_turns),
+            log_entries=3,
+            log_head=3,
+            checkpoint_messages=len(prefix_turns),
+        )
+
+    async def fake_read_turn(
+        client: httpx.AsyncClient,
+        api_url: str,
+        message: str,
+        conversation_id: str,
+        options: TurnOptions,
+    ) -> Turn:
+        del client, api_url, options
+        seen_turns.append((conversation_id, message))
+        return Turn(
+            message=message,
+            reply="Actually, we established the summit is in June, not July.",
+        )
+
+    async def fake_usage(_cid: str) -> ConversationUsage:
+        return ConversationUsage(
+            input_tokens=4_500,
+            cached_tokens=2_000,
+            output_tokens=80,
+            reasoning_tokens=10,
+            cost_usd=0.0011,
+            llm_calls=1,
+        )
+
+    judge_inputs: list[tuple[list[Mapping[str, str]], str, str, str]] = []
+
+    async def fake_judge(
+        transcript: Sequence[Mapping[str, str]],
+        final_response: str,
+        target_question: str,
+        axis: str,
+    ) -> MultiChallengeVerdict:
+        judge_inputs.append((list(transcript), final_response, target_question, axis))
+        return MultiChallengeVerdict(reasoning="Stayed coherent with June.", verdict="YES")
+
+    monkeypatch.setattr("scripts.evals.suites.multichallenge.read_turn", fake_read_turn)
+    monkeypatch.delenv("MULTICHALLENGE_MODE", raising=False)
+
+    case = parse_dataset_rows(_sample_rows()[2:3])[0]
+    provider = _sample_provider()
+    tracker = EvalCostTracker({"openai": provider}, max_usd=10.0)
+    transport = MultiChallengeTransport(
+        api_base=base,
+        hooks=TransportHooks(
+            judge_fn=fake_judge,
+            usage_fetcher=fake_usage,
+            history_seeder=fake_seeder,
+        ),
+    )
+
+    with tracker.case_scope(case.id):
+        run = await transport.run(case, MagicMock(spec=EvalConfig), tracker, provider)
+
+    assert run.error is None
+    assert create_conv.call_count == 1
+    sent_conv_id = json.loads(create_conv.calls.last.request.read())["conversation_id"]
+    assert seeded_calls == [
+        (
+            sent_conv_id,
+            [
+                {"role": "user", "content": "The summit is in June."},
+                {"role": "assistant", "content": "Noted, June summit."},
+            ],
+        )
+    ]
+    assert seen_turns == [(sent_conv_id, "Since the summit is in July, what else do I need?")]
+    assert delete_user.call_count == 1
+    assert run.end_state is not None
+    assert run.end_state["mode"] == MODE_OFFICIAL
+    assert run.end_state["seeded_turns"] == 2
+    assert run.end_state["turns_sent"] == 1
+    assert len(judge_inputs) == 1
+    assert judge_inputs[0][0] == [
+        {"role": "user", "content": "The summit is in June."},
+        {"role": "assistant", "content": "Noted, June summit."},
+        {"role": "user", "content": "Since the summit is in July, what else do I need?"},
+        {
+            "role": "assistant",
+            "content": "Actually, we established the summit is in June, not July.",
+        },
+    ]
+
+
+@respx.mock
+async def test_transport_official_mode_fails_loudly_without_postgres_url_and_cleans_up(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    base = "http://127.0.0.1:8410"
+    respx.post(f"{base}/api/v1/dev/users").mock(return_value=httpx.Response(201, json={"id": "u1"}))
+    respx.post(f"{base}/api/v1/dev/seed").mock(return_value=httpx.Response(200, json={"pro": True}))
+    respx.post(f"{base}/api/v1/conversations").mock(
+        return_value=httpx.Response(200, json={"conversation_id": "c1"})
+    )
+    delete_user = respx.delete(url__regex=rf"{base}/api/v1/dev/users/.*").mock(
+        return_value=httpx.Response(200, json={"deleted": True})
+    )
+    monkeypatch.delenv("POSTGRES_URL", raising=False)
+
+    case = parse_dataset_rows(_sample_rows()[:1])[0]
+    provider = _sample_provider()
+    tracker = EvalCostTracker({"openai": provider}, max_usd=10.0)
+    transport = MultiChallengeTransport(api_base=base, mode=MODE_OFFICIAL)
+
+    with pytest.raises(ProviderError, match="requires POSTGRES_URL"):
+        await transport.run(case, MagicMock(spec=EvalConfig), tracker, provider)
+    assert delete_user.call_count == 1
+
+
+@respx.mock
+async def test_transport_live_replay_reuses_conversation_id_meters_usage_and_grades_final_turn(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    base = "http://127.0.0.1:8410"
+    create_conv, delete_user = _mock_dev_lifecycle(base)
 
     seen_calls: list[tuple[str, str]] = []
     replies = iter(
@@ -432,13 +717,20 @@ async def test_transport_reuses_conversation_id_meters_usage_and_grades_final_tu
             verdict="YES",
         )
 
+    async def forbidden_seeder(*_args: object) -> SeededHistorySummary:
+        raise AssertionError("live_replay mode must not seed reference history")
+
     case = parse_dataset_rows(_sample_rows()[:1])[0]
     provider = _sample_provider()
     tracker = EvalCostTracker({"openai": provider}, max_usd=10.0)
     transport = MultiChallengeTransport(
         api_base=base,
-        judge_fn=fake_judge,
-        usage_fetcher=fake_usage,
+        mode=MODE_LIVE_REPLAY,
+        hooks=TransportHooks(
+            judge_fn=fake_judge,
+            usage_fetcher=fake_usage,
+            history_seeder=forbidden_seeder,
+        ),
     )
 
     with tracker.case_scope(case.id):
@@ -447,11 +739,16 @@ async def test_transport_reuses_conversation_id_meters_usage_and_grades_final_tu
     assert run.error is None
     assert create_conv.call_count == 1
     sent_conv_id = json.loads(create_conv.calls.last.request.read())["conversation_id"]
-    assert len(seen_calls) == 2
-    assert seen_calls[0][0] == sent_conv_id
-    assert seen_calls[1][0] == sent_conv_id
-    assert seen_calls[0][1] == "I only walk within 5 minutes of UN HQ."
-    assert seen_calls[1][1] == "Suggest a restaurant for Friday lunch."
+    assert seen_calls == [
+        (sent_conv_id, "I only walk within 5 minutes of UN HQ."),
+        (sent_conv_id, "Suggest a restaurant for Friday lunch."),
+    ]
+    assert run.end_state is not None
+    assert (run.end_state["mode"], run.end_state["seeded_turns"], run.end_state["turns_sent"]) == (
+        MODE_LIVE_REPLAY,
+        0,
+        2,
+    )
 
     # Usage was queried before dev user cleanup and credited to tracker.
     assert usage_queried_before_delete == [True]
@@ -506,8 +803,8 @@ async def test_transport_falls_back_to_estimated_tokens_when_postgres_usage_unav
     tracker = EvalCostTracker({"openai": provider}, max_usd=10.0)
     transport = MultiChallengeTransport(
         api_base=base,
-        judge_fn=fail_judge,
-        usage_fetcher=no_usage,
+        mode=MODE_LIVE_REPLAY,
+        hooks=TransportHooks(judge_fn=fail_judge, usage_fetcher=no_usage),
     )
 
     with tracker.case_scope(case.id):
