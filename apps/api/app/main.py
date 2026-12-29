@@ -4,6 +4,8 @@ Main module for the GAIA FastAPI application.
 This module initializes and runs the FastAPI application.
 """
 
+import app.loads_on_use  # isort: skip
+
 import importlib
 import time
 
