@@ -32,7 +32,7 @@ from app.constants.outbox import EMAIL_EFFECTS, OutboxEffect, OutboxStatus
 from app.db.repositories.postgres_base import PostgresRepository
 from app.db.tables.outbox import OutboxRow
 from app.db.unit_of_work import unit_of_work
-from app.models.outbox_models import OutboxDocument, OutboxUpdate, Owed
+from app.models.outbox_models import DeletedChats, OutboxDocument, OutboxUpdate, Owed
 
 
 def _emails_naming(user_id: str, address: str) -> ColumnElement[bool]:
@@ -132,6 +132,15 @@ class OutboxRepository(PostgresRepository[OutboxDocument, OutboxUpdate]):
     async def delete_emails_naming(self, user_id: str, address: str) -> int:
         """Delete every email to one person or about them, sent or not (account erasure)."""
         return await self._delete_where(_emails_naming(user_id, address))
+
+    async def unfinished_deleted_chats(self, user_id: str) -> list[DeletedChats]:
+        """Return what the user's deleted chats still owe: not run yet, or given up on."""
+        owed = await self._find(
+            OutboxRow.user_id == user_id,
+            OutboxRow.effect == OutboxEffect.DELETED_CHATS,
+            OutboxRow.status != OutboxStatus.DONE,
+        )
+        return [DeletedChats.model_validate(row.payload) for row in owed]
 
     async def complete(self, row_id: str, attempt: int) -> bool:
         """Mark the claimed attempt done; False when another claim has taken the row since."""

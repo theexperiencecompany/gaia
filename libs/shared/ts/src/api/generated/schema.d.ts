@@ -13082,7 +13082,7 @@ export interface components {
         };
         /**
          * FileDocument
-         * @description An uploaded file's metadata as stored in the ``files`` table.
+         * @description A file of a chat as stored in the ``files`` table: an upload, or an image GAIA made there.
          *
          *     User-scoped and addressed by the business ``file_id`` (a UUID), which keys the
          *     row. The touch_updated_at trigger stamps ``updated_at`` on every write.
@@ -13101,6 +13101,12 @@ export interface components {
             file_id: string;
             /** Filename */
             filename: string;
+            /**
+             * Kind
+             * @default chat_upload
+             * @enum {string}
+             */
+            kind?: "chat_upload" | "generated_image";
             /** Page Wise Summary */
             page_wise_summary?: {
                 [key: string]: components["schemas"]["JsonValue"];

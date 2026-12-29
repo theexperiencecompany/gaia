@@ -19,6 +19,7 @@ from app.models.outbox_models import (
     AccountDeletionEmail,
     AccountDeletionWork,
     AppleEndedEmail,
+    DeletedChats,
     InboxDeskProvision,
     OutboundEmail,
     OutboxPayload,
@@ -33,6 +34,7 @@ from app.models.outbox_models import (
 from app.services.account_deletion.effects import run_deletion_work
 from app.services.analytics_service import capture
 from app.services.composio.composio_service import get_composio_service
+from app.services.deleted_chats import delete_leftovers
 from app.services.email import send_pro_subscription_email
 from app.services.email.providers import get_email_provider
 from app.services.email.support_delivery import send_support_emails
@@ -133,6 +135,7 @@ EFFECTS: dict[OutboxEffect, RunEffect] = dict(
         _effect(SupportEmails, send_support_emails),
         _effect(OutboundEmail, _send_email),
         _effect(ProviderAccountRevoke, _revoke_provider_account),
+        _effect(DeletedChats, delete_leftovers),
         _effect(AccountDeletionWork, run_deletion_work),
         _effect(AccountDeletionEmail, _send_deletion_email),
     )

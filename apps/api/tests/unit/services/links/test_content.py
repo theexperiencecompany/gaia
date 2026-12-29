@@ -207,6 +207,26 @@ def _source(
     )
 
 
+class TestDeleteSnapshot:
+    async def test_the_bytes_and_preview_are_deleted_as_the_types_they_were_stored_as(
+        self, store: LocalVolumeBlobStore, no_takedowns: AsyncMock, unlimited: None
+    ) -> None:
+        with (
+            patch.object(store, "delete", wraps=store.delete) as delete,
+            patch.object(content, "capture"),
+        ):
+            snapshot = await publish(OWNER, FILE, _source("chart.png", "image/png", PNG))
+            await content.delete_snapshot(OWNER, snapshot)
+
+        assert delete.await_args_list == [
+            call(OWNER, f"link_{snapshot.content_id}", resource_type="raw"),
+            call(OWNER, f"link_{snapshot.content_id}_thumb", resource_type="image"),
+        ]
+        assert snapshot.content_id is not None
+        assert await store.open(OWNER, f"link_{snapshot.content_id}") is None
+        assert await store.open(OWNER, f"link_{snapshot.content_id}_thumb") is None
+
+
 class TestPublish:
     async def test_stores_the_bytes_under_a_fresh_content_id(
         self, store: LocalVolumeBlobStore, no_takedowns: AsyncMock, unlimited: None

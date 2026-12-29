@@ -261,7 +261,7 @@ class FileService:
         sandbox_path: str | None,
     ) -> None:
         """Remove the blob and workspace copy of an upload whose row was never stored: nothing else references them."""
-        await blob_store().delete(user_id, upload.public_id)
+        await blob_store().delete(user_id, upload.public_id, resource_type=upload.resource_type)
         if sandbox_path and conversation_id:
             await delete_upload(
                 user_id=user_id,
@@ -335,15 +335,7 @@ class FileService:
 
         # The row goes last: a failed blob or workspace delete fails the request with the row
         # intact, so the retry finds the file again, and neither delete leaves an unreachable orphan.
-        public_id = file_data.public_id
-        if public_id:
-            await blob_store().delete(user_id, public_id)
-        else:
-            log.warning(
-                "[files] delete: file has no public_id; skipping blob delete",
-                file_id=file_id,
-                user_id=user_id,
-            )
+        await blob_store().delete_urls(user_id, [file_data.url])
 
         if file_data.sandbox_path and file_data.conversation_id:
             await delete_upload(

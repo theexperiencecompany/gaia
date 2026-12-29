@@ -1,7 +1,6 @@
 import asyncio
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Sequence
 from datetime import UTC, datetime
-from functools import partial
 from typing import NamedTuple, cast
 from uuid import uuid4
 
@@ -13,7 +12,6 @@ from app.constants.chat import TEMPORARY_CHAT_TITLE, ConversationSource, Tempora
 from app.constants.error_codes import CONVERSATION_NOT_FOUND
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
-from app.db.repositories.files import file_repository
 from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.chat_models import (
     BatchSyncRequest,
@@ -39,14 +37,12 @@ from app.models.conversation_models import (
 )
 from app.models.user_models import AuthenticatedUser
 from app.services.analytics_service import capture
-from app.services.blob_store import delete_blobs_at
 from app.services.conversation.log import Accepted, accept, deliver_appended
 from app.services.conversation.phone_ring import refresh_badge
 from app.services.conversation.ports import Appended, RuntimePorts
 from app.services.conversation.screen_patches import ScreenTracker
 from app.services.conversation.shown_links import shown_items
 from app.services.links.service import revoke_conversation_links
-from app.services.storage import delete_session_dir
 from app.utils.checkpoint_threads import is_conversation_id, threads_owned_by
 from app.utils.errors import AppError, InvalidConversationIdError
 from shared.py.analytics import UserId
@@ -58,7 +54,6 @@ from shared.py.analytics.catalog.chat import (
     ChatMessagePinned,
     ChatMessageUnpinned,
 )
-from shared.py.wide_events import log
 
 NOT_AUTHENTICATED = "Not authenticated"
 CONVERSATION_NOT_OWNED = "Conversation not found or does not belong to the user"
@@ -97,57 +92,6 @@ async def delete_checkpoint_threads(conversation_ids: Sequence[str]) -> int:
     for thread_id in thread_ids:
         await checkpointer.adelete_thread(thread_id)
     return len(thread_ids)
-
-
-async def conversation_blob_urls(user_id: str, conversation_ids: Sequence[str]) -> set[str]:
-    """Return where the files uploaded into the conversations, and the images made in them, are stored."""
-    return {
-        *await file_repository.urls_in_conversations(user_id, conversation_ids),
-        *await conversation_repository.image_urls_for_user(user_id, conversation_ids),
-    }
-
-
-def _storage_deletions(
-    user_id: str, conversation_ids: Sequence[str], files: set[str]
-) -> dict[str, Callable[[], Awaitable[object]]]:
-    """Everything of the conversations kept outside their rows, each with what deletes it.
-
-    A new store joins here, so no way of deleting a chat can miss it.
-    """
-
-    async def delete_workspaces() -> None:
-        for conversation_id in conversation_ids:
-            await delete_session_dir(user_id, conversation_id)
-
-    return {
-        "files": partial(delete_blobs_at, user_id, files),
-        "workspaces": delete_workspaces,
-        "checkpoints": partial(delete_checkpoint_threads, conversation_ids),
-    }
-
-
-async def delete_conversation_storage(user_id: str, conversation_id: str) -> None:
-    """Delete what a conversation keeps outside its rows, before they go; raise when any of it stays."""
-    files = await conversation_blob_urls(user_id, [conversation_id])
-    for delete in _storage_deletions(user_id, [conversation_id], files).values():
-        await delete()
-
-
-async def _clean_up_storage(user_id: str, conversation_ids: Sequence[str], files: set[str]) -> None:
-    """Delete what already deleted conversations kept outside their rows; what stays is logged, never raised.
-
-    The nightly checkpoint sweep and the session prune are the backstops."""
-    for store, delete in _storage_deletions(user_id, conversation_ids, files).items():
-        try:
-            await delete()
-        except Exception as e:
-            log.error(
-                "[conversation] something of a deleted chat remains",
-                store=store,
-                conversations=len(conversation_ids),
-                error=str(e),
-                error_type=type(e).__name__,
-            )
 
 
 @unit_of_work
@@ -293,8 +237,6 @@ async def star_conversation(
 async def delete_all_conversations(user: AuthenticatedUser) -> DeleteAllConversationsResponse:
     """Delete all conversations for the authenticated user."""
     user_id = user.user_id
-    # The repository returns the deleted ids so their (non-user-scoped) checkpoint
-    # threads can be cleaned up afterwards.
     chat_ids = await conversation_repository.chat_ids_for_user(user_id)
     if not chat_ids:
         raise HTTPException(status_code=404, detail="No conversations found for the user")
@@ -302,10 +244,7 @@ async def delete_all_conversations(user: AuthenticatedUser) -> DeleteAllConversa
     # Deleting the rows cascades the artifacts the links name, so the links go first.
     for conversation_id in chat_ids:
         await revoke_conversation_links(user_id, conversation_id)
-    # Read first: the rows naming the files go with the conversations.
-    files = await conversation_blob_urls(user_id, chat_ids)
     conversation_ids = await conversation_repository.delete_all_chats_for_user(user_id)
-    await _clean_up_storage(user_id, conversation_ids, files)
 
     capture(UserId(user_id), ChatConversationDeleted(count=len(conversation_ids)))
     return DeleteAllConversationsResponse(message="All conversations deleted successfully")
@@ -318,8 +257,6 @@ async def delete_conversation(
     user_id = user.user_id
     # Deleting the row cascades the artifacts the links name, so the links go first.
     await revoke_conversation_links(user_id, conversation_id)
-    # Read first: the rows naming the files go with the conversation.
-    files = await conversation_blob_urls(user_id, [conversation_id])
     deleted = await conversation_repository.delete(conversation_id, user_id=user_id)
 
     if not deleted:
@@ -327,8 +264,6 @@ async def delete_conversation(
             status_code=404,
             detail=CONVERSATION_NOT_OWNED,
         )
-
-    await _clean_up_storage(user_id, [conversation_id], files)
 
     capture(UserId(user_id), ChatConversationDeleted(conversation_id=conversation_id))
     return ConversationActionResponse(
@@ -365,17 +300,11 @@ async def get_or_create_todo_conversation(user_id: str, todo_id: str, title: str
 
 
 async def delete_todo_conversations(user_id: str, todo_ids: list[str]) -> None:
-    """Delete the chats of deleted tracked todos, with the storage each one left behind."""
-    chat_ids = [
-        chat_id
-        for todo_id in todo_ids
-        if (chat_id := await conversation_repository.find_todo_conversation_id(user_id, todo_id))
-    ]
-    for chat_id in chat_ids:
-        await revoke_conversation_links(user_id, chat_id)
-    files = await conversation_blob_urls(user_id, chat_ids)
-    deleted = await conversation_repository.delete_for_todos(user_id, todo_ids)
-    await _clean_up_storage(user_id, deleted, files)
+    """Delete the chats of deleted tracked todos."""
+    for todo_id in todo_ids:
+        if chat_id := await conversation_repository.find_todo_conversation_id(user_id, todo_id):
+            await revoke_conversation_links(user_id, chat_id)
+    await conversation_repository.delete_for_todos(user_id, todo_ids)
 
 
 async def pin_message(

@@ -159,6 +159,18 @@ class ProviderAccountRevoke(OutboxPayload):
     connected_account_id: str
 
 
+class DeletedChats(OutboxPayload):
+    """Delete what deleted chats kept outside their rows, which held the only record of it."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.DELETED_CHATS
+
+    user_id: str
+    #: The chats whose workspace folder and agent threads go.
+    conversation_ids: list[str] = Field(default_factory=list)
+    #: Where their uploads, generated images and browser screenshots are stored.
+    urls: list[str] = Field(default_factory=list)
+
+
 class AccountDeletionTask(StrEnum):
     """One thing that ends when an account is locked for deletion; each is retried on its own."""
 

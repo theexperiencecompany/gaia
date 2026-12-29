@@ -13349,7 +13349,7 @@
         "type": "object"
       },
       "FileDocument": {
-        "description": "An uploaded file's metadata as stored in the ``files`` table.\n\nUser-scoped and addressed by the business ``file_id`` (a UUID), which keys the\nrow. The touch_updated_at trigger stamps ``updated_at`` on every write.",
+        "description": "A file of a chat as stored in the ``files`` table: an upload, or an image GAIA made there.\n\nUser-scoped and addressed by the business ``file_id`` (a UUID), which keys the\nrow. The touch_updated_at trigger stamps ``updated_at`` on every write.",
         "properties": {
           "conversation_id": {
             "anyOf": [
@@ -13385,6 +13385,15 @@
           },
           "filename": {
             "title": "Filename",
+            "type": "string"
+          },
+          "kind": {
+            "default": "chat_upload",
+            "enum": [
+              "chat_upload",
+              "generated_image"
+            ],
+            "title": "Kind",
             "type": "string"
           },
           "page_wise_summary": {

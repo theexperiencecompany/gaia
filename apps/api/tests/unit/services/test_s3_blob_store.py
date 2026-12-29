@@ -136,7 +136,7 @@ class TestStore:
     ) -> None:
         await _put(store, "u1", "pic", BlobKind.CHAT_UPLOAD)
 
-        await store.delete("u1", "pic")
+        await store.delete("u1", "pic", resource_type="image")
 
         assert bucket.objects == {}
 
@@ -146,7 +146,7 @@ class TestStore:
         bucket.refuse_with = "AccessDenied"
 
         async with captured_wide_event() as event:
-            await store.delete("u1", "pic")
+            await store.delete("u1", "pic", resource_type="image")
 
         [error] = event["errors"]
         assert (
@@ -333,6 +333,28 @@ class TestSelection:
 
 def test_a_client_error_code_round_trips_through_the_fake() -> None:
     assert s3_client_error("NoSuchKey", "GetObject").response["Error"]["Code"] == "NoSuchKey"
+
+
+class TestDeletingByUrl:
+    async def test_only_the_named_objects_of_the_owner_go(
+        self, store: S3BlobStore, bucket: FakeS3Client
+    ) -> None:
+        for owner, name in (("u1", "a"), ("u1", "kept"), ("u2", "a")):
+            await _put_for(store, owner, name)
+
+        for _ in range(2):
+            await store.delete_urls("u1", ["/api/v1/blobs/u1/a", "/api/v1/blobs/u2/a"])
+
+        assert sorted(bucket.objects) == ["u1/kept", "u2/a"]
+
+    async def test_a_bucket_that_refuses_fails_loud(
+        self, store: S3BlobStore, bucket: FakeS3Client
+    ) -> None:
+        bucket.refuse_with = "AccessDenied"
+
+        with pytest.raises(ExceptionGroup) as raised:
+            await store.delete_urls("u1", ["/api/v1/blobs/u1/a"])
+        assert raised.group_contains(ClientError)
 
 
 class TestDeletingAnOwner:

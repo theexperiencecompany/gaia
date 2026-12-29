@@ -131,7 +131,7 @@ async def test_an_upload_is_served_back_through_the_blob_route_then_deleted(
         content_type="image/png",
     )
     served = await client.get(url)
-    await store.delete(owner, "photo.png")
+    await store.delete(owner, "photo.png", resource_type="image")
     after_delete = await client.get(url)
 
     assert url == f"/api/v1/blobs/{owner}/photo.png"

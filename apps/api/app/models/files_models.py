@@ -2,6 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.constants.files import BlobKind, FileKind
 from app.models.document_models import OwnedDocument
 from app.models.field_types import Int64, MediaType, NonBlankStr, WireJsonObject
 
@@ -33,13 +34,14 @@ PageWiseSummary = list[WireJsonObject] | WireJsonObject | str | None
 
 
 class FileDocument(OwnedDocument):
-    """An uploaded file's metadata as stored in the ``files`` table.
+    """A file of a chat as stored in the ``files`` table: an upload, or an image GAIA made there.
 
     User-scoped and addressed by the business ``file_id`` (a UUID), which keys the
     row. The touch_updated_at trigger stamps ``updated_at`` on every write.
     """
 
     file_id: NonBlankStr
+    kind: FileKind = BlobKind.CHAT_UPLOAD
     filename: str
     type: MediaType
     size: Int64

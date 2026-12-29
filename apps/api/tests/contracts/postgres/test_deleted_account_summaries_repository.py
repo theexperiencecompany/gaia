@@ -148,6 +148,25 @@ async def test_every_feature_counts_the_persons_own_rows(pg_engine: AsyncEngine)
         assert used[feature] == FeatureUse(feature=feature, count=2, first_at=FIRST)
 
 
+async def test_images_gaia_made_are_not_counted_as_the_persons_files(
+    pg_engine: AsyncEngine,
+) -> None:
+    person = await _person()
+    await _insert(
+        pg_engine,
+        "INSERT INTO files (file_id, kind, filename, type, size, url, public_id, user_id, created_at)"
+        " VALUES (:id, :kind, 'logo.png', 'image/png', 1, 'u', :id, :u, :at)",
+        *(
+            {"id": new_object_id(), "kind": kind, "u": person, "at": FIRST}
+            for kind in ("chat_upload", "generated_image")
+        ),
+    )
+
+    used = {use.feature: use for use in (await summaries.usage_of(person, LEFT)).features}
+
+    assert used[SummaryFeature.FILES].count == 1
+
+
 async def test_days_are_counted_ever_and_in_the_two_fortnights_before_leaving(
     pg_engine: AsyncEngine,
 ) -> None:

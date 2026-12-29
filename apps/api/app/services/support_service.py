@@ -6,7 +6,7 @@ import uuid
 
 from fastapi import HTTPException, UploadFile
 
-from app.constants.files import BlobKind
+from app.constants.files import CLOUDINARY_IMAGE, BlobKind
 from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.support_requests import support_request_repository
 from app.db.unit_of_work import unit_of_work
@@ -42,7 +42,8 @@ MAX_ATTACHMENTS = 5
 async def _delete_uploaded_files(owner_id: str, public_ids: list[str]) -> None:
     """Delete uploaded attachments from the blob store (best-effort per file)."""
     for public_id in public_ids:
-        await blob_store().delete(owner_id, public_id)
+        # Stored as "auto", which files the only types a request may attach under image.
+        await blob_store().delete(owner_id, public_id, resource_type=CLOUDINARY_IMAGE)
 
 
 async def _upload_single_attachment(

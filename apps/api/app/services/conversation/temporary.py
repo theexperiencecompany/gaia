@@ -31,7 +31,6 @@ from app.models.user_models import AuthenticatedUser
 from app.services.conversation_service import (
     delete_all_conversations,
     delete_conversation,
-    delete_conversation_storage,
 )
 from app.services.conversation_stop_service import stop_conversation
 from app.services.delivery.chat_channel import ChatChannel
@@ -119,7 +118,6 @@ async def _finish(chat: OverChat) -> bool:
 async def _erase(conversation_id: str, user_id: str) -> None:
     """Delete everything the chat left, its row last."""
     await revoke_conversation_links(user_id, conversation_id)
-    await delete_conversation_storage(user_id, conversation_id)
     await _delete_live_copies(conversation_id)
     # Still bound to a chat app's thread: its user never left it, so they are told it is over.
     session = await bot_session_repository.get_by_conversation_id(conversation_id)

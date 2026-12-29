@@ -15,19 +15,20 @@ import pytest
 
 from app.config.deployment import BlobStoreKind
 from app.config.settings import settings
-from app.constants.files import BLOB_AUDIENCE, BlobKind
+from app.constants.files import BLOB_AUDIENCE, BLOB_DELETES_AT_ONCE, BlobKind
 from app.services.blob_store import (
     CloudinaryBlobStore,
     LocalBlobMeta,
     LocalVolumeBlobStore,
     blob_key,
     blob_store,
-    delete_blobs_at,
+    delete_each,
     delete_owner_blobs,
     ensure_blob_store_ready,
     open_readable_blob,
 )
 from app.utils.errors import AppError
+from tests._harness.waits import quiet
 from tests.helpers import captured_wide_event
 
 
@@ -146,20 +147,23 @@ class TestCloudinaryBlobStore:
         loop_thread = threading.current_thread()
         threads: list[threading.Thread] = []
 
-        def destroy(public_id: str) -> dict[str, str]:
+        def destroy(public_id: str, **options: object) -> dict[str, str]:
             threads.append(threading.current_thread())
             return {"result": "ok"}
 
         cloudinary_sdk.destroy.side_effect = destroy
-        await CloudinaryBlobStore().delete("u1", "support/T_a.png")
+        await CloudinaryBlobStore().delete("u1", "file_1_a.pdf", resource_type="raw")
 
-        cloudinary_sdk.destroy.assert_called_once_with("support/T_a.png")
+        # Without its type Cloudinary looks for an image, and a document stays.
+        cloudinary_sdk.destroy.assert_called_once_with(
+            "file_1_a.pdf", resource_type="raw", invalidate=True
+        )
         assert threads and threads[0] is not loop_thread
 
     async def test_a_failed_delete_is_logged_not_raised(self, cloudinary_sdk: MagicMock) -> None:
         cloudinary_sdk.destroy.side_effect = RuntimeError("network")
         async with captured_wide_event() as event:
-            await CloudinaryBlobStore().delete("u1", "x")
+            await CloudinaryBlobStore().delete("u1", "x", resource_type="image")
         assert event["errors"] == [
             {
                 "msg": "[blobs] cloudinary delete failed",
@@ -172,7 +176,7 @@ class TestCloudinaryBlobStore:
     async def test_an_unconfirmed_delete_is_a_warning(self, cloudinary_sdk: MagicMock) -> None:
         cloudinary_sdk.destroy.return_value = {"result": "not found"}
         async with captured_wide_event() as event:
-            await CloudinaryBlobStore().delete("u1", "support/T_a.png")
+            await CloudinaryBlobStore().delete("u1", "support/T_a.png", resource_type="image")
         assert event["warnings"] == [
             {"msg": "[blobs] cloudinary delete did not confirm", "public_id": "support/T_a.png"}
         ]
@@ -180,7 +184,7 @@ class TestCloudinaryBlobStore:
     async def test_a_confirmed_delete_logs_nothing(self, cloudinary_sdk: MagicMock) -> None:
         cloudinary_sdk.destroy.return_value = {"result": "ok"}
         async with captured_wide_event() as event:
-            await CloudinaryBlobStore().delete("u1", "x")
+            await CloudinaryBlobStore().delete("u1", "x", resource_type="image")
         assert "warnings" not in event
         assert "errors" not in event
 
@@ -291,8 +295,8 @@ class TestLocalVolumeBlobStore:
             content_type="text/plain",
         )
 
-        await store.delete("u1", "k")
-        await store.delete("u1", "k")
+        await store.delete("u1", "k", resource_type="auto")
+        await store.delete("u1", "k", resource_type="auto")
 
         assert await store.open("u1", "k") is None
 
@@ -387,7 +391,7 @@ class TestLocalVolumeBlobStoreEdges:
 
     async def test_an_unsafe_owner_id_names_the_owner(self, tmp_path: Path) -> None:
         with pytest.raises(ValueError) as raised:
-            await LocalVolumeBlobStore(tmp_path).delete("../u1", "k")
+            await LocalVolumeBlobStore(tmp_path).delete("../u1", "k", resource_type="raw")
         assert str(raised.value) == "unsafe blob owner id"
 
     async def test_putting_the_same_blob_again_replaces_it(self, tmp_path: Path) -> None:
@@ -415,7 +419,7 @@ class TestLocalVolumeBlobStoreEdges:
 
     async def test_deleting_a_missing_blob_is_a_warning(self, tmp_path: Path) -> None:
         async with captured_wide_event() as event:
-            await LocalVolumeBlobStore(tmp_path).delete("u1", "gone")
+            await LocalVolumeBlobStore(tmp_path).delete("u1", "gone", resource_type="raw")
         assert event["warnings"] == [
             {"msg": "[blobs] local blob to delete is missing", "owner_id": "u1", "key": "gone"}
         ]
@@ -492,8 +496,37 @@ class TestDeletingAnOwnersBlobs:
     async def test_an_asset_cloudinary_keeps_fails_loud(self, cloudinary_sdk: MagicMock) -> None:
         cloudinary_sdk.destroy.return_value = {"result": "error"}
 
-        with pytest.raises(RuntimeError, match="kept an asset"):
+        with pytest.raises(ExceptionGroup, match="1 of 1 files were not deleted") as raised:
             await delete_owner_blobs("owner-1", [f"{CLOUD}/image/upload/v1/a.png"])
+        assert raised.group_contains(RuntimeError, match="kept an asset .* delete: error")
+
+    async def test_one_asset_that_stays_does_not_keep_the_others(
+        self, cloudinary_sdk: MagicMock
+    ) -> None:
+        cloudinary_sdk.destroy.side_effect = lambda public_id, **_: {
+            "result": "error" if public_id == "a0" else "ok"
+        }
+        urls = [f"{CLOUD}/image/upload/v1/a{n}.png" for n in range(BLOB_DELETES_AT_ONCE * 3)]
+
+        with pytest.raises(ExceptionGroup, match=f"1 of {len(urls)} files"):
+            await delete_owner_blobs("owner-1", urls)
+
+        assert cloudinary_sdk.destroy.call_count == len(urls)
+
+    async def test_an_account_not_set_up_yet_is_set_up_before_its_urls_are_read(
+        self, cloudinary_sdk: MagicMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        account = MagicMock(cloud_name=None)
+        monkeypatch.setattr("app.services.blob_store.cloudinary.config", lambda: account)
+        monkeypatch.setattr(
+            "app.services.blob_store.require_cloudinary",
+            lambda: account.configure_mock(cloud_name="gaia-cloud"),
+        )
+        cloudinary_sdk.destroy.return_value = {"result": "ok"}
+
+        await delete_owner_blobs("owner-1", [f"{CLOUD}/image/upload/v1/a.png"])
+
+        cloudinary_sdk.destroy.assert_called_once()
 
     @pytest.mark.parametrize(
         "url",
@@ -510,6 +543,52 @@ class TestDeletingAnOwnersBlobs:
         await delete_owner_blobs("owner-1", [url])
 
         cloudinary_sdk.destroy.assert_not_called()
+
+
+async def test_only_a_few_files_are_deleted_at_once() -> None:
+    begun: list[int] = []
+    stores_answer = asyncio.Event()
+
+    async def delete(file: int) -> None:
+        begun.append(file)
+        await stores_answer.wait()
+
+    deleting = asyncio.create_task(delete_each(range(BLOB_DELETES_AT_ONCE * 3), delete))
+    await quiet()
+    assert len(begun) == BLOB_DELETES_AT_ONCE
+
+    stores_answer.set()
+    await deleting
+    assert len(begun) == BLOB_DELETES_AT_ONCE * 3
+
+
+async def test_a_local_blob_is_deleted_by_its_url_and_no_other_owners(tmp_path: Path) -> None:
+    store = LocalVolumeBlobStore(tmp_path)
+    urls = [
+        await store.put(
+            owner, key, b"x", resource_type="raw", kind=BlobKind.CHAT_UPLOAD, content_type="a/b"
+        )
+        for owner, key in (("u1", "a"), ("u1", "kept"), ("u2", "a"))
+    ]
+
+    for _ in range(2):
+        await store.delete_urls(
+            "u1", [urls[0], urls[2], "/api/v1/blobs/u1/../u2/a", f"{CLOUD}/raw/upload/v1/a"]
+        )
+
+    assert sorted(str(p.relative_to(tmp_path)) for p in tmp_path.glob("*/*")) == ["u1/kept", "u2/a"]
+
+
+async def test_a_local_volume_that_is_away_fails_the_delete(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("app.services.blob_store._is_mountpoint", lambda _p: False)
+    store = LocalVolumeBlobStore(tmp_path)
+
+    with pytest.raises(AppError):
+        await store.delete_urls("u1", ["/api/v1/blobs/u1/a"])
+    # Nothing of this store to delete, so nothing to reach it for.
+    await store.delete_urls("u1", [])
 
 
 async def test_hosted_link_content_of_the_owner_goes_too(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -535,32 +614,3 @@ async def test_selfhost_deletes_the_owners_directory_and_no_other(
     await delete_owner_blobs("owner-1", [])
 
     assert [path.name for path in tmp_path.iterdir()] == ["owner-2"]
-
-
-async def test_selfhost_deletes_the_named_files_of_the_owner_and_nothing_else(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(settings, "ENV", "selfhost")
-    monkeypatch.setattr(settings, "LOCAL_FILE_STORAGE_PATH", str(tmp_path))
-    store = LocalVolumeBlobStore(tmp_path)
-    urls = {
-        (owner, key): await store.put(
-            owner, key, b"x", resource_type="raw", kind=BlobKind.AVATAR, content_type="image/png"
-        )
-        for owner, key in (("owner-1", "gone"), ("owner-1", "kept"), ("owner-2", "kept"))
-    }
-
-    await delete_blobs_at(
-        "owner-1",
-        ["https://elsewhere.test/a.png", urls["owner-2", "kept"], urls["owner-1", "gone"]],
-    )
-
-    left = {(blob.parent.name, blob.name) for blob in tmp_path.glob("*/*")}
-    assert left == {("owner-1", "kept"), ("owner-2", "kept")}
-
-
-async def test_hosted_deletes_the_named_files_from_cloudinary(cloudinary_sdk: MagicMock) -> None:
-    cloudinary_sdk.destroy.return_value = {"result": "ok"}
-    with patch("app.services.blob_store.CloudinaryBlobStore.delete_urls", AsyncMock()) as deleted:
-        await delete_blobs_at("owner-1", ["https://files/a"])
-    deleted.assert_awaited_once_with(["https://files/a"])
