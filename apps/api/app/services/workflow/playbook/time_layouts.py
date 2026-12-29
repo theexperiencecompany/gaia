@@ -40,8 +40,8 @@ _WORD = re.compile(r"\S+")
 ISO_DATE_LAYOUT = "%Y-%m-%d"
 ISO_DATETIME_LAYOUT = "%Y-%m-%dT%H:%M:%S%:z"
 
-#: The directives that stand for a UTC offset.
-_OFFSET = re.compile(r"%:?z")
+#: The directives that stand for a UTC offset, not a z after an escaped percent sign.
+_OFFSET = re.compile(r"(?<!%)(?:%%)*%:?z")
 
 #: strptime reads +05:30 and +0530 with %z alike, but strftime writes %z without
 #: the colon, so an offset written with one is kept as %:z.

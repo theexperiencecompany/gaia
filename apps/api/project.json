@@ -142,10 +142,12 @@
       "cache": true,
       "inputs": [
         "{projectRoot}/pyproject.toml",
-        "{workspaceRoot}/uv.lock"
+        "{workspaceRoot}/uv.lock",
+        "{workspaceRoot}/scripts/dev/sync-models.sh"
       ],
       "outputs": [
-        "{projectRoot}/.venv"
+        "{projectRoot}/.venv",
+        "{workspaceRoot}/.venv-models"
       ]
     },
     "migrate": {

@@ -158,6 +158,8 @@ class TestTimeSlotLayout:
         ("10/09/2026 14:50 -04:00", "%d/%m/%Y %H:%M %:z", "%d/%m/%Y %H:%M %:z"),
         ("2026-11-20", None, "%Y-%m-%d"),
         ("Plan for September 5, 2026", "Plan for %B %d, %Y", "Plan for %B %d, %Y"),
+        # An escaped percent sign before a z is text, not an offset.
+        ("03/11/2026 %z", "%m/%d/%Y %%z", "%m/%d/%Y %%z"),
         # What the tool was sent has no offset, whatever the author named.
         ("2026-09-06 09:00:00", "%Y-%m-%d %H:%M:%S%z", "%Y-%m-%d %H:%M:%S"),
         ("2026-09-06 09:00:00", "%Y-%m-%d %H:%M:%S%:z", "%Y-%m-%d %H:%M:%S"),
