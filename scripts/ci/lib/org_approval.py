@@ -570,8 +570,8 @@ def _pr_matches_subjects(gh: GitHub, repo: str, pr: int, title: str, subjects: s
         commit_obj = item.get("commit")
         if not isinstance(commit_obj, dict):
             continue
-        first_line = text_of(cast("Json", commit_obj), "message").splitlines()[0].strip()
-        if first_line in subjects:
+        lines = text_of(cast("Json", commit_obj), "message").splitlines()
+        if lines and lines[0].strip() in subjects:
             return True
     return False
 
@@ -621,6 +621,11 @@ def resolve_pr_numbers(
     from_paths = _pr_numbers_from_git_log(root, base, affected_paths)
     if from_paths:
         return from_paths
+    # Match queued PRs touching affected_paths before scanning unrelated batch commits: a multi-PR
+    # gitea-mq batch can hold a squashed commit with (#A) alongside a single-commit PR without (#B).
+    from_queue = _pr_numbers_from_merge_queue(root, base, affected_paths, gh, repo)
+    if from_queue:
+        return from_queue
     from_all = _pr_numbers_from_git_log(root, base, ())
     if from_all:
         return from_all
@@ -635,7 +640,7 @@ def resolve_pr_numbers(
                 return from_sha
         except GitHubError:
             pass
-    return _pr_numbers_from_merge_queue(root, base, affected_paths, gh, repo)
+    return []
 
 
 def verify_prs_org_approved(
