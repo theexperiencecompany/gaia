@@ -248,8 +248,35 @@ async def _run():
         "rss_mb": rss_mb,
     }))
 
-asyncio.run(_run())
+agent.inject_infisical_secrets = lambda: None
+agent._run_worker_cli = lambda: asyncio.run(_run())
+agent.start_worker()
 """
+
+
+def test_start_worker_sets_preload_default_after_infisical_and_preserves_override(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("LIVEKIT_AGENTS_PRELOAD_LOCAL_INFERENCE", raising=False)
+    seen: list[str | None] = []
+    monkeypatch.setattr(agent, "inject_infisical_secrets", lambda: None)
+    monkeypatch.setattr(
+        agent,
+        "_run_worker_cli",
+        lambda: seen.append(os.environ.get("LIVEKIT_AGENTS_PRELOAD_LOCAL_INFERENCE")),
+    )
+
+    agent.start_worker()
+    assert seen == ["0"]
+
+    monkeypatch.delenv("LIVEKIT_AGENTS_PRELOAD_LOCAL_INFERENCE", raising=False)
+    monkeypatch.setattr(
+        agent,
+        "inject_infisical_secrets",
+        lambda: os.environ.__setitem__("LIVEKIT_AGENTS_PRELOAD_LOCAL_INFERENCE", "1"),
+    )
+    agent.start_worker()
+    assert seen == ["0", "1"]
 
 
 def test_thread_executor_init_never_preloads_local_inference_models() -> None:
