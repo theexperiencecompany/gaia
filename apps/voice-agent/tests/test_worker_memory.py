@@ -6,21 +6,38 @@
   stay unloaded across worker boot and prewarm, and still resolve cleanly on first call.
 """
 
+import asyncio
+import gc
+import importlib.util
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+import tracemalloc
 from types import SimpleNamespace
+from typing import cast
 from unittest.mock import MagicMock, call
 
+from livekit import rtc
 from livekit.agents import JobExecutorType, WorkerOptions
 from livekit.agents.inference_runner import _InferenceRunner
 import pytest
 from src import __main__, agent, load_on_use
+from src.conversation import VoiceConversation, parse_event
+
+from shared.py.wide_events import log, log_context
 
 VOICE_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = VOICE_DIR.parents[1]
+
+_BUDGET_SPEC = importlib.util.spec_from_file_location(
+    "voice_memory_budgets", REPO_ROOT / "scripts/ci/lib/memory_budgets.py"
+)
+assert _BUDGET_SPEC is not None and _BUDGET_SPEC.loader is not None
+_BUDGET_MOD = importlib.util.module_from_spec(_BUDGET_SPEC)
+_BUDGET_SPEC.loader.exec_module(_BUDGET_MOD)
+_MEMORY_BUDGETS = cast(dict[str, int | float], _BUDGET_MOD.MEMORY_BUDGETS)
 
 #: Modules that cost 10-160 MB each and must never load while the worker sits idle.
 FORBIDDEN_AT_BOOT = (
@@ -30,11 +47,14 @@ FORBIDDEN_AT_BOOT = (
     "opentelemetry",
 )
 
-#: Ratcheted ceiling on modules loaded after boot + prewarm (measured ~650 on Python 3.15).
-BOOT_MODULES_BUDGET = 850
+#: Ratcheted ceiling on modules loaded after boot + prewarm (owned by scripts/ci/lib/memory_budgets.py).
+BOOT_MODULES_BUDGET = int(_MEMORY_BUDGETS["voice:boot_modules"])
 
-#: Ratcheted ceiling on Linux VmRSS (MB) after boot + prewarm (measured ~68-75 MB on Python 3.15).
-BOOT_RSS_BUDGET_MB = 120
+#: Ratcheted ceiling on Linux VmRSS (MB) after boot + prewarm (owned by scripts/ci/lib/memory_budgets.py).
+BOOT_RSS_BUDGET_MB = float(_MEMORY_BUDGETS["voice:boot_rss_mb"])
+
+#: Ratcheted steady-state GC live object growth ceiling across voice conversation lifecycles.
+STEADY_STATE_OBJECT_GROWTH_PCT = float(_MEMORY_BUDGETS["voice:steady_state_object_growth_pct"])
 
 PROBE = """
 import json, os, sys
@@ -175,3 +195,64 @@ def test_worker_boot_defers_heavy_modules_and_stays_under_budget() -> None:
     assert report["boot_modules"] <= BOOT_MODULES_BUDGET
     if report["rss_mb"] is not None:
         assert report["rss_mb"] <= BOOT_RSS_BUDGET_MB
+
+
+def test_voice_conversation_lifecycle_stays_flat_in_steady_state() -> None:
+    """Repeated voice sessions must release their state instead of climbing linearly per call."""
+    fake_room = cast(rtc.Room, SimpleNamespace(name="gaia_507f1f77bcf86cd799439011_call"))
+    sample_events = (
+        json.dumps({"frame": {"kind": "conversation_updated", "description": "Daily check-in"}}),
+        json.dumps(
+            {
+                "frame": {
+                    "kind": "reply_delta",
+                    "item_id": "item-1",
+                    "delta": {"kind": "text", "text": "Hello from GAIA!"},
+                }
+            }
+        ),
+    )
+
+    async def run_round(round_idx: int) -> None:
+        for call_idx in range(12):
+            async with log_context(
+                "voice_session",
+                room=f"room-{round_idx}-{call_idx}",
+                user_id="507f1f77bcf86cd799439011",
+            ):
+                log.set(turn=call_idx)
+                conversation = VoiceConversation("http://127.0.0.1:8000", fake_room, "u1")
+                conversation.agent_token = f"tok-{round_idx}-{call_idx}"
+                for raw in sample_events:
+                    parse_event(raw)
+                await conversation.aclose()
+
+    async def scenario() -> tuple[int, int, list[str]]:
+        # Warmup rounds let one-time TypeAdapter / logging / asyncio structures settle.
+        for warmup in range(2):
+            await run_round(warmup)
+        gc.collect()
+        tracemalloc.start()
+        try:
+            await run_round(2)
+            gc.collect()
+            baseline_objs = len(gc.get_objects())
+            snap_first = tracemalloc.take_snapshot()
+
+            for measured in range(3, 7):
+                await run_round(measured)
+            gc.collect()
+            final_objs = len(gc.get_objects())
+            snap_last = tracemalloc.take_snapshot()
+            top = [str(stat) for stat in snap_last.compare_to(snap_first, "lineno")[:10]]
+            return baseline_objs, final_objs, top
+        finally:
+            tracemalloc.stop()
+
+    baseline_objs, final_objs, top_sites = asyncio.run(scenario())
+    growth_pct = ((final_objs - baseline_objs) / max(baseline_objs, 1)) * 100.0
+    assert growth_pct <= STEADY_STATE_OBJECT_GROWTH_PCT, (
+        f"voice steady-state GC objects grew {growth_pct:.2f}% "
+        f"({baseline_objs} -> {final_objs}, budget {STEADY_STATE_OBJECT_GROWTH_PCT}%). "
+        f"Top tracemalloc growth sites:\n" + "\n".join(top_sites)
+    )
