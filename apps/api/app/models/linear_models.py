@@ -43,9 +43,9 @@ class ResolveContextInput(WireModel):
 class GetMyTasksInput(WireModel):
     """Input for getting current user's assigned issues."""
 
-    filter: Literal["all", "today", "this_week", "overdue", "high_priority"] | None = Field(
+    filter: Literal["all", "open", "today", "this_week", "overdue", "high_priority"] | None = Field(
         default="all",
-        description="Filter for issues: 'all', 'today' (due today), 'this_week', 'overdue', 'high_priority' (P1/P2)",
+        description="Filter for issues: 'all'/'open', 'today' (due today), 'this_week', 'overdue', 'high_priority' (P1/P2)",
     )
     include_completed: bool = Field(
         default=False,
@@ -281,8 +281,8 @@ class GetActiveSprintInput(WireModel):
     )
     issues_per_state_limit: int = Field(
         default=3,
-        le=10,
-        description="Maximum issues to return per state category (default: 3, max: 10)",
+        le=50,
+        description="Maximum issues to return per state category (default: 3, max: 50)",
     )
 
 

@@ -14,6 +14,7 @@ from app.services.composio.hooks.twitter_hooks import twitter_search_after_hook
 
 HOOKED_TOOLS = frozenset(
     {
+        "GITHUB_FIND_PULL_REQUESTS",
         "GITHUB_LIST_PULL_REQUESTS",
         "GMAIL_CREATE_EMAIL_DRAFT",
         "GMAIL_UPDATE_DRAFT",
@@ -211,3 +212,33 @@ class TestEnvelopeThroughTheSdkAndTheErrorDetectors:
         }
         result = self._through_sdk("GITHUB_LIST_PULL_REQUESTS", response)
         assert result["data"]["data"]["pull_requests"][0]["body"] == long_body
+
+    def test_github_find_pull_requests_flattens_author_and_labels_on_large_lists(self) -> None:
+        prs = [
+            {
+                "number": i,
+                "title": f"PR {i}",
+                "author": {
+                    "id": i,
+                    "login": "aryan",
+                    "html_url": "https://github.com/aryan",
+                    "type": "User",
+                },
+                "labels": [{"id": 1, "name": "bug", "color": "ff0000", "description": "Bug"}],
+                "merge_commit_sha": None,
+                "body": "long markdown " * 40,
+            }
+            for i in range(1, 13)
+        ]
+        response: ToolExecutionResponse = {
+            "data": {"data": {"total_count": 12, "pull_requests": prs}},
+            "successful": True,
+            "error": None,
+        }
+        result = self._through_sdk("GITHUB_FIND_PULL_REQUESTS", response)
+        first = result["data"]["data"]["pull_requests"][0]
+        assert first["author"] == "aryan"
+        assert first["labels"] == ["bug"]
+        assert "merge_commit_sha" not in first
+        assert "body" not in first
+        assert len(first["body_excerpt"]) <= 100
