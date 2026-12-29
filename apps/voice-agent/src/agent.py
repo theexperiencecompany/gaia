@@ -36,7 +36,6 @@ from shared.py.logging import configure_file_logging
 from shared.py.secrets import inject_infisical_secrets
 from shared.py.voice import voice_agent_name
 from shared.py.wide_events import ModelContext, VoiceContext, get_trace_id, log, log_context
-from src import livekit_patch
 from src.config import bootstrap_settings, get_settings
 from src.constants import (
     MIN_ENDPOINTING_DELAY_S,
@@ -590,7 +589,6 @@ def _run_worker_cli() -> None:
 def start_worker() -> None:
     """Start the voice agent worker, with the Infisical secrets in its environment."""
     inject_infisical_secrets()
-    livekit_patch.apply()
     _run_worker_cli()
 
 
