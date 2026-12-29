@@ -94,7 +94,8 @@ permissions:
   contents: read
 
 env:
-  # git gives up on a download that stalls for 20 s, so checkout's own retry runs.
+  # git gives up on a download that stalls for 20 s, so checkout's own retry runs. Some stalls
+  # get past it, so every checkout step is also cut off after a minute and tried once more.
   GIT_HTTP_LOW_SPEED_LIMIT: "1000"
   GIT_HTTP_LOW_SPEED_TIME: "20"
   NX_NO_CLOUD: "true"
@@ -161,7 +162,10 @@ jobs:
       mutation_count: ${{ steps.plan.outputs.count }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &detect-checkout
           # Full history for nx-set-shas and every diff below: every branch's
           # commits and trees but only HEAD's blobs (38 MB instead of 783 MB);
           # a diff against the base fetches the few it reads.
@@ -169,6 +173,9 @@ jobs:
           fetch-tags: false
           filter: blob:none
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome == 'failure'
+        with: *detect-checkout
 
       - name: A manual run names the checks it needs
         if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master'
@@ -410,11 +417,17 @@ jobs:
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &lint-node-checkout
           fetch-depth: 0
           fetch-tags: false
           filter: blob:none
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome == 'failure'
+        with: *lint-node-checkout
       - uses: ./.github/actions/task-files
       - parallel:
           - name: Install uv (for tool-pins)
@@ -490,11 +503,17 @@ jobs:
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &lint-python-checkout
           fetch-depth: 0
           fetch-tags: false
           filter: blob:none
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome == 'failure'
+        with: *lint-python-checkout
       - uses: ./.github/actions/task-files
       - parallel:
           # ty needs the real dependencies; the composite is how this repo
@@ -584,11 +603,17 @@ jobs:
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &verify-python-checkout
           fetch-depth: 0
           fetch-tags: false
           filter: blob:none
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome == 'failure'
+        with: *verify-python-checkout
       - uses: ./.github/actions/task-files
       - parallel:
           # The checks import the app. The replays start their own test-services lane.
@@ -664,9 +689,15 @@ jobs:
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &verify-ci-pipeline-checkout
           fetch-depth: 1
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome == 'failure'
+        with: *verify-ci-pipeline-checkout
       - parallel:
           - uses: ./.github/actions/task-files
           # Save cache on master only so batch refs do not churn the 10 GB pool.
@@ -730,11 +761,17 @@ jobs:
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &verify-contracts-checkout
           fetch-depth: 0
           fetch-tags: false
           filter: blob:none
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome == 'failure'
+        with: *verify-contracts-checkout
       - uses: ./.github/actions/task-files
       - name: Install Python
         uses: ./.github/actions/setup-python-test-env
@@ -799,11 +836,17 @@ jobs:
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &lint-mixed-checkout
           fetch-depth: 0
           fetch-tags: false
           filter: blob:none
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome == 'failure'
+        with: *lint-mixed-checkout
       - uses: ./.github/actions/task-files
       - parallel:
           # deploy_templates.py runs in the apps/api environment (PyYAML).
@@ -913,12 +956,18 @@ jobs:
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &test-harness-checkout
           # The scripts under test read this repo's history.
           fetch-depth: 0
           fetch-tags: false
           filter: blob:none
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome == 'failure'
+        with: *test-harness-checkout
       - uses: ./.github/actions/task-files
       - parallel:
           - name: Install Python
@@ -979,11 +1028,17 @@ jobs:
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &test-harness-tools-checkout
           fetch-depth: 0
           fetch-tags: false
           filter: blob:none
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome == 'failure'
+        with: *test-harness-tools-checkout
       - uses: ./.github/actions/task-files
       - parallel:
           - name: Install Python
@@ -1047,9 +1102,15 @@ jobs:
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &ts-build-test-checkout
           fetch-depth: 1
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome == 'failure'
+        with: *ts-build-test-checkout
       - uses: ./.github/actions/task-files
       - uses: ./.github/actions/setup-node-pnpm
       # Every check detect picked for this job, through nx (tools/ci/project.json and
@@ -1106,9 +1167,15 @@ jobs:
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &verify-ts-checkout
           fetch-depth: 1
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome == 'failure'
+        with: *verify-ts-checkout
       - uses: ./.github/actions/task-files
       - uses: ./.github/actions/setup-node-pnpm
         with:
@@ -1163,9 +1230,15 @@ jobs:
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &web-test-checkout
           fetch-depth: 1
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome == 'failure'
+        with: *web-test-checkout
       - uses: ./.github/actions/task-files
       - uses: ./.github/actions/setup-node-pnpm
         with:
@@ -1259,9 +1332,15 @@ jobs:
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &scan-checkout
           fetch-depth: 1
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome == 'failure'
+        with: *scan-checkout
       - uses: ./.github/actions/task-files
       # run-job and post-statuses read detect's precomputed NX_GRAPH_FILE (no nx install);
       # import-cost imports the real modules and pip-audit reads the synced venv.
@@ -1319,9 +1398,15 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &obscura-bin-checkout
           fetch-depth: 1
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome == 'failure'
+        with: *obscura-bin-checkout
       - uses: ./.github/actions/build-obscura
       - name: Pack the binaries
         run: tar -C "$RUNNER_TEMP" -cf "$RUNNER_TEMP/obscura-bin.tar" obscura
@@ -1388,7 +1473,10 @@ jobs:
     # One list of steps for both slice jobs: test-python-engines runs it by alias.
     steps: &test-python-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &test-python-checkout
           persist-credentials: false
           # History only for the merge queue's regression-proof, which the integration slice
           # runs from the group's base commit: 17 s of checkout, against 7 without.
@@ -1396,6 +1484,9 @@ jobs:
           # With history, commits and trees only: every blob of every branch took 25-35 s.
           # Without, no filter: it fetches the files in a second round trip.
           filter: ${{ env.CI_EVENT == 'merge_group' && env.SLICE_NAME == 'integration' && 'blob:none' || '' }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome == 'failure'
+        with: *test-python-checkout
       - parallel:
           - name: Install the Node packages this slice runs
             if: env.SLICE_PACKAGES != ''
@@ -1624,8 +1715,14 @@ jobs:
       contents: read
     steps: &sim-e2e-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &web-e2e-screen-checkout
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome == 'failure'
+        with: *web-e2e-screen-checkout
       - parallel:
           - name: Mount tmpfs for Next.js dev cache
             if: env.SUITE == 'web:e2e-screen'
@@ -1770,9 +1867,15 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &coverage-checkout
           fetch-depth: 1
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome == 'failure'
+        with: *coverage-checkout
       - uses: ./.github/actions/setup-uv
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -1815,9 +1918,15 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &docker-image-checkout
           fetch-depth: 1
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome == 'failure'
+        with: *docker-image-checkout
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           cleanup: false
@@ -1897,10 +2006,16 @@ jobs:
         shard: ${{ fromJSON(needs.detect.outputs.mutation_shards) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &test-mutation-checkout
           # detect already computed the diff and ranges into mutation-plan.json; shard never invokes git.
           fetch-depth: 1
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome == 'failure'
+        with: *test-mutation-checkout
       # A services shard installs through the composite that also brings up
       # Postgres and Redis and exports USE_REAL_SERVICES=1. Its tests are only
       # the unit and contract tiers (mutation_matrix.with_unit_mirror), and none
@@ -1997,8 +2112,14 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &changelog-sync-checkout
           fetch-depth: 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome == 'failure'
+        with: *changelog-sync-checkout
       # generate-changelog-pages.js uses only Node built-ins (fs, path) — no pnpm install needed.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.0.1
         with:
@@ -2056,9 +2177,15 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &cache-warm-checkout
           fetch-depth: 1
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome == 'failure'
+        with: *cache-warm-checkout
       - uses: ./.github/actions/setup-python-test-env
         with:
           services: "false"
@@ -2111,7 +2238,10 @@ jobs:
       - parallel:
           - name: Checkout verdict script
             uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-            with:
+            id: checkout
+            timeout-minutes: 1
+            continue-on-error: true
+            with: &quality-gate-checkout
               persist-credentials: false
               sparse-checkout: |
                 scripts/ci
@@ -2125,6 +2255,9 @@ jobs:
               pattern: verdict-*
               path: ${{ runner.temp }}/verdicts
               merge-multiple: true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome == 'failure'
+        with: *quality-gate-checkout
       - name: Say which tier this run checked
         shell: bash
         env:
@@ -2237,8 +2370,14 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &deploy-usercontent-worker-checkout
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome == 'failure'
+        with: *deploy-usercontent-worker-checkout
       - name: Check if superseded by a newer master push
         id: freshness
         env:
@@ -2272,9 +2411,15 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &deploy-unwedge-checkout
           fetch-depth: 1
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome == 'failure'
+        with: *deploy-unwedge-checkout
       - name: Watch this run's deploys start, force-cancel a run wedged on its gate
         id: unwedge
         env:
@@ -2310,9 +2455,15 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &mark-shipped-checkout
           persist-credentials: false
           sparse-checkout: scripts/ci
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome == 'failure'
+        with: *mark-shipped-checkout
       - name: Mark this commit shipped
         env:
           GH_TOKEN: ${{ github.token }}
