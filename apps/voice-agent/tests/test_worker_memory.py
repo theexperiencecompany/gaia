@@ -39,8 +39,9 @@ _BUDGET_MOD = importlib.util.module_from_spec(_BUDGET_SPEC)
 _BUDGET_SPEC.loader.exec_module(_BUDGET_MOD)
 _MEMORY_BUDGETS = cast(dict[str, int | float], _BUDGET_MOD.MEMORY_BUDGETS)
 
-#: Modules that cost 10-160 MB each and must never load while the worker sits idle.
+#: Modules that cost 10-440 MB each and must never load while the worker sits idle.
 FORBIDDEN_AT_BOOT = (
+    "livekit.local_inference",
     "livekit.plugins.noise_cancellation",
     "av",
     "openai",
@@ -73,7 +74,13 @@ from prometheus_client import REGISTRY
 has_voice_metric = any(
     name.startswith("gaia_voice_session") for name in REGISTRY._names_to_collectors
 )
-forbidden = ("livekit.plugins.noise_cancellation", "av", "openai", "opentelemetry")
+forbidden = (
+    "livekit.local_inference",
+    "livekit.plugins.noise_cancellation",
+    "av",
+    "openai",
+    "opentelemetry",
+)
 loaded_forbidden = [name for name in forbidden if name in sys.modules]
 boot_modules = len(sys.modules)
 
@@ -192,6 +199,80 @@ def test_worker_boot_defers_heavy_modules_and_stays_under_budget() -> None:
     assert report["broken"] == []
     assert report["bvc_resolved"] is True
     assert report["boot_modules"] <= BOOT_MODULES_BUDGET
+    if report["rss_mb"] is not None:
+        assert report["rss_mb"] <= BOOT_RSS_BUDGET_MB
+
+
+THREAD_INIT_PROBE = """
+import asyncio, json, os, sys
+from src.load_on_use import switch_on
+switch_on()
+
+os.environ["ENV"] = "development"
+from src import agent
+from livekit.agents.ipc.job_thread_executor import ThreadJobExecutor
+
+async def _noop(_):
+    return None
+
+async def _run():
+    ex = ThreadJobExecutor(
+        initialize_process_fnc=agent.prewarm,
+        job_entrypoint_fnc=_noop,
+        session_end_fnc=None,
+        simulation_end_fnc=None,
+        inference_executor=None,
+        initialize_timeout=10,
+        close_timeout=1,
+        session_end_timeout=1,
+        ping_interval=2.5,
+        high_ping_threshold=0.5,
+        http_proxy=None,
+        loop=asyncio.get_running_loop(),
+    )
+    await ex.start()
+    await ex.initialize()
+    forbidden = ("livekit.local_inference", "livekit.plugins.noise_cancellation")
+    loaded_forbidden = [name for name in forbidden if name in sys.modules]
+    rss_mb = None
+    if os.path.isfile("/proc/self/status"):
+        with open("/proc/self/status") as handle:
+            for line in handle:
+                if line.startswith("VmRSS:"):
+                    rss_mb = round(int(line.split()[1]) / 1024, 1)
+                    break
+    await ex.aclose()
+    print(json.dumps({
+        "preload_env": os.environ.get("LIVEKIT_AGENTS_PRELOAD_LOCAL_INFERENCE"),
+        "loaded_forbidden": loaded_forbidden,
+        "rss_mb": rss_mb,
+    }))
+
+asyncio.run(_run())
+"""
+
+
+def test_thread_executor_init_never_preloads_local_inference_models() -> None:
+    """Regression: livekit-agents >=1.8 preloads a ~440 MB local EOT model in thread mode unless disabled."""
+    env = {
+        **os.environ,
+        "PYTHONPATH": os.pathsep.join([str(VOICE_DIR), str(REPO_ROOT / "libs")]),
+        "MUTANT_UNDER_TEST": "",
+    }
+    env.pop("LIVEKIT_AGENTS_PRELOAD_LOCAL_INFERENCE", None)
+    finished = subprocess.run(
+        [sys.executable, "-W", "ignore", "-c", THREAD_INIT_PROBE],
+        cwd=VOICE_DIR,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert finished.returncode == 0, finished.stderr[-3000:]
+    report = json.loads(finished.stdout.splitlines()[-1])
+    assert report["preload_env"] == "0"
+    assert report["loaded_forbidden"] == []
     if report["rss_mb"] is not None:
         assert report["rss_mb"] <= BOOT_RSS_BUDGET_MB
 

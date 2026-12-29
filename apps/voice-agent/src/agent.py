@@ -54,6 +54,9 @@ from src.utils import extract_meta_data, ms_since, user_id_from_room
 # in-event `service` field equal to it so {service="voice-agent-worker"}
 # and | json | service=... agree.
 os.environ.setdefault("GAIA_SERVICE_NAME", "voice-agent-worker")
+# livekit-agents >=1.8 preloads a ~440 MB local end-of-turn model in thread mode unless disabled.
+# GAIA uses LiveKit's remote turn detection, so only load Silero VAD lazily when a call starts.
+os.environ.setdefault("LIVEKIT_AGENTS_PRELOAD_LOCAL_INFERENCE", "0")
 
 configure_file_logging(Path(__file__).parent.parent / "logs")
 
