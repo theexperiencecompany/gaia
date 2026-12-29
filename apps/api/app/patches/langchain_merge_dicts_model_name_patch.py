@@ -25,7 +25,7 @@ from langchain_core.messages import (
     tool as _tool_messages,
 )
 from langchain_core.outputs import chat_generation as _chat_generation, generation as _generation
-from langchain_core.utils import _merge as _merge_module
+import langchain_core.utils._merge as _merge_module
 
 _IDEMPOTENT_STRING_KEYS = frozenset({"id", "output_version", "model_provider", "model_name"})
 
