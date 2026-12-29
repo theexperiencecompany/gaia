@@ -614,6 +614,12 @@
 @source "../../[locale]/l/layout.tsx";
 @source "../../connect/[code]/route.ts";
 @source "areaRoutes.ts";
+@source "../../../components/card-kit/lazy/Chart.tsx";
+@source "../../../components/card-kit/lazy/CodeBlock.tsx";
+@source "../../../components/card-kit/lazy/CompactMarkdown.tsx";
+@source "../../../components/card-kit/lazy/EmailBody.tsx";
+@source "../../../components/card-kit/lazy/FileCard.tsx";
+@source "../../../components/card-kit/lazy/Markdown.tsx";
 @source "../../../components/layout/headers/BriefingsHeader.tsx";
 @source "../../../components/layout/headers/ChatHeader.tsx";
 @source "../../../components/layout/headers/HeaderManager.tsx";

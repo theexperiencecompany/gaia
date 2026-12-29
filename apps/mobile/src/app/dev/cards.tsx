@@ -2,9 +2,9 @@ import { renderToolCard } from "@gaia/shared/cards/renderers";
 import {
   isGroupedToolCard,
   type RenderedToolName,
-  TOOL_FIXTURES,
   type ToolDataMap,
 } from "@gaia/shared/chat";
+import { TOOL_FIXTURES } from "@gaia/shared/chat/fixtures";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { type ReactNode, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";

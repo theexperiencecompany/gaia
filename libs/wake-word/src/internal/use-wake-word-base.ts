@@ -92,15 +92,17 @@ export function useWakeWordBase<C extends WakeWordControllerLike>(
     setError(null);
   }, [detachListeners]);
 
+  const startRef = useRef(start);
+  startRef.current = start;
+  const stopRef = useRef(stop);
+  stopRef.current = stop;
+
   useEffect(() => {
     if (!enabled) return;
-    void start();
+    void startRef.current();
     return () => {
-      void stop();
+      void stopRef.current();
     };
-    // Restart only when `enabled` flips — option identity is the caller's
-    // responsibility (memoize upstream) to avoid restarting on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled]);
 
   return { state, lastDetection, error, start, stop };

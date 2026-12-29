@@ -473,6 +473,12 @@
 @source "../../[locale]/(unindexed)/error.tsx";
 @source "../../[locale]/(unindexed)/layout.tsx";
 @source "areaRoutes.ts";
+@source "../../../components/card-kit/lazy/Chart.tsx";
+@source "../../../components/card-kit/lazy/CodeBlock.tsx";
+@source "../../../components/card-kit/lazy/CompactMarkdown.tsx";
+@source "../../../components/card-kit/lazy/EmailBody.tsx";
+@source "../../../components/card-kit/lazy/FileCard.tsx";
+@source "../../../components/card-kit/lazy/Markdown.tsx";
 @source "../../../components/layout/sidebar/RightSidebarPanel.tsx";
 @source "../../../components/layout/sidebar/RightSidebarSlot.tsx";
 @source "../../../components/navigation/footer/FooterBar.tsx";

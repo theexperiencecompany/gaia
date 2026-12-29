@@ -544,7 +544,7 @@ const EnvGroupConfigStep: React.FC<{
     setValues(initial);
     setActiveIndex(0);
     setError(null);
-  }, [category.name]);
+  }, [category.name, category.variables]);
 
   useInput((_input, key) => {
     if (key.tab || key.downArrow) {
@@ -1023,7 +1023,7 @@ const EnvConfigStep: React.FC<{
   useEffect(() => {
     setValue(currentVar.defaultValue || "");
     setError(null);
-  }, [currentVar.name]);
+  }, [currentVar.name, currentVar.defaultValue]);
 
   useInput((_input, key) => {
     if (key.escape) {

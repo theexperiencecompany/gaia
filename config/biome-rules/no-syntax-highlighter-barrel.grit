@@ -7,6 +7,7 @@ language js(typescript, jsx)
 // instead (`import type` from the root remains allowed).
 or {
   JsImport() as $node where {
+    $node <: includes "react-syntax-highlighter",
     $node <: or {
       `import { $_ } from "react-syntax-highlighter"`,
       `import * as $_ from "react-syntax-highlighter"`,
