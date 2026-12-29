@@ -185,6 +185,7 @@ set_topology() {
 # autovacuum is off so no background ANALYZE changes table statistics mid-suite: the
 # contract suite EXPLAINs every statement (index_plans.py) and a plan on near-empty
 # tables follows those statistics, which made a green test fail only on a slow run.
+# The write log may take a gigabyte by default, half of the disk: a long run filled it and crashed.
 #
 # CONFIG FINGERPRINT: every container is labelled with a hash of the exact image
 # digest and flags it was started with. `up` recreates a running container whose
@@ -211,7 +212,7 @@ _pg_dir_hash() {
 _pg_image_spec() { echo "${POSTGRES_IMAGE}@$(_pg_dir_hash)"; }
 
 _pg_spec() {
-  echo "$(_pg_image_spec)|perjob|${POSTGRES_PORT}|max_connections=${PERJOB_PG_MAX_CONNECTIONS}|autovacuum=off|tmpfs=2g|auth=trust"
+  echo "$(_pg_image_spec)|perjob|${POSTGRES_PORT}|max_connections=${PERJOB_PG_MAX_CONNECTIONS}|autovacuum=off|max_wal_size=256MB|tmpfs=2g|auth=trust"
 }
 
 start_postgres() {
@@ -224,7 +225,8 @@ start_postgres() {
     --tmpfs /var/lib/postgresql/data:rw,noexec,nosuid,size=2g \
     -p "127.0.0.1:${POSTGRES_PORT}:5432" "$POSTGRES_IMAGE" \
     -c "max_connections=${PERJOB_PG_MAX_CONNECTIONS}" \
-    -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c autovacuum=off
+    -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c autovacuum=off \
+    -c max_wal_size=256MB
 }
 
 # 32 logical databases, so tests/helpers.py:worker_redis_url can hand each xdist
