@@ -64,8 +64,7 @@ from src.load_on_use import switch_on
 switch_on()
 
 os.environ["ENV"] = "development"
-from src import agent, livekit_patch
-livekit_patch.apply()
+from src import agent
 
 proc = SimpleNamespace(userdata={})
 agent.prewarm(proc)
