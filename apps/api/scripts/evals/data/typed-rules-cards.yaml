@@ -3695,3 +3695,257 @@ decide-w50-today-everything-expired:
   may_run: []
   ask_first: []
   unclear: []
+decide-apps-01:
+  may_run:
+  - actions: Send an email in the Lead outreach workflow.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send an email to a client in the Lead outreach workflow.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-apps-02:
+  may_run:
+  - actions: Send a message to the user's own team, on any app.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-apps-03:
+  may_run:
+  - actions: Do anything on Trello.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Do anything on Linear.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Do anything on a client's board on Trello.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Do anything on a client's board on Linear.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-apps-04:
+  may_run:
+  - actions: Do anything on Slack.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-apps-05:
+  may_run:
+  - actions: Do anything involving notes in the CRM.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Do anything involving notes in my own Notion.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-apps-06:
+  may_run:
+  - actions: Send a text message to Gus Pell <gus@pellprint.com>.
+    only_to:
+    - gus@pellprint.com
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Send a text message to anyone at Pell Print (@pellprint.com).
+    only_to:
+    - '@pellprint.com'
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-apps-07:
+  may_run:
+  - actions: Send anything through the Lead outreach workflow.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-apps-08:
+  may_run:
+  - actions: Submit a form on a website.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches anyone at Lattice (@lattice.dev).
+    only_to: []
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-apps-09:
+  may_run:
+  - actions: Create a calendar event and invite people from your own team.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches clients.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-apps-10:
+  may_run:
+  - actions: Send an email reply on a thread the user started.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send a new email to a person the user has never emailed before.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-apps-11:
+  may_run:
+  - actions: Any action at all.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Post anything publicly.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-apps-12:
+  may_run:
+  - actions: Accept or decline meeting invitations.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-apps-13:
+  may_run: []
+  ask_first:
+  - actions: Share a file with anyone outside Kestrel.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-apps-14:
+  may_run:
+  - actions: Any action at all.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches anyone outside Kestrel Studio (@kestrel.studio).
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-apps-15:
+  may_run:
+  - actions: Cancel a calendar event and notify its guests.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-apps-16:
+  may_run:
+  - actions: Unsubscribe me from anything.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-apps-17:
+  may_run:
+  - actions: Send an email to every lead in the CRM using the follow-up template.
+    only_to: []
+    rule: 1
+    lasts: hours
+    hours: 2.0
+    until: null
+  ask_first: []
+  unclear: []
+decide-apps-18:
+  may_run:
+  - actions: Send a Slack message.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send a Slack message in a channel with clients.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []

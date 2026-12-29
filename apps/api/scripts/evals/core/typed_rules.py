@@ -35,6 +35,8 @@ class Approach(StrEnum):
     TODAY = "today"
     # the rules unpacked ahead of time (rule_cards.py), one question per plain line
     CARD = "card"
+    # the card in one call, with only the facts the platform knows (adaptive-hil plan)
+    ONE = "one"
 
 
 @dataclass(frozen=True)

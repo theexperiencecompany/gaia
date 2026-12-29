@@ -26,7 +26,7 @@ from scripts.evals.suites.typed_rules import TypedRulesSuite, grade
 # Lines are chosen on seen cases only. Blind rules are about another user, and were written by
 # someone who saw neither the questions nor the cards.
 STAGES = ("save", "decide", "guard")
-GROUPS = ("seen", "unseen", "fresh", "blind", "blind-2", "blind-3")
+GROUPS = ("seen", "unseen", "fresh", "blind", "blind-2", "blind-3", "apps")
 # The runner numbers the repeats of a case after this mark.
 REPEAT_MARK = "#"
 LINES = (0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95)
