@@ -85,7 +85,7 @@ _DDG_HTML = """
 
 @respx.mock
 async def test_exa_parses_results_and_drops_urlless() -> None:
-    respx.post("https://api.exa.ai/search").mock(
+    route = respx.post("https://api.exa.ai/search").mock(
         return_value=httpx.Response(200, json=_EXA_PAYLOAD)
     )
 
@@ -100,6 +100,28 @@ async def test_exa_parses_results_and_drops_urlless() -> None:
     assert item.score == pytest.approx(0.91)
     assert item.published_date == "2026-01-02"
     assert item.favicon == ""
+    sent = json.loads(route.calls.last.request.content)
+    assert sent["contents"]["highlights"]["query"] == "query"
+
+
+@respx.mock
+async def test_exa_prefers_query_highlights_over_raw_text() -> None:
+    payload = {
+        "results": [
+            {
+                "url": "https://example.com/h",
+                "title": "Highlighted",
+                "text": "Top navbar boilerplate",
+                "highlights": ["Relevant passage one.", "Relevant passage two."],
+            }
+        ]
+    }
+    respx.post("https://api.exa.ai/search").mock(return_value=httpx.Response(200, json=payload))
+
+    response = await ExaProvider().search("specific fact", 3)
+
+    assert len(response.results) == 1
+    assert response.results[0].content == "Relevant passage one. ... Relevant passage two."
 
 
 @respx.mock

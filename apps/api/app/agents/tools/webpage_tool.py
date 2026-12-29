@@ -39,7 +39,8 @@ _BLOCKED_FETCH_MARKERS = (
     "429",
 )
 _BLOCKED_FETCH_TIP = (
-    "Tip: if blocked by anti-bot/JS, try browser_open or search for an open mirror/PDF/public API."
+    'Tip: if blocked by anti-bot/JS, load browser_open via retrieve_tools(exact_tool_names=["browser_open"]) '
+    "or search for an open mirror/PDF/public API."
 )
 _SECRET_QUERY_RE = re.compile(
     r"\b(?:sk-(?:live|proj|ant|test)-[A-Za-z0-9_-]{6,}|gsk_[A-Za-z0-9]{10,}|"
@@ -85,7 +86,7 @@ async def fetch_webpages(
         fetch_tasks = [fetch_webpage(url) for url in processed_urls]
         fetched_pages = await asyncio.gather(*fetch_tasks, return_exceptions=True)
 
-        per_url_cap = 24_000 if len(processed_urls) > 1 else None
+        per_url_cap = 200_000 if len(processed_urls) > 1 else None
         for i, page_content in enumerate(fetched_pages):
             if isinstance(page_content, BaseException):
                 if not isinstance(page_content, Exception):
@@ -197,7 +198,7 @@ async def web_search_tool(
             {
                 "title": item.title,
                 "url": item.url,
-                "content": clip_text(item.content or "", 600),
+                "content": clip_text(item.content or "", 750),
                 **({"published_date": item.published_date} if item.published_date else {}),
             }
             for item in web_results

@@ -327,7 +327,10 @@ class DocumentProcessor:
         """Summarize a ZIP archive by listing entries and previewing small UTF-8 text files."""
         with zipfile.ZipFile(io.BytesIO(file_content)) as archive:
             entries = [info for info in archive.infolist() if not info.is_dir()]
-            reminder = f"The full archive is mounted at ./user-uploaded/{filename} for inspection."
+            reminder = (
+                "The full archive is mirrored under ./user-uploaded/ "
+                "(use the exact uploaded file path listed in the prompt for inspection)."
+            )
             if not entries:
                 return f"ZIP archive ({filename}) — 0 entries (empty).\n\n{reminder}"
 

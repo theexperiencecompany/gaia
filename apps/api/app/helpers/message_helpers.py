@@ -297,14 +297,16 @@ def _uploaded_file_lines(
         on_disk = safe_upload_filename(file.filename)
     except ValueError:
         return None
-    if conversation_id:
-        path = f"/workspace/sessions/{conversation_id}/user-uploaded/{on_disk}"
-    else:
-        path = f"./user-uploaded/{on_disk}"
     # Only advertise the path when the file really reached the workspace (the
     # mirror needs JuiceFS); naming a path that doesn't exist sends the
     # executor into read/bash attempts that can only fail.
     on_disk_available = file.sandbox_path is not None
+    if file.sandbox_path:
+        path = file.sandbox_path
+    elif conversation_id:
+        path = f"/workspace/sessions/{conversation_id}/user-uploaded/{on_disk}"
+    else:
+        path = f"./user-uploaded/{on_disk}"
     lines: list[str] = []
     # The id is shown because `search_uploaded_files(file_id=...)` needs one;
     # without it an agent scoping to a single file can only guess the

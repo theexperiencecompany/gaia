@@ -214,7 +214,8 @@ class TestFetchWebpages:
 
         expected = (
             f"[Fetch failed for https://protected.example: {error_message}. "
-            "Tip: if blocked by anti-bot/JS, try browser_open or search for an open mirror/PDF/public API.]"
+            'Tip: if blocked by anti-bot/JS, load browser_open via retrieve_tools(exact_tool_names=["browser_open"]) '
+            "or search for an open mirror/PDF/public API.]"
         )
         assert expected in result["webpage_data"]
 
@@ -228,7 +229,7 @@ class TestFetchWebpages:
         """Multi-URL fetches cap per-page length so combined payloads stay bounded."""
         writer = _writer_mock()
         mock_writer_factory.return_value = writer
-        mock_firecrawl.side_effect = ["A" * 35_000, "B" * 35_000]
+        mock_firecrawl.side_effect = ["A" * 210_000, "B" * 210_000]
 
         from app.agents.tools.webpage_tool import fetch_webpages
 
@@ -238,7 +239,7 @@ class TestFetchWebpages:
         )
 
         assert "truncated in multi-URL fetch" in result["webpage_data"]
-        assert len(result["webpage_data"]) < 55_000
+        assert len(result["webpage_data"]) < 410_000
 
     @patch(f"{MODULE}.current_stream_writer")
     @patch(f"{MODULE}.fetch_webpage", new_callable=AsyncMock)

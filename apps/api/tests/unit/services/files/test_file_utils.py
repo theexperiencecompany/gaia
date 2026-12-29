@@ -979,7 +979,7 @@ class TestProcessZip:
         assert "<item>Fruit</item>" in result
         assert "--- notes.csv ---" in result
         assert "apple,3" in result
-        assert "./user-uploaded/archive.zip" in result
+        assert "./user-uploaded/" in result
 
     async def test_bounds_large_text_previews_to_budget(self, processor: DocumentProcessor) -> None:
         payload = _build_zip({"big.xml": ("<row>data</row>\n" * 1_000).encode("utf-8")})
@@ -988,10 +988,10 @@ class TestProcessZip:
 
         assert "...[truncated]" in result
         assert len(result) < 7_000
-        assert "./user-uploaded/big.zip" in result
+        assert "./user-uploaded/" in result
 
     async def test_empty_zip_reports_zero_entries(self, processor: DocumentProcessor) -> None:
         result = await processor.process_zip(_build_zip({}), "empty.zip")
 
         assert "0 entries" in result
-        assert "./user-uploaded/empty.zip" in result
+        assert "./user-uploaded/" in result

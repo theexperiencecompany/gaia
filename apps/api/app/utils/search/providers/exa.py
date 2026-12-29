@@ -11,7 +11,7 @@ from app.utils.search.providers.base import CredentialSearchProvider
 
 _ENDPOINT = "https://api.exa.ai/search"
 _TIMEOUT = 20.0
-_MAX_TEXT_CHARS = 2000
+_MAX_HIGHLIGHT_CHARS = 800
 _AUTH_HEADER = "x-api-key"
 _SITE_OPERATOR_RE = re.compile(r"(?<!\S)(-)?site:(\S+)", re.IGNORECASE)
 _SCHEME_PREFIX_RE = re.compile(r"^https?://", re.IGNORECASE)
@@ -61,6 +61,7 @@ class _ExaResult(BaseModel):
     url: str | None = None
     title: str | None = None
     text: str | None = None
+    highlights: list[str] | None = None
     score: float | None = None
     publishedDate: str | None = None
     favicon: str | None = None
@@ -88,7 +89,12 @@ class ExaProvider(CredentialSearchProvider):
             "query": cleaned_query,
             "type": "auto",
             "numResults": count,
-            "contents": {"text": {"maxCharacters": _MAX_TEXT_CHARS}},
+            "contents": {
+                "highlights": {
+                    "maxCharacters": _MAX_HIGHLIGHT_CHARS,
+                    "query": cleaned_query,
+                }
+            },
         }
         if include_domains:
             request_body["includeDomains"] = include_domains
@@ -108,7 +114,11 @@ class ExaProvider(CredentialSearchProvider):
             SearchResultItem(
                 url=item.url,
                 title=item.title or "",
-                content=item.text or "",
+                content=(
+                    " ... ".join(h.strip() for h in item.highlights if h and h.strip())
+                    if item.highlights
+                    else (item.text or "")
+                ),
                 score=item.score if item.score is not None else 0.5,
                 published_date=item.publishedDate or "",
                 favicon=item.favicon or "",

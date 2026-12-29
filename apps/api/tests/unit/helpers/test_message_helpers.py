@@ -549,13 +549,24 @@ class TestFormatFilesList:
 
     def test_all_files(self) -> None:
         files = [
-            FileData(fileId="f1", url="u1", filename="a.txt", sandbox_path="/mirrored/a.txt"),
-            FileData(fileId="f2", url="u2", filename="b.pdf", sandbox_path="/mirrored/b.pdf"),
+            FileData(
+                fileId="f1",
+                url="u1",
+                filename="a.txt",
+                sandbox_path="/workspace/sessions/conv1/user-uploaded/f1_a.txt",
+            ),
+            FileData(
+                fileId="f2",
+                url="u2",
+                filename="b.pdf",
+                sandbox_path="/workspace/sessions/conv1/user-uploaded/f2_b.pdf",
+            ),
         ]
         result = format_files_list(files)
         assert "a.txt" in result
         assert "b.pdf" in result
-        assert "user-uploaded/" in result
+        assert "/workspace/sessions/conv1/user-uploaded/f1_a.txt" in result
+        assert "/workspace/sessions/conv1/user-uploaded/f2_b.pdf" in result
 
     def test_filtered_by_ids(self) -> None:
         files = [
@@ -576,9 +587,16 @@ class TestFormatFilesList:
         assert "a.txt" in result
 
     def test_conversation_id_in_path(self) -> None:
-        files = [FileData(fileId="f1", url="u", filename="a.txt", sandbox_path="/mirrored/a.txt")]
+        files = [
+            FileData(
+                fileId="f1",
+                url="u",
+                filename="a.txt",
+                sandbox_path="/workspace/sessions/conv123/user-uploaded/f1_a.txt",
+            )
+        ]
         result = format_files_list(files, conversation_id="conv123")
-        assert "/workspace/sessions/conv123/user-uploaded/a.txt" in result
+        assert "/workspace/sessions/conv123/user-uploaded/f1_a.txt" in result
 
     # sandbox_path is None when the JuiceFS mirror was unavailable; handing the agent a path anyway burned the recursion limit on a real .xlsx case.
 
@@ -604,12 +622,12 @@ class TestFormatFilesList:
                 url="u",
                 filename="a.txt",
                 description="a summary",
-                sandbox_path="/mirrored/a.txt",
+                sandbox_path="/workspace/sessions/conv123/user-uploaded/f1_a.txt",
             )
         ]
         result = format_files_list(files, conversation_id="conv123")
         assert "Read the file at its path" in result
-        assert "/workspace/sessions/conv123/user-uploaded/a.txt.summary.md" in result
+        assert "/workspace/sessions/conv123/user-uploaded/f1_a.txt.summary.md" in result
 
 
 class TestWorkflowExecutionMessageBranches:
@@ -845,15 +863,18 @@ class TestUploadedFileLines:
             "fileId": "f1",
             "url": "u",
             "filename": "a.txt",
-            "sandbox_path": "/mirrored/a.txt",
+            "sandbox_path": "/workspace/sessions/conv1/user-uploaded/f1_a.txt",
         }
         fields.update(overrides)
         return FileData(**fields)
 
-    def test_a_run_with_no_conversation_uses_the_relative_upload_dir(self) -> None:
+    def test_preserves_the_exact_mirrored_sandbox_path_with_file_id_prefix(self) -> None:
         entry = _uploaded_file_lines(self._file(), None, True)
 
-        assert entry == (["- a.txt  (id: f1)  →  `./user-uploaded/a.txt`"], True)
+        assert entry == (
+            ["- a.txt  (id: f1)  →  `/workspace/sessions/conv1/user-uploaded/f1_a.txt`"],
+            True,
+        )
 
     def test_a_file_that_never_reached_the_workspace_names_the_search_tool(self) -> None:
         entry = _uploaded_file_lines(self._file(sandbox_path=None), "conv1", True)
@@ -869,9 +890,9 @@ class TestUploadedFileLines:
 
         assert entry == (
             [
-                "- a.txt  (id: f1)  →  `/workspace/sessions/conv1/user-uploaded/a.txt`",
+                "- a.txt  (id: f1)  →  `/workspace/sessions/conv1/user-uploaded/f1_a.txt`",
                 f"    summary: {summary}",
-                "    full summary: `/workspace/sessions/conv1/user-uploaded/a.txt.summary.md`",
+                "    full summary: `/workspace/sessions/conv1/user-uploaded/f1_a.txt.summary.md`",
             ],
             True,
         )
@@ -885,9 +906,9 @@ class TestUploadedFileLines:
 
         assert entry == (
             [
-                "- a.txt  (id: f1)  →  `/workspace/sessions/conv1/user-uploaded/a.txt`",
+                "- a.txt  (id: f1)  →  `/workspace/sessions/conv1/user-uploaded/f1_a.txt`",
                 f"    summary: {body}…",
-                "    full summary: `/workspace/sessions/conv1/user-uploaded/a.txt.summary.md`",
+                "    full summary: `/workspace/sessions/conv1/user-uploaded/f1_a.txt.summary.md`",
             ],
             True,
         )

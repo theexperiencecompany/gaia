@@ -107,10 +107,12 @@ DEV_API_BASE = os.environ.get("EVALS_DEV_API_BASE", "http://localhost:9460")
 CONTRACT_LINE = (
     'Solve the task. Finish your reply with exactly "FINAL ANSWER: [YOUR FINAL ANSWER]" '
     "as plain text only (no markdown bold, backticks, quotes, or trailing period). "
-    "YOUR FINAL ANSWER should be a number OR as few words as possible OR a comma separated "
-    "list of numbers and/or strings. "
+    "YOUR FINAL ANSWER should be ONLY the bare answer value — a number OR as few words as "
+    "possible OR a comma separated list of numbers and/or strings, with no extra labels, "
+    "commentary, or explanation. "
     "If you are asked for a number, write the bare number only — no commas and no units "
-    "(such as $, %, or 'cups') unless the question explicitly asks for them. "
+    "(such as $, %, Å, m, km, or 'cups') unless the question explicitly asks for them, and "
+    "match any requested scale (such as 'thousands' or 'millions'). "
     "If you are asked for a string, use as few words as possible — no articles (a/an/the), "
     "no abbreviations, and write digits in plain text unless specified otherwise. "
     "If you are asked for a comma separated list, apply the number and string rules to each element."
