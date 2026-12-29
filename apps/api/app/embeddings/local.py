@@ -13,6 +13,7 @@ from app.constants.memory import (
     BAKED_MODELS_DIR,
     LOCAL_EMBEDDING_MODEL,
     MODEL_CACHE_DIR,
+    MODEL_PROCESS_IDLE_TIMEOUT_S,
     MODEL_PYTHON,
     RERANK_MAX_CHARS,
     RERANKER_MODEL_NAME,
@@ -44,8 +45,8 @@ def _rerank_command() -> list[str]:
     return [MODEL_PYTHON, "-m", "app.embeddings.rerank_process", model_dir]
 
 
-_embedder = ModelProcess("embedding", _embed_command)
-_reranker = ModelProcess("reranker", _rerank_command)
+_embedder = ModelProcess("embedding", _embed_command, idle_timeout_s=MODEL_PROCESS_IDLE_TIMEOUT_S)
+_reranker = ModelProcess("reranker", _rerank_command, idle_timeout_s=MODEL_PROCESS_IDLE_TIMEOUT_S)
 
 
 def rerank_local_sync(query: str, documents: list[str]) -> list[float]:

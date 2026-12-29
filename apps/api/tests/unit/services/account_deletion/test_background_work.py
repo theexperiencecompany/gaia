@@ -95,6 +95,7 @@ WITHOUT_A_USER_ID = {
     "reconcile_integrations": "reads whether each app is still connected; writes only that",
     "record_delivery_failure": OPS,
     "refresh_delivery_incident_task": OPS,
+    "trim_freed_memory_task": "only runs gc and glibc malloc_trim; touches no user data",
     "drain_outbox_task": "runs the deletion's own work",
     "erase_deleted_accounts": "erases the account",
     "count_product_totals": "counts, and names nobody",

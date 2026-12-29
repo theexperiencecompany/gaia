@@ -4,9 +4,7 @@ Keep the imports light: whatever this imports, every model process holds.
 """
 
 from collections.abc import Callable
-import ctypes
 import json
-import platform
 import sys
 import threading
 import time
@@ -14,6 +12,7 @@ from typing import TypedDict
 
 from app.constants.memory import MODEL_PROCESS_THREADS
 from app.utils.concurrency import ContextThreadPoolExecutor
+from app.utils.memory_trim import return_freed_memory
 
 
 class ModelRequest(TypedDict):
@@ -30,14 +29,6 @@ class ModelReply(TypedDict, total=False):
     result: object
     error: str
     loaded_s: float
-
-
-def return_freed_memory() -> None:
-    """Hand back what a load allocated and freed: glibc keeps it otherwise, ~350 MB after the embedding model."""
-    if platform.libc_ver()[0] == "glibc":
-        # pragma: no mutate start — 0 or 1 byte left at the top, and None or "" for this process, are the same call
-        ctypes.CDLL(None).malloc_trim(0)
-        # pragma: no mutate end
 
 
 def serve(load: Callable[[], Callable[[object], object]]) -> None:
