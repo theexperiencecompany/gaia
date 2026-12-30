@@ -144,6 +144,16 @@ class TargetInfo(CdpModel):
     opener_id: str | None = None
 
 
+class _TargetNews(CdpModel):
+    target_info: TargetInfo
+
+
+class TargetEvent(CdpModel):
+    """Target.targetCreated or Target.targetInfoChanged, as the engine sends it."""
+
+    params: _TargetNews
+
+
 class TargetList(CdpModel):
     """Target.getTargets' reply."""
 

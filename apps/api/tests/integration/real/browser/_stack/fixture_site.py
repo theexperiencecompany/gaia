@@ -350,6 +350,7 @@ class FixtureSite:
   onclick="open('/sign-in-popup', 'signin', 'width=500,height=600')">Sign in</button>
 <select id="covered" style="top:440px;width:200px;height:40px"><option>Hidden</option></select>
 <div style="top:440px;width:200px;height:40px;background:#eee">A cover</div>
+<iframe src="{self.b}/partner-button" style="top:500px;width:200px;height:40px;border:0"></iframe>
 <script>
 const say = (text) => {{ document.title = text; }};
 list.onchange = () => say('list ' + list.value);
@@ -609,8 +610,16 @@ function go() {{
             routes=[
                 Route("/iframe/editor", self._editor),
                 Route("/partner-login", self._partner_login, methods=["GET", "POST"]),
+                Route("/partner-button", self._partner_button),
                 Route("/captcha", self._captcha),
             ]
+        )
+
+    async def _partner_button(self, request: Request) -> Response:
+        return _page(
+            "Partner button",
+            f"""<button style="position:fixed;inset:0"
+onclick="open('{self.a}/sign-in-popup', 'partner', 'width=500,height=600')">Partner</button>""",
         )
 
     async def _editor(self, request: Request) -> Response:

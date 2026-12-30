@@ -47,6 +47,14 @@ export function toModifiers(
   );
 }
 
+// What a key an input method has taken reads as, in every browser.
+const COMPOSING_KEY_CODE = 229;
+
+/** Whether an input method has taken the key, and will give the text it makes of it whole. */
+export function isComposed(e: KeyboardEvent): boolean {
+  return e.isComposing || e.keyCode === COMPOSING_KEY_CODE;
+}
+
 /** Whether the key asks the user's own browser to paste, which it must then be left to do. */
 export function asksToPaste(e: KeyboardEvent): boolean {
   if (e.key === "Insert") return e.shiftKey;

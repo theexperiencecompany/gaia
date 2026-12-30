@@ -3,7 +3,7 @@ import type {
   BrowserLiveInputMessage,
   BrowserMouseMessage,
 } from "@/types/features/browserTaskTypes";
-import { asksToPaste, toModifiers, toPageKey } from "./pageKeys";
+import { asksToPaste, isComposed, toModifiers, toPageKey } from "./pageKeys";
 import { touchGlide } from "./touchGlide";
 
 const CDP_MOUSE_BUTTONS = ["left", "middle", "right"] as const;
@@ -28,12 +28,15 @@ type CssSize = RefObject<{ w: number; h: number }>;
  */
 export function useLiveInput({
   canvasRef,
+  typing,
   cssSizeRef,
   send,
   onTap,
   enabled,
 }: {
   canvasRef: RefObject<HTMLCanvasElement | null>;
+  /** The editable element over the canvas, which holds focus and takes the keys. */
+  typing: HTMLElement | null;
   cssSizeRef: CssSize;
   send: Send;
   /** A finger tapped the page here, in page CSS pixels. */
@@ -42,7 +45,7 @@ export function useLiveInput({
 }) {
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!enabled || !canvas) return undefined;
+    if (!enabled || !canvas || !typing) return undefined;
 
     const scale = () => {
       const rect = canvas.getBoundingClientRect();
@@ -87,7 +90,7 @@ export function useLiveInput({
     const onButton =
       (event: "mousePressed" | "mouseReleased") => (e: MouseEvent) => {
         e.preventDefault();
-        if (event === "mousePressed") canvas.focus();
+        if (event === "mousePressed") typing.focus();
         flush();
         send({
           type: "mouse",
@@ -101,7 +104,6 @@ export function useLiveInput({
       };
     const onDown = onButton("mousePressed");
     const onUp = onButton("mouseReleased");
-    const onContext = (e: MouseEvent) => e.preventDefault();
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       send({
@@ -115,7 +117,7 @@ export function useLiveInput({
     };
     const onKey = (event: "keyDown" | "keyUp") => (e: KeyboardEvent) => {
       // Left to the user's own browser, whose paste event below carries the text.
-      if (asksToPaste(e)) return;
+      if (asksToPaste(e) || isComposed(e)) return;
       e.preventDefault();
       const { key, code, keyCode, modifiers, text } = toPageKey(e);
       send({
@@ -134,8 +136,12 @@ export function useLiveInput({
       const text = e.clipboardData?.getData("text/plain");
       if (text) send({ type: "text", text, paste: true });
     };
-    // Safari pastes outside a field only where this is cancelled.
-    const onBeforePaste = (e: Event) => e.preventDefault();
+    const onCompositionEnd = (e: CompositionEvent) => {
+      if (e.data) send({ type: "text", text: e.data });
+      // The one edit beforeinput cannot cancel: the word is the page's to show.
+      typing.replaceChildren();
+    };
+    const cancel = (e: Event) => e.preventDefault();
     const onKeyDown = onKey("keyDown");
     const onKeyUp = onKey("keyUp");
 
@@ -220,11 +226,12 @@ export function useLiveInput({
       [canvas, "mousemove", onMove as EventListener],
       [canvas, "mousedown", onDown as EventListener],
       [canvas, "mouseup", onUp as EventListener],
-      [canvas, "contextmenu", onContext as EventListener],
-      [canvas, "keydown", onKeyDown as EventListener],
-      [canvas, "keyup", onKeyUp as EventListener],
-      [canvas, "beforepaste", onBeforePaste],
-      [canvas, "paste", onPaste as EventListener],
+      [canvas, "contextmenu", cancel],
+      [typing, "keydown", onKeyDown as EventListener],
+      [typing, "keyup", onKeyUp as EventListener],
+      [typing, "beforeinput", cancel],
+      [typing, "compositionend", onCompositionEnd as EventListener],
+      [typing, "paste", onPaste as EventListener],
       [surface, "wheel", onWheel as EventListener, { passive: false }],
       [surface, "touchstart", onTouchStart as EventListener, { passive: true }],
       [surface, "touchmove", onTouchMove as EventListener, { passive: false }],
@@ -237,5 +244,5 @@ export function useLiveInput({
       glide.stop();
       for (const [on, type, fn] of listeners) on.removeEventListener(type, fn);
     };
-  }, [enabled, canvasRef, cssSizeRef, send, onTap]);
+  }, [enabled, canvasRef, typing, cssSizeRef, send, onTap]);
 }

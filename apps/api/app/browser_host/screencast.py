@@ -89,14 +89,14 @@ _RETRY_STILL_SECONDS = 5
 # Taking a still makes the engine stream the page again, changed or not, within this long of it.
 _ECHO_SECONDS = 0.1
 
+# A button is acted on as it is let go, a key as it goes down.
+_PRESSES = frozenset({"mousePressed", "mouseReleased", "keyDown"})
 _SCREENCAST_FRAME_EVENT = "Page.screencastFrame"
 _FRAME_NAVIGATED_EVENT = "Page.frameNavigated"
 # The main frame's document is parsed: its title and icon can be read.
 _DOM_CONTENT_EVENT = "Page.domContentEventFired"
 # A page restored from the back/forward cache is already loaded, so it fires no DOMContentLoaded.
 _BFCACHE_RESTORE = "BackForwardCacheRestore"
-# The page opens another: a link to a new tab, or a sign-in popup.
-_WINDOW_OPEN_EVENT = "Page.windowOpen"
 _DETACHED_EVENT = "Target.detachedFromTarget"
 
 
@@ -119,7 +119,7 @@ async def run_live_view(host: BrowserHost, session: HostSession, client_ws: WebS
                 if not await _until_answered(client_ws, session, target_id, viewer):
                     break
                 continue
-            stream = await _open_stream(host, session, target_id, frames, background)
+            stream = await _open_stream(session, target_id, frames, background)
             try:
                 await _serve_stream(client_ws, session, stream, frames, focus_moved, viewer)
             finally:
@@ -157,7 +157,6 @@ async def _until_answered(
 
 
 async def _open_stream(
-    host: BrowserHost,
     session: HostSession,
     target_id: str,
     frames: asyncio.Queue[Frame],
@@ -167,18 +166,12 @@ async def _open_stream(
     mux = session.mux
     # Before the view attaches, so the page can ask nothing the host did not hear.
     await session.questions.watch(target_id)
-    others = {page.target_id for page in await host.pages(session)}
     holder: list[Stream] = []
 
     def sink(frame: CdpFrame) -> None:
         # Events can arrive before the attach returns; none of them are frames yet.
-        if not holder:
-            return
-        if frame.get("method") == _WINDOW_OPEN_EVENT:
-            if session.fit.user_holds:
-                _spawn(background, host.follow_opened(session, target_id, others))
-            return
-        _route_event(session, holder[0], frames, background, frame)
+        if holder:
+            _route_event(session, holder[0], frames, background, frame)
 
     page_session = await cdp_attach(
         mux, target_id, sink, timeout=BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS
@@ -629,6 +622,9 @@ async def _apply(
     mux, page_session = session.mux, stream.page_session
     # What the page paints now answers the viewer, so none of it is taken for an echo.
     stream.echoes_until = -math.inf
+    if isinstance(message, MouseMessage | KeyMessage) and message.event in _PRESSES:
+        # Before it is sent: the window it opens can be announced first.
+        session.note_press(stream.target_id)
     if isinstance(message, MouseMessage):
         await cdp_call(
             mux, "Input.dispatchMouseEvent", message.cdp_params(), session_id=page_session
