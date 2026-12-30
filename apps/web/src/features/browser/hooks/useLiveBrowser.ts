@@ -320,6 +320,13 @@ export function useLiveBrowser(
     };
   }, [dial, send, setFields, ring]);
 
+  useEffect(() => {
+    // A page often focuses a field by itself, which then looks ready to be typed into without a click.
+    // Taken only from nothing: a user typing elsewhere, the chat's composer say, stays there.
+    if (enabled && shown && document.activeElement === document.body)
+      typingRef.current?.focus({ preventScroll: true });
+  }, [enabled, shown]);
+
   useLiveInput({ canvasRef, typingRef, cssSizeRef, send, onTap, enabled });
 
   return {

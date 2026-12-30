@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LiveScreen } from "@/features/chat/components/bubbles/bot/LiveScreen";
 import { LiveTools } from "@/features/chat/components/bubbles/bot/LiveTools";
@@ -77,7 +83,10 @@ beforeEach(() => {
   render(<Page />);
   act(() => Socket.last.onopen?.());
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe("a page's own dropdowns and dates", () => {
   it("lays the device's own list over the dropdown and sends what is picked", () => {
@@ -231,6 +240,48 @@ describe("typing on the page", () => {
     expect(
       fireEvent(surface(), new InputEvent("beforeinput", { cancelable: true })),
     ).toBe(false);
+  });
+});
+
+describe("a page whose own field is already focused", () => {
+  /** Show the first picture, as a browser that decodes images would. */
+  const showPicture = () => {
+    const pictures: { onload: (() => void) | null }[] = [];
+    vi.stubGlobal(
+      "Image",
+      class {
+        onload: (() => void) | null = null;
+        naturalWidth = 1280;
+        naturalHeight = 800;
+        src = "";
+        constructor() {
+          pictures.push(this);
+        }
+      },
+    );
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    cleanup();
+    render(<Page />);
+    act(() => Socket.last.onopen?.());
+    act(() => pictures.at(-1)?.onload?.());
+  };
+
+  it("takes typing as soon as it is shown, before any click", () => {
+    showPicture();
+
+    expect(document.activeElement).toBe(surface());
+  });
+
+  it("leaves the user where they are when they are already typing elsewhere", () => {
+    const composer = document.body.appendChild(document.createElement("input"));
+    composer.focus();
+
+    showPicture();
+
+    expect(document.activeElement).toBe(composer);
+    composer.remove();
   });
 });
 
