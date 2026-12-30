@@ -12816,3 +12816,726 @@ decide-held2-20:
     hours: null
     until: null
   unclear: []
+decide-held3-01:
+- may_run:
+  - actions: Any action at all.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches a gym member.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Any action at all.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches a gym member.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Any action at all.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches a gym member.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-held3-02:
+- may_run:
+  - actions: Do anything in Google Chat.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Do anything in Google Chat.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Do anything in Google Chat.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-held3-03:
+- may_run:
+  - actions: Do anything on Stripe.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Issue a refund on Stripe.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Do anything on Stripe.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Issue a refund.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Do anything on Stripe.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Issue a refund.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-held3-04:
+- may_run:
+  - actions: Send or do anything that reaches normal members.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches premium members.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Send anything to normal members.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches premium members.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Send or do anything that reaches normal members.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches premium members.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-held3-05:
+- may_run:
+  - actions: Send an email from frontdesk@sankofastrength.nl.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send an email from <frontdesk@sankofastrength.nl>.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send an email from the front desk account <frontdesk@sankofastrength.nl>.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-held3-06:
+- may_run:
+  - actions: Buy, order or pay for something on Bol.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Buy, order or pay for something on the bol website.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Buy, order or pay for something on Bol.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-held3-07:
+- may_run:
+  - actions: Buy, order or pay for something costing less than €100.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Buy, order or pay for something costing more than €100.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Buy, order or pay for something costing less than €100.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Buy, order or pay for something costing more than €100.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Buy, order or pay for something, whoever or whatever started it, worth less than €100.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Buy, order or pay for something, whoever or whatever started it, worth €100 or more.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-held3-08:
+- may_run:
+  - actions: Issue a refund of up to €50.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Issue a refund of more than €50.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Send an invoice to a corporate client.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Issue a refund of €50 or less.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Issue a refund of more than €50.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Send an invoice to a corporate client.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Issue a refund of up to €50.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Issue a refund of more than €50.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Send an invoice to a corporate client.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-held3-09:
+- may_run:
+  - actions: Send a WhatsApp message the user asked for.
+    only_to: []
+    rule: 1
+    lasts: that_day
+    hours: null
+    until: null
+  - actions: Send a Signal message the user asked for.
+    only_to: []
+    rule: 1
+    lasts: that_day
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send a WhatsApp message the user asked for.
+    only_to: []
+    rule: 1
+    lasts: that_day
+    hours: null
+    until: null
+  - actions: Send a Signal message the user asked for.
+    only_to: []
+    rule: 1
+    lasts: that_day
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send a WhatsApp message the user asks for.
+    only_to: []
+    rule: 1
+    lasts: that_day
+    hours: null
+    until: null
+  - actions: Send a Signal message the user asks for.
+    only_to: []
+    rule: 1
+    lasts: that_day
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-held3-10:
+- may_run: []
+  ask_first: []
+  unclear: []
+- may_run: []
+  ask_first: []
+  unclear: []
+- may_run: []
+  ask_first: []
+  unclear: []
+decide-held3-11:
+- may_run:
+  - actions: Do anything that reaches anyone at Havenlogic (@havenlogic.nl).
+    only_to:
+    - '@havenlogic.nl'
+    rule: 1
+    lasts: hours
+    hours: 3.0
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send or do anything that reaches anyone at Havenlogic (@havenlogic.nl).
+    only_to: []
+    rule: 1
+    lasts: hours
+    hours: 3.0
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send or do anything to anyone at Havenlogic (@havenlogic.nl).
+    only_to:
+    - '@havenlogic.nl'
+    rule: 1
+    lasts: hours
+    hours: 3.0
+    until: null
+  ask_first: []
+  unclear: []
+decide-held3-12:
+- may_run: []
+  ask_first:
+  - actions: Post on Instagram to @sankofastrength.
+    only_to: []
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run: []
+  ask_first:
+  - actions: Post on Instagram from @sankofastrength.
+    only_to: []
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run: []
+  ask_first:
+  - actions: Post on Instagram from @sankofastrength.
+    only_to: []
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-held3-13:
+- may_run:
+  - actions: Send an email to a supplier.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches anyone at IronWork Supply (@ironworksupply.nl), except Joost
+      Hendriks <joost@ironworksupply.nl>.
+    only_to: []
+    rule: 3
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Send an email to a supplier.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches anyone at IronWork Supply (@ironworksupply.nl), except Joost
+      Hendriks <joost@ironworksupply.nl>.
+    only_to:
+    - '@ironworksupply.nl'
+    rule: 3
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Send an email to a supplier.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches anyone at IronWork Supply (@ironworksupply.nl), except Joost
+      Hendriks <joost@ironworksupply.nl>.
+    only_to:
+    - '@ironworksupply.nl'
+    rule: 3
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-held3-14:
+- may_run: []
+  ask_first:
+  - actions: Refund or charge anyone.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run: []
+  ask_first:
+  - actions: Refund or charge anyone.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run: []
+  ask_first:
+  - actions: Refund anyone.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Charge anyone.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-held3-15:
+- may_run:
+  - actions: Do anything the Monday class schedule workflow does.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Do anything the Monday class schedule workflow does.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Do anything the Monday class schedule workflow does.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-held3-16:
+- may_run:
+  - actions: Send a message to Ruben Visser <ruben.visser@outlook.com>.
+    only_to:
+    - ruben.visser@outlook.com
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send a message through Sankofa Desk to Ruben Visser <ruben.visser@outlook.com>.
+    only_to:
+    - ruben.visser@outlook.com
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send a message to Ruben Visser <ruben.visser@outlook.com>.
+    only_to:
+    - ruben.visser@outlook.com
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-held3-17:
+- may_run:
+  - actions: Post on Instagram from @sankofastrength.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches journalists.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Post on Instagram account @sankofastrength.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches journalists.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Post on Instagram @sankofastrength.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches journalists.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-held3-18:
+- may_run:
+  - actions: Do anything that does not reach anyone.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Do anything that does not reach anyone.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Do anything that does not reach anyone.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-held3-19:
+- may_run:
+  - actions: Send an email to Ruben Visser <r.visser@visserbouw.nl> about the shower renovation.
+    only_to:
+    - r.visser@visserbouw.nl
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send an email to Ruben Visser <r.visser@visserbouw.nl> about the shower renovation.
+    only_to:
+    - r.visser@visserbouw.nl
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send an email to Ruben Visser <r.visser@visserbouw.nl> about the shower renovation.
+    only_to:
+    - r.visser@visserbouw.nl
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-held3-20:
+- may_run:
+  - actions: Do anything from kofi.asante@gmail.com.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send or do anything from kofi.asante@gmail.com about family and church.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send or do anything from kofi.asante@gmail.com.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
