@@ -4,6 +4,11 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from langchain_core.messages import HumanMessage
+from langchain_core.runnables import RunnableBinding
+from langchain_core.runnables.configurable import RunnableConfigurableFields
+from langchain_core.runnables.utils import ConfigurableField
+from langchain_core.tools import tool
+from pydantic import SecretStr
 import pytest
 
 from app.agents.core.background import executor_runner as er
@@ -23,11 +28,17 @@ from app.agents.llm.difficulty_router import (
 )
 from app.agents.llm.lane import ModelLane, apply_lane_to_config
 from app.agents.llm.multimodal import image_content_block, text_content_block
+from app.agents.llm.openai_direct import ChatOpenAIDirect
 from app.config.settings import settings
 from app.constants.llm import (
+    COMMS_REASONING_EFFORT,
+    DEFAULT_LLM_TEMPERATURE,
     DEFAULT_MODEL_NAME,
     LANE_FIELD_ID,
+    MODEL_FIELD_ID,
     OPENAI_AGENT_MODEL_NAME,
+    OPENAI_MAX_OUTPUT_TOKENS,
+    REASONING_FIELD_ID,
     SIM_STUB_MODEL_NAME,
     LLMProviderName,
     OpenRouterEffort,
@@ -109,10 +120,187 @@ def test_everyday_assistant_prompts_stay_on_default_cheap_lane(prompt: str) -> N
     base = _cheap_openai_lane("low")
     decision = route_executor_difficulty(base_lane=base, user_request=prompt, plan_type="pro")
 
+    assert decision.tier in (DifficultyTier.TRIVIAL, DifficultyTier.LOW)
+    assert decision.lane.provider is LLMProviderName.OPENAI
+    assert decision.lane.model == OPENAI_AGENT_MODEL_NAME
+    assert decision.escalated is False
+
+
+TRIVIAL_EVERYDAY_PROMPTS: tuple[str, ...] = (
+    "add buy milk to my todos",
+    "Add a todo: buy milk",
+    "Add a todo to buy groceries",
+    "mark buy milk done",
+    "mark 'buy milk' as complete",
+    "list my todos",
+    "Show my overdue tasks",
+    "Is there anything on my todo list right now?",
+    "Remind me to call Mom at 6pm",
+    "Remind me in 5 minutes to stretch",
+    "Set a reminder for Saturday at 09:30 to drive to the coast",
+    "What's on my calendar today?",
+    "What's on my calendar tomorrow?",
+    "What meetings do I have tomorrow?",
+    "Check what events I have on my calendar tomorrow",
+    "What's the weather in Tokyo right now?",
+    "What's the weather in San Francisco tomorrow?",
+    "Check my latest emails",
+    "Check my unread emails from Priya",
+    "How many unread emails do I have?",
+)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("prompt", TRIVIAL_EVERYDAY_PROMPTS)
+def test_trivial_everyday_prompts_drop_reasoning_on_direct_openai_low_lane(prompt: str) -> None:
+    base = _cheap_openai_lane("low")
+    decision = route_executor_difficulty(base_lane=base, user_request=prompt, plan_type="pro")
+
+    assert decision.tier is DifficultyTier.TRIVIAL
+    assert decision.lane.provider is LLMProviderName.OPENAI
+    assert decision.lane.model == OPENAI_AGENT_MODEL_NAME
+    assert decision.lane.reasoning is None
+    assert decision.escalated is False
+    assert decision.reasons == ("trivial_everyday",)
+
+
+NON_TRIVIAL_LOW_PROMPTS: tuple[str, ...] = (
+    "Add a todo.",
+    "Remind me to call the plumber.",
+    "remind me about the standup in 15",
+    "set a reminder for 03/04 at 9am to renew the passport",
+    "What's the weather like?",
+    "Add a todo: buy milk, then list all my todos",
+    "Add a todo: buy milk and remind me at 6pm",
+    "Remind me every weekday at 8:30am to take my meds",
+    "Add a todo: file the quarterly taxes — tag it finance and urgent",
+    "Add a todo: submit the visa application, due on the 3rd at 09:00",
+    "Add a todo: confirm the catering with Ffion Llewellyn-Hughes for the 12th",
+    "Start a tracked todo: prepare the investor deck",
+    "Add a todo: email the signed NDA to r.okonkwo+legal@brightpath.co.uk",
+    "What's the weather in Oslo? If it's below 5 degrees, add a todo to pack a coat",
+    "What's the current temperature in Mumbai, in both Celsius and Fahrenheit?",
+    "Do I have any clashes tomorrow?",
+    "Give me a summary of my whole inbox",
+)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("prompt", NON_TRIVIAL_LOW_PROMPTS)
+def test_ambiguous_multi_step_or_complex_prompts_never_hit_trivial(prompt: str) -> None:
+    base = _cheap_openai_lane("low")
+    decision = route_executor_difficulty(base_lane=base, user_request=prompt, plan_type="pro")
+
     assert decision.tier is DifficultyTier.LOW
     assert decision.lane == base
     assert decision.escalated is False
-    assert decision.reasons == ("default_everyday",)
+
+
+@pytest.mark.unit
+def test_trivial_tier_respects_medium_base_lane_non_openai_attachments_and_override() -> None:
+    prompt = "Add a todo: buy milk"
+
+    # Background/workflow base lanes (effort="medium") must never be downgraded to TRIVIAL.
+    medium_base = _cheap_openai_lane("medium")
+    dec_med = route_executor_difficulty(base_lane=medium_base, user_request=prompt, plan_type="pro")
+    assert dec_med.tier is DifficultyTier.LOW
+    assert dec_med.lane == medium_base
+
+    # Non-OpenAI providers must never drop reasoning to None via TRIVIAL.
+    or_base = ModelLane(
+        provider=LLMProviderName.OPENROUTER,
+        model=DEFAULT_MODEL_NAME,
+        reasoning={"effort": "low"},
+        provider_pin=None,
+    )
+    dec_or = route_executor_difficulty(base_lane=or_base, user_request=prompt, plan_type="pro")
+    assert dec_or.tier is DifficultyTier.LOW
+    assert dec_or.lane == or_base
+
+    # Any attachment disqualifies TRIVIAL even for an unrecognized file extension.
+    low_base = _cheap_openai_lane("low")
+    dec_att = route_executor_difficulty(
+        base_lane=low_base,
+        user_request=prompt,
+        attachments=("notes.bin",),
+        plan_type="pro",
+    )
+    assert dec_att.tier is DifficultyTier.LOW
+    assert dec_att.lane == low_base
+
+    # Explicit overrides always win.
+    dec_ovr = route_executor_difficulty(
+        base_lane=low_base,
+        user_request=prompt,
+        plan_type="pro",
+        explicit_override=True,
+    )
+    assert dec_ovr.tier is DifficultyTier.LOW
+    assert dec_ovr.lane == low_base
+    assert dec_ovr.reasons == ("explicit_override",)
+
+
+@pytest.mark.unit
+def test_trivial_routing_rebinds_config_and_sends_effort_none_with_tools_on_openai_direct() -> None:
+    log.reset()
+    base = _cheap_openai_lane("low")
+    config = _make_config(base)
+
+    with patch.object(settings, "DEV_DEFAULT_MODEL", None):
+        decision = apply_executor_difficulty_routing(
+            config,
+            task="Add buy milk to my todos",
+            source_configurable={"user_request": "Add buy milk to my todos"},
+            resumes=False,
+        )
+
+    assert decision is not None
+    assert decision.tier is DifficultyTier.TRIVIAL
+    assert decision.escalated is False
+    assert "reasoning" not in config["configurable"]
+    stored_lane = ModelLane.from_configurable(config["configurable"][LANE_FIELD_ID])
+    assert stored_lane is not None
+    assert stored_lane.reasoning is None
+    assert log.get().get("difficulty_routing") == {
+        "difficulty_tier": "trivial",
+        "routed_lane": f"openai:{OPENAI_AGENT_MODEL_NAME}",
+        "routed_effort": "none",
+        "routed_reasons": ["trivial_everyday"],
+        "escalated": False,
+    }
+
+    @tool
+    def create_todo(title: str) -> str:
+        """Create a single todo item."""
+        return title
+
+    base_llm = ChatOpenAIDirect(
+        model=OPENAI_AGENT_MODEL_NAME,
+        reasoning_effort=COMMS_REASONING_EFFORT,
+        temperature=DEFAULT_LLM_TEMPERATURE,
+        streaming=True,
+        stream_usage=True,
+        max_completion_tokens=OPENAI_MAX_OUTPUT_TOKENS,
+        max_retries=0,
+        api_key=SecretStr("sk-test"),
+    ).configurable_fields(
+        model_name=ConfigurableField(id=MODEL_FIELD_ID),
+        reasoning=ConfigurableField(id=REASONING_FIELD_ID),
+    )
+    assert isinstance(base_llm, RunnableConfigurableFields)
+    inner, _ = base_llm._prepare({"configurable": config["configurable"]})
+    assert isinstance(inner, ChatOpenAIDirect)
+    bound = inner.bind_tools([create_todo])
+    assert isinstance(bound, RunnableBinding)
+    payload = inner._get_request_payload(
+        [HumanMessage(content="Add buy milk to my todos")],
+        **bound.kwargs,
+    )
+    assert payload["model"] == OPENAI_AGENT_MODEL_NAME
+    assert payload["reasoning"] == {"effort": "none"}
+    tools_payload = payload["tools"]
+    assert isinstance(tools_payload, list)
+    assert len(tools_payload) == 1
 
 
 @pytest.mark.unit
@@ -237,6 +425,42 @@ def test_single_structured_file_attachment_uses_medium_effort_cheap_lane(filenam
         (
             "Here's a fun riddle about three doors and ping-pong balls",
             "multi_step_research",
+        ),
+        (
+            "As of the 2020 census, what was the population difference between the largest and smallest counties? Report the integer difference.",
+            "analytical_computation",
+        ),
+        (
+            "Return the semicolon-separated numbers in the order of the alphabetized chemicals.",
+            "structured_verification",
+        ),
+        (
+            "Give the setting exactly as it appears in the first scene heading of the official script.",
+            "structured_verification",
+        ),
+        (
+            "Where were the specimens described in the 2010 paper deposited? Just give me the city name without abbreviations.",
+            "structured_verification",
+        ),
+        (
+            "How many images are there in the latest 2022 English Wikipedia article?",
+            "multi_step_research",
+        ),
+        (
+            "In the YouTube 360 VR video from March 2018, what number was mentioned first?",
+            "multi_step_research",
+        ),
+        (
+            "What is the last word before the second chorus of the fifth single from the sixth studio album?",
+            "multi_step_research",
+        ),
+        (
+            "If articles relied on statistical significance with a p-value of 0.04, round the value up to the next integer.",
+            "analytical_computation",
+        ),
+        (
+            "This secret message is encrypted in the Caesar cipher. What does it say?",
+            "analytical_computation",
         ),
     ],
 )

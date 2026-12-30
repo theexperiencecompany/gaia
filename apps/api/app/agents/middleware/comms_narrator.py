@@ -3,8 +3,9 @@
 Comms Turn 1 stays on the primary Comms model with its full tool set. When Comms wakes
 purely to narrate a verified finished-work report with no open user messages, pending
 approvals, errors, file attachments, or tool calls needed:
-1. Tier A returns a casing-matched zero-LLM confirmation for an unambiguous plain
-   single create_todo write with zero extra fields.
+1. Tier A returns a casing-matched zero-LLM confirmation for unambiguous single-action
+   writes (plain todo create/complete/delete, reminder cancel, primary calendar event
+   create/delete) with zero nuance, clashes, warnings, or custom style rules.
 2. Tier B invokes direct OpenAI gpt-6-luna (reasoning off, zero tools) with a static,
    cross-user-cacheable system prompt (>= 1,050 tokens, 12h explicit breakpoint) plus
    compact user style, channel, recent ask, and finished-work context.
@@ -16,6 +17,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date, datetime, timedelta
 import json
 import re
 from typing import Final, Literal, cast, override
@@ -63,6 +65,7 @@ from app.models.agent_models import (
     current_run_config,
 )
 from app.services.conversation.comms_input import SYSTEM_EVENT_NOTE_MARKER
+from app.utils.timezone import Timezone
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
 from shared.py.wide_events import log
 
@@ -109,12 +112,69 @@ _OPENUI_REQUEST_RE: Final[re.Pattern[str]] = re.compile(
     re.IGNORECASE,
 )
 
-#: Disqualifies Tier A when the user's ask likely carries extra qualifiers, dates, or multi-part work.
-_FAST_PATH_COMPLEX_ASK_RE: Final[re.Pattern[str]] = re.compile(
-    r"\b(?:and|also|then|plus|with|due|by|tomorrow|today|monday|tuesday|wednesday|thursday|"
-    r"friday|saturday|sunday|priority|urgent|high|low|medium|subtask|checklist|label|tag|"
-    r"project|folder|board|description|note|remind|reminder|every|daily|weekly|monthly|"
-    r"delete|remove|update|edit|complete|check|list|show|search|email|calendar)\b",
+#: Global Tier-A ask guard: disqualifies multi-step, recurring, or extra-nuance asks.
+_FAST_PATH_GLOBAL_DISQUALIFY_RE: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:and|also|then|plus|instead|except|unless|both|all|every|each|multiple|several|"
+    r"recurring|repeat|daily|weekly|monthly|yearly|subtask|checklist|label|tag|project|"
+    r"folder|board|description|note|notes|priority|urgent|high|low|medium|list|show|"
+    r"search|find|email|mail|inbox|slack|draft|send|invite|attendee|attendees|guest|"
+    r"guests|zoom|meet|location|room|rename|reschedule|move|edit|change|modify|snooze|"
+    r"pause|resume|notify|with)\b",
+    re.IGNORECASE,
+)
+
+#: Per-tool Tier-A ask guards and required intents (fail closed to Tier B on any ambiguity).
+_CREATE_TODO_ASK_DISQUALIFY_RE: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:due|by|tomorrow|today|monday|tuesday|wednesday|thursday|friday|saturday|"
+    r"sunday|remind|reminder|delete|remove|update|complete|check|calendar|event|meeting)\b",
+    re.IGNORECASE,
+)
+_COMPLETE_TODO_ASK_INTENT_RE: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:complete|completed|done|finish|finished|check\s+off|tick\s+off)\b",
+    re.IGNORECASE,
+)
+_COMPLETE_TODO_ASK_DISQUALIFY_RE: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:uncheck|incomplete|reopen|undo|not\s+done|due|tomorrow|today|delete|remove|"
+    r"cancel|remind|reminder|calendar|event|meeting)\b",
+    re.IGNORECASE,
+)
+_DELETE_TODO_ASK_INTENT_RE: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:delete|remove|clear|drop)\b",
+    re.IGNORECASE,
+)
+_DELETE_TODO_ASK_DISQUALIFY_RE: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:complete|done|remind|reminder|calendar|event|meeting|due)\b",
+    re.IGNORECASE,
+)
+_DELETE_REMINDER_ASK_INTENT_RE: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:cancel|delete|remove|clear|stop)\b",
+    re.IGNORECASE,
+)
+_DELETE_REMINDER_ASK_DISQUALIFY_RE: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:todo|todos|task|tasks|calendar|event|meeting)\b",
+    re.IGNORECASE,
+)
+_CREATE_CALENDAR_ASK_DISQUALIFY_RE: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:delete|remove|cancel|remind|reminder|todo|todos|task|tasks|clash|conflict|"
+    r"free|busy|available|timezone|utc|gmt|est|edt|pst|pdt|cst|cdt|mst|mdt|ist|cet)\b",
+    re.IGNORECASE,
+)
+_DELETE_CALENDAR_ASK_INTENT_RE: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:cancel|delete|remove|clear)\b",
+    re.IGNORECASE,
+)
+_DELETE_CALENDAR_ASK_DISQUALIFY_RE: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:todo|todos|task|tasks|remind|reminder)\b",
+    re.IGNORECASE,
+)
+
+#: Disqualifies Tier A when the worker summary carries clashes, defaults, invites, or warnings.
+_SUMMARY_NUANCE_RE: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:clash(?:es|ing)?|conflict(?:s|ing)?|overlap(?:s|ping)?|warn(?:s|ing|ings)?|"
+    r"caveat(?:s)?|attendee(?:s)?|invite(?:s|d)?|guest(?:s)?|note:|meet\.google|zoom\.us|"
+    r"teams\.microsoft|location:|default(?:ed|s)?|assum(?:ed|ing|es)|instead|failed|"
+    r"could\s+not|couldn't|unable|partial|already\s+exists|duplicate|not\s+found|"
+    r"recurring|notified|sent\s+updates)\b",
     re.IGNORECASE,
 )
 
@@ -515,32 +575,250 @@ def _extract_single_returned_action(report_text: str) -> tuple[str, str] | None:
     return tool_name.strip(), payload.strip()
 
 
-def _is_plain_created_todo(payload: str) -> str | None:
-    """Return the todo title when payload is a clean single create_todo result with zero extra fields."""
+@dataclass(frozen=True)
+class _FastConfirmContext:
+    """Validated single-action context handed to a per-tool Tier-A formatter."""
+
+    ask: str
+    lowercase: bool
+    payload: str
+    user_timezone: str | None
+
+
+def _extract_report_summary(report_text: str) -> str:
+    """Return the worker summary text before the returned-actions block."""
+    body = report_text.removeprefix(_WORK_DONE_PREFIX)
+    idx = body.find(_BESIDE_RETURNED_HEADER)
+    return (body[:idx] if idx >= 0 else body).strip()
+
+
+def _parse_json_dict(payload: str) -> Mapping[str, object] | None:
+    """Parse payload as a JSON object, returning None on malformed or non-dict JSON."""
     try:
         parsed: object = json.loads(payload)
     except (json.JSONDecodeError, TypeError):
         return None
-    todo: object = (
-        parsed.get("todo") if isinstance(parsed, dict) and not parsed.get("error") else None
-    )
-    raw_title: object = todo.get("title") if isinstance(todo, dict) else None
-    title = raw_title.strip() if isinstance(raw_title, str) else ""
-    if (
-        not isinstance(todo, dict)
-        or not title
-        or len(title) > _FAST_PATH_MAX_TITLE_CHARS
-        or "\n" in title
-    ):
+    return cast("dict[str, object]", parsed) if isinstance(parsed, dict) else None
+
+
+def _unwrap_composio_data(parsed: Mapping[str, object]) -> Mapping[str, object] | None:
+    """Unwrap a verified Composio {successful, data, error} envelope or return a plain dict."""
+    if "successful" in parsed:
+        if parsed.get("successful") is not True or parsed.get("error"):
+            return None
+        data = parsed.get("data")
+        return cast("dict[str, object]", data) if isinstance(data, dict) else None
+    return None if parsed.get("error") else parsed
+
+
+def _clean_title(raw: object) -> str | None:
+    """Return a clean single-line title within the Tier-A length cap, or None."""
+    title = raw.strip() if isinstance(raw, str) else ""
+    if not title or len(title) > _FAST_PATH_MAX_TITLE_CHARS or "\n" in title:
         return None
-    # Reject if ANY optional nuance exists (due date, subtasks, labels, description, priority, tracked).
+    return title
+
+
+def _format_12h(moment: datetime, *, lowercase: bool) -> str:
+    """Format a datetime clock time as 12-hour text (e.g. 9:00 AM or 9:00 am)."""
+    hour = moment.hour % 12 or 12
+    meridiem = (
+        ("am" if moment.hour < 12 else "pm") if lowercase else ("AM" if moment.hour < 12 else "PM")
+    )
+    return f"{hour}:{moment.minute:02d} {meridiem}"
+
+
+def _format_calendar_timed(
+    raw_start: str, raw_end: str, user_timezone: str | None, *, lowercase: bool
+) -> str | None:
+    """Format a same-day timed calendar slot in the user's timezone, or fail closed."""
+    try:
+        start_dt = datetime.fromisoformat(raw_start)
+        end_dt = datetime.fromisoformat(raw_end)
+    except ValueError:
+        return None
+    if start_dt.tzinfo is None or end_dt.tzinfo is None:
+        return None
+    if user_timezone:
+        parsed_tz = Timezone.try_parse(user_timezone)
+        if parsed_tz is None:
+            return None
+        start_dt = start_dt.astimezone(parsed_tz.tzinfo)
+        end_dt = end_dt.astimezone(parsed_tz.tzinfo)
+    elif start_dt.utcoffset() != end_dt.utcoffset() or start_dt.utcoffset() == timedelta(0):
+        return None
+    if end_dt <= start_dt or start_dt.date() != end_dt.date():
+        return None
+    day = f"{start_dt:%a, %b} {start_dt.day}"
+    day_text = day.lower() if lowercase else day
+    return (
+        f"{day_text}, {_format_12h(start_dt, lowercase=lowercase)}"
+        f" to {_format_12h(end_dt, lowercase=lowercase)}"
+    )
+
+
+def _format_calendar_all_day(raw_start: str, raw_end: str, *, lowercase: bool) -> str | None:
+    """Format a single-day all-day calendar date (exclusive Google end date), or fail closed."""
+    try:
+        start_d = date.fromisoformat(raw_start)
+        end_d = date.fromisoformat(raw_end)
+    except ValueError:
+        return None
+    if end_d != start_d + timedelta(days=1):
+        return None
+    day = f"{start_d:%a, %b} {start_d.day}"
+    return f"{day.lower() if lowercase else day} (all day)"
+
+
+def _format_calendar_when(
+    start: object, end: object, user_timezone: str | None, *, lowercase: bool
+) -> str | None:
+    """Format GoogleCalendarEventDateTime start/end bounds into concise human text."""
+    if not isinstance(start, dict) or not isinstance(end, dict):
+        return None
+    start_dt, end_dt = start.get("dateTime"), end.get("dateTime")
+    start_date, end_date = start.get("date"), end.get("date")
+    if isinstance(start_dt, str) and isinstance(end_dt, str) and not start_date and not end_date:
+        return _format_calendar_timed(start_dt, end_dt, user_timezone, lowercase=lowercase)
+    if isinstance(start_date, str) and isinstance(end_date, str) and not start_dt and not end_dt:
+        return _format_calendar_all_day(start_date, end_date, lowercase=lowercase)
+    return None
+
+
+def _format_create_todo(ctx: _FastConfirmContext) -> str | None:
+    """Format a plain single create_todo result with zero optional fields."""
+    if _CREATE_TODO_ASK_DISQUALIFY_RE.search(ctx.ask):
+        return None
+    parsed = _parse_json_dict(ctx.payload)
+    todo = parsed.get("todo") if parsed and not parsed.get("error") else None
+    title = _clean_title(todo.get("title")) if isinstance(todo, dict) else None
+    if not isinstance(todo, dict) or title is None:
+        return None
     has_extras = any(
         todo.get(field)
         for field in ("due_date", "subtasks", "labels", "description", "completed", "is_tracked")
     )
     if has_extras or todo.get("priority") not in (None, "", "none"):
         return None
-    return title
+    lead = "added" if ctx.lowercase else "Added"
+    return f'{lead} "{title}" to your todos.'
+
+
+def _format_complete_todo(ctx: _FastConfirmContext) -> str | None:
+    """Format a single update_todo result that only marks one plain todo completed."""
+    if not _COMPLETE_TODO_ASK_INTENT_RE.search(ctx.ask) or _COMPLETE_TODO_ASK_DISQUALIFY_RE.search(
+        ctx.ask
+    ):
+        return None
+    parsed = _parse_json_dict(ctx.payload)
+    todo = parsed.get("todo") if parsed and not parsed.get("error") else None
+    title = _clean_title(todo.get("title")) if isinstance(todo, dict) else None
+    if (
+        not isinstance(todo, dict)
+        or title is None
+        or todo.get("completed") is not True
+        or todo.get("is_tracked")
+        or todo.get("subtasks")
+    ):
+        return None
+    lead = "marked" if ctx.lowercase else "Marked"
+    return f'{lead} "{title}" done.'
+
+
+def _format_delete_todo(ctx: _FastConfirmContext) -> str | None:
+    """Format a single verified delete_todo result."""
+    if not _DELETE_TODO_ASK_INTENT_RE.search(ctx.ask) or _DELETE_TODO_ASK_DISQUALIFY_RE.search(
+        ctx.ask
+    ):
+        return None
+    parsed = _parse_json_dict(ctx.payload)
+    if not parsed or parsed.get("success") is not True or parsed.get("error"):
+        return None
+    return "deleted that todo." if ctx.lowercase else "Deleted that todo."
+
+
+def _format_delete_reminder(ctx: _FastConfirmContext) -> str | None:
+    """Format a single verified delete_reminder_tool cancellation."""
+    if not _DELETE_REMINDER_ASK_INTENT_RE.search(
+        ctx.ask
+    ) or _DELETE_REMINDER_ASK_DISQUALIFY_RE.search(ctx.ask):
+        return None
+    parsed = _parse_json_dict(ctx.payload)
+    if not parsed or parsed.get("status") != "cancelled" or parsed.get("error"):
+        return None
+    return "canceled that reminder." if ctx.lowercase else "Canceled that reminder."
+
+
+def _format_create_calendar_event(ctx: _FastConfirmContext) -> str | None:
+    """Format a single primary-calendar GOOGLECALENDAR_CUSTOM_CREATE_EVENT result."""
+    if _CREATE_CALENDAR_ASK_DISQUALIFY_RE.search(ctx.ask):
+        return None
+    parsed = _parse_json_dict(ctx.payload)
+    data = _unwrap_composio_data(parsed) if parsed else None
+    events = data.get("created_events") if data else None
+    if (
+        not data
+        or data.get("created") is not True
+        or data.get("errors")
+        or not isinstance(events, list)
+        or len(events) != 1
+        or not isinstance(events[0], dict)
+    ):
+        return None
+    event = events[0]
+    if event.get("calendar_id") not in (None, "", "primary"):
+        return None
+    summary = _clean_title(event.get("summary"))
+    when = _format_calendar_when(
+        event.get("start"), event.get("end"), ctx.user_timezone, lowercase=ctx.lowercase
+    )
+    if summary is None or when is None:
+        return None
+    lead = "added" if ctx.lowercase else "Added"
+    return f'{lead} "{summary}" to your calendar for {when}.'
+
+
+def _format_delete_calendar_event(ctx: _FastConfirmContext) -> str | None:
+    """Format a single primary-calendar GOOGLECALENDAR_CUSTOM_DELETE_EVENT result."""
+    if not _DELETE_CALENDAR_ASK_INTENT_RE.search(
+        ctx.ask
+    ) or _DELETE_CALENDAR_ASK_DISQUALIFY_RE.search(ctx.ask):
+        return None
+    parsed = _parse_json_dict(ctx.payload)
+    data = _unwrap_composio_data(parsed) if parsed else None
+    deleted = data.get("deleted") if data else None
+    if (
+        not data
+        or data.get("errors")
+        or data.get("not_found")
+        or not isinstance(deleted, list)
+        or len(deleted) != 1
+        or not isinstance(deleted[0], dict)
+    ):
+        return None
+    ref = deleted[0]
+    event_id = ref.get("event_id")
+    if not isinstance(event_id, str) or not event_id.strip():
+        return None
+    if ref.get("calendar_id") not in (None, "", "primary"):
+        return None
+    return (
+        "removed that event from your calendar."
+        if ctx.lowercase
+        else "Removed that event from your calendar."
+    )
+
+
+_FastFormatter = Callable[[_FastConfirmContext], str | None]
+
+_FAST_CONFIRM_FORMATTERS: Final[dict[str, _FastFormatter]] = {
+    "create_todo": _format_create_todo,
+    "update_todo": _format_complete_todo,
+    "delete_todo": _format_delete_todo,
+    "delete_reminder_tool": _format_delete_reminder,
+    "GOOGLECALENDAR_CUSTOM_CREATE_EVENT": _format_create_calendar_event,
+    "GOOGLECALENDAR_CUSTOM_DELETE_EVENT": _format_delete_calendar_event,
+}
 
 
 def _has_custom_style(messages: Sequence[AnyMessage], configurable: AgentConfigurable) -> bool:
@@ -568,18 +846,18 @@ def _simple_fast_path_ask(
         or "\n" in ask
         or "?" in ask
         or not ask.isascii()
-        or _FAST_PATH_COMPLEX_ASK_RE.search(ask)
+        or _FAST_PATH_GLOBAL_DISQUALIFY_RE.search(ask)
     ):
         return None
     return ask
 
 
-def try_fast_confirmation(
+def _match_fast_confirmation(
     messages: Sequence[AnyMessage],
     configurable: AgentConfigurable,
     eligibility: NarratorEligibility,
-) -> str | None:
-    """Tier A: return a zero-LLM confirmation only for an unambiguous single plain create_todo."""
+) -> tuple[str, str] | None:
+    """Return (tool_name, confirmation_text) for an unambiguous single Tier-A write, else None."""
     source = ConversationSource.coerce(configurable.get("conversation_source"))
     if (
         not eligibility.eligible
@@ -591,19 +869,37 @@ def try_fast_confirmation(
 
     ask = _simple_fast_path_ask(messages, eligibility)
     work_text = extract_text_content(eligibility.work_messages[0].content)
-    action = (
-        _extract_single_returned_action(work_text)
-        if ask and _OUTCOME_DONE_VERIFIED in work_text
-        else None
-    )
-    title = _is_plain_created_todo(action[1]) if action and action[0] == "create_todo" else None
-    if not ask or title is None:
+    if (
+        not ask
+        or _OUTCOME_DONE_VERIFIED not in work_text
+        or _SUMMARY_NUANCE_RE.search(_extract_report_summary(work_text))
+    ):
+        return None
+    action = _extract_single_returned_action(work_text)
+    formatter = _FAST_CONFIRM_FORMATTERS.get(action[0]) if action else None
+    if action is None or formatter is None:
         return None
 
     first_alpha = next((ch for ch in ask if ch.isalpha()), "")
-    if first_alpha and first_alpha.islower():
-        return f'added "{title}" to your todos.'
-    return f'Added "{title}" to your todos.'
+    raw_tz = configurable.get("user_timezone")
+    ctx = _FastConfirmContext(
+        ask=ask,
+        lowercase=bool(first_alpha and first_alpha.islower()),
+        payload=action[1],
+        user_timezone=raw_tz.strip() if isinstance(raw_tz, str) and raw_tz.strip() else None,
+    )
+    reply = formatter(ctx)
+    return (action[0], reply) if reply is not None else None
+
+
+def try_fast_confirmation(
+    messages: Sequence[AnyMessage],
+    configurable: AgentConfigurable,
+    eligibility: NarratorEligibility,
+) -> str | None:
+    """Tier A: return a zero-LLM confirmation for an unambiguous single verified write."""
+    matched = _match_fast_confirmation(messages, configurable, eligibility)
+    return matched[1] if matched is not None else None
 
 
 def _narrator_lane() -> ModelLane:
@@ -655,9 +951,10 @@ class CommsNarratorMiddleware(AgentMiddleware):
         if not eligibility.eligible:
             return await handler(request)
 
-        fast_reply = try_fast_confirmation(request.messages, configurable, eligibility)
-        if fast_reply is not None:
-            log.set_ns("comms_narrator", mode="fast_path", tool="create_todo")
+        matched_fast = _match_fast_confirmation(request.messages, configurable, eligibility)
+        if matched_fast is not None:
+            fast_tool, fast_reply = matched_fast
+            log.set_ns("comms_narrator", mode="fast_path", tool=fast_tool)
             log.info(
                 f"{LogTag.AGENT} Comms Turn-2 deterministic fast confirmation",
                 agent_name=COMMS_AGENT_NAME,
@@ -667,7 +964,10 @@ class CommsNarratorMiddleware(AgentMiddleware):
                     AIMessage(
                         content=fast_reply,
                         id=f"narrator-fast-{uuid4().hex}",
-                        response_metadata={"comms_narrator": "fast_path"},
+                        response_metadata={
+                            "comms_narrator": "fast_path",
+                            "comms_narrator_tool": fast_tool,
+                        },
                     )
                 ]
             )

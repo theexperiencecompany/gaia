@@ -800,3 +800,453 @@ async def test_build_comms_graph_registers_narrator_innermost() -> None:
         idx for idx, mw in enumerate(stack) if isinstance(mw, CommsNarratorMiddleware)
     )
     assert narrator_idx > empty_idx
+
+
+# ---------------------------------------------------------------------------
+# 5. Wave 1C: Expanded Tier-A Zero-LLM Instant Confirmations
+# ---------------------------------------------------------------------------
+
+
+def _single_tool_report(
+    tool_name: str,
+    payload: object,
+    *,
+    summary: str = "Done.",
+    extra_lines: list[str] | None = None,
+) -> str:
+    serialized = payload if isinstance(payload, str) else json.dumps(payload)
+    lines = [*(extra_lines or []), f"- {tool_name}: {serialized}"]
+    returned = FINISH_BESIDE_RETURNED.format(results="\n".join(lines))
+    return f"{summary}{returned}{outcome_delivery_note(OutcomeState.DONE, None)}"
+
+
+def _calendar_create_payload(
+    *,
+    event_overrides: dict[str, Any] | None = None,
+    data_overrides: dict[str, Any] | None = None,
+    wrap_composio: bool = False,
+    envelope_overrides: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    event: dict[str, Any] = {
+        "index": 0,
+        "summary": "Dentist",
+        "event_id": "evt-1",
+        "calendar_id": "primary",
+        "link": "https://calendar.google.com/e/evt-1",
+        "start": {"dateTime": "2026-08-10T09:00:00-04:00"},
+        "end": {"dateTime": "2026-08-10T10:30:00-04:00"},
+        **(event_overrides or {}),
+    }
+    data: dict[str, Any] = {
+        "created": True,
+        "created_events": [event],
+        "errors": [],
+        **(data_overrides or {}),
+    }
+    if wrap_composio:
+        return {"successful": True, "data": data, "error": None, **(envelope_overrides or {})}
+    return data
+
+
+@pytest.mark.unit
+def test_fast_confirmation_update_todo_completed_and_casing() -> None:
+    payload = {
+        "todo": {
+            "id": "todo-1",
+            "title": "buy milk",
+            "completed": True,
+            "is_tracked": False,
+            "subtasks": [],
+        },
+        "error": None,
+    }
+    report = _single_tool_report("update_todo", payload, summary='Completed todo "buy milk".')
+    cfg = _turn2_configurable()
+
+    msgs_upper = _turn2_messages(user_ask="Mark buy milk done", report=report)
+    assert (
+        try_fast_confirmation(msgs_upper, cfg, narrator_eligibility(msgs_upper, cfg))
+        == 'Marked "buy milk" done.'
+    )
+
+    msgs_lower = _turn2_messages(user_ask="check off buy milk", report=report)
+    assert (
+        try_fast_confirmation(msgs_lower, cfg, narrator_eligibility(msgs_lower, cfg))
+        == 'marked "buy milk" done.'
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("ask", "todo_overrides", "summary"),
+    [
+        # Not completed -> must go to Tier B.
+        ("Mark buy milk done", {"completed": False}, 'Updated todo "buy milk".'),
+        # Tracked todo or subtasks -> must go to Tier B.
+        ("Mark buy milk done", {"is_tracked": True}, 'Completed todo "buy milk".'),
+        (
+            "Mark buy milk done",
+            {"subtasks": [{"title": "oat"}]},
+            'Completed todo "buy milk".',
+        ),
+        # Non-completion or reopen/edit asks -> must go to Tier B.
+        ("Update buy milk", {}, 'Updated todo "buy milk".'),
+        ("Uncheck buy milk", {}, 'Updated todo "buy milk".'),
+        ("Reopen buy milk", {}, 'Updated todo "buy milk".'),
+        # Worker summary warning -> must go to Tier B.
+        (
+            "Mark buy milk done",
+            {},
+            'Completed todo "buy milk". Warning: recurring copy stayed open.',
+        ),
+    ],
+)
+def test_fast_confirmation_update_todo_fails_closed(
+    ask: str, todo_overrides: dict[str, Any], summary: str
+) -> None:
+    todo: dict[str, Any] = {
+        "id": "todo-1",
+        "title": "buy milk",
+        "completed": True,
+        "is_tracked": False,
+        "subtasks": [],
+        **todo_overrides,
+    }
+    report = _single_tool_report("update_todo", {"todo": todo, "error": None}, summary=summary)
+    cfg = _turn2_configurable()
+    msgs = _turn2_messages(user_ask=ask, report=report)
+    assert try_fast_confirmation(msgs, cfg, narrator_eligibility(msgs, cfg)) is None
+
+
+@pytest.mark.unit
+def test_fast_confirmation_delete_todo_and_fail_closed() -> None:
+    cfg = _turn2_configurable()
+    ok_report = _single_tool_report(
+        "delete_todo", {"success": True, "error": None}, summary="Deleted the todo."
+    )
+    msgs_upper = _turn2_messages(user_ask="Delete that todo", report=ok_report)
+    assert (
+        try_fast_confirmation(msgs_upper, cfg, narrator_eligibility(msgs_upper, cfg))
+        == "Deleted that todo."
+    )
+
+    msgs_lower = _turn2_messages(user_ask="remove buy milk from my todos", report=ok_report)
+    assert (
+        try_fast_confirmation(msgs_lower, cfg, narrator_eligibility(msgs_lower, cfg))
+        == "deleted that todo."
+    )
+
+    # Error or success=False fails closed.
+    bad_report = _single_tool_report(
+        "delete_todo", {"success": False, "error": "not found"}, summary="Could not delete."
+    )
+    msgs_bad = _turn2_messages(user_ask="Delete that todo", report=bad_report)
+    assert try_fast_confirmation(msgs_bad, cfg, narrator_eligibility(msgs_bad, cfg)) is None
+
+    # Multiple returned actions (e.g. list_todos + delete_todo) fails closed.
+    multi_report = _single_tool_report(
+        "delete_todo",
+        {"success": True, "error": None},
+        summary="Deleted buy milk.",
+        extra_lines=['- list_todos: {"todos": [], "error": null}'],
+    )
+    msgs_multi = _turn2_messages(user_ask="Delete buy milk", report=multi_report)
+    assert try_fast_confirmation(msgs_multi, cfg, narrator_eligibility(msgs_multi, cfg)) is None
+
+
+@pytest.mark.unit
+def test_fast_confirmation_delete_reminder_and_create_reminder_fails_closed() -> None:
+    cfg = _turn2_configurable()
+    cancel_report = _single_tool_report(
+        "delete_reminder_tool", {"status": "cancelled"}, summary="Cancelled reminder."
+    )
+    msgs_upper = _turn2_messages(user_ask="Cancel my reminder", report=cancel_report)
+    assert (
+        try_fast_confirmation(msgs_upper, cfg, narrator_eligibility(msgs_upper, cfg))
+        == "Canceled that reminder."
+    )
+
+    msgs_lower = _turn2_messages(user_ask="delete that reminder", report=cancel_report)
+    assert (
+        try_fast_confirmation(msgs_lower, cfg, narrator_eligibility(msgs_lower, cfg))
+        == "canceled that reminder."
+    )
+
+    # Failed cancel fails closed.
+    err_report = _single_tool_report(
+        "delete_reminder_tool", {"error": "Failed to cancel reminder"}, summary="Cancel failed."
+    )
+    msgs_err = _turn2_messages(user_ask="Cancel my reminder", report=err_report)
+    assert try_fast_confirmation(msgs_err, cfg, narrator_eligibility(msgs_err, cfg)) is None
+
+    # create_reminder_tool returns bare string with no title/time fields -> MUST fail closed to Tier B.
+    create_rem_report = _single_tool_report(
+        "create_reminder_tool",
+        "Reminder created successfully",
+        summary='Reminder "Call Sam" set for today at 3:00 PM.',
+    )
+    msgs_create = _turn2_messages(user_ask="Remind me to call sam at 3pm", report=create_rem_report)
+    assert try_fast_confirmation(msgs_create, cfg, narrator_eligibility(msgs_create, cfg)) is None
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("wrap_composio", [False, True])
+def test_fast_confirmation_calendar_create_timed_all_day_and_timezone_conversion(
+    wrap_composio: bool,
+) -> None:
+    cfg = _turn2_configurable(user_timezone="America/New_York")
+
+    # Timed event (UTC timestamps converted cleanly to America/New_York EDT = -04:00).
+    timed_payload = _calendar_create_payload(
+        event_overrides={
+            "summary": "Dentist",
+            "start": {"dateTime": "2026-08-10T13:00:00Z"},
+            "end": {"dateTime": "2026-08-10T14:30:00Z"},
+        },
+        wrap_composio=wrap_composio,
+    )
+    timed_report = _single_tool_report(
+        "GOOGLECALENDAR_CUSTOM_CREATE_EVENT", timed_payload, summary='Created "Dentist".'
+    )
+    msgs_upper = _turn2_messages(
+        user_ask="Add Dentist to my calendar Aug 10 9am", report=timed_report
+    )
+    assert (
+        try_fast_confirmation(msgs_upper, cfg, narrator_eligibility(msgs_upper, cfg))
+        == 'Added "Dentist" to your calendar for Mon, Aug 10, 9:00 AM to 10:30 AM.'
+    )
+
+    msgs_lower = _turn2_messages(user_ask="book dentist aug 10 at 9am", report=timed_report)
+    assert (
+        try_fast_confirmation(msgs_lower, cfg, narrator_eligibility(msgs_lower, cfg))
+        == 'added "Dentist" to your calendar for mon, aug 10, 9:00 am to 10:30 am.'
+    )
+
+    # Single-day all-day event (Google exclusive end date = next day).
+    all_day_payload = _calendar_create_payload(
+        event_overrides={
+            "summary": "Offsite",
+            "start": {"date": "2026-08-10"},
+            "end": {"date": "2026-08-11"},
+        },
+        wrap_composio=wrap_composio,
+    )
+    all_day_report = _single_tool_report(
+        "GOOGLECALENDAR_CUSTOM_CREATE_EVENT", all_day_payload, summary='Created "Offsite".'
+    )
+    msgs_all_day = _turn2_messages(user_ask="Schedule Offsite on Aug 10", report=all_day_report)
+    assert (
+        try_fast_confirmation(msgs_all_day, cfg, narrator_eligibility(msgs_all_day, cfg))
+        == 'Added "Offsite" to your calendar for Mon, Aug 10 (all day).'
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("ask", "payload_kwargs", "summary", "cfg_overrides"),
+    [
+        # Clash / warning / attendee / default in worker summary -> Tier B.
+        (
+            "Book Dentist Aug 10 at 9am",
+            {},
+            'Created "Dentist". Note: overlaps with Standup.',
+            {},
+        ),
+        (
+            "Book Dentist Aug 10 at 9am",
+            {},
+            'Created "Dentist" and invited sam@acme.com.',
+            {},
+        ),
+        (
+            "Book Dentist Aug 10 at 9am",
+            {},
+            'Created "Dentist" (defaulted duration to 30 minutes).',
+            {},
+        ),
+        # Ask mentions attendee/with/location/timezone -> Tier B.
+        ("Book lunch with Sam tomorrow", {}, 'Created "Lunch".', {}),
+        ("Book Dentist at 9am EST", {}, 'Created "Dentist".', {}),
+        # Secondary calendar -> Tier B so calendar name isn't dropped.
+        (
+            "Book Dentist Aug 10 at 9am",
+            {"event_overrides": {"calendar_id": "work@group.calendar.google.com"}},
+            'Created "Dentist".',
+            {},
+        ),
+        # Multiple events or errors or unsuccessful Composio envelope -> Tier B.
+        (
+            "Book Dentist Aug 10 at 9am",
+            {"data_overrides": {"errors": [{"index": 1, "summary": "Other", "error": "bad"}]}},
+            'Created "Dentist".',
+            {},
+        ),
+        (
+            "Book Dentist Aug 10 at 9am",
+            {
+                "data_overrides": {
+                    "created_events": [
+                        {
+                            "index": 0,
+                            "summary": "Dentist",
+                            "event_id": "evt-1",
+                            "calendar_id": "primary",
+                            "start": {"dateTime": "2026-08-10T09:00:00-04:00"},
+                            "end": {"dateTime": "2026-08-10T10:30:00-04:00"},
+                        },
+                        {
+                            "index": 1,
+                            "summary": "Gym",
+                            "event_id": "evt-2",
+                            "calendar_id": "primary",
+                            "start": {"dateTime": "2026-08-10T17:00:00-04:00"},
+                            "end": {"dateTime": "2026-08-10T18:00:00-04:00"},
+                        },
+                    ]
+                }
+            },
+            "Created 2 events.",
+            {},
+        ),
+        (
+            "Book Dentist Aug 10 at 9am",
+            {
+                "wrap_composio": True,
+                "envelope_overrides": {"successful": False, "error": "boom"},
+            },
+            "Failed.",
+            {},
+        ),
+        # Multi-day timed or multi-day all-day event -> Tier B.
+        (
+            "Book retreat Aug 10",
+            {
+                "event_overrides": {
+                    "start": {"dateTime": "2026-08-10T22:00:00-04:00"},
+                    "end": {"dateTime": "2026-08-11T01:00:00-04:00"},
+                }
+            },
+            'Created "Retreat".',
+            {},
+        ),
+        (
+            "Book offsite Aug 10",
+            {
+                "event_overrides": {
+                    "start": {"date": "2026-08-10"},
+                    "end": {"date": "2026-08-12"},
+                }
+            },
+            'Created "Offsite".',
+            {},
+        ),
+        # UTC event with no user_timezone configured -> fail closed.
+        (
+            "Book Dentist Aug 10 at 9am",
+            {
+                "event_overrides": {
+                    "start": {"dateTime": "2026-08-10T13:00:00Z"},
+                    "end": {"dateTime": "2026-08-10T14:00:00Z"},
+                }
+            },
+            'Created "Dentist".',
+            {"user_timezone": ""},
+        ),
+    ],
+)
+def test_fast_confirmation_calendar_create_fails_closed(
+    ask: str,
+    payload_kwargs: dict[str, Any],
+    summary: str,
+    cfg_overrides: dict[str, Any],
+) -> None:
+    report = _single_tool_report(
+        "GOOGLECALENDAR_CUSTOM_CREATE_EVENT",
+        _calendar_create_payload(**payload_kwargs),
+        summary=summary,
+    )
+    cfg = _turn2_configurable(**cfg_overrides)
+    msgs = _turn2_messages(user_ask=ask, report=report)
+    assert try_fast_confirmation(msgs, cfg, narrator_eligibility(msgs, cfg)) is None
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("wrap_composio", [False, True])
+def test_fast_confirmation_calendar_delete_and_fail_closed(wrap_composio: bool) -> None:
+    cfg = _turn2_configurable()
+    raw: dict[str, Any] = {
+        "deleted": [{"event_id": "evt-1", "calendar_id": "primary"}],
+        "not_found": [],
+        "errors": [],
+    }
+    payload = {"successful": True, "data": raw, "error": None} if wrap_composio else raw
+    report = _single_tool_report(
+        "GOOGLECALENDAR_CUSTOM_DELETE_EVENT", payload, summary="Deleted event."
+    )
+
+    msgs_upper = _turn2_messages(user_ask="Cancel my Dentist event", report=report)
+    assert (
+        try_fast_confirmation(msgs_upper, cfg, narrator_eligibility(msgs_upper, cfg))
+        == "Removed that event from your calendar."
+    )
+
+    msgs_lower = _turn2_messages(user_ask="delete that calendar event", report=report)
+    assert (
+        try_fast_confirmation(msgs_lower, cfg, narrator_eligibility(msgs_lower, cfg))
+        == "removed that event from your calendar."
+    )
+
+    # Not found / errors / secondary calendar / notified attendees fail closed.
+    for bad_raw, bad_summary in (
+        (
+            {
+                "deleted": [],
+                "not_found": [{"event_id": "e1", "calendar_id": "primary"}],
+                "errors": [],
+            },
+            "Not found.",
+        ),
+        (
+            {
+                "deleted": [{"event_id": "e1", "calendar_id": "work@group.calendar.google.com"}],
+                "not_found": [],
+                "errors": [],
+            },
+            "Deleted from Work calendar.",
+        ),
+        (raw, "Deleted event and notified attendees."),
+    ):
+        bad_report = _single_tool_report(
+            "GOOGLECALENDAR_CUSTOM_DELETE_EVENT", bad_raw, summary=bad_summary
+        )
+        msgs_bad = _turn2_messages(user_ask="Cancel that event", report=bad_report)
+        assert try_fast_confirmation(msgs_bad, cfg, narrator_eligibility(msgs_bad, cfg)) is None
+
+
+@pytest.mark.unit
+async def test_middleware_stamps_exact_tool_name_for_expanded_tier_a() -> None:
+    fake_llm = _RecordingConfigurableModel(responses=[AIMessage(content="should not be called")])
+    mw = CommsNarratorMiddleware(chat_llm=fake_llm)
+    report = _single_tool_report(
+        "GOOGLECALENDAR_CUSTOM_CREATE_EVENT",
+        _calendar_create_payload(wrap_composio=True),
+        summary='Created "Dentist".',
+    )
+    msgs = _turn2_messages(user_ask="Book Dentist Aug 10 at 9am", report=report)
+    run_cfg = _run_cfg(user_timezone="America/New_York")
+    handler = AsyncMock(return_value=ModelResponse(result=[AIMessage(content="full comms")]))
+
+    with patch("app.agents.middleware.comms_narrator.current_run_config", return_value=run_cfg):
+        resp = await mw.awrap_model_call(_model_request(msgs, fake_llm), handler)
+
+    handler.assert_not_called()
+    assert fake_llm.captured_messages == []
+    assert (
+        resp.result[0].content
+        == 'Added "Dentist" to your calendar for Mon, Aug 10, 9:00 AM to 10:30 AM.'
+    )
+    assert resp.result[0].response_metadata.get("comms_narrator") == "fast_path"
+    assert (
+        resp.result[0].response_metadata.get("comms_narrator_tool")
+        == "GOOGLECALENDAR_CUSTOM_CREATE_EVENT"
+    )

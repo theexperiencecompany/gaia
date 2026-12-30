@@ -59,6 +59,7 @@ from app.services.conversation_service import (
     update_conversation_description,
 )
 from app.services.conversation_stop_service import press_stop
+from app.services.integrations.toolkit_warmup import schedule_user_toolkit_warmup
 from shared.py.analytics.context import current_analytics_context
 from shared.py.wide_events import ConversationOperation, log
 
@@ -107,6 +108,7 @@ async def get_conversations_endpoint(
         conversation={"operation": ConversationOperation.LIST, "page": page, "limit": limit},
     )
     response = await get_conversations(user, page=page, limit=limit)
+    schedule_user_toolkit_warmup(user.user_id)
     log.set(
         conversation={
             "operation": ConversationOperation.LIST,
@@ -140,7 +142,9 @@ async def get_conversation_endpoint(
         user={"id": user.user_id},
         conversation={"operation": ConversationOperation.GET, "id": conversation_id},
     )
-    return await get_conversation(conversation_id, user)
+    loaded = await get_conversation(conversation_id, user)
+    schedule_user_toolkit_warmup(user.user_id)
+    return loaded
 
 
 @router.get("/conversations/{conversation_id}/entries")

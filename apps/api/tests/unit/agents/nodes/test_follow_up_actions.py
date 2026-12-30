@@ -5,8 +5,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
+from langchain_core.utils.function_calling import convert_to_openai_tool
 from prometheus_client import REGISTRY
 import pytest
+import tiktoken
 
 from app.agents.context.slots import PRESENCE_NOTE_MARKER, mark
 from app.agents.core.nodes.follow_up_actions_node import (
@@ -15,6 +17,7 @@ from app.agents.core.nodes.follow_up_actions_node import (
     FollowUpActions,
     _delegated_to_executor,
     _pretty_print_messages,
+    _skip_for_reply_shape,
     follow_up_actions_node,
     generate_follow_up_actions,
 )
@@ -23,7 +26,10 @@ from app.constants.llm import ReasoningLevel
 from app.constants.log_tags import LogTag
 from app.models import integration_models
 from app.override.langgraph_bigtool.utils import State
-from app.templates.docstrings.follow_up_actions_tool_docs import SUGGEST_FOLLOW_UP_ACTIONS
+from app.templates.docstrings.follow_up_actions_tool_docs import (
+    FOLLOW_UP_MIN_CACHE_TOKENS,
+    SUGGEST_FOLLOW_UP_ACTIONS,
+)
 from tests.helpers import captured_wide_event, last_await
 
 
@@ -855,3 +861,103 @@ class TestThePresenceNoteIsNotContext:
         assert "Surface change" not in context
         # The note does not take a slot in the four-message window either.
         assert "first question" in context
+
+
+class TestFollowUpPromptCacheAndSkipShape:
+    """Prompt prefix clears OpenAI's 1,024-token cache floor and skips dead-simple confirmations."""
+
+    def test_static_prompt_clears_openai_cache_threshold_and_has_clean_hygiene(self) -> None:
+        import json
+
+        enc = tiktoken.get_encoding("o200k_base")
+        sys_tokens = len(enc.encode(SUGGEST_FOLLOW_UP_ACTIONS))
+        tool_tokens = len(enc.encode(json.dumps(convert_to_openai_tool(FollowUpActions))))
+        assert sys_tokens >= FOLLOW_UP_MIN_CACHE_TOKENS, (
+            f"SUGGEST_FOLLOW_UP_ACTIONS is {sys_tokens} tokens; must be >= "
+            f"{FOLLOW_UP_MIN_CACHE_TOKENS} so OpenAI prompt caching activates across users."
+        )
+        assert sys_tokens + tool_tokens >= 1_152
+        assert "—" not in SUGGEST_FOLLOW_UP_ACTIONS
+        assert "–" not in SUGGEST_FOLLOW_UP_ACTIONS
+
+    @pytest.mark.parametrize(
+        "reply",
+        [
+            'Added "buy milk" to your todos.',
+            'Marked "buy milk" done.',
+            'Checked off "buy milk".',
+            "Deleted that todo.",
+            "Canceled that reminder.",
+            'Added "Dentist" to your calendar for Mon, Aug 10, 9:00 AM to 10:30 AM.',
+            "Removed that event from your calendar.",
+            "I've canceled that reminder.",
+            "I've marked that todo done.",
+            "Rescheduled Dentist to 3:00 PM.",
+            "Snoozed that reminder for 15 minutes.",
+        ],
+    )
+    def test_skip_for_reply_shape_skips_terse_one_line_crud_confirmations(self, reply: str) -> None:
+        messages: list[AnyMessage] = [
+            HumanMessage(content="do it"),
+            AIMessage(content=reply),
+        ]
+        assert _skip_for_reply_shape(messages) is True
+
+    def test_skip_for_reply_shape_skips_tier_a_fast_path_regardless_of_length(self) -> None:
+        long_title = "Quarterly finance review and vendor contract renewal " * 3
+        fast_msg = AIMessage(
+            content=f'Added "{long_title}" to your calendar for Mon, Aug 10, 9:00 AM to 10:30 AM.',
+            response_metadata={
+                "comms_narrator": "fast_path",
+                "comms_narrator_tool": "GOOGLECALENDAR_CUSTOM_CREATE_EVENT",
+            },
+        )
+        assert len(str(fast_msg.content)) > 120
+        assert _skip_for_reply_shape([HumanMessage(content="book it"), fast_msg]) is True
+
+    @pytest.mark.parametrize(
+        "reply",
+        [
+            "Hey! What are we tackling today?",
+            "Hello there, good to see you.",
+            'Added "buy milk" to your todos. Want a reminder too?',
+            "Sure, I've scheduled the meeting for tomorrow at 10am.",
+            "Keep it to three short lines: one detail from their work, the problem you solve, and a low-friction question.",
+            "You have two urgent emails:\n- Maya Lin about the lease\n- CloudHost invoice overdue",
+            "Sunny and 72F right now.",
+        ],
+    )
+    def test_skip_for_reply_shape_preserves_greetings_questions_and_advice(
+        self, reply: str
+    ) -> None:
+        messages: list[AnyMessage] = [
+            HumanMessage(content="hi"),
+            AIMessage(content=reply),
+        ]
+        assert _skip_for_reply_shape(messages) is False
+
+    @pytest.mark.asyncio
+    async def test_node_skips_llm_call_for_tier_a_fast_confirmation(self) -> None:
+        messages: list[AnyMessage] = [
+            HumanMessage(content="Cancel my Dentist event"),
+            AIMessage(
+                content="Removed that event from your calendar.",
+                response_metadata={
+                    "comms_narrator": "fast_path",
+                    "comms_narrator_tool": "GOOGLECALENDAR_CUSTOM_DELETE_EVENT",
+                },
+            ),
+        ]
+        written: list[object] = []
+        llm = AsyncMock()
+        with (
+            patch(
+                f"{NODE}.current_stream_writer",
+                return_value=MagicMock(side_effect=written.append),
+            ),
+            patch(f"{NODE}.ainvoke_structured", new=llm),
+        ):
+            await follow_up_actions_node(_make_state(messages), _make_config(), _make_store())
+
+        llm.assert_not_awaited()
+        assert written == [{"main_response_complete": True}, {"follow_up_actions": []}]

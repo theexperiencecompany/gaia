@@ -212,20 +212,25 @@ async def _follow_up_actions(state: State, config: RunnableConfig) -> State:
 
 _ONE_LINE_CONFIRMATION_MAX_CHARS = 120
 _ONE_LINE_CONFIRMATION_RE = re.compile(
-    r"^(?:added|created|deleted|removed|cleared|completed|marked|updated|renamed|paused|resumed|"
-    r"cancelled|canceled|set|saved|done|reminder|scheduled|archived|moved|logged|noted|booked|"
-    r"drafted|remembered|forgotten|i've remembered|you have \d+|there are \d+|"
-    r"no (?:open|incomplete|overdue|matching|unread)|all set|got it|sorry|i can't|i cannot|"
-    r"i don't have)\b",
+    r"^(?:added|created|deleted|removed|cleared|completed|marked|checked off|unchecked|reopened|"
+    r"updated|renamed|paused|resumed|cancelled|canceled|set|saved|done|reminder|scheduled|"
+    r"rescheduled|snoozed|archived|moved|logged|noted|booked|drafted|remembered|forgotten|"
+    r"unsubscribed|muted|unmuted|i've (?:added|created|deleted|removed|cleared|completed|"
+    r"marked|checked off|updated|renamed|paused|resumed|cancelled|canceled|set|saved|"
+    r"scheduled|rescheduled|archived|moved|logged|noted|booked|drafted|remembered|forgotten)|"
+    r"you have \d+|there are \d+|no (?:open|incomplete|overdue|matching|unread)|"
+    r"all set|got it|sorry|i can't|i cannot|i don't have)\b",
     re.IGNORECASE,
 )
 
 
 def _skip_for_reply_shape(messages: list[AnyMessage]) -> bool:
-    """Skip follow-up chips on terse 1-line CRUD confirmations with no open offer."""
+    """Skip follow-up chips on Tier-A fast confirmations and terse 1-line CRUD confirmations."""
     last_ai = next((m for m in reversed(messages) if isinstance(m, AIMessage)), None)
     if last_ai is None:
         return False
+    if last_ai.response_metadata.get("comms_narrator") == "fast_path":
+        return True
     text = extract_text_content(last_ai.content).strip()
     if not text or text.endswith("?"):
         return False

@@ -16,7 +16,12 @@ from app.api.v1.middleware.rate_limiter import limiter
 from app.config.settings import settings
 from app.constants.auth import AUDIT_ACTOR_UNAUTHENTICATED
 from app.constants.cache import OAUTH_STATE_TTL
-from app.constants.integrations import COMPOSIO_CALLBACK_PATH, MANAGED_BY_MCP, ConnectEntry
+from app.constants.integrations import (
+    COMPOSIO_CALLBACK_PATH,
+    MANAGED_BY_MCP,
+    ConnectEntry,
+    IntegrationStatus,
+)
 from app.constants.log_tags import LogTag
 from app.constants.mcp import MCP_OAUTH_CALLBACK_PATH
 from app.constants.platform_links import platform_callback_path
@@ -57,6 +62,7 @@ from app.services.integrations.my_integrations import (
     get_integration_tools,
     get_my_integrations,
 )
+from app.services.integrations.toolkit_warmup import schedule_user_toolkit_warmup
 from app.services.mcp.mcp_oauth import oauth_state_token
 from app.services.mcp.mcp_token_store import bind_oauth_state_to_browser, oauth_browser_cookie
 from app.services.oauth.connect_finish import finish_handed_back
@@ -89,6 +95,12 @@ async def get_my_integrations_endpoint(
     """The current user's full integration catalog (platform + their custom), each with its one connection status."""
     log.set(operation="get_my_integrations", user={"id": user_id})
     result = await get_my_integrations(user_id)
+    schedule_user_toolkit_warmup(
+        user_id,
+        connected_integration_ids=[
+            item.id for item in result.integrations if item.status == IntegrationStatus.CONNECTED
+        ],
+    )
     log.set(result_count=result.total, outcome="success")
     return result
 
