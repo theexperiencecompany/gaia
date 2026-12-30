@@ -24,6 +24,7 @@ LINKEDIN_TOOLKIT = "LINKEDIN"
 
 
 def restli_headers() -> dict[str, str]:
+    """Build the headers every call on LinkedIn's REST base carries."""
     return {
         "Content-Type": "application/json",
         "X-Restli-Protocol-Version": "2.0.0",
