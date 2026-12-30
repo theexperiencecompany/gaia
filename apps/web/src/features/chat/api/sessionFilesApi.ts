@@ -74,6 +74,14 @@ export const sessionFilesApi = {
       silent: true,
     }),
 
+  /** The same file's bytes, for one that is not text. */
+  fetchArtifactBlob: (conversationId: string, path: string): Promise<Blob> =>
+    api.blob("/api/v1/sessions/{conv_id}/artifacts/{path}", {
+      path: { conv_id: conversationId, path },
+      pathSerializer: nestedPathSerializer,
+      silent: true,
+    }),
+
   pin: (conversationId: string, path: string, targetName?: string) =>
     api.post("/api/v1/sessions/{conv_id}/pin", {
       path: { conv_id: conversationId },
