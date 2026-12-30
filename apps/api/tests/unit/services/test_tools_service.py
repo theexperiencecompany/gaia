@@ -715,15 +715,15 @@ class TestLockedAndFilteredTools:
 
 
 @pytest.fixture
-def unclassified() -> Iterator[AsyncMock]:
-    """Answer the gate's reading of every listed tool: nothing guards it."""
+def unguarded() -> Iterator[AsyncMock]:
+    """Answer the gate's known reading of every listed tool: nothing guards it."""
     with patch(
-        "app.services.tools.tools_service.destructive_source", new=AsyncMock(return_value=None)
+        "app.services.tools.tools_service.known_source", new=AsyncMock(return_value=None)
     ) as guard:
         yield guard
 
 
-@pytest.mark.usefixtures("unclassified")
+@pytest.mark.usefixtures("unguarded")
 class TestIntegrationToolApprovalKey:
     """The settings switch sends this key back unchanged, so it must be the key the gate reads."""
 
@@ -806,7 +806,7 @@ class TestIntegrationToolApprovalKey:
 def _gate_guarding(
     name: str, description: str, hint: bool | None, server: MCPToolIdentity | None
 ) -> AsyncMock:
-    """Stand in for the gate: guard only a call read with exactly these inputs."""
+    """Stand in for the gate's known reading: guard only a tool read with exactly these inputs."""
 
     async def read(
         tool_name: str,
@@ -840,7 +840,7 @@ class TestTheDefaultIsWhatTheGateReads:
                 new=AsyncMock(return_value=registry),
             ),
             patch(
-                "app.services.tools.tools_service.destructive_source",
+                "app.services.tools.tools_service.known_source",
                 new=_gate_guarding("ask_question", "Ask about a repo", True, identity),
             ),
         ):
@@ -863,7 +863,7 @@ class TestTheDefaultIsWhatTheGateReads:
                 new=AsyncMock(return_value=stored),
             ),
             patch(
-                "app.services.tools.tools_service.destructive_source",
+                "app.services.tools.tools_service.known_source",
                 new=_gate_guarding("delete_item", "Delete one item", None, identity),
             ),
         ):
@@ -886,7 +886,7 @@ class TestTheDefaultIsWhatTheGateReads:
                 new=AsyncMock(return_value=stored),
             ),
             patch(
-                "app.services.tools.tools_service.destructive_source",
+                "app.services.tools.tools_service.known_source",
                 new=_gate_guarding("delete_item", "", None, identity),
             ),
         ):
@@ -928,7 +928,7 @@ class TestAStoredComposioToolkit:
         assert [row.destructive for row in rows] == [True, False]
 
 
-@pytest.mark.usefixtures("unclassified")
+@pytest.mark.usefixtures("unguarded")
 class TestStoredListHoldingMastersRenames:
     """Seen on this branch: a list master stored held posthog_execute, so its toggle wrote a key the gate never reads."""
 
@@ -964,7 +964,7 @@ class TestStoredListHoldingMastersRenames:
         assert warning["tools"] == ["posthog_execute"]
 
 
-@pytest.mark.usefixtures("unclassified")
+@pytest.mark.usefixtures("unguarded")
 class TestSettingsKeyIsTheKeyTheGateReads:
     """Both sides build the key with hil_tool_key, so a switch the user flips must change the gate's answer."""
 

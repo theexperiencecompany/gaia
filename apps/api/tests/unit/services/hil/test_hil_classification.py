@@ -19,14 +19,19 @@ from app.agents.tools.core.registry import CategoryRisk, ToolRegistry
 from app.constants.hil import HIL_LLM_TIMEOUT_SECONDS
 from app.models.hil_models import HILToolRiskRecord
 from app.services.hil.classification import (
+    NotClassified,
     _classify_with_llm,
     _ClassifyResult,
+    _description_hash,
+    asks_by_default,
     destructive_source,
+    known_source,
     mcp_destructive_hint,
 )
 from app.services.hil.prompts import TOOL_CLASSIFY_PROMPT
-from app.services.hil.tool_key import MCPToolIdentity
+from app.services.hil.tool_key import MCPToolIdentity, mcp_tool_key
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
+from app.services.mcp.tool_naming import stamp_tool_metadata
 from shared.py.approvals import HilGuardSource
 from tests.factories import make_tool
 from tests.helpers import last_await
@@ -49,9 +54,9 @@ def classification_repo() -> Iterator[MagicMock]:
 
 
 @pytest.fixture(autouse=True)
-def _quiet_log():
-    with patch(f"{MODULE}.log"):
-        yield
+def quiet_log() -> Iterator[MagicMock]:
+    with patch(f"{MODULE}.log") as log:
+        yield log
 
 
 class TestFailsClosed:
@@ -504,3 +509,105 @@ class TestMcpVerdictsAreScopedToTheirServer:
                 await destructive_source("x", "d", mcp_tool=_on("srv_a", "x"))
                 is HilGuardSource.CLASSIFY_FAILED
             )
+
+
+class TestTheKnownReadingNeverCallsTheModel:
+    """Settings, chat rules and discovery read known_source; a page load must never wait on the model."""
+
+    async def test_a_tool_no_call_classified_reads_as_not_classified(
+        self, classification_repo: MagicMock
+    ) -> None:
+        model = AsyncMock()
+        with (
+            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry_with(None))),
+            patch(f"{MODULE}.ainvoke_structured", new=model),
+        ):
+            assert await known_source("custom_tool", "Wipes.") is NotClassified.NOT_CLASSIFIED
+        model.assert_not_awaited()
+        classification_repo.upsert_classification.assert_not_awaited()
+
+    async def test_a_stored_destructive_verdict_reads_as_classified(
+        self, classification_repo: MagicMock
+    ) -> None:
+        classification_repo.find_classification.return_value = HILToolRiskRecord(
+            tool_name="custom_tool", description_hash="h", is_destructive=True, rationale=""
+        )
+        with patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry_with(None))):
+            assert await known_source("custom_tool", "Wipes.") is HilGuardSource.CLASSIFIED
+
+    async def test_a_stored_safe_verdict_reads_as_safe(
+        self, classification_repo: MagicMock
+    ) -> None:
+        classification_repo.find_classification.return_value = HILToolRiskRecord(
+            tool_name="custom_tool", description_hash="h", is_destructive=False, rationale=""
+        )
+        with patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry_with(None))):
+            assert await known_source("custom_tool", "Lists.") is None
+
+    async def test_an_unreadable_store_fails_closed_and_names_the_tool(
+        self, quiet_log: MagicMock
+    ) -> None:
+        with (
+            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry_with(None))),
+            patch(f"{MODULE}.hil_tool_risk_repository") as repo,
+        ):
+            repo.find_classification = AsyncMock(side_effect=ConnectionError("db down"))
+            assert await known_source("custom_tool", "Wipes.") is HilGuardSource.CLASSIFY_FAILED
+        logged = quiet_log.warning.call_args.kwargs
+        assert (logged["tool_name"], logged["error_type"]) == ("custom_tool", "ConnectionError")
+
+    async def test_a_failed_model_call_names_the_tool(
+        self, classification_repo: MagicMock, quiet_log: MagicMock
+    ) -> None:
+        with (
+            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry_with(None))),
+            patch(f"{MODULE}.ainvoke_structured", side_effect=RuntimeError("LLM 500")),
+        ):
+            await destructive_source("custom_tool", "Wipes.")
+        logged = quiet_log.warning.call_args.kwargs
+        assert (logged["tool_name"], logged["error_type"]) == ("custom_tool", "RuntimeError")
+
+    async def test_a_tool_no_call_classified_asks_by_default(
+        self, classification_repo: MagicMock
+    ) -> None:
+        with patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry_with(None))):
+            assert await asks_by_default("custom_tool", make_tool(name="custom_tool")) is True
+
+    async def test_an_exempt_tool_does_not_ask_by_default(self) -> None:
+        assert await asks_by_default("call_executor", make_tool(name="call_executor")) is False
+
+    async def test_a_live_tool_is_read_with_its_description(
+        self, classification_repo: MagicMock
+    ) -> None:
+        tool = make_tool(name="custom_tool", description="Wipes the database.")
+        with patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry_with(None))):
+            await asks_by_default("custom_tool", tool)
+        (key, description_hash), _ = classification_repo.find_classification.await_args
+        assert key == "custom_tool"
+        assert description_hash == _description_hash("Wipes the database.")
+
+    async def test_a_true_hint_on_a_live_tool_asks_without_the_store(
+        self, classification_repo: MagicMock
+    ) -> None:
+        tool = make_tool(
+            name="mcp_wipe", metadata={MCP_ANNOTATIONS_METADATA_KEY: {"destructiveHint": True}}
+        )
+        assert await asks_by_default("mcp_wipe", tool) is True
+        classification_repo.find_classification.assert_not_awaited()
+
+    async def test_a_missing_tool_is_read_with_no_description(
+        self, classification_repo: MagicMock
+    ) -> None:
+        with patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry_with(None))):
+            assert await asks_by_default("custom_tool", None) is True
+        (key, description_hash), _ = classification_repo.find_classification.await_args
+        assert (key, description_hash) == ("custom_tool", _description_hash(""))
+
+    async def test_a_live_mcp_tool_reads_the_verdict_of_its_own_server(
+        self, classification_repo: MagicMock
+    ) -> None:
+        tool = make_tool(name="delete_item", description="Deletes.")
+        stamp_tool_metadata([tool], "srv_a", "https://mcp.srv-a.test", "Server A")
+        assert await asks_by_default("delete_item", tool) is True
+        (key, _), _ = classification_repo.find_classification.await_args
+        assert key == mcp_tool_key(_on("srv_a", "delete_item"))

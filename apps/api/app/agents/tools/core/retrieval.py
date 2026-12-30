@@ -70,7 +70,7 @@ from app.models.chat_models import ConversationSource
 from app.models.execute_models import ExposedTool
 from app.models.integration_models import PublicIntegrationSearchHit
 from app.override.langgraph_bigtool.utils import RetrieveToolsResult
-from app.services.hil.classification import tool_guard
+from app.services.hil.classification import asks_by_default
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.integrations.integration_service import (
     get_user_available_tool_namespaces,
@@ -1002,7 +1002,7 @@ async def _render_discovery_response(
             if category in connected_integrations
             else "gaia",
         }
-        if meta and await tool_guard(name, meta.tool) is not None:
+        if meta and await asks_by_default(name, meta.tool):
             entry["needs_approval"] = True
         return entry
 

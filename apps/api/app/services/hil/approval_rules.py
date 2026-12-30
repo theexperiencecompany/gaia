@@ -9,7 +9,7 @@ from typing import assert_never
 
 from app.agents.tools.core.registry import get_tool_registry
 from app.constants.hil import ALWAYS_ASK_TOOLS, ApprovalRule
-from app.services.hil.classification import tool_guard
+from app.services.hil.classification import asks_by_default
 from app.services.hil.preferences import set_tool_override
 from app.services.hil.tool_key import mcp_tool_identity, rule_keys, rule_tool_name
 from app.services.tools.tools_service import get_integration_tool_list
@@ -92,5 +92,5 @@ async def _tool_target(name: str) -> list[tuple[str, bool]]:
             why=f"a rule on {tool_name} covers one of {', '.join(keys)}; any other always asks",
             status_code=400,
         )
-    asks = await tool_guard(meta.name, meta.tool) is not None
+    asks = await asks_by_default(meta.name, meta.tool)
     return [(key, asks) for key in chosen]

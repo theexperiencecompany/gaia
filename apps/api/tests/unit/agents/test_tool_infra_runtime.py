@@ -51,7 +51,6 @@ from app.models.stream_events import ToolRunOutcome
 from app.override.langgraph_bigtool.agent_config import AgentConfig, ToolRetrievalConfig
 from app.override.langgraph_bigtool.create_agent import create_agent
 from app.override.langgraph_bigtool.utils import RetrieveToolsResult
-from shared.py.approvals import HilGuardSource
 from tests.factories import make_tool_call
 from tests.helpers import BindableToolsFakeModel, PassthroughFakeLLM, last_await
 
@@ -1218,13 +1217,11 @@ class _DiscoveryRegistry:
             return None
         return SimpleNamespace(tool=SimpleNamespace(name=tool_name))
 
-    async def guard(self, tool_name: str, tool: object) -> HilGuardSource | None:
-        """Read a tool as the gate would: the destructive ones are guarded by their registry flag."""
+    async def asks(self, tool_name: str, tool: object) -> bool:
+        """Read a tool as the gate's known default would: the destructive ones ask."""
         meta = self.get_tool_meta(tool_name)
         reads_its_tool = meta is not None and tool == meta.tool
-        return (
-            HilGuardSource.REGISTRY if reads_its_tool and tool_name in self._destructive else None
-        )
+        return reads_its_tool and tool_name in self._destructive
 
 
 @dataclass
@@ -1247,7 +1244,7 @@ async def _render_text(
     """Return the raw string the model receives, formatting and all."""
     opts = options or _DiscoveryOptions()
     registry = _DiscoveryRegistry(opts.categories or {}, opts.destructive)
-    with patch("app.agents.tools.core.retrieval.tool_guard", new=registry.guard):
+    with patch("app.agents.tools.core.retrieval.asks_by_default", new=registry.asks):
         return await _render_discovery_response(
             _RankedHits(final_tools, opts.total_candidates, opts.limit),
             cast(ToolRegistry, registry),

@@ -613,7 +613,7 @@ class TestTheRealToolBehindACall:
                 new=AsyncMock(return_value=registry),
             ),
             patch(
-                "app.services.hil.classification._classify_unknown_tool",
+                "app.services.hil.classification._classify_now",
                 new=AsyncMock(return_value=None),
             ),
         ):

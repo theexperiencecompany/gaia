@@ -1,21 +1,22 @@
 """Classify whether a tool is destructive for the HIL approval gate.
 
 Resolution order (first match wins), each verdict naming its HilGuardSource:
-1. Exempt orchestration/plumbing tools → safe.
-2. A server-declared MCP destructiveHint → destructive. Escalation-only: an
-   untrusted MCP server may flag danger but never clear it, so readOnlyHint and
-   destructiveHint=False are ignored; a true hint gates even a reviewed-safe flag.
-3. The integration's reviewed list, then an internal tool's registry flag. Never
-   read for an MCP tool: a same-named registry tool must not lend it its verdict.
-4. A cached classification for a previously-seen custom tool.
-5. A one-shot LLM classification, persisted to Postgres only, so the registry
-   flag stays a reviewed verdict. Cached verdicts are keyed by hil_tool_key, so
-   two MCP servers exposing the same name never share one.
+1. Exempt orchestration/plumbing tools: safe.
+2. A server-declared MCP destructiveHint: destructive. Escalation-only: an untrusted
+   server may flag danger but never clear it; a true hint gates even a reviewed-safe flag.
+3. The reviewed list, then an internal tool's registry flag; never read for an MCP tool,
+   so a same-named registry tool cannot lend it its verdict.
+4. A stored verdict, keyed by hil_tool_key so two MCP servers never share one.
+Steps 1-4 are known_source, which settings, chat rules and discovery read: it never calls
+the model, and a tool it cannot place asks. Only the gate (destructive_source) then runs
+5. a one-shot model classification, stored in Postgres so the registry flag stays reviewed.
 
 Any failure resolves to destructive (fail closed).
 """
 
+from enum import Enum
 import hashlib
+from typing import TypeAlias
 
 from cachetools import TTLCache
 from langchain_core.tools import BaseTool
@@ -51,18 +52,27 @@ class _ClassifyResult(BaseModel):
     rationale: str = Field(default="", description="One short sentence of reasoning.")
 
 
-async def destructive_source(
+class NotClassified(Enum):
+    """No reviewer, hint or stored verdict covers the tool yet; the gate would ask the model."""
+
+    NOT_CLASSIFIED = "not_classified"
+
+
+#: A known reading, or NOT_CLASSIFIED; any value but None means the gate asks by default.
+KnownSource: TypeAlias = HilGuardSource | NotClassified | None
+
+
+async def known_source(
     tool_name: str,
-    description: str = "",
+    description: str,
     *,
     destructive_hint: bool | None = None,
     mcp_tool: MCPToolIdentity | None = None,
-) -> HilGuardSource | None:
-    """Return why tool_name must be gated by HIL, or None when it need not be. Fails closed.
+) -> KnownSource:
+    """Return the gate's reading of tool_name from what is already known; never calls the model.
 
     destructive_hint is the caller-read MCP destructiveHint (see mcp_destructive_hint);
-    it gates an otherwise-unclassified tool without an LLM call. mcp_tool scopes the
-    cached verdict to that MCP server.
+    mcp_tool scopes the stored verdict to that MCP server. Fails closed.
     """
     if tool_name in HIL_EXEMPT_TOOLS:
         return None
@@ -70,26 +80,41 @@ async def destructive_source(
     if destructive_hint is True:
         return HilGuardSource.MCP_HINT
     try:
-        if mcp_tool is not None:
-            return await _classify_unknown_tool(tool_name, mcp_tool_key(mcp_tool), description)
-        # A toolkit registers in a process on first use; its reviewed list decides anyway.
-        reviewed = curated_flag(tool_name)
-        if reviewed is not None:
-            return HilGuardSource.REVIEWED_LIST if reviewed else None
-        flag = (await get_tool_registry()).is_tool_destructive(tool_name)
-        if flag is not None:
-            return HilGuardSource.REGISTRY if flag else None
-        return await _classify_unknown_tool(tool_name, tool_name, description)
-    except Exception as e:
-        # Fail closed: every failure mode (registry/LLM/database down, unknown tool)
-        # must gate rather than let a possibly-destructive call run unattended.
-        log.warning(
-            f"{LogTag.HIL} Failed to classify, failing closed",
-            tool_name=tool_name,
-            error=str(e),
-            error_type=type(e).__name__,
+        if mcp_tool is None:
+            # A toolkit registers in a process on first use; its reviewed list decides anyway.
+            reviewed = curated_flag(tool_name)
+            if reviewed is not None:
+                return HilGuardSource.REVIEWED_LIST if reviewed else None
+            flag = (await get_tool_registry()).is_tool_destructive(tool_name)
+            if flag is not None:
+                return HilGuardSource.REGISTRY if flag else None
+        stored = await _cached_classification(
+            _verdict_key(tool_name, mcp_tool), _description_hash(description)
         )
-        return HilGuardSource.CLASSIFY_FAILED
+    except Exception as e:
+        return _failed_closed(tool_name, e)
+    if stored is None:
+        return NotClassified.NOT_CLASSIFIED
+    return HilGuardSource.CLASSIFIED if stored else None
+
+
+async def destructive_source(
+    tool_name: str,
+    description: str,
+    *,
+    destructive_hint: bool | None = None,
+    mcp_tool: MCPToolIdentity | None = None,
+) -> HilGuardSource | None:
+    """Return why the gate guards tool_name, or None when it need not; classifies it once if unknown."""
+    known = await known_source(
+        tool_name, description, destructive_hint=destructive_hint, mcp_tool=mcp_tool
+    )
+    if known is not NotClassified.NOT_CLASSIFIED:
+        return known
+    try:
+        return await _classify_now(tool_name, _verdict_key(tool_name, mcp_tool), description)
+    except Exception as e:
+        return _failed_closed(tool_name, e)
 
 
 async def tool_guard(tool_name: str, tool: BaseTool | None) -> HilGuardSource | None:
@@ -100,6 +125,20 @@ async def tool_guard(tool_name: str, tool: BaseTool | None) -> HilGuardSource | 
         destructive_hint=mcp_destructive_hint(tool),
         mcp_tool=mcp_tool_identity(tool),
     )
+
+
+async def asks_by_default(tool_name: str, tool: BaseTool | None) -> bool:
+    """Return whether the gate asks before tool runs, from what is known; never calls the model.
+
+    A tool no call has classified yet asks, as the gate does until it learns otherwise.
+    """
+    known = await known_source(
+        tool_name,
+        getattr(tool, "description", "") or "",
+        destructive_hint=mcp_destructive_hint(tool),
+        mcp_tool=mcp_tool_identity(tool),
+    )
+    return known is not None
 
 
 def curated_flag(tool_name: str) -> bool | None:
@@ -126,17 +165,27 @@ def mcp_destructive_hint(tool: BaseTool | None) -> bool | None:
     return None
 
 
-async def _classify_unknown_tool(
-    tool_name: str, key: str, description: str
-) -> HilGuardSource | None:
-    """Resolve an unclassified custom tool from the stored cache under key, else the LLM."""
-    description_hash = _description_hash(description)
-    cached = await _cached_classification(key, description_hash)
-    if cached is not None:
-        return HilGuardSource.CLASSIFIED if cached else None
+async def _classify_now(tool_name: str, key: str, description: str) -> HilGuardSource | None:
+    """Classify a tool no stored verdict covers with the model, and store the verdict under key."""
     result = await _classify_with_llm(tool_name, description)
-    await _persist_classification(key, description_hash, result)
+    await _persist_classification(key, _description_hash(description), result)
     return HilGuardSource.CLASSIFIED_NOW if result.is_destructive else None
+
+
+def _verdict_key(tool_name: str, mcp_tool: MCPToolIdentity | None) -> str:
+    return mcp_tool_key(mcp_tool) if mcp_tool is not None else tool_name
+
+
+def _failed_closed(tool_name: str, error: Exception) -> HilGuardSource:
+    # Every failure mode (registry/LLM/database down, unknown tool) gates rather than
+    # let a possibly-destructive call run unattended.
+    log.warning(
+        f"{LogTag.HIL} Failed to classify, failing closed",
+        tool_name=tool_name,
+        error=str(error),
+        error_type=type(error).__name__,
+    )
+    return HilGuardSource.CLASSIFY_FAILED
 
 
 async def _cached_classification(key: str, description_hash: str) -> bool | None:

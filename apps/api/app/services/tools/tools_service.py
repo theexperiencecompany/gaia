@@ -20,7 +20,7 @@ from app.constants.log_tags import LogTag
 from app.decorators.caching import Cacheable
 from app.models.tools_models import ToolInfo, ToolsCategoryResponse, ToolsListResponse
 from app.schemas.integrations.responses import IntegrationToolApproval
-from app.services.hil.classification import destructive_source, mcp_destructive_hint
+from app.services.hil.classification import known_source, mcp_destructive_hint
 from app.services.hil.tool_key import MCPToolIdentity, RuleKey, mcp_tool_identity, rule_keys
 from app.services.integrations.user_integrations import get_user_integration_records
 from app.services.mcp.mcp_tools_service import get_all_mcp_tools, get_integration_tools
@@ -304,8 +304,8 @@ async def list_integration_tools(integration_id: str) -> list[ListedTool]:
 async def get_integration_tool_list(integration_id: str) -> list[IntegrationToolApproval]:
     """Return one row per rule key of an integration's tools; destructive is whether the gate asks by default.
 
-    The default is the gate's own reading (destructive_source), so an unreviewed tool is
-    classified here once if no call classified it yet.
+    The default is the gate's known reading (known_source), which never calls the model: a
+    tool no call has classified yet asks, as the gate does until it learns otherwise.
     """
     rows = await asyncio.gather(
         *(_approval_rows(tool) for tool in await list_integration_tools(integration_id))
@@ -314,7 +314,7 @@ async def get_integration_tool_list(integration_id: str) -> list[IntegrationTool
 
 
 async def _approval_rows(tool: ListedTool) -> list[IntegrationToolApproval]:
-    guard = await destructive_source(
+    guard = await known_source(
         tool.name,
         tool.description or "",
         destructive_hint=tool.destructive_hint,

@@ -1,10 +1,11 @@
-"""A "don't ask" rule on a tool only the model classified reaches the gate, and settings show it.
+"""A "don't ask" rule on a tool no reviewer marked reaches the gate, and settings show it.
 
 Real registry category, tool list, approval rules, preferences, policy and classification;
-the user store, the Composio toolkit and the stored classification are the seams.
+the user store, the Composio toolkit, the stored classification and the model are the seams.
 """
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -26,8 +27,9 @@ TOOL = "ACME_CRM_DELETE_RECORD"
 
 @dataclass
 class UserStore:
-    """The user repository's per-tool overrides, held in memory."""
+    """The user repository's per-tool overrides, held in memory, and the classifier model."""
 
+    model: AsyncMock
     overrides: dict[str, bool] = field(default_factory=dict)
 
     async def get(self, user_id: str) -> SimpleNamespace:
@@ -46,14 +48,11 @@ def _tool() -> BaseTool:
     )
 
 
-@pytest.fixture
-async def store() -> AsyncIterator[UserStore]:
-    users = UserStore()
+@asynccontextmanager
+async def _stack(stored: HILToolRiskRecord | None) -> AsyncGenerator[UserStore]:
+    users = UserStore(model=AsyncMock(side_effect=AssertionError("the model was called")))
     registry = ToolRegistry()
     composio = SimpleNamespace(get_tools=AsyncMock(return_value=[_tool()]))
-    classified = HILToolRiskRecord(
-        tool_name=TOOL, description_hash="h", is_destructive=True, rationale="deletes"
-    )
     with (
         patch("app.agents.tools.core.registry.get_composio_service", return_value=composio),
         patch.object(ToolRegistry, "_index_category_tools", new=AsyncMock()),
@@ -75,9 +74,25 @@ async def store() -> AsyncIterator[UserStore]:
         ),
         patch(
             "app.services.hil.classification.hil_tool_risk_repository.find_classification",
-            new=AsyncMock(return_value=classified),
+            new=AsyncMock(return_value=stored),
         ),
+        patch("app.services.hil.classification.ainvoke_structured", new=users.model),
     ):
+        yield users
+
+
+@pytest.fixture
+async def store() -> AsyncIterator[UserStore]:
+    classified = HILToolRiskRecord(
+        tool_name=TOOL, description_hash="h", is_destructive=True, rationale="deletes"
+    )
+    async with _stack(classified) as users:
+        yield users
+
+
+@pytest.fixture
+async def unclassified() -> AsyncIterator[UserStore]:
+    async with _stack(None) as users:
         yield users
 
 
@@ -108,3 +123,30 @@ async def test_dont_ask_on_the_one_tool_lets_a_classified_tool_run(store: UserSt
 
     assert store.overrides == {TOOL: False}
     assert await _policy() == PolicyAllow()
+
+
+async def test_the_tool_list_shows_an_unclassified_tool_as_asking_without_the_model(
+    unclassified: UserStore,
+) -> None:
+    (row,) = await get_integration_tool_list(TOOLKIT)
+
+    assert row.destructive is True
+    unclassified.model.assert_not_awaited()
+
+
+async def test_dont_ask_on_the_integration_lets_an_unclassified_tool_run(
+    unclassified: UserStore,
+) -> None:
+    await set_approval_rule(USER, rule=ApprovalRule.DONT_ASK, integration=TOOLKIT)
+
+    assert unclassified.overrides == {TOOL: False}
+    assert await _policy() == PolicyAllow()
+    unclassified.model.assert_not_awaited()
+
+
+async def test_dont_ask_on_the_one_unclassified_tool_lets_it_run(unclassified: UserStore) -> None:
+    await set_approval_rule(USER, rule=ApprovalRule.DONT_ASK, tool=TOOL)
+
+    assert unclassified.overrides == {TOOL: False}
+    assert await _policy() == PolicyAllow()
+    unclassified.model.assert_not_awaited()
