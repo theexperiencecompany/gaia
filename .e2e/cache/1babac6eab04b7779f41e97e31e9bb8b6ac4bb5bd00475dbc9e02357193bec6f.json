@@ -36,12 +36,12 @@
         "text": "1 task"
       },
       {
-        "role": "button",
+        "role": "link",
         "name": "Inbox 1",
         "text": "Inbox"
       },
       {
-        "role": "button",
+        "role": "link",
         "name": "Completed 1",
         "text": "Completed"
       }
@@ -62,12 +62,12 @@
         "text": "Renew the passport"
       },
       {
-        "role": "button",
+        "role": "link",
         "name": "Inbox 2",
         "text": "Inbox"
       },
       {
-        "role": "button",
+        "role": "link",
         "name": "Completed 0",
         "text": "Completed"
       },
