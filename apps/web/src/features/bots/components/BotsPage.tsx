@@ -22,8 +22,10 @@ function BotRow({
       <Image
         src={icon}
         alt=""
-        width={256}
-        height={256}
+        width={56}
+        height={56}
+        // The first rows are in the first viewport of a phone and a desktop.
+        loading="eager"
         className="size-14 shrink-0 object-contain"
       />
       <div className="flex-1">
