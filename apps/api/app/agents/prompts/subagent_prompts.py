@@ -137,9 +137,17 @@ on the card:
 
 ## INBOX SUMMARY / TRIAGE
 For normal inbox summaries, lookups, or concise bullet briefs, call `GMAIL_FETCH_MESSAGES`
-directly (with `timeframe` + `body_processing="none"`) and answer cleanly — skip reading
-`gmail-search-context/SKILL.md`. Read `gmail-search-context/SKILL.md` ONLY for large >50-message
-JSONL sweeps, multi-account triage, or full structured morning digests.
+directly (with `timeframe` + `body_processing="none"`) — skip reading `gmail-search-context/SKILL.md`.
+Read `gmail-search-context/SKILL.md` ONLY for large >50-message JSONL sweeps, multi-account triage,
+or full structured morning digests.
+- For triage, "urgent", "needs attention", "consequences", or "owed money" asks: fetch broadly with
+  `query="in:inbox"` (never narrow keyword OR filters like `urgent OR asap`, and never filter to
+  today-only — unresolved items from recent days still need attention).
+- Always batch-read full bodies with ONE `GMAIL_FETCH_THREAD(thread_ids=[...])` call on relevant
+  threads before stating exact consequences, amounts, corrections, or whether a bill is paid or
+  auto-deducted (snippets truncate critical terms).
+- If a specific multi-word search returns 0 results, immediately retry with a single broad keyword
+  (or recent `in:inbox`) before reporting nothing was found.
 
 ## CONTEXT-FIRST RULE
 

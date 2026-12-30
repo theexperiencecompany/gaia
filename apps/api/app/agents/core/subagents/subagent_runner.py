@@ -1239,7 +1239,7 @@ _DOCGEN_ACTION_SIGNAL = re.compile(
 )
 _GAIA_KNOWLEDGE_SIGNAL = re.compile(
     r"\b(how do i (?:set up|configure|use|build|create|connect)|how does gaia|what is gaia|"
-    r"gaia pricing|gaia features?|troubleshoot)\b",
+    r"gaia (?:pricing|pro|free|plan|plans|cost|features?)|troubleshoot)\b",
     re.IGNORECASE,
 )
 _INTERNAL_OPEN_SIGNALS: tuple[tuple[str, re.Pattern[str]], ...] = (
