@@ -195,10 +195,6 @@ const nextConfig = {
     ...(process.env.NODE_ENV === "production"
       ? { turbopackRustReactCompiler: true }
       : {}),
-    // Reclaim Turbopack's in-memory cache aggressively once persisted to disk,
-    // keeping long-running `next dev` sessions from holding 2-3 GB of RAM.
-    turbopackGc: true,
-    turbopackMemoryEviction: "full",
     // Warm-start new git/Conductor worktrees from the main checkout's Turbopack
     // dev cache instead of cold-compiling from scratch.
     turbopackSeedCacheFromWorktree: true,
