@@ -80,9 +80,9 @@ class LinkedInCommentRequest(LinkedInRequest):
 
 
 class LinkedInReactionRequest(LinkedInRequest):
-    """Request body for POST /rest/socialActions/{urn}/likes."""
+    """Request body for POST /rest/reactions; who reacts is in the query."""
 
-    actor: str
+    root: str
     reaction_type: str
 
 
@@ -115,6 +115,7 @@ class LinkedInAuditStamp(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     time: int
+    actor: str | None = None
 
 
 class LinkedInPaging(BaseModel):
@@ -145,17 +146,16 @@ class LinkedInCommentList(BaseModel):
 
 
 class LinkedInReaction(BaseModel):
-    """One ``GET …/likes`` element; the legacy Like has no ``reactionType``."""
+    """One reaction to a post."""
 
     model_config = ConfigDict(extra="ignore", alias_generator=to_camel, populate_by_name=True)
 
-    actor: str
-    reaction_type: str = "LIKE"
+    reaction_type: str
     created: LinkedInAuditStamp
 
 
 class LinkedInReactionList(BaseModel):
-    """``GET /rest/socialActions/{urn}/likes``."""
+    """``GET /rest/reactions/(entity:{urn})?q=entity``."""
 
     model_config = ConfigDict(extra="ignore")
 

@@ -18,11 +18,12 @@ from shared.py.wide_events import log
 
 LINKEDIN_API_BASE = "https://api.linkedin.com/v2"
 LINKEDIN_REST_BASE = "https://api.linkedin.com/rest"
-LINKEDIN_VERSION = "202401"
+# LinkedIn refuses every call of a version about a year after its month.
+LINKEDIN_VERSION = "202611"
 LINKEDIN_TOOLKIT = "LINKEDIN"
 
 
-def _restli_headers() -> dict[str, str]:
+def restli_headers() -> dict[str, str]:
     return {
         "Content-Type": "application/json",
         "X-Restli-Protocol-Version": "2.0.0",
@@ -83,7 +84,7 @@ def upload_image_from_url(
                     endpoint=f"{LINKEDIN_REST_BASE}/images?action=initializeUpload",
                     method="POST",
                     body={"initializeUploadRequest": {"owner": author_urn}},
-                    headers=_restli_headers(),
+                    headers=restli_headers(),
                 )
             )
             or {}
@@ -137,7 +138,7 @@ def upload_document_from_url(
                     endpoint=f"{LINKEDIN_REST_BASE}/documents?action=initializeUpload",
                     method="POST",
                     body={"initializeUploadRequest": {"owner": author_urn}},
-                    headers=_restli_headers(),
+                    headers=restli_headers(),
                 )
             )
             or {}

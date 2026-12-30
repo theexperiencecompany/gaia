@@ -19,7 +19,7 @@ AUTHOR_URN = "urn:li:person:1"
 RESTLI_HEADERS = {
     "Content-Type": "application/json",
     "X-Restli-Protocol-Version": "2.0.0",
-    "LinkedIn-Version": "202401",
+    "LinkedIn-Version": "202611",
 }
 
 

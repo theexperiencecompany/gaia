@@ -7,6 +7,9 @@ only need `user_id` from `auth_credentials`.
 Note: Errors are raised as exceptions - Composio wraps responses automatically.
 """
 
+from types import MappingProxyType
+from typing import Final
+
 from composio.types import ExecuteRequestFn
 
 from app.constants.log_tags import LogTag
@@ -57,18 +60,27 @@ from app.utils.linkedin_utils import (
     LINKEDIN_REST_BASE,
     LINKEDIN_TOOLKIT,
     get_author_urn,
+    restli_headers,
     upload_document_from_url,
     upload_image_from_url,
 )
 from shared.py.wide_events import log
 
 LINKEDIN_API_BASE = "https://api.linkedin.com/v2"
-LINKEDIN_VERSION = "202401"
-_REST_HEADERS = {
-    "Content-Type": "application/json",
-    "X-Restli-Protocol-Version": "2.0.0",
-    "LinkedIn-Version": LINKEDIN_VERSION,
-}
+_REST_HEADERS = restli_headers()
+
+# LinkedIn's name for each reaction, by the name people see.
+_REACTIONS: Final = MappingProxyType(
+    {
+        "LIKE": "LIKE",
+        "CELEBRATE": "PRAISE",
+        "SUPPORT": "APPRECIATION",
+        "LOVE": "EMPATHY",
+        "INSIGHTFUL": "INTEREST",
+        "FUNNY": "ENTERTAINMENT",
+    }
+)
+_SEEN_AS: Final = MappingProxyType({theirs: seen for seen, theirs in _REACTIONS.items()})
 
 
 def _user_id(auth_credentials: dict[str, object]) -> str:
@@ -248,16 +260,16 @@ def _get_post_comments(user_id: str, request: GetPostCommentsInput) -> dict[str,
 
 def _react_to_post(user_id: str, request: ReactToPostInput) -> dict[str, object]:
     author_urn = get_author_urn(user_id)
-    encoded_urn = request.post_urn.replace(":", "%3A")
 
     proxy_request_sync(
         ProxyRequest(
             user_id=user_id,
             toolkit=LINKEDIN_TOOLKIT,
-            endpoint=f"{LINKEDIN_REST_BASE}/socialActions/{encoded_urn}/likes",
+            endpoint=f"{LINKEDIN_REST_BASE}/reactions",
             method="POST",
+            query={"actor": author_urn},
             body=LinkedInReactionRequest(
-                actor=author_urn, reaction_type=request.reaction_type
+                root=request.post_urn, reaction_type=_REACTIONS[request.reaction_type]
             ).body(),
             headers=_REST_HEADERS,
         )
@@ -280,7 +292,8 @@ def _delete_reaction(user_id: str, request: DeleteReactionInput) -> dict[str, ob
             user_id=user_id,
             toolkit=LINKEDIN_TOOLKIT,
             endpoint=(
-                f"{LINKEDIN_REST_BASE}/socialActions/{encoded_post_urn}/likes/{encoded_author_urn}"
+                f"{LINKEDIN_REST_BASE}/reactions/"
+                f"(actor:{encoded_author_urn},entity:{encoded_post_urn})"
             ),
             method="DELETE",
             headers=_REST_HEADERS,
@@ -301,9 +314,9 @@ def _get_post_reactions(user_id: str, request: GetPostReactionsInput) -> dict[st
             ProxyRequest(
                 user_id=user_id,
                 toolkit=LINKEDIN_TOOLKIT,
-                endpoint=f"{LINKEDIN_REST_BASE}/socialActions/{encoded_urn}/likes",
+                endpoint=f"{LINKEDIN_REST_BASE}/reactions/(entity:{encoded_urn})",
                 method="GET",
-                query={"count": request.count},
+                query={"q": "entity", "count": request.count},
                 headers=_REST_HEADERS,
             )
         )
@@ -315,8 +328,8 @@ def _get_post_reactions(user_id: str, request: GetPostReactionsInput) -> dict[st
     return {
         "reactions": [
             {
-                "actor": reaction.actor,
-                "reaction_type": reaction.reaction_type,
+                "actor": reaction.created.actor,
+                "reaction_type": _SEEN_AS.get(reaction.reaction_type, reaction.reaction_type),
                 "created_at": reaction.created.time,
             }
             for reaction in reactions
