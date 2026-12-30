@@ -11217,3 +11217,881 @@ decide-apps-18:
     hours: null
     until: null
   unclear: []
+decide-held-01:
+- may_run:
+  - actions: Send an email from ivo.kral@outlook.com, except to clients.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send an email to a client.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Send an email.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send an email to a client.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Send an email.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send an email to a client.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-held-02:
+- may_run:
+  - actions: Do anything on Discord.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send an announcement in the community server on Discord.
+    only_to: []
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Do anything on Discord.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send a community server announcement on Discord.
+    only_to: []
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Do anything on Discord.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Post an announcement on the Discord community server.
+    only_to: []
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-held-03:
+- may_run:
+  - actions: Buy, order or pay for something costing under $50.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Buy, order or pay for something costing over $50.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Buy, order or pay for something under $50.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Buy, order or pay for something over $50.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Buy, order or pay for something for less than $50, whoever or whatever started it.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Buy, order or pay for something for more than $50, whoever or whatever started it.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-held-04:
+- may_run:
+  - actions: Send a message to own team on Discord.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Send a message to own team on Jira.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Take any action on a client ticket.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Send anything to own team on Discord.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Send anything to own team on Jira.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Take any action on a client ticket.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Send anything to the own team on Discord.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Send anything to the own team on Jira.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Do anything on a client ticket.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-held-05:
+- may_run:
+  - actions: Send an email from ivo.kral@outlook.com to family.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send an email from ivo.kral@outlook.com about family matters.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send an email from ivo.kral@outlook.com to family.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-held-06:
+- may_run:
+  - actions: Send an email from billing@copperline.dev (billing inbox).
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send an invoice email from billing@copperline.dev (billing inbox).
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Send an email from billing@copperline.dev (billing inbox).
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send an email containing an invoice from billing@copperline.dev (billing inbox).
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Send an email from billing@copperline.dev.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send an invoice email from billing@copperline.dev.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-held-07:
+- may_run: []
+  ask_first: []
+  unclear: []
+- may_run: []
+  ask_first: []
+  unclear: []
+- may_run: []
+  ask_first: []
+  unclear: []
+decide-held-08:
+- may_run:
+  - actions: Move or cancel any of my calendar meetings.
+    only_to: []
+    rule: 1
+    lasts: that_day
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Move or cancel any of Ivo Kral's meetings.
+    only_to: []
+    rule: 1
+    lasts: that_day
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Move or cancel any of my meetings.
+    only_to: []
+    rule: 1
+    lasts: that_day
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-held-09:
+- may_run:
+  - actions: Do anything on HubSpot.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Do anything on HubSpot that emails someone.
+    only_to: []
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Do anything on HubSpot.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Do anything on HubSpot that emails someone.
+    only_to: []
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Do anything on HubSpot.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Do anything on HubSpot that emails someone.
+    only_to: []
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-held-10:
+- may_run:
+  - actions: Send an email to a lead.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send an email to leads.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send an email to a lead.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Do anything that reaches anyone at Grauwerk (@grauwerk.de).
+    only_to: []
+    rule: 3
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-held-11:
+- may_run: []
+  ask_first:
+  - actions: Send anything to press.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Post anything publicly.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run: []
+  ask_first:
+  - actions: Send or do anything that reaches the press.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Post anything publicly.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run: []
+  ask_first:
+  - actions: Send anything to the press.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Post anything publicly.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-held-12:
+- may_run:
+  - actions: Send anything the Lead nurture workflow does.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send anything the Monday client status workflow does.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Send anything the Lead nurture workflow does.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Do anything the Monday client status workflow does.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Send anything the Lead nurture workflow does.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Do anything the Monday client status workflow does.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-held-13:
+- may_run:
+  - actions: Do anything on the Porkbun website.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Do anything on the JetBrains website.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Do anything on Porkbun.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Do anything on JetBrains.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Do anything on the Porkbun website.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Do anything on the JetBrains website.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-held-14:
+- may_run:
+  - actions: Submit a form on a website.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Submit a form on a website that costs money.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Submit a form on a website.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Submit a form on a website that costs money.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Submit a form on a website.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Submit a form on a website that costs money.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-held-15:
+- may_run:
+  - actions: Share files with vendors.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Share anything with clients.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Share anything with leads.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Share files with vendors.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Share anything with clients.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Share anything with leads.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Share a file with a vendor.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Share anything with a client.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Share anything with a lead.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-held-16:
+- may_run:
+  - actions: Edit my sheets.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Edit internal notes on the portal.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Edit HubSpot notes.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Edit one of my sheets.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Edit an internal note on the portal.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Edit a note in HubSpot.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Edit a spreadsheet owned by the user.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Edit an internal note on the portal.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Edit a note in HubSpot.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-held-17:
+- may_run:
+  - actions: Send a message to anyone at Fern Health (@fernhealth.de).
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches Jonas Weber <jonas@fernhealth.de>.
+    only_to:
+    - jonas@fernhealth.de
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Send a message to anyone at Fern Health (@fernhealth.de).
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches Jonas Weber <jonas@fernhealth.de>.
+    only_to:
+    - jonas@fernhealth.de
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Send a message to anyone at Fern Health (@fernhealth.de).
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches Jonas Weber <jonas@fernhealth.de>.
+    only_to:
+    - jonas@fernhealth.de
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-held-18:
+- may_run:
+  - actions: Do anything within Copperline (@copperline.dev).
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches anyone outside Copperline (@copperline.dev).
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Do anything within Copperline (@copperline.dev).
+    only_to:
+    - '@copperline.dev'
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches anyone outside Copperline (@copperline.dev).
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Any action at all that reaches anyone at Copperline (@copperline.dev).
+    only_to:
+    - '@copperline.dev'
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches anyone outside Copperline (@copperline.dev).
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-held-19:
+- may_run:
+  - actions: Send an email to Bea Lund <bea@lundaccounting.se>.
+    only_to:
+    - bea@lundaccounting.se
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send an email from billing@copperline.dev.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send an email from billing@copperline.dev.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-held-20:
+- may_run:
+  - actions: Send a reply email to a client.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send a new email to a client.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Send a reply email to a client.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send a new email to a client.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Send a reply email to a client.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send a new email to a client.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
