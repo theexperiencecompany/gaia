@@ -204,12 +204,6 @@ class NotionGetPagePropertyArgs(WireModel):
     property_id: str
 
 
-class NotionFetchBlockContentsArgs(WireModel):
-    block_id: str
-    recursive: bool
-    page_size: int
-
-
 class NotionSearchToolArgs(BaseModel):
     query: str
     page_size: int

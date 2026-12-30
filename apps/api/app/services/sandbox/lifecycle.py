@@ -220,6 +220,16 @@ def host_uses_local_fallback() -> bool:
 _host_uses_local_fallback = host_uses_local_fallback
 
 
+_LOCAL_FALLBACK_EMPTY_MOUNT_KEYS = (
+    "JFS_META_URL",
+    "META_PASSWORD",
+    "JFS_R2_KEY",
+    "JFS_R2_SECRET",
+    "JFS_R2_BUCKET",
+    "JFS_R2_ACCOUNT",
+)
+
+
 def _mount_env(user_id: str, shard_id: int) -> dict[str, str]:
     """Build the per-call root env block consumed by mount.sh.
 
@@ -228,15 +238,7 @@ def _mount_env(user_id: str, shard_id: int) -> dict[str, str]:
     Omitted on local dev disk fallback so mount.sh takes its ephemeral fast-path.
     """
     if _host_uses_local_fallback():
-        return {
-            "USER_ID": user_id,
-            "JFS_META_URL": "",
-            "META_PASSWORD": "",
-            "JFS_R2_KEY": "",
-            "JFS_R2_SECRET": "",
-            "JFS_R2_BUCKET": "",
-            "JFS_R2_ACCOUNT": "",
-        }
+        return {"USER_ID": user_id, **dict.fromkeys(_LOCAL_FALLBACK_EMPTY_MOUNT_KEYS, "")}
     meta_url_with_pw = shard_meta_url(shard_id)
     meta_url, meta_password = _split_meta_url(meta_url_with_pw)
     return {

@@ -28,7 +28,6 @@ from app.services.integrations.toolkit_warmup import (
     WARMUP_CONCURRENCY,
     WARMUP_COOLDOWN_SECONDS,
     WarmupStats,
-    reset_warmup_state,
     schedule_user_toolkit_warmup,
     warm_user_toolkits,
 )
@@ -39,12 +38,19 @@ from shared.py.wide_events import log_context
 pytestmark = pytest.mark.unit
 
 
+def _reset_warmup_state() -> None:
+    toolkit_warmup._inflight_users.clear()
+    toolkit_warmup._inflight_toolkits.clear()
+    toolkit_warmup._last_warmed_at.clear()
+    toolkit_warmup._loop_semaphores.clear()
+
+
 @pytest.fixture(autouse=True)
 def _clean_warmup_state():
     """Reset module-level warmup tracking around every test."""
-    reset_warmup_state()
+    _reset_warmup_state()
     yield
-    reset_warmup_state()
+    _reset_warmup_state()
 
 
 def _make_composio_pair(

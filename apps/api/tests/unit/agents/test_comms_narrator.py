@@ -39,9 +39,10 @@ from app.agents.middleware.comms_narrator import (
     COMMS_NARRATOR_MODEL_NAME,
     COMMS_NARRATOR_STATIC_PROMPT,
     CommsNarratorMiddleware,
+    NarratorEligibility,
+    _match_fast_confirmation,
     build_narrator_messages,
     narrator_eligibility,
-    try_fast_confirmation,
 )
 from app.agents.middleware.empty_completion import EmptyCompletionRetryMiddleware
 from app.agents.prompts.comms_prompts import (
@@ -518,6 +519,15 @@ def _create_todo_report(
     return f'Created todo "buy milk".{returned}{outcome_delivery_note(OutcomeState.DONE, None)}'
 
 
+def _fast_confirmation(
+    messages: Sequence[AnyMessage],
+    configurable: AgentConfigurable,
+    eligibility: NarratorEligibility,
+) -> str | None:
+    matched = _match_fast_confirmation(messages, configurable, eligibility)
+    return matched[1] if matched is not None else None
+
+
 @pytest.mark.unit
 def test_fast_confirmation_fires_for_single_plain_todo_and_mirrors_casing() -> None:
     report = _create_todo_report()
@@ -525,11 +535,11 @@ def test_fast_confirmation_fires_for_single_plain_todo_and_mirrors_casing() -> N
 
     msgs_upper = _turn2_messages(user_ask="Add a todo: buy milk", report=report)
     elig_upper = narrator_eligibility(msgs_upper, cfg)
-    assert try_fast_confirmation(msgs_upper, cfg, elig_upper) == 'Added "buy milk" to your todos.'
+    assert _fast_confirmation(msgs_upper, cfg, elig_upper) == 'Added "buy milk" to your todos.'
 
     msgs_lower = _turn2_messages(user_ask="add buy milk", report=report)
     elig_lower = narrator_eligibility(msgs_lower, cfg)
-    assert try_fast_confirmation(msgs_lower, cfg, elig_lower) == 'added "buy milk" to your todos.'
+    assert _fast_confirmation(msgs_lower, cfg, elig_lower) == 'added "buy milk" to your todos.'
 
 
 @pytest.mark.unit
@@ -586,7 +596,7 @@ def test_fast_confirmation_defers_to_tier_b_on_nuance_or_custom_style(
     cfg = _turn2_configurable(**cfg_overrides)
     elig = narrator_eligibility(msgs, cfg)
     assert elig.eligible is True
-    assert try_fast_confirmation(msgs, cfg, elig) is None
+    assert _fast_confirmation(msgs, cfg, elig) is None
 
 
 # ---------------------------------------------------------------------------
@@ -784,6 +794,8 @@ async def test_build_comms_graph_registers_narrator_innermost() -> None:
         return builder
 
     with (
+        patch.object(bg, "get_tool_registry", AsyncMock(return_value=MagicMock())),
+        patch.object(bg, "comms_tool_dict", return_value={}),
         patch.object(bg, "get_catalog_store", AsyncMock(return_value=InMemoryStore())),
         patch.object(bg, "get_checkpointer_manager", AsyncMock(return_value=None)),
         patch.object(bg, "create_agent", side_effect=spy_create_agent),
@@ -865,13 +877,13 @@ def test_fast_confirmation_update_todo_completed_and_casing() -> None:
 
     msgs_upper = _turn2_messages(user_ask="Mark buy milk done", report=report)
     assert (
-        try_fast_confirmation(msgs_upper, cfg, narrator_eligibility(msgs_upper, cfg))
+        _fast_confirmation(msgs_upper, cfg, narrator_eligibility(msgs_upper, cfg))
         == 'Marked "buy milk" done.'
     )
 
     msgs_lower = _turn2_messages(user_ask="check off buy milk", report=report)
     assert (
-        try_fast_confirmation(msgs_lower, cfg, narrator_eligibility(msgs_lower, cfg))
+        _fast_confirmation(msgs_lower, cfg, narrator_eligibility(msgs_lower, cfg))
         == 'marked "buy milk" done.'
     )
 
@@ -915,7 +927,7 @@ def test_fast_confirmation_update_todo_fails_closed(
     report = _single_tool_report("update_todo", {"todo": todo, "error": None}, summary=summary)
     cfg = _turn2_configurable()
     msgs = _turn2_messages(user_ask=ask, report=report)
-    assert try_fast_confirmation(msgs, cfg, narrator_eligibility(msgs, cfg)) is None
+    assert _fast_confirmation(msgs, cfg, narrator_eligibility(msgs, cfg)) is None
 
 
 @pytest.mark.unit
@@ -926,13 +938,13 @@ def test_fast_confirmation_delete_todo_and_fail_closed() -> None:
     )
     msgs_upper = _turn2_messages(user_ask="Delete that todo", report=ok_report)
     assert (
-        try_fast_confirmation(msgs_upper, cfg, narrator_eligibility(msgs_upper, cfg))
+        _fast_confirmation(msgs_upper, cfg, narrator_eligibility(msgs_upper, cfg))
         == "Deleted that todo."
     )
 
     msgs_lower = _turn2_messages(user_ask="remove buy milk from my todos", report=ok_report)
     assert (
-        try_fast_confirmation(msgs_lower, cfg, narrator_eligibility(msgs_lower, cfg))
+        _fast_confirmation(msgs_lower, cfg, narrator_eligibility(msgs_lower, cfg))
         == "deleted that todo."
     )
 
@@ -941,7 +953,7 @@ def test_fast_confirmation_delete_todo_and_fail_closed() -> None:
         "delete_todo", {"success": False, "error": "not found"}, summary="Could not delete."
     )
     msgs_bad = _turn2_messages(user_ask="Delete that todo", report=bad_report)
-    assert try_fast_confirmation(msgs_bad, cfg, narrator_eligibility(msgs_bad, cfg)) is None
+    assert _fast_confirmation(msgs_bad, cfg, narrator_eligibility(msgs_bad, cfg)) is None
 
     # Multiple returned actions (e.g. list_todos + delete_todo) fails closed.
     multi_report = _single_tool_report(
@@ -951,7 +963,7 @@ def test_fast_confirmation_delete_todo_and_fail_closed() -> None:
         extra_lines=['- list_todos: {"todos": [], "error": null}'],
     )
     msgs_multi = _turn2_messages(user_ask="Delete buy milk", report=multi_report)
-    assert try_fast_confirmation(msgs_multi, cfg, narrator_eligibility(msgs_multi, cfg)) is None
+    assert _fast_confirmation(msgs_multi, cfg, narrator_eligibility(msgs_multi, cfg)) is None
 
 
 @pytest.mark.unit
@@ -962,13 +974,13 @@ def test_fast_confirmation_delete_reminder_and_create_reminder_fails_closed() ->
     )
     msgs_upper = _turn2_messages(user_ask="Cancel my reminder", report=cancel_report)
     assert (
-        try_fast_confirmation(msgs_upper, cfg, narrator_eligibility(msgs_upper, cfg))
+        _fast_confirmation(msgs_upper, cfg, narrator_eligibility(msgs_upper, cfg))
         == "Canceled that reminder."
     )
 
     msgs_lower = _turn2_messages(user_ask="delete that reminder", report=cancel_report)
     assert (
-        try_fast_confirmation(msgs_lower, cfg, narrator_eligibility(msgs_lower, cfg))
+        _fast_confirmation(msgs_lower, cfg, narrator_eligibility(msgs_lower, cfg))
         == "canceled that reminder."
     )
 
@@ -977,7 +989,7 @@ def test_fast_confirmation_delete_reminder_and_create_reminder_fails_closed() ->
         "delete_reminder_tool", {"error": "Failed to cancel reminder"}, summary="Cancel failed."
     )
     msgs_err = _turn2_messages(user_ask="Cancel my reminder", report=err_report)
-    assert try_fast_confirmation(msgs_err, cfg, narrator_eligibility(msgs_err, cfg)) is None
+    assert _fast_confirmation(msgs_err, cfg, narrator_eligibility(msgs_err, cfg)) is None
 
     # create_reminder_tool returns bare string with no title/time fields -> MUST fail closed to Tier B.
     create_rem_report = _single_tool_report(
@@ -986,7 +998,7 @@ def test_fast_confirmation_delete_reminder_and_create_reminder_fails_closed() ->
         summary='Reminder "Call Sam" set for today at 3:00 PM.',
     )
     msgs_create = _turn2_messages(user_ask="Remind me to call sam at 3pm", report=create_rem_report)
-    assert try_fast_confirmation(msgs_create, cfg, narrator_eligibility(msgs_create, cfg)) is None
+    assert _fast_confirmation(msgs_create, cfg, narrator_eligibility(msgs_create, cfg)) is None
 
 
 @pytest.mark.unit
@@ -1012,13 +1024,13 @@ def test_fast_confirmation_calendar_create_timed_all_day_and_timezone_conversion
         user_ask="Add Dentist to my calendar Aug 10 9am", report=timed_report
     )
     assert (
-        try_fast_confirmation(msgs_upper, cfg, narrator_eligibility(msgs_upper, cfg))
+        _fast_confirmation(msgs_upper, cfg, narrator_eligibility(msgs_upper, cfg))
         == 'Added "Dentist" to your calendar for Mon, Aug 10, 9:00 AM to 10:30 AM.'
     )
 
     msgs_lower = _turn2_messages(user_ask="book dentist aug 10 at 9am", report=timed_report)
     assert (
-        try_fast_confirmation(msgs_lower, cfg, narrator_eligibility(msgs_lower, cfg))
+        _fast_confirmation(msgs_lower, cfg, narrator_eligibility(msgs_lower, cfg))
         == 'added "Dentist" to your calendar for mon, aug 10, 9:00 am to 10:30 am.'
     )
 
@@ -1036,7 +1048,7 @@ def test_fast_confirmation_calendar_create_timed_all_day_and_timezone_conversion
     )
     msgs_all_day = _turn2_messages(user_ask="Schedule Offsite on Aug 10", report=all_day_report)
     assert (
-        try_fast_confirmation(msgs_all_day, cfg, narrator_eligibility(msgs_all_day, cfg))
+        _fast_confirmation(msgs_all_day, cfg, narrator_eligibility(msgs_all_day, cfg))
         == 'Added "Offsite" to your calendar for Mon, Aug 10 (all day).'
     )
 
@@ -1167,7 +1179,7 @@ def test_fast_confirmation_calendar_create_fails_closed(
     )
     cfg = _turn2_configurable(**cfg_overrides)
     msgs = _turn2_messages(user_ask=ask, report=report)
-    assert try_fast_confirmation(msgs, cfg, narrator_eligibility(msgs, cfg)) is None
+    assert _fast_confirmation(msgs, cfg, narrator_eligibility(msgs, cfg)) is None
 
 
 @pytest.mark.unit
@@ -1186,13 +1198,13 @@ def test_fast_confirmation_calendar_delete_and_fail_closed(wrap_composio: bool) 
 
     msgs_upper = _turn2_messages(user_ask="Cancel my Dentist event", report=report)
     assert (
-        try_fast_confirmation(msgs_upper, cfg, narrator_eligibility(msgs_upper, cfg))
+        _fast_confirmation(msgs_upper, cfg, narrator_eligibility(msgs_upper, cfg))
         == "Removed that event from your calendar."
     )
 
     msgs_lower = _turn2_messages(user_ask="delete that calendar event", report=report)
     assert (
-        try_fast_confirmation(msgs_lower, cfg, narrator_eligibility(msgs_lower, cfg))
+        _fast_confirmation(msgs_lower, cfg, narrator_eligibility(msgs_lower, cfg))
         == "removed that event from your calendar."
     )
 
@@ -1220,7 +1232,7 @@ def test_fast_confirmation_calendar_delete_and_fail_closed(wrap_composio: bool) 
             "GOOGLECALENDAR_CUSTOM_DELETE_EVENT", bad_raw, summary=bad_summary
         )
         msgs_bad = _turn2_messages(user_ask="Cancel that event", report=bad_report)
-        assert try_fast_confirmation(msgs_bad, cfg, narrator_eligibility(msgs_bad, cfg)) is None
+        assert _fast_confirmation(msgs_bad, cfg, narrator_eligibility(msgs_bad, cfg)) is None
 
 
 @pytest.mark.unit

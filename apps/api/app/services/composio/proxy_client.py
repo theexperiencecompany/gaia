@@ -20,7 +20,7 @@ import random
 import re
 import threading
 import time
-from typing import Any, Literal, TypedDict
+from typing import Any, Literal, Required, TypedDict, cast
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import composio_client
@@ -203,7 +203,16 @@ def _is_retryable_provider_status(status: int, data: object) -> bool:
     return any(marker in lowered for marker in _PROVIDER_403_RATE_LIMIT_MARKERS)
 
 
-def _retry_delay_seconds(attempt: int, headers: Mapping[str, Any] | None) -> float:
+class _ProxyCallKwargs(TypedDict, total=False):
+    endpoint: Required[str]
+    method: Required[ProxyMethod]
+    connected_account_id: Required[str]
+    parameters: list[dict[str, str]]
+    binary_body: dict[str, str]
+    body: object
+
+
+def _retry_delay_seconds(attempt: int, headers: Mapping[str, object] | None) -> float:
     if headers:
         for key, value in headers.items():
             if str(key).lower() == "retry-after":
@@ -218,17 +227,18 @@ def _retry_delay_seconds(attempt: int, headers: Mapping[str, Any] | None) -> flo
     return float(backoff + random.uniform(0.0, 0.25 * backoff))
 
 
-def _send_proxy(composio: ComposioClient, proxy_kwargs: dict[str, Any]) -> ToolProxyResponse:
+def _send_proxy(composio: ComposioClient, proxy_kwargs: _ProxyCallKwargs) -> ToolProxyResponse:
     raw_client: object = getattr(composio, "client", None)
+    kwargs = cast("dict[str, Any]", proxy_kwargs)
     if isinstance(raw_client, composio_client.Composio):
-        return raw_client.tools.proxy(**proxy_kwargs, timeout=_PROXY_HTTP_TIMEOUT)
-    return composio.tools.proxy(**proxy_kwargs)
+        return raw_client.tools.proxy(**kwargs, timeout=_PROXY_HTTP_TIMEOUT)
+    return composio.tools.proxy(**kwargs)
 
 
 def _execute_proxy_once(
     request: ProxyRequest,
     composio: ComposioClient,
-    proxy_kwargs: dict[str, Any],
+    proxy_kwargs: _ProxyCallKwargs,
 ) -> ToolProxyResponse:
     try:
         with _user_semaphore(request.user_id, request.toolkit):
@@ -258,7 +268,7 @@ def _execute_proxy_once(
 def _send_proxy_with_retries(
     request: ProxyRequest,
     composio: ComposioClient,
-    proxy_kwargs: dict[str, Any],
+    proxy_kwargs: _ProxyCallKwargs,
 ) -> ToolProxyResponse:
     response = _execute_proxy_once(request, composio, proxy_kwargs)
     for attempt in range(_MAX_PROVIDER_RETRIES):
@@ -295,7 +305,7 @@ def _proxy_call(request: ProxyRequest) -> ProxyResponse:
         request.endpoint, request.headers, request.query
     )
 
-    proxy_kwargs: dict[str, Any] = {
+    proxy_kwargs: _ProxyCallKwargs = {
         "endpoint": endpoint,
         "method": request.method,
         "connected_account_id": connected_account_id,

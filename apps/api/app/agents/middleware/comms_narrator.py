@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 import json
 import re
-from typing import Final, Literal, cast, override
+from typing import Final, Literal, TypedDict, cast, override
 from uuid import uuid4
 
 from langchain.agents.middleware import AgentMiddleware
@@ -59,6 +59,7 @@ from app.constants.llm import (
     LLMProviderName,
 )
 from app.constants.log_tags import LogTag
+from app.models.agent_config import StepTurnRef
 from app.models.agent_models import (
     AgentConfigurable,
     agent_configurable,
@@ -377,7 +378,7 @@ def _run_context_disqualifier(configurable: AgentConfigurable, *, enabled: bool)
         or lane.model != COMMS_MODEL_NAME
     ):
         return "ineligible_lane"
-    step = configurable.get("conversation_step")
+    step: StepTurnRef | None = configurable.get("conversation_step")
     if not isinstance(step, Mapping) or step.get("asked") is not False:
         return "turn_asked_or_missing_step"
     for key, reason in (
@@ -592,6 +593,63 @@ def _extract_report_summary(report_text: str) -> str:
     return (body[:idx] if idx >= 0 else body).strip()
 
 
+class _ComposioEnvelope(TypedDict, total=False):
+    successful: object
+    data: object
+    error: object
+
+
+class _CalendarDateTime(TypedDict, total=False):
+    dateTime: object
+    date: object
+
+
+class _TodoPayload(TypedDict, total=False):
+    title: object
+    due_date: object
+    subtasks: object
+    labels: object
+    description: object
+    completed: object
+    is_tracked: object
+    priority: object
+
+
+class _TodoEnvelope(TypedDict, total=False):
+    todo: object
+    success: object
+    error: object
+
+
+class _DeleteReminderPayload(TypedDict, total=False):
+    status: object
+    error: object
+
+
+class _CalendarEventPayload(TypedDict, total=False):
+    calendar_id: object
+    summary: object
+    start: object
+    end: object
+
+
+class _CalendarCreateData(TypedDict, total=False):
+    created: object
+    errors: object
+    created_events: object
+
+
+class _CalendarDeleteRef(TypedDict, total=False):
+    event_id: object
+    calendar_id: object
+
+
+class _CalendarDeleteData(TypedDict, total=False):
+    deleted: object
+    errors: object
+    not_found: object
+
+
 def _parse_json_dict(payload: str) -> Mapping[str, object] | None:
     """Parse payload as a JSON object, returning None on malformed or non-dict JSON."""
     try:
@@ -603,12 +661,13 @@ def _parse_json_dict(payload: str) -> Mapping[str, object] | None:
 
 def _unwrap_composio_data(parsed: Mapping[str, object]) -> Mapping[str, object] | None:
     """Unwrap a verified Composio {successful, data, error} envelope or return a plain dict."""
+    envelope: _ComposioEnvelope = cast(_ComposioEnvelope, parsed)
     if "successful" in parsed:
-        if parsed.get("successful") is not True or parsed.get("error"):
+        if envelope.get("successful") is not True or envelope.get("error"):
             return None
-        data = parsed.get("data")
+        data = envelope.get("data")
         return cast("dict[str, object]", data) if isinstance(data, dict) else None
-    return None if parsed.get("error") else parsed
+    return None if envelope.get("error") else parsed
 
 
 def _clean_title(raw: object) -> str | None:
@@ -676,8 +735,10 @@ def _format_calendar_when(
     """Format GoogleCalendarEventDateTime start/end bounds into concise human text."""
     if not isinstance(start, dict) or not isinstance(end, dict):
         return None
-    start_dt, end_dt = start.get("dateTime"), end.get("dateTime")
-    start_date, end_date = start.get("date"), end.get("date")
+    start_bound: _CalendarDateTime = cast(_CalendarDateTime, start)
+    end_bound: _CalendarDateTime = cast(_CalendarDateTime, end)
+    start_dt, end_dt = start_bound.get("dateTime"), end_bound.get("dateTime")
+    start_date, end_date = start_bound.get("date"), end_bound.get("date")
     if isinstance(start_dt, str) and isinstance(end_dt, str) and not start_date and not end_date:
         return _format_calendar_timed(start_dt, end_dt, user_timezone, lowercase=lowercase)
     if isinstance(start_date, str) and isinstance(end_date, str) and not start_dt and not end_dt:
@@ -690,13 +751,23 @@ def _format_create_todo(ctx: _FastConfirmContext) -> str | None:
     if _CREATE_TODO_ASK_DISQUALIFY_RE.search(ctx.ask):
         return None
     parsed = _parse_json_dict(ctx.payload)
-    todo = parsed.get("todo") if parsed and not parsed.get("error") else None
-    title = _clean_title(todo.get("title")) if isinstance(todo, dict) else None
-    if not isinstance(todo, dict) or title is None:
+    envelope: _TodoEnvelope | None = cast(_TodoEnvelope, parsed) if parsed else None
+    raw_todo = envelope.get("todo") if envelope and not envelope.get("error") else None
+    if not isinstance(raw_todo, dict):
+        return None
+    todo: _TodoPayload = cast(_TodoPayload, raw_todo)
+    title = _clean_title(todo.get("title"))
+    if title is None:
         return None
     has_extras = any(
-        todo.get(field)
-        for field in ("due_date", "subtasks", "labels", "description", "completed", "is_tracked")
+        (
+            todo.get("due_date"),
+            todo.get("subtasks"),
+            todo.get("labels"),
+            todo.get("description"),
+            todo.get("completed"),
+            todo.get("is_tracked"),
+        )
     )
     if has_extras or todo.get("priority") not in (None, "", "none"):
         return None
@@ -711,11 +782,14 @@ def _format_complete_todo(ctx: _FastConfirmContext) -> str | None:
     ):
         return None
     parsed = _parse_json_dict(ctx.payload)
-    todo = parsed.get("todo") if parsed and not parsed.get("error") else None
-    title = _clean_title(todo.get("title")) if isinstance(todo, dict) else None
+    envelope: _TodoEnvelope | None = cast(_TodoEnvelope, parsed) if parsed else None
+    raw_todo = envelope.get("todo") if envelope and not envelope.get("error") else None
+    if not isinstance(raw_todo, dict):
+        return None
+    todo: _TodoPayload = cast(_TodoPayload, raw_todo)
+    title = _clean_title(todo.get("title"))
     if (
-        not isinstance(todo, dict)
-        or title is None
+        title is None
         or todo.get("completed") is not True
         or todo.get("is_tracked")
         or todo.get("subtasks")
@@ -732,7 +806,8 @@ def _format_delete_todo(ctx: _FastConfirmContext) -> str | None:
     ):
         return None
     parsed = _parse_json_dict(ctx.payload)
-    if not parsed or parsed.get("success") is not True or parsed.get("error"):
+    envelope: _TodoEnvelope | None = cast(_TodoEnvelope, parsed) if parsed else None
+    if not envelope or envelope.get("success") is not True or envelope.get("error"):
         return None
     return "deleted that todo." if ctx.lowercase else "Deleted that todo."
 
@@ -744,7 +819,10 @@ def _format_delete_reminder(ctx: _FastConfirmContext) -> str | None:
     ) or _DELETE_REMINDER_ASK_DISQUALIFY_RE.search(ctx.ask):
         return None
     parsed = _parse_json_dict(ctx.payload)
-    if not parsed or parsed.get("status") != "cancelled" or parsed.get("error"):
+    payload: _DeleteReminderPayload | None = (
+        cast(_DeleteReminderPayload, parsed) if parsed else None
+    )
+    if not payload or payload.get("status") != "cancelled" or payload.get("error"):
         return None
     return "canceled that reminder." if ctx.lowercase else "Canceled that reminder."
 
@@ -754,7 +832,8 @@ def _format_create_calendar_event(ctx: _FastConfirmContext) -> str | None:
     if _CREATE_CALENDAR_ASK_DISQUALIFY_RE.search(ctx.ask):
         return None
     parsed = _parse_json_dict(ctx.payload)
-    data = _unwrap_composio_data(parsed) if parsed else None
+    raw_data = _unwrap_composio_data(parsed) if parsed else None
+    data: _CalendarCreateData | None = cast(_CalendarCreateData, raw_data) if raw_data else None
     events = data.get("created_events") if data else None
     if (
         not data
@@ -765,7 +844,7 @@ def _format_create_calendar_event(ctx: _FastConfirmContext) -> str | None:
         or not isinstance(events[0], dict)
     ):
         return None
-    event = events[0]
+    event: _CalendarEventPayload = cast(_CalendarEventPayload, events[0])
     if event.get("calendar_id") not in (None, "", "primary"):
         return None
     summary = _clean_title(event.get("summary"))
@@ -785,7 +864,8 @@ def _format_delete_calendar_event(ctx: _FastConfirmContext) -> str | None:
     ) or _DELETE_CALENDAR_ASK_DISQUALIFY_RE.search(ctx.ask):
         return None
     parsed = _parse_json_dict(ctx.payload)
-    data = _unwrap_composio_data(parsed) if parsed else None
+    raw_data = _unwrap_composio_data(parsed) if parsed else None
+    data: _CalendarDeleteData | None = cast(_CalendarDeleteData, raw_data) if raw_data else None
     deleted = data.get("deleted") if data else None
     if (
         not data
@@ -796,7 +876,7 @@ def _format_delete_calendar_event(ctx: _FastConfirmContext) -> str | None:
         or not isinstance(deleted[0], dict)
     ):
         return None
-    ref = deleted[0]
+    ref: _CalendarDeleteRef = cast(_CalendarDeleteRef, deleted[0])
     event_id = ref.get("event_id")
     if not isinstance(event_id, str) or not event_id.strip():
         return None
@@ -892,16 +972,6 @@ def _match_fast_confirmation(
     return (action[0], reply) if reply is not None else None
 
 
-def try_fast_confirmation(
-    messages: Sequence[AnyMessage],
-    configurable: AgentConfigurable,
-    eligibility: NarratorEligibility,
-) -> str | None:
-    """Tier A: return a zero-LLM confirmation for an unambiguous single verified write."""
-    matched = _match_fast_confirmation(messages, configurable, eligibility)
-    return matched[1] if matched is not None else None
-
-
 def _narrator_lane() -> ModelLane:
     """Return the direct OpenAI gpt-6-luna lane with reasoning off."""
     return ModelLane(
@@ -974,7 +1044,7 @@ class CommsNarratorMiddleware(AgentMiddleware):
 
         narrator_messages = build_narrator_messages(request.messages, configurable, eligibility)
         lane = _narrator_lane()
-        narrator_cfg = _narrator_config(config, lane)
+        narrator_cfg: RunnableConfig = _narrator_config(config, lane)
         narrator_configurable = dict(narrator_cfg.get("configurable") or {})
         primary = cast(
             BaseChatModel, self._chat_llm.with_config(configurable=narrator_configurable)

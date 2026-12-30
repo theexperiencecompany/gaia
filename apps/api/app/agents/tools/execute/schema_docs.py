@@ -7,6 +7,7 @@ renders it; discovery docs render args only unless ENABLE_INLINE_TOOL_RETURNS is
 """
 
 import re
+from typing import cast
 
 from pydantic import JsonValue
 
@@ -17,6 +18,7 @@ from app.agents.tools.execute.schema_notation import (
 )
 from app.agents.tools.execute.tool_info import ToolContract
 from app.constants.execute import ARGS_SCHEMA_MAX_CHARS, EXECUTE_TOOL_NAME
+from app.models.json_schema_models import JsonSchemaNode
 from app.utils.general_utils import clip_text
 
 _DESCRIPTION_MAX_CHARS = 120
@@ -76,20 +78,21 @@ def render_tool_doc(
 def _object_property_names(node: JsonValue) -> list[str] | None:
     if not isinstance(node, dict):
         return None
+    schema: JsonSchemaNode = cast(JsonSchemaNode, node)
     for union_key in ("anyOf", "oneOf"):
-        arms = node.get(union_key)
+        arms = schema.get(union_key)
         if isinstance(arms, list):
             for arm in arms:
                 found = _object_property_names(arm)
                 if found:
                     return found
-    props = node.get("properties")
+    props = schema.get("properties")
     if isinstance(props, dict) and props:
         return [str(k) for k in props]
     return None
 
 
-def _extract_from_unions(node: dict[str, JsonValue], *, depth: int) -> list[str] | None:
+def _extract_from_unions(node: JsonSchemaNode, *, depth: int) -> list[str] | None:
     for union_key in ("anyOf", "oneOf"):
         arms = node.get(union_key)
         if not isinstance(arms, list):
@@ -105,17 +108,20 @@ def _extract_array_record_fields(node: JsonValue, *, depth: int = 0) -> list[str
     """Locate the first array-of-objects item schema and return its field names."""
     if not isinstance(node, dict) or depth > 4:
         return None
-    if union_fields := _extract_from_unions(node, depth=depth):
+    schema: JsonSchemaNode = cast(JsonSchemaNode, node)
+    if union_fields := _extract_from_unions(schema, depth=depth):
         return union_fields
-    if node.get("type") == "array":
-        return _object_property_names(node.get("items"))
-    props = node.get("properties")
+    if schema.get("type") == "array":
+        return _object_property_names(schema.get("items"))
+    props = schema.get("properties")
     if not isinstance(props, dict):
         return None
     for sub in props.values():
-        if isinstance(sub, dict) and sub.get("type") == "array":
-            if found := _object_property_names(sub.get("items")):
-                return found
+        if isinstance(sub, dict):
+            sub_schema: JsonSchemaNode = cast(JsonSchemaNode, sub)
+            if sub_schema.get("type") == "array":
+                if found := _object_property_names(sub_schema.get("items")):
+                    return found
     for sub in props.values():
         if found := _extract_array_record_fields(sub, depth=depth + 1):
             return found

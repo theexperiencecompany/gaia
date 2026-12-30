@@ -83,6 +83,10 @@ class RunTimings:
         """Accumulate wall milliseconds spent in a named backend phase."""
         self.phases[phase] = self.phases.get(phase, 0.0) + max(0.0, duration_ms)
 
+    def phase_ms(self, phase: str) -> float:
+        """Return accumulated milliseconds for one named backend phase, rounded to 0.1ms."""
+        return round(self.phases.get(phase, 0.0), 1)
+
     def tool_rollups(self) -> dict[str, ToolTimingRollup]:
         """Group recorded tool timings by tool name."""
         rollups: dict[str, ToolTimingRollup] = {}
@@ -102,13 +106,13 @@ class RunTimings:
         rollups = self.tool_rollups()
         payload: dict[str, object] = {
             "total_ms": total_ms,
-            "prep_ms": round(self.phases.get("prep", 0.0), 1),
+            "prep_ms": self.phase_ms("prep"),
             "llm_ms": round(self.llm_ms, 1),
             "llm_calls": self.llm_calls,
             "first_llm_ttft_ms": self.first_llm_ttft_ms,
             "tool_ms": tool_ms,
             "tool_calls": len(self.tools),
-            "sandbox_acquire_ms": round(self.phases.get("sandbox_acquire", 0.0), 1),
+            "sandbox_acquire_ms": self.phase_ms("sandbox_acquire"),
             "by_tool": {name: rollup.to_dict() for name, rollup in rollups.items()},
         }
         return payload

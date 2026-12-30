@@ -12,17 +12,15 @@ Full page content is returned untruncated; callers decide on any length limits.
 from abc import ABC, abstractmethod
 import asyncio
 from collections import OrderedDict
-from collections.abc import Generator
-from contextlib import contextmanager
-from contextvars import ContextVar
+from collections.abc import Mapping, Sequence
 import html as html_lib
 import json
 import re
 import time
-from typing import Any, cast, override
-from urllib.parse import parse_qs, urljoin, urlparse
+from typing import TypedDict, cast, override
+from urllib.parse import parse_qsl, urljoin, urlparse
 
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 from defusedxml import ElementTree as DefusedET
 from firecrawl import FirecrawlApp
 import html2text
@@ -180,14 +178,7 @@ class _DomainBotWallMemory:
         while len(self._entries) > self._max_domains:
             self._entries.popitem(last=False)
 
-    def clear(self) -> None:
-        """Remove all remembered bot-walled domains from this memory."""
-        self._entries.clear()
 
-
-_bot_wall_scope: ContextVar[_DomainBotWallMemory | None] = ContextVar(
-    "webpage_bot_wall_memory", default=None
-)
 # Automatic per-run isolation keyed by the active RunTimings object (shared across
 # asyncio.gather tasks within one run, isolated across concurrent users/runs).
 _run_bot_wall_memories: OrderedDict[tuple[int, float], _DomainBotWallMemory] = OrderedDict()
@@ -199,10 +190,7 @@ _fallback_bot_wall_memory = _DomainBotWallMemory(
 
 
 def _active_bot_wall_memory() -> _DomainBotWallMemory:
-    """Return the bot-wall memory bound to the current scope/run, or the bounded fallback."""
-    scoped = _bot_wall_scope.get()
-    if scoped is not None:
-        return scoped
+    """Return the bot-wall memory bound to the current run, or the bounded fallback."""
     timings = current_run_timings()
     if timings is not None:
         run_key = (id(timings), timings.started)
@@ -218,26 +206,6 @@ def _active_bot_wall_memory() -> _DomainBotWallMemory:
     return _fallback_bot_wall_memory
 
 
-@contextmanager
-def domain_bot_wall_scope() -> Generator[_DomainBotWallMemory]:
-    """Bind a fresh per-run domain bot-wall memory to the current async context."""
-    memory = _DomainBotWallMemory()
-    token = _bot_wall_scope.set(memory)
-    try:
-        yield memory
-    finally:
-        _bot_wall_scope.reset(token)
-
-
-def reset_bot_wall_memory() -> None:
-    """Clear all in-process domain bot-wall memories (primarily for test isolation)."""
-    scoped = _bot_wall_scope.get()
-    if scoped is not None:
-        scoped.clear()
-    _run_bot_wall_memories.clear()
-    _fallback_bot_wall_memory.clear()
-
-
 def _is_bot_wall_error(exc: Exception) -> bool:
     """Return True when a fetch failure indicates an anti-bot or JS-challenge wall."""
     if isinstance(exc, httpx.HTTPStatusError):
@@ -245,9 +213,12 @@ def _is_bot_wall_error(exc: Exception) -> bool:
         if status in {403, 429}:
             return True
         if status == 503:
-            headers = exc.response.headers
-            server = (headers.get("server") or "").lower()
-            if "cf-mitigated" in headers or "cloudflare" in server or "ddos-guard" in server:
+            server = (exc.response.headers.get("server") or "").lower()
+            if (
+                "cf-mitigated" in exc.response.headers
+                or "cloudflare" in server
+                or "ddos-guard" in server
+            ):
                 return True
         return False
 
@@ -278,6 +249,53 @@ _TRANSCRIPT_PARAGRAPH_MAX_CHARS = 400
 _TRANSCRIPT_UNAVAILABLE_NOTE = "[Transcript unavailable on this video]"
 
 
+class _YtCaptionTrack(TypedDict, total=False):
+    baseUrl: object
+    languageCode: object
+    kind: object
+
+
+class _YtCaptionsRenderer(TypedDict, total=False):
+    captionTracks: object
+
+
+class _YtCaptions(TypedDict, total=False):
+    playerCaptionsTracklistRenderer: object
+
+
+class _YtVideoDetails(TypedDict, total=False):
+    title: object
+    author: object
+    lengthSeconds: object
+    shortDescription: object
+
+
+class _YtPlayerResponse(TypedDict, total=False):
+    captions: object
+    videoDetails: object
+
+
+class _Json3Segment(TypedDict, total=False):
+    utf8: object
+
+
+class _Json3Event(TypedDict, total=False):
+    segs: object
+    tStartMs: object
+
+
+class _Json3Payload(TypedDict, total=False):
+    events: object
+
+
+def _xml_attr(attrib: Mapping[str, str], name: str, default: str = "0") -> str:
+    return attrib.get(name, default)
+
+
+def _tag_attr(tag: Tag, name: str) -> object:
+    return tag.get(name)
+
+
 def _extract_youtube_video_id(url: str) -> str | None:
     """Return the 11-char YouTube video ID if url points to a YouTube video, else None."""
     parsed = urlparse(url)
@@ -286,7 +304,7 @@ def _extract_youtube_video_id(url: str) -> str | None:
     candidate = ""
     if host in _YOUTUBE_HOSTS:
         if path_parts == ["watch"]:
-            candidate = parse_qs(parsed.query).get("v", [""])[0]
+            candidate = next((val for key, val in parse_qsl(parsed.query) if key == "v"), "")
         elif len(path_parts) >= 2 and path_parts[0] in {"shorts", "embed", "live"}:
             candidate = path_parts[1]
     elif host in _YOUTU_BE_HOSTS and path_parts:
@@ -294,7 +312,7 @@ def _extract_youtube_video_id(url: str) -> str | None:
     return candidate if _YOUTUBE_VIDEO_ID_RE.fullmatch(candidate) else None
 
 
-def _extract_yt_initial_player_response(page_html: str) -> dict[str, Any] | None:
+def _extract_yt_initial_player_response(page_html: str) -> _YtPlayerResponse | None:
     """Extract the ytInitialPlayerResponse JSON object from YouTube watch HTML."""
     match = _YT_PLAYER_RESPONSE_RE.search(page_html)
     if not match:
@@ -306,18 +324,19 @@ def _extract_yt_initial_player_response(page_html: str) -> dict[str, Any] | None
         parsed, _ = json.JSONDecoder().raw_decode(page_html, start)
     except json.JSONDecodeError:
         return None
-    return cast("dict[str, Any]", parsed) if isinstance(parsed, dict) else None
+    return cast("_YtPlayerResponse", parsed) if isinstance(parsed, dict) else None
 
 
-def _pick_caption_track(tracks: list[Any]) -> dict[str, Any] | None:
+def _pick_caption_track(tracks: Sequence[object]) -> _YtCaptionTrack | None:
     """Pick the best caption track: manual English, auto-generated English, then first available."""
-    valid = [
-        track
-        for track in tracks
-        if isinstance(track, dict)
-        and isinstance(track.get("baseUrl"), str)
-        and bool(track["baseUrl"])
-    ]
+    valid: list[_YtCaptionTrack] = []
+    for raw_track in tracks:
+        if not isinstance(raw_track, dict):
+            continue
+        track: _YtCaptionTrack = cast(_YtCaptionTrack, raw_track)
+        base_url = track.get("baseUrl")
+        if isinstance(base_url, str) and bool(base_url):
+            valid.append(track)
     if not valid:
         return None
     for track in valid:
@@ -384,20 +403,23 @@ def _parse_json3_captions(raw: str) -> list[tuple[float, str]]:
         return []
     if not isinstance(data, dict):
         return []
-    events = data.get("events")
+    payload: _Json3Payload = cast(_Json3Payload, data)
+    events = payload.get("events")
     if not isinstance(events, list):
         return []
 
     cues: list[tuple[float, str]] = []
-    for event in events:
-        if not isinstance(event, dict):
+    for raw_event in events:
+        if not isinstance(raw_event, dict):
             continue
+        event: _Json3Event = cast(_Json3Event, raw_event)
         segs = event.get("segs")
         if not isinstance(segs, list):
             continue
         parts: list[str] = []
-        for seg in segs:
-            if isinstance(seg, dict):
+        for raw_seg in segs:
+            if isinstance(raw_seg, dict):
+                seg: _Json3Segment = cast(_Json3Segment, raw_seg)
                 utf8 = seg.get("utf8")
                 if isinstance(utf8, str):
                     parts.append(utf8)
@@ -425,7 +447,7 @@ def _parse_xml_captions(raw: str) -> list[tuple[float, str]]:
         if not cleaned:
             continue
         try:
-            start_s = float(elem.attrib.get("start", "0"))
+            start_s = float(_xml_attr(elem.attrib, "start", "0"))
         except ValueError:
             start_s = 0.0
         cues.append((start_s, cleaned))
@@ -438,7 +460,7 @@ def _parse_xml_captions(raw: str) -> list[tuple[float, str]]:
         if not cleaned:
             continue
         try:
-            start_s = float(elem.attrib.get("t", "0")) / 1000.0
+            start_s = float(_xml_attr(elem.attrib, "t", "0")) / 1000.0
         except ValueError:
             start_s = 0.0
         cues.append((start_s, cleaned))
@@ -458,16 +480,18 @@ def _parse_caption_payload(payload: str) -> str:
     return _format_transcript_cues(cues)
 
 
-def _caption_tracks_from_player_response(player_response: dict[str, Any]) -> list[Any]:
+def _caption_tracks_from_player_response(player_response: _YtPlayerResponse) -> Sequence[object]:
     """Read captions.playerCaptionsTracklistRenderer.captionTracks defensively."""
-    captions = player_response.get("captions")
-    if not isinstance(captions, dict):
-        return []
-    renderer = captions.get("playerCaptionsTracklistRenderer")
-    if not isinstance(renderer, dict):
-        return []
+    raw_captions = player_response.get("captions")
+    if not isinstance(raw_captions, dict):
+        return ()
+    captions: _YtCaptions = cast(_YtCaptions, raw_captions)
+    raw_renderer = captions.get("playerCaptionsTracklistRenderer")
+    if not isinstance(raw_renderer, dict):
+        return ()
+    renderer: _YtCaptionsRenderer = cast(_YtCaptionsRenderer, raw_renderer)
     tracks = renderer.get("captionTracks")
-    return tracks if isinstance(tracks, list) else []
+    return tracks if isinstance(tracks, list) else ()
 
 
 async def _fetch_caption_track_text(client: httpx.AsyncClient, base_url: str) -> str:
@@ -489,11 +513,11 @@ async def _fetch_innertube_caption_tracks(
     page_html: str,
     *,
     video_id: str,
-) -> list[Any]:
+) -> Sequence[object]:
     """Fallback to Innertube ANDROID player API when web timedtext returns an empty body."""
     key_match = _YT_INNERTUBE_API_KEY_RE.search(page_html)
     if not key_match:
-        return []
+        return ()
     innertube_url = f"{_YT_INNERTUBE_PLAYER_URL}?key={key_match.group(1)}"
     request_payload = {
         "context": {"client": _YT_ANDROID_CLIENT},
@@ -508,11 +532,11 @@ async def _fetch_innertube_caption_tracks(
         data: object = json.loads(body.decode(encoding or "utf-8", errors="replace"))
     except (httpx.HTTPError, FetchError, ValueError, json.JSONDecodeError) as e:
         log.warning("youtube innertube fetch failed", error=str(e), error_type=type(e).__name__)
-        return []
+        return ()
     return (
-        _caption_tracks_from_player_response(cast("dict[str, Any]", data))
+        _caption_tracks_from_player_response(cast("_YtPlayerResponse", data))
         if isinstance(data, dict)
-        else []
+        else ()
     )
 
 
@@ -523,12 +547,13 @@ async def _extract_youtube_markdown(
     video_id: str,
 ) -> str | None:
     """Extract YouTube video metadata and transcript from watch HTML, or None to fall through."""
-    player_response = _extract_yt_initial_player_response(page_html)
+    player_response: _YtPlayerResponse | None = _extract_yt_initial_player_response(page_html)
     if not player_response:
         return None
-    video_details = player_response.get("videoDetails")
-    if not isinstance(video_details, dict) or not video_details:
+    raw_details = player_response.get("videoDetails")
+    if not isinstance(raw_details, dict) or not raw_details:
         return None
+    video_details: _YtVideoDetails = cast(_YtVideoDetails, raw_details)
 
     title = str(video_details.get("title") or "").strip() or f"YouTube Video ({video_id})"
     author = str(video_details.get("author") or "").strip() or "unknown"
@@ -538,7 +563,7 @@ async def _extract_youtube_markdown(
 
     transcript = ""
     tracks = _caption_tracks_from_player_response(player_response)
-    track = _pick_caption_track(tracks)
+    track: _YtCaptionTrack | None = _pick_caption_track(tracks)
     if track is not None:
         transcript = await _fetch_caption_track_text(client, str(track["baseUrl"]))
         if not transcript:
@@ -547,7 +572,7 @@ async def _extract_youtube_markdown(
             innertube_tracks = await _fetch_innertube_caption_tracks(
                 client, page_html, video_id=video_id
             )
-            innertube_track = _pick_caption_track(innertube_tracks)
+            innertube_track: _YtCaptionTrack | None = _pick_caption_track(innertube_tracks)
             if innertube_track is not None:
                 transcript = await _fetch_caption_track_text(
                     client, str(innertube_track["baseUrl"])
@@ -715,7 +740,7 @@ def _raise_for_binary_content_type(content_type: str, *, url: str) -> None:
 def _sanitize_images(soup: BeautifulSoup, base_url: str) -> None:
     """Strip inline data-URI images and normalize surviving image URLs to HTTP(S)."""
     for img in soup.find_all("img"):
-        raw_src = img.get("src")
+        raw_src = _tag_attr(img, "src")
         src = raw_src.strip() if isinstance(raw_src, str) else ""
         if not src or src.lower().startswith("data:"):
             img.decompose()
@@ -725,7 +750,7 @@ def _sanitize_images(soup: BeautifulSoup, base_url: str) -> None:
             img.decompose()
             continue
         img["src"] = resolved
-        raw_alt = img.get("alt")
+        raw_alt = _tag_attr(img, "alt")
         if isinstance(raw_alt, str):
             img["alt"] = " ".join(raw_alt.split())
 
@@ -870,7 +895,7 @@ async def _fetch_first_success(url: str, fetchers: list[WebpageFetcher] | None =
     fetchers = fetchers if fetchers is not None else await default_fetchers()
     host = (urlparse(url).hostname or "").lower()
     bot_wall_memory = _active_bot_wall_memory()
-    attempts: list[dict[str, Any]] = []
+    attempts: list[dict[str, object]] = []
     errors: list[str] = []
     skipped_bot_wall_engines: list[str] = []
 

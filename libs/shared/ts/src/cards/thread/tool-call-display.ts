@@ -1,8 +1,13 @@
-import type {
-  HttpRequestDescription,
-  ToolCallsDataEntryData,
-} from "../../api/generated";
+import type { ToolCallsDataEntryData } from "../../api/generated";
 import { formatToolName } from "../../utils/formatToolName";
+import type {
+  BashCallDisplay,
+  BashFailure,
+  ToolCallDisplay,
+  ToolFailure,
+} from "./tool-call-display.types";
+
+export type { BashCallDisplay, BashFailure, ToolCallDisplay, ToolFailure };
 
 const BASH_TOOL_NAME = "bash";
 const COMMAND_INPUT = "command";
@@ -59,36 +64,6 @@ function categoryLabel(category: string | undefined): string {
     .split(" ")
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
     .join(" ");
-}
-
-/** How a tool call ended badly: optional exit code (for bash) and the server's one-line summary. */
-export interface ToolFailure {
-  exitCode: number | null;
-  summary: string;
-}
-
-/** Backwards-compatible alias for bash tool failure display. */
-export type BashFailure = ToolFailure;
-
-/** A bash call as its row shows it; the server describes the command, the web only draws it. */
-export interface BashCallDisplay {
-  command: string;
-  program: string | null;
-  iconProgram: string | null;
-  http: HttpRequestDescription | null;
-  failure: ToolFailure | null;
-}
-
-export interface ToolCallDisplay {
-  bash: BashCallDisplay | null;
-  failure: ToolFailure | null;
-  skillLabel: string | null;
-  primaryLabel: string;
-  secondaryLabel: string;
-  hasCategoryText: boolean;
-  hasInputs: boolean;
-  hasOutput: boolean;
-  hasDetails: boolean;
 }
 
 function deriveToolFailure(call: ToolCallsDataEntryData): ToolFailure | null {

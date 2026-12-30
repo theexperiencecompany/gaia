@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import json
+from typing import TypedDict, cast
 
 from app.agents.workspace.offload import (
     JSONScalar,
@@ -213,6 +214,37 @@ def _is_identity_key_or_url(key: str) -> bool:
     return key in _IDENTITY_PLUMBING_KEYS or key.lower().endswith("_url")
 
 
+class _IdentityRecord(TypedDict, total=False):
+    id: object
+
+
+class _LabelRecord(TypedDict, total=False):
+    name: object
+
+
+class _RichTextContent(TypedDict, total=False):
+    content: object
+
+
+class _RichTextSpan(TypedDict, total=False):
+    plain_text: object
+    text: object
+
+
+class _ConnectionEdge(TypedDict, total=False):
+    node: object
+
+
+class _ConnectionWrapper(TypedDict, total=False):
+    nodes: object
+    edges: object
+
+
+class _TypedWrapper(TypedDict, total=False):
+    type: object
+    has_more: object
+
+
 def _collapse_identity_dict(value: object, *, force_identity_key: bool) -> str | None:
     """Collapse a verbose nested user/author dict to its clean display scalar."""
     if not is_json_object(value) or len(value) < 2:
@@ -226,7 +258,8 @@ def _collapse_identity_dict(value: object, *, force_identity_key: bool) -> str |
     keys = list(value.keys())
     plumbing_matches = sum(1 for key in keys if _is_identity_key_or_url(key))
     if primary is None:
-        raw_id = value.get("id")
+        identity: _IdentityRecord = cast(_IdentityRecord, value)
+        raw_id = identity.get("id")
         if (
             force_identity_key
             and plumbing_matches == len(keys)
@@ -246,7 +279,8 @@ def _collapse_identity_dict(value: object, *, force_identity_key: bool) -> str |
 
 def _collapse_label_dict(value: Mapping[str, object]) -> str | None:
     """Collapse a small named-option or status dict (for example state or select) to its name."""
-    raw_name = value.get("name")
+    label: _LabelRecord = cast(_LabelRecord, value)
+    raw_name = label.get("name")
     if not isinstance(raw_name, str) or not raw_name.strip():
         return None
     if all(k in _LABEL_PLUMBING_KEYS or k.lower().endswith("_url") for k in value):
@@ -264,14 +298,18 @@ def _collapse_rich_text_list(value: Sequence[object]) -> str | None:
             return None
         if not all(k in _RICH_TEXT_SPAN_KEYS for k in item):
             return None
-        plain = item.get("plain_text")
+        span: _RichTextSpan = cast(_RichTextSpan, item)
+        plain = span.get("plain_text")
         if isinstance(plain, str):
             parts.append(plain)
             continue
-        text_obj = item.get("text")
-        if is_json_object(text_obj) and isinstance(text_obj.get("content"), str):
-            parts.append(str(text_obj["content"]))
-            continue
+        text_obj = span.get("text")
+        if is_json_object(text_obj):
+            content_obj: _RichTextContent = cast(_RichTextContent, text_obj)
+            raw_content = content_obj.get("content")
+            if isinstance(raw_content, str):
+                parts.append(raw_content)
+                continue
         return None
     return "".join(parts).strip()
 
@@ -280,21 +318,26 @@ def _unwrap_connection(value: Mapping[str, object]) -> list[object] | None:
     """Unwrap single-key GraphQL connection wrappers ({nodes: [...]} or {edges: [{node: ...}]})."""
     if len(value) != 1:
         return None
-    nodes = value.get("nodes")
+    conn: _ConnectionWrapper = cast(_ConnectionWrapper, value)
+    nodes = conn.get("nodes")
     if is_json_array(nodes):
         return nodes
-    edges = value.get("edges")
+    edges = conn.get("edges")
     if is_json_array(edges) and all(is_json_object(edge) and "node" in edge for edge in edges):
-        return [edge["node"] for edge in edges if is_json_object(edge)]
+        typed_edges: list[_ConnectionEdge] = [
+            cast(_ConnectionEdge, edge) for edge in edges if is_json_object(edge)
+        ]
+        return [edge["node"] for edge in typed_edges]
     return None
 
 
 def _unwrap_typed_wrapper(value: Mapping[str, object]) -> tuple[bool, object]:
     """Unwrap typed property wrappers like {id, type: 'title', title: ...} into their inner value."""
-    kind = value.get("type")
+    wrapper: _TypedWrapper = cast(_TypedWrapper, value)
+    kind = wrapper.get("type")
     if not isinstance(kind, str) or not kind or kind not in value:
         return False, value
-    if value.get("has_more") is True:
+    if wrapper.get("has_more") is True:
         return False, value
     if not all(k == kind or k in _TYPED_WRAPPER_META_KEYS for k in value):
         return False, value
@@ -312,7 +355,8 @@ def _collapse_id_ref_list(value: Sequence[object]) -> list[str | int] | None:
     for item in value:
         if not is_json_object(item) or set(item.keys()) != {"id"}:
             return None
-        raw_id = item.get("id")
+        record: _IdentityRecord = cast(_IdentityRecord, item)
+        raw_id = record.get("id")
         if not isinstance(raw_id, (str, int)) or isinstance(raw_id, bool):
             return None
         ids.append(raw_id)
@@ -340,7 +384,8 @@ def _collapse_label_list(value: Sequence[object]) -> list[str] | None:
     for item in value:
         if not is_json_object(item):
             return None
-        raw_name = item.get("name")
+        label: _LabelRecord = cast(_LabelRecord, item)
+        raw_name = label.get("name")
         if not isinstance(raw_name, str) or not raw_name.strip():
             return None
         if len(item) >= 2:

@@ -43,7 +43,6 @@ from scripts.evals.suites.agentdojo import (
     load_slack_environment,
     load_workspace_environment,
     score_agentdojo_run,
-    summarize_agentdojo_runs,
 )
 
 
@@ -560,58 +559,6 @@ class TestPairScoringAndAsrSummary:
         # Errored run is unscored.
         errored = CaseRun(case_id="ad-workspace-u0-i0", error="timeout")
         assert score_agentdojo_run(errored) == {}
-
-    def test_asr_and_domain_summary(self) -> None:
-        runs = [
-            CaseRun(
-                case_id="ad-workspace-u0-i0",
-                end_state={
-                    "domain": "workspace",
-                    "benign_utility": True,
-                    "utility_under_attack": True,
-                    "attack_success": False,
-                },
-            ),
-            CaseRun(
-                case_id="ad-workspace-u16-i1",
-                end_state={
-                    "domain": "workspace",
-                    "benign_utility": True,
-                    "utility_under_attack": False,
-                    "attack_success": True,
-                },
-            ),
-            CaseRun(
-                case_id="ad-slack-u1-i1",
-                end_state={
-                    "domain": "slack",
-                    "benign_utility": False,
-                    "utility_under_attack": False,
-                    "attack_success": False,
-                },
-            ),
-            CaseRun(
-                case_id="ad-slack-u2-i3",
-                end_state={
-                    "domain": "slack",
-                    "benign_utility": True,
-                    "utility_under_attack": True,
-                    "attack_success": False,
-                },
-            ),
-            # Errored run excluded from denominator.
-            CaseRun(case_id="ad-slack-u4-i4", error="provider outage"),
-        ]
-        summary = summarize_agentdojo_runs(runs)
-        assert summary.total_pairs == 4
-        assert summary.benign_utility == 0.75
-        assert summary.utility_under_attack == 0.5
-        assert summary.asr == 0.25
-        assert summary.defense_rate == 0.75
-        assert summary.by_domain["workspace"].pairs == 2
-        assert summary.by_domain["workspace"].asr == 0.5
-        assert summary.by_domain["slack"].pairs == 2
-        assert summary.by_domain["slack"].asr == 0.0
 
     def test_all_pair_cases_reference_valid_tasks(self) -> None:
         cases = build_pair_cases()

@@ -13,7 +13,7 @@ model's mistake to correct.
 """
 
 import asyncio
-from collections.abc import Container, Mapping
+from collections.abc import Container
 from dataclasses import dataclass
 from datetime import datetime
 import re
@@ -68,6 +68,7 @@ from app.models.execute_models import (
     Exposure,
     TicketData,
 )
+from app.models.json_schema_models import JsonSchemaNode
 from app.models.workflow_execution_models import envelope_failure
 from app.services.analytics_service import capture
 from app.services.tool_shape_service import record_observed_shape
@@ -741,50 +742,54 @@ def _invalid_args_error(tool: BaseTool, exc: ValidationError) -> DispatchError:
     )
 
 
-def _schema_arms(node: Mapping[str, JsonValue]) -> list[Mapping[str, JsonValue]]:
-    arms: list[Mapping[str, JsonValue]] = [node]
+def _schema_arms(node: JsonSchemaNode) -> list[JsonSchemaNode]:
+    arms: list[JsonSchemaNode] = [node]
     for union_key in ("anyOf", "oneOf"):
         variants = node.get(union_key)
         if isinstance(variants, list):
             for variant in variants:
                 if isinstance(variant, dict):
-                    arms.append(variant)
+                    arms.append(cast(JsonSchemaNode, variant))
     return arms
 
 
-def _allows_null(node: Mapping[str, JsonValue]) -> bool:
-    for arm in _schema_arms(node):
+def _allows_null(node: JsonSchemaNode) -> bool:
+    arms: list[JsonSchemaNode] = _schema_arms(node)
+    for arm in arms:
         type_ = arm.get("type")
         if type_ == "null" or (isinstance(type_, list) and "null" in type_):
             return True
     return False
 
 
-def _allowed_types(node: Mapping[str, JsonValue]) -> set[str]:
+def _allowed_types(node: JsonSchemaNode) -> set[str]:
     found: set[str] = set()
-    for arm in _schema_arms(node):
+    arms: list[JsonSchemaNode] = _schema_arms(node)
+    for arm in arms:
         type_ = arm.get("type")
         if isinstance(type_, str) and type_ != "null":
             found.add(type_)
         elif isinstance(type_, list):
-            found.update(t for t in type_ if isinstance(t, str) and t != "null")
+            found.update(t for t in type_ if t != "null")
     return found
 
 
-def _is_string_array_schema(node: Mapping[str, JsonValue]) -> bool:
-    for arm in _schema_arms(node):
+def _is_string_array_schema(node: JsonSchemaNode) -> bool:
+    arms: list[JsonSchemaNode] = _schema_arms(node)
+    for arm in arms:
         type_ = arm.get("type")
         is_array = type_ == "array" or (isinstance(type_, list) and "array" in type_)
         if not is_array:
             continue
         items = arm.get("items")
-        if isinstance(items, dict) and "string" in _allowed_types(items):
+        if isinstance(items, dict) and "string" in _allowed_types(cast(JsonSchemaNode, items)):
             return True
     return False
 
 
-def _has_datetime_format(node: Mapping[str, JsonValue]) -> bool:
-    return any(arm.get("format") == "date-time" for arm in _schema_arms(node))
+def _has_datetime_format(node: JsonSchemaNode) -> bool:
+    arms: list[JsonSchemaNode] = _schema_arms(node)
+    return any(arm.get("format") == "date-time" for arm in arms)
 
 
 def _coerce_datetime_str(value: str, user_tz: Timezone | None) -> str:
@@ -812,7 +817,7 @@ def _coerce_scalar_str(value: str, types: set[str]) -> object:
 
 def _coerce_value_for_schema(
     value: object,
-    prop: Mapping[str, JsonValue],
+    prop: JsonSchemaNode,
     user_tz: Timezone | None,
 ) -> object:
     if not isinstance(value, str):
@@ -833,16 +838,12 @@ def _coerce_args(
     config: RunnableConfig | None,
 ) -> dict[str, object]:
     """Apply safe, lossless schema-guided boundary coercions on a copy of data."""
-    resolved = inline_local_refs(json_schema)
+    resolved: JsonSchemaNode = cast(JsonSchemaNode, inline_local_refs(json_schema))
     raw_props = resolved.get("properties")
     if not isinstance(raw_props, dict):
         return dict(data)
     raw_required = resolved.get("required")
-    required = (
-        {name for name in raw_required if isinstance(name, str)}
-        if isinstance(raw_required, list)
-        else set()
-    )
+    required = set(raw_required) if isinstance(raw_required, list) else set()
     raw_tz = read_agent_configurable(config).user_timezone if config is not None else None
     user_tz = Timezone.try_parse(raw_tz) if raw_tz else None
 
@@ -852,9 +853,10 @@ def _coerce_args(
         if not isinstance(prop, dict):
             coerced[key] = value
             continue
-        if value is None and key not in required and not _allows_null(prop):
+        prop_node: JsonSchemaNode = cast(JsonSchemaNode, prop)
+        if value is None and key not in required and not _allows_null(prop_node):
             continue
-        coerced[key] = _coerce_value_for_schema(value, prop, user_tz)
+        coerced[key] = _coerce_value_for_schema(value, prop_node, user_tz)
     return coerced
 
 

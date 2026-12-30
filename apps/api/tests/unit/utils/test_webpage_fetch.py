@@ -28,8 +28,6 @@ from app.utils.webpage_fetch import (
     _parse_caption_payload,
     _pick_caption_track,
     default_fetchers,
-    domain_bot_wall_scope,
-    reset_bot_wall_memory,
 )
 from tests.helpers import InMemoryCredentialStore
 
@@ -877,7 +875,7 @@ async def test_bot_wall_memory_skips_httpx_on_same_domain_and_escalates_to_crawl
     )
     crawl4ai_fetcher = _ScriptedFetcher("crawl4ai", behavior=lambda url: f"rendered:{url}")
 
-    with domain_bot_wall_scope():
+    with run_timings_scope():
         first = await _fetch_first_success(
             "https://walled.example/article-1",
             fetchers=[httpx_fetcher, crawl4ai_fetcher],
@@ -919,7 +917,7 @@ async def test_bot_wall_memory_fast_escalates_to_browser_open_when_both_httpx_an
     )
     unconfigured_firecrawl = FirecrawlFetcher(None)
 
-    with domain_bot_wall_scope():
+    with run_timings_scope():
         with pytest.raises(FetchError):
             await _fetch_first_success(
                 "https://cf-locked.example/p1",
@@ -949,7 +947,7 @@ async def test_non_bot_wall_http_404_does_not_poison_domain_memory() -> None:
     )
     crawl4ai_fetcher = _ScriptedFetcher("crawl4ai", behavior=lambda url: f"crawl:{url}")
 
-    with domain_bot_wall_scope():
+    with run_timings_scope():
         await _fetch_first_success(
             "https://docs.example/missing",
             fetchers=[httpx_fetcher, crawl4ai_fetcher],
@@ -997,20 +995,3 @@ async def test_bot_wall_memory_is_isolated_between_runs_and_shared_across_gather
     assert run_b_result == "httpx-b:https://iso.example/two"
     assert httpx_b.urls_called == ["https://iso.example/two"]
     assert crawl_b.urls_called == []
-
-
-async def test_reset_bot_wall_memory_clears_unscoped_fallback() -> None:
-    reset_bot_wall_memory()
-    httpx_1 = _ScriptedFetcher("httpx", behavior=lambda url: _http_status_error(url, 403))
-    crawl_1 = _ScriptedFetcher("crawl4ai", behavior=lambda url: f"crawl:{url}")
-
-    await _fetch_first_success("https://fallback.example/a", fetchers=[httpx_1, crawl_1])
-    await _fetch_first_success("https://fallback.example/b", fetchers=[httpx_1, crawl_1])
-    assert httpx_1.urls_called == ["https://fallback.example/a"]
-
-    reset_bot_wall_memory()
-    httpx_2 = _ScriptedFetcher("httpx", behavior=lambda url: f"fresh:{url}")
-    result = await _fetch_first_success("https://fallback.example/c", fetchers=[httpx_2, crawl_1])
-    assert result == "fresh:https://fallback.example/c"
-    assert httpx_2.urls_called == ["https://fallback.example/c"]
-    reset_bot_wall_memory()

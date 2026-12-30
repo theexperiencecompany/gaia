@@ -258,10 +258,17 @@ class TestOversizedArgsKeepTheirContract:
 
     @pytest.mark.regression
     async def test_important_workflow_directive_survives_summary_clipping(self) -> None:
-        """Regression: clipping tool descriptions at 120 chars dropped GMAIL_SEND_EMAIL's draft/GMAIL_SEND_DRAFT guidance."""
-        desc = (
+        """Regression: clipping long tool descriptions dropped GMAIL_SEND_EMAIL's appended IMPORTANT WORKFLOW guidance."""
+        verbose_provider_preamble = (
             "Sends an email using Gmail API using the authenticated user's Google account with full "
-            "support for recipients, subject lines, and rich body content.\n\n"
+            "support for recipients, subject lines, and rich body content. "
+            + (
+                "Supports multipart MIME payloads, custom headers, thread alignment, inline attachments, "
+                "and RFC 2822 formatting across primary and alias sender addresses. " * 4
+            )
+        )
+        desc = (
+            f"{verbose_provider_preamble}\n\n"
             "IMPORTANT WORKFLOW: Unless the user explicitly requests immediate sending, prefer "
             "creating a draft first using GMAIL_CREATE_EMAIL_DRAFT for user review. If a draft "
             "was already created in the current conversation, use GMAIL_SEND_DRAFT with the "
@@ -271,6 +278,7 @@ class TestOversizedArgsKeepTheirContract:
         assert "IMPORTANT WORKFLOW:" in doc
         assert "GMAIL_CREATE_EMAIL_DRAFT" in doc
         assert "GMAIL_SEND_DRAFT" in doc
+        assert "RFC 2822 formatting" not in doc
 
     async def test_record_array_return_schema_appends_compact_record_fields_line(self) -> None:
         output: dict[str, JsonValue] = {

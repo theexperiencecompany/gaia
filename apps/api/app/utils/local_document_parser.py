@@ -11,17 +11,41 @@ thread (e.g. asyncio.to_thread) to avoid blocking the event loop. All
 functions take raw bytes in memory, so callers never need a temp file.
 """
 
+from __future__ import annotations
+
+from collections.abc import Iterator, Mapping
 import colorsys
 from dataclasses import dataclass, field
 import io
 import posixpath
 import re
-from xml.etree.ElementTree import Element
+from typing import Protocol
 import zipfile
 
 import anydoc
 from defusedxml import ElementTree as DefusedET
 import pdf_inspector
+
+
+class _XmlElement(Protocol):
+    @property
+    def tag(self) -> str: ...
+    @property
+    def text(self) -> str | None: ...
+    @property
+    def attrib(self) -> Mapping[str, str]: ...
+
+    def __iter__(self) -> Iterator[_XmlElement]: ...
+    def iter(self, tag: str | None = None) -> Iterator[_XmlElement]: ...
+
+
+def _attr(elem: _XmlElement, name: str, default: str = "") -> str:
+    return elem.attrib.get(name, default)
+
+
+def _attr_opt(elem: _XmlElement, name: str) -> str | None:
+    return elem.attrib.get(name)
+
 
 _OOXML_FALLBACK_ERRORS = (zipfile.BadZipFile, DefusedET.ParseError, KeyError, ValueError)
 _REL_ID_ATTR = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
@@ -99,7 +123,7 @@ def _local_name(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
 
 
-def _parse_xml_member(zf: zipfile.ZipFile, member: str) -> Element | None:
+def _parse_xml_member(zf: zipfile.ZipFile, member: str) -> _XmlElement | None:
     try:
         raw = zf.read(member)
     except KeyError:
@@ -123,12 +147,12 @@ def _read_relationships(
     for child in root:
         if _local_name(child.tag) != "Relationship":
             continue
-        if child.attrib.get("TargetMode") == "External":
+        if _attr_opt(child, "TargetMode") == "External":
             continue
-        rel_id = child.attrib.get("Id")
-        target = child.attrib.get("Target")
+        rel_id = _attr_opt(child, "Id")
+        target = _attr_opt(child, "Target")
         if rel_id and target:
-            rels[rel_id] = (child.attrib.get("Type", ""), _resolve_rel_target(base_dir, target))
+            rels[rel_id] = (_attr(child, "Type"), _resolve_rel_target(base_dir, target))
     return rels
 
 
@@ -178,7 +202,7 @@ def _pptx_slide_paths(zf: zipfile.ZipFile) -> list[str]:
     return [name for _, name in sorted(matched)]
 
 
-def _pptx_paragraph_text(para: Element) -> str:
+def _pptx_paragraph_text(para: _XmlElement) -> str:
     parts: list[str] = []
     for child in para:
         name = _local_name(child.tag)
@@ -191,7 +215,7 @@ def _pptx_paragraph_text(para: Element) -> str:
     return "".join(parts).strip()
 
 
-def _pptx_txbody_paragraphs(parent: Element) -> list[str]:
+def _pptx_txbody_paragraphs(parent: _XmlElement) -> list[str]:
     paragraphs: list[str] = []
     for child in parent:
         if _local_name(child.tag) != "txBody":
@@ -205,22 +229,22 @@ def _pptx_txbody_paragraphs(parent: Element) -> list[str]:
     return paragraphs
 
 
-def _pptx_shape_alt_text(shape: Element) -> str | None:
+def _pptx_shape_alt_text(shape: _XmlElement) -> str | None:
     for child in shape:
         if _local_name(child.tag) not in ("nvSpPr", "nvPicPr", "nvGraphicFramePr"):
             continue
         for sub in child:
             if _local_name(sub.tag) != "cNvPr":
                 continue
-            title = (sub.attrib.get("title") or "").strip()
-            descr = (sub.attrib.get("descr") or "").strip()
+            title = _attr(sub, "title").strip()
+            descr = _attr(sub, "descr").strip()
             if title and descr and title != descr and title not in descr:
                 return f"{title}: {descr}"
             return descr or title or None
     return None
 
 
-def _pptx_table_markdown(tbl: Element) -> str:
+def _pptx_table_markdown(tbl: _XmlElement) -> str:
     rows: list[list[str]] = []
     for tr in tbl:
         if _local_name(tr.tag) != "tr":
@@ -234,14 +258,14 @@ def _pptx_table_markdown(tbl: Element) -> str:
     return _format_markdown_table(rows)
 
 
-def _pptx_alternate_choice(alt: Element) -> Element | None:
+def _pptx_alternate_choice(alt: _XmlElement) -> _XmlElement | None:
     choice = next((c for c in alt if _local_name(c.tag) == "Choice"), None)
     if choice is not None:
         return choice
     return next((c for c in alt if _local_name(c.tag) == "Fallback"), None)
 
 
-def _collect_pptx_shape(shape: Element, blocks: list[str]) -> None:
+def _collect_pptx_shape(shape: _XmlElement, blocks: list[str]) -> None:
     paragraphs = _pptx_txbody_paragraphs(shape)
     blocks.extend(paragraphs)
     alt = _pptx_shape_alt_text(shape)
@@ -249,7 +273,7 @@ def _collect_pptx_shape(shape: Element, blocks: list[str]) -> None:
         blocks.append(f"[Alt: {alt}]")
 
 
-def _collect_pptx_graphic_frame(frame: Element, blocks: list[str]) -> None:
+def _collect_pptx_graphic_frame(frame: _XmlElement, blocks: list[str]) -> None:
     alt = _pptx_shape_alt_text(frame)
     if alt:
         blocks.append(f"[Graphic: {alt}]")
@@ -260,7 +284,7 @@ def _collect_pptx_graphic_frame(frame: Element, blocks: list[str]) -> None:
                 blocks.append(table_md)
 
 
-def _collect_pptx_tree_blocks(container: Element, blocks: list[str]) -> None:
+def _collect_pptx_tree_blocks(container: _XmlElement, blocks: list[str]) -> None:
     for child in container:
         name = _local_name(child.tag)
         if name == "grpSp":
@@ -278,9 +302,9 @@ def _collect_pptx_tree_blocks(container: Element, blocks: list[str]) -> None:
             _collect_pptx_graphic_frame(child, blocks)
 
 
-def _pptx_is_skipped_notes_placeholder(shape: Element) -> bool:
+def _pptx_is_skipped_notes_placeholder(shape: _XmlElement) -> bool:
     for elem in shape.iter():
-        if _local_name(elem.tag) == "ph" and elem.attrib.get("type") in _SKIP_NOTES_PH_TYPES:
+        if _local_name(elem.tag) == "ph" and _attr_opt(elem, "type") in _SKIP_NOTES_PH_TYPES:
             return True
     return False
 
@@ -379,37 +403,40 @@ def _read_xlsx_theme_colors(
     for child in scheme:
         for clr in child:
             clr_tag = _local_name(clr.tag)
-            val = clr.attrib.get("val") if clr_tag == "srgbClr" else clr.attrib.get("lastClr")
+            val = _attr_opt(clr, "val") if clr_tag == "srgbClr" else _attr_opt(clr, "lastClr")
             if val:
                 by_tag[_local_name(child.tag)] = val.upper()
                 break
     return {idx: by_tag[tag] for idx, tag in enumerate(_THEME_COLOR_TAGS) if tag in by_tag}
 
 
-def _resolve_fg_color(fg: Element, theme_colors: dict[int, str]) -> str | None:
-    if "rgb" in fg.attrib:
-        return _normalize_rgb(fg.attrib["rgb"])
-    if "theme" not in fg.attrib:
+def _resolve_fg_color(fg: _XmlElement, theme_colors: dict[int, str]) -> str | None:
+    rgb = _attr_opt(fg, "rgb")
+    if rgb is not None:
+        return _normalize_rgb(rgb)
+    theme_raw = _attr_opt(fg, "theme")
+    if theme_raw is None:
         return None
     try:
-        base_rgb = theme_colors.get(int(fg.attrib["theme"]))
+        base_rgb = theme_colors.get(int(theme_raw))
     except ValueError:
         return None
     if base_rgb is None:
         return None
-    if "tint" in fg.attrib:
+    tint_raw = _attr_opt(fg, "tint")
+    if tint_raw is not None:
         try:
-            base_rgb = _apply_tint(base_rgb, float(fg.attrib["tint"]))
+            base_rgb = _apply_tint(base_rgb, float(tint_raw))
         except ValueError:
             return None
     return _normalize_rgb(base_rgb)
 
 
-def _extract_fill_color(fill: Element, theme_colors: dict[int, str]) -> str | None:
+def _extract_fill_color(fill: _XmlElement, theme_colors: dict[int, str]) -> str | None:
     for child in fill:
         if _local_name(child.tag) != "patternFill":
             continue
-        if child.attrib.get("patternType") != "solid":
+        if _attr_opt(child, "patternType") != "solid":
             return None
         for sub in child:
             if _local_name(sub.tag) == "fgColor":
@@ -433,11 +460,11 @@ def _read_xlsx_style_colors(zf: zipfile.ZipFile, theme_colors: dict[int, str]) -
             for xf in child:
                 if _local_name(xf.tag) != "xf":
                     continue
-                if xf.attrib.get("applyFill") == "0":
+                if _attr_opt(xf, "applyFill") == "0":
                     style_colors.append(None)
                     continue
                 try:
-                    fill_id = int(xf.attrib.get("fillId", "0"))
+                    fill_id = int(_attr(xf, "fillId", "0"))
                 except ValueError:
                     style_colors.append(None)
                     continue
@@ -468,8 +495,8 @@ def _xlsx_sheet_entries(
         for elem in wb.iter():
             if _local_name(elem.tag) != "sheet":
                 continue
-            name = elem.attrib.get("name") or "Sheet"
-            rel_id = elem.attrib.get(_REL_ID_ATTR)
+            name = _attr_opt(elem, "name") or "Sheet"
+            rel_id = _attr_opt(elem, _REL_ID_ATTR)
             if rel_id and rel_id in wb_rels:
                 path = wb_rels[rel_id][1]
                 if path in members:
@@ -482,8 +509,8 @@ def _xlsx_sheet_entries(
     return [(f"Sheet{idx}", path) for idx, path in sorted(matched)]
 
 
-def _xlsx_cell_value(cell: Element, shared_strings: list[str]) -> str:
-    cell_type = cell.attrib.get("t", "")
+def _xlsx_cell_value(cell: _XmlElement, shared_strings: list[str]) -> str:
+    cell_type = _attr(cell, "t")
     if cell_type == "inlineStr":
         return "".join(el.text or "" for el in cell.iter() if _local_name(el.tag) == "t")
     val_elem = next((c for c in cell if _local_name(c.tag) == "v"), None)
@@ -503,8 +530,8 @@ def _xlsx_cell_value(cell: Element, shared_strings: list[str]) -> str:
     return raw
 
 
-def _xlsx_cell_color(cell: Element, style_colors: list[str | None]) -> str | None:
-    style_attr = cell.attrib.get("s")
+def _xlsx_cell_color(cell: _XmlElement, style_colors: list[str | None]) -> str | None:
+    style_attr = _attr_opt(cell, "s")
     if style_attr is None:
         return None
     try:
@@ -515,7 +542,7 @@ def _xlsx_cell_color(cell: Element, style_colors: list[str | None]) -> str | Non
 
 
 def _parse_xlsx_sheet_cells(
-    sheet_root: Element, shared_strings: list[str], style_colors: list[str | None]
+    sheet_root: _XmlElement, shared_strings: list[str], style_colors: list[str | None]
 ) -> list[dict[int, tuple[str, str | None]]]:
     sheet_data = next((el for el in sheet_root if _local_name(el.tag) == "sheetData"), None)
     if sheet_data is None:
@@ -529,7 +556,7 @@ def _parse_xlsx_sheet_cells(
         for cell in row_elem:
             if _local_name(cell.tag) != "c":
                 continue
-            ref = cell.attrib.get("r", "")
+            ref = _attr(cell, "r")
             col = _col_letters_to_index(ref)
             if col is None:
                 col = fallback_col
@@ -599,7 +626,7 @@ def _xlsx_sheet_comments(zf: zipfile.ZipFile, sheet_path: str) -> list[str]:
     for elem in root.iter():
         if _local_name(elem.tag) != "comment":
             continue
-        ref = elem.attrib.get("ref", "")
+        ref = _attr(elem, "ref")
         text = "".join(t.text or "" for t in elem.iter() if _local_name(t.tag) == "t").strip()
         if text:
             entries.append(f"- {ref}: {text}" if ref else f"- {text}")

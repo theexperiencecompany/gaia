@@ -21,6 +21,7 @@ class JsonSchemaNode(TypedDict, total=False):
     enum: JsonValue
     const: JsonValue
     description: JsonValue
+    format: JsonValue
     additionalProperties: JsonValue
 
 

@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Mapping, Sequence
 import json
-from typing import Annotated, Literal, cast
+from typing import Annotated, Literal, TypedDict, cast
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, InjectedToolCallId, tool
@@ -186,7 +186,22 @@ def _allocate_item_budgets(sizes: list[int], total_budget: int) -> list[int]:
     return budgets
 
 
-def _truncate_output(payload: dict[str, object]) -> str:
+class _BatchItemResult(TypedDict, total=False):
+    index: int
+    tool_name: str
+    ok: bool
+    output: object
+    error: str
+    detail: str
+    next: str | None
+
+
+class _BatchPayload(TypedDict, total=False):
+    ok: bool
+    results: list[_BatchItemResult]
+
+
+def _truncate_output(payload: _BatchPayload) -> str:
     rendered = json.dumps(payload, default=str)
     if len(rendered) <= BATCH_READ_MAX_OUTPUT_CHARS:
         return rendered
@@ -197,16 +212,17 @@ def _truncate_output(payload: dict[str, object]) -> str:
     )
     raw_results = payload.get("results")
     if isinstance(raw_results, list) and raw_results:
-        entries = [cast("dict[str, object]", r) for r in raw_results if isinstance(r, dict)]
+        entries: list[_BatchItemResult] = [r for r in raw_results if isinstance(r, dict)]
         envelope_overhead = len(notice) + 128 + 4 * len(entries)
         total_budget = max(512, BATCH_READ_MAX_OUTPUT_CHARS - envelope_overhead)
         sizes = [len(json.dumps(entry, default=str)) for entry in entries]
         budgets = _allocate_item_budgets(sizes, total_budget)
 
         trimmed_results: list[dict[str, object]] = []
-        for entry, size, budget in zip(entries, sizes, budgets, strict=True):
+        for raw_entry, size, budget in zip(entries, sizes, budgets, strict=True):
+            entry: _BatchItemResult = raw_entry
             if size <= budget or "output" not in entry:
-                trimmed_results.append(entry)
+                trimmed_results.append(cast("dict[str, object]", entry))
                 continue
             shell = {k: v for k, v in entry.items() if k != "output"}
             meta_overhead = len(json.dumps(shell, default=str)) + 96
@@ -238,7 +254,7 @@ async def _run_batch_item(
     config: RunnableConfig,
     tool_call_id: str,
     space: ToolSpace,
-) -> dict[str, object]:
+) -> _BatchItemResult:
     item_config: RunnableConfig = {
         **config,
         "configurable": {
@@ -296,7 +312,7 @@ async def _run_batch_item(
     }
     if result.account is not None:
         entry[RAN_AS_ACCOUNT_KEY] = result.account
-    return entry
+    return cast(_BatchItemResult, entry)
 
 
 def build_batch_read_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> BaseTool:
@@ -337,20 +353,24 @@ def build_batch_read_tool(scoped_tools: Mapping[str, BaseTool] | None = None) ->
         if space is None:
             return _error_json(ASK_GRANT_ENDED)
         user_id = configurable.get("user_id")
-        results = await asyncio.gather(
-            *(
-                _run_batch_item(
-                    idx,
-                    item,
-                    user_id=user_id,
-                    config=config,
-                    tool_call_id=tool_call_id,
-                    space=space,
+        results: list[_BatchItemResult] = list(
+            await asyncio.gather(
+                *(
+                    _run_batch_item(
+                        idx,
+                        item,
+                        user_id=user_id,
+                        config=config,
+                        tool_call_id=tool_call_id,
+                        space=space,
+                    )
+                    for idx, item in enumerate(calls)
                 )
-                for idx, item in enumerate(calls)
             )
         )
-        return _truncate_output({"ok": all(r["ok"] for r in results), "results": results})
+        return _truncate_output(
+            {"ok": all(r.get("ok", False) for r in results), "results": results}
+        )
 
     return batch_read
 

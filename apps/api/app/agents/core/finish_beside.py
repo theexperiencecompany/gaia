@@ -116,9 +116,14 @@ def _current_run_messages(messages: Sequence[AnyMessage]) -> Sequence[AnyMessage
     return messages[start + 1 :] if start is not None else messages
 
 
+def _step_tool_call_ids(step: AIMessage) -> set[str]:
+    calls: Sequence[ToolCall] = step.tool_calls
+    return {call_id for call in calls if (call_id := call.get("id"))}
+
+
 def _has_prior_work_tools(step: AIMessage, messages: Sequence[AnyMessage]) -> bool:
     """Return True when prior turns in THIS run require a dedicated finish_task synthesis step."""
-    step_ids = {call["id"] for call in step.tool_calls if call.get("id")}
+    step_ids = _step_tool_call_ids(step)
     prior_work = 0
     for msg in _current_run_messages(messages):
         if (
@@ -156,7 +161,7 @@ async def beside_problem(
 
 def returned_beside(step: AIMessage, messages: Sequence[AnyMessage]) -> str:
     """Return what this run's actions came back with, for the result to carry; "" for none."""
-    step_ids = {call["id"] for call in step.tool_calls if call.get("id")}
+    step_ids = _step_tool_call_ids(step)
     prior_lines = [
         f"- {msg.name}: {_digest(msg)}"
         for msg in _current_run_messages(messages)

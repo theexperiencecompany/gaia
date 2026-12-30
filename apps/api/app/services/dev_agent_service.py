@@ -15,13 +15,14 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import json
 import time
-from typing import cast
+from typing import TypedDict, cast
 from uuid import uuid4
 
-from langchain_core.messages import AIMessage, AnyMessage, ToolCall, ToolMessage
+from langchain_core.messages import AIMessage, AnyMessage, RemoveMessage, ToolCall, ToolMessage
 
 from app.agents.core.subagents.call_record import tool_call_failed
 from app.agents.core.subagents.subagent_runner import (
+    SubagentInitialState,
     SubagentOutcome,
     execute_subagent_stream,
     prepare_executor_execution,
@@ -81,11 +82,25 @@ def _non_negative_float(value: object) -> float:
     return 0.0
 
 
+class _ModelUsagePayload(TypedDict, total=False):
+    input_tokens: object
+    cached_tokens: object
+    output_tokens: object
+    reasoning_tokens: object
+    cost_usd: object
+
+
+class _WideEventPayload(TypedDict, total=False):
+    model: object
+
+
 def _snapshot_model_usage() -> _ModelUsageSnapshot:
     """Read the current request's accumulated model usage from the wide event."""
-    model = log.get().get("model")
-    if not isinstance(model, Mapping):
+    event: _WideEventPayload = cast(_WideEventPayload, log.get())
+    raw_model = event.get("model")
+    if not isinstance(raw_model, Mapping):
         return _ModelUsageSnapshot()
+    model: _ModelUsagePayload = cast(_ModelUsagePayload, raw_model)
     return _ModelUsageSnapshot(
         input_tokens=_non_negative_int(model.get("input_tokens")),
         cached_tokens=_non_negative_int(model.get("cached_tokens")),
@@ -170,13 +185,13 @@ def _build_dev_timings(timings: RunTimings) -> DevRunTimings:
     rollups = timings.tool_rollups()
     return DevRunTimings(
         total_ms=total_ms,
-        prep_ms=round(timings.phases.get("prep", 0.0), 1),
+        prep_ms=timings.phase_ms("prep"),
         llm_ms=round(timings.llm_ms, 1),
         llm_calls=timings.llm_calls,
         first_llm_ttft_ms=timings.first_llm_ttft_ms,
         tool_ms=round(sum(entry.duration_ms for entry in timings.tools), 1),
         tool_calls=len(timings.tools),
-        sandbox_acquire_ms=round(timings.phases.get("sandbox_acquire", 0.0), 1),
+        sandbox_acquire_ms=timings.phase_ms("sandbox_acquire"),
         by_tool={
             name: DevToolTimingSummary(
                 calls=rollup.calls,
@@ -251,9 +266,15 @@ async def run_executor_direct(
                 status_code=503,
             )
         if hasattr(ctx, "config"):
-            initial_state = getattr(ctx, "initial_state", None)
-            initial_messages = (
-                initial_state.get("messages") if isinstance(initial_state, dict) else None
+            raw_initial: object = getattr(ctx, "initial_state", None)
+            initial_state: SubagentInitialState | None = (
+                cast(SubagentInitialState, raw_initial) if isinstance(raw_initial, dict) else None
+            )
+            raw_messages = initial_state.get("messages") if initial_state is not None else None
+            initial_messages: list[AnyMessage] | None = (
+                [m for m in raw_messages if not isinstance(m, RemoveMessage)]
+                if isinstance(raw_messages, list)
+                else None
             )
             apply_executor_difficulty_routing(
                 ctx.config,

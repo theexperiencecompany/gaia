@@ -76,6 +76,10 @@ from shared.py.analytics.context import AnalyticsContext, analytics_context
 _STREAM_MODES: list[StreamMode] = ["messages", "custom", "updates"]
 
 
+class _TurnState(TypedDict, total=False):
+    query: object
+
+
 class _ThreadValues(TypedDict, total=False):
     """The checkpoint values a run reads back; only the messages channel matters."""
 
@@ -294,7 +298,8 @@ class CommsGraphRunner:
         is_user_turn = note is None and any(
             isinstance(logged.entry, UserMessage) for logged in batch.waking
         )
-        query = str(turn.state.get("query") or "")
+        turn_state: _TurnState = cast(_TurnState, turn.state)
+        query = str(turn_state.get("query") or "")
         preload = (
             await prepare_comms_step0_preload(query, configurable, thread) if is_user_turn else None
         )

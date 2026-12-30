@@ -15,7 +15,6 @@ tool's record is shared; an MCP tool's is kept under its integration
 over later calls, so no lock is warranted.
 """
 
-from collections import OrderedDict
 from dataclasses import dataclass
 import json
 import re
@@ -37,7 +36,6 @@ from shared.py.wide_events import log
 
 _BLOAT_RADAR_MIN_CHARS = 8_000
 _BLOAT_RADAR_TOP_FIELDS = 3
-_BLOAT_RADAR_MAX_TOOLS = 256
 
 # What may become a schema property name: an ALLOWLIST (the denylist it replaced
 # passed everything unthought-of). Provider field names are identifier-shaped;
@@ -59,20 +57,6 @@ class PayloadMetrics:
     chars: int
     record_count: int | None
     heavy_fields: list[dict[str, object]]
-
-
-@dataclass
-class _BloatSummary:
-    """In-memory rolling bloat stats for one tool."""
-
-    calls: int
-    max_chars: int
-    total_chars: int
-    last_record_count: int | None
-    last_heavy_fields: list[dict[str, object]]
-
-
-_bloat_radar: OrderedDict[str, _BloatSummary] = OrderedDict()
 
 
 def _is_field_name(key: str) -> bool:
@@ -131,26 +115,6 @@ def _record_bloat_radar(
 ) -> None:
     if metrics.chars <= _BLOAT_RADAR_MIN_CHARS:
         return
-    radar_key = f"{integration_id}:{tool_name}" if integration_id else tool_name
-    existing = _bloat_radar.get(radar_key)
-    if existing is None:
-        _bloat_radar[radar_key] = _BloatSummary(
-            calls=1,
-            max_chars=metrics.chars,
-            total_chars=metrics.chars,
-            last_record_count=metrics.record_count,
-            last_heavy_fields=metrics.heavy_fields,
-        )
-        if len(_bloat_radar) > _BLOAT_RADAR_MAX_TOOLS:
-            _bloat_radar.popitem(last=False)
-    else:
-        existing.calls += 1
-        existing.max_chars = max(existing.max_chars, metrics.chars)
-        existing.total_chars += metrics.chars
-        existing.last_record_count = metrics.record_count
-        existing.last_heavy_fields = metrics.heavy_fields
-        _bloat_radar.move_to_end(radar_key)
-
     log.set_ns(
         "tool_bloat",
         tool=tool_name,
@@ -166,20 +130,6 @@ def _record_bloat_radar(
         record_count=metrics.record_count,
         heavy_fields=metrics.heavy_fields,
     )
-
-
-def get_bloat_radar_snapshot() -> dict[str, dict[str, object]]:
-    """Return a copy of the rolling in-memory bloat radar summary keyed by tool."""
-    return {
-        key: {
-            "calls": summary.calls,
-            "max_chars": summary.max_chars,
-            "avg_chars": summary.total_chars // summary.calls,
-            "last_record_count": summary.last_record_count,
-            "last_heavy_fields": list(summary.last_heavy_fields),
-        }
-        for key, summary in _bloat_radar.items()
-    }
 
 
 async def record_observed_shape(

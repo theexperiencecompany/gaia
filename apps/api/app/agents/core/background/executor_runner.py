@@ -18,10 +18,10 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 import time
-from typing import NamedTuple
+from typing import NamedTuple, cast
 from uuid import uuid4
 
-from langchain_core.messages import AIMessage, ToolCall
+from langchain_core.messages import AIMessage, AnyMessage, RemoveMessage, ToolCall
 
 from app.agents.core.background.executor_capture import (
     session_approval_cards,
@@ -57,6 +57,7 @@ from app.agents.core.delegation_window import running_turn_start
 from app.agents.core.outcome_review import NOT_REVIEWED, OutcomeReview, review_state
 from app.agents.core.subagents.subagent_runner import (
     SubagentExecutionContext,
+    SubagentInitialState,
     execute_subagent_stream,
     prepare_executor_execution,
     resume_subagent,
@@ -99,7 +100,7 @@ from app.models.agent_models import (
 from app.models.conversation_frame_models import ToolDataEvent
 from app.models.conversation_log_models import MadeInApp, WorkOutcome, work_entry_id
 from app.models.user_models import AuthenticatedUser
-from app.override.langgraph_bigtool.utils import State
+from app.override.langgraph_bigtool.utils import State, WorkRecord
 from app.services.analytics_service import agent_run_lifecycle
 from app.services.browser.live import after_run
 from app.services.conversation.request_booking import Booking, booking_of_work, request_id
@@ -506,9 +507,17 @@ async def _execute_executor(
             if run.resumes:
                 ctx = resume_subagent(ctx)
             else:
-                initial_state = getattr(ctx, "initial_state", None)
-                initial_messages = (
-                    initial_state.get("messages") if isinstance(initial_state, dict) else None
+                raw_initial: object = getattr(ctx, "initial_state", None)
+                initial_state: SubagentInitialState | None = (
+                    cast(SubagentInitialState, raw_initial)
+                    if isinstance(raw_initial, dict)
+                    else None
+                )
+                raw_messages = initial_state.get("messages") if initial_state is not None else None
+                initial_messages: list[AnyMessage] | None = (
+                    [m for m in raw_messages if not isinstance(m, RemoveMessage)]
+                    if isinstance(raw_messages, list)
+                    else None
                 )
                 apply_executor_difficulty_routing(
                     ctx.config,
@@ -774,7 +783,7 @@ def _delegation_touched_workspace(state: State) -> bool:
             for tc in msg.tool_calls:
                 if tc["name"] in _WORKSPACE_ARTIFACT_TOOLS:
                     return True
-    work_log = state.get("work_log") or []
+    work_log: list[WorkRecord] = state.get("work_log") or []
     return any(record.get("tool") in _WORKSPACE_ARTIFACT_TOOLS for record in work_log)
 
 

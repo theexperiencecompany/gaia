@@ -8,7 +8,7 @@ as they do when the model asks.
 """
 
 from collections.abc import Sequence
-from typing import cast, override
+from typing import TypedDict, cast, override
 from uuid import uuid4
 
 from langchain.agents.middleware.types import AgentMiddleware, ModelRequest, ModelResponse
@@ -24,15 +24,21 @@ from app.constants.llm import OPENING_STEP_METADATA_KEY
 from shared.py.wide_events import log
 
 
+class _ActivateArgs(TypedDict, total=False):
+    integration_id: object
+
+
 def _attempted_activations(running: Sequence[AnyMessage]) -> set[str]:
     """Return integration ids already requested by an activation call in this run."""
     attempted: set[str] = set()
     for message in running:
         if not isinstance(message, AIMessage):
             continue
-        for call in message.tool_calls:
+        calls: Sequence[ToolCall] = message.tool_calls
+        for call in calls:
             if call["name"] == ACTIVATE_INTEGRATION_TOOL_NAME:
-                iid = call["args"].get("integration_id")
+                args: _ActivateArgs = cast("_ActivateArgs", call["args"])
+                iid = args.get("integration_id")
                 if isinstance(iid, str):
                     attempted.add(iid)
     return attempted

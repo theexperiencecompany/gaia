@@ -500,7 +500,6 @@ class TestAttachmentsSurviveArgumentValidation:
 
         assert mock_invoke_gmail_tool.call_args.kwargs["use_schema_modifier"] is True
 
-    @pytest.mark.regression
     def test_agent_facing_schema_drops_is_html_while_native_keeps_it(self):
         native = self._gmail_send_schema()
         native.input_parameters["properties"]["is_html"] = {"type": "boolean"}

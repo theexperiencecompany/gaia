@@ -30,7 +30,6 @@ from app.constants.summarization import (
 from app.services import tool_shape_service
 from app.services.tool_shape_service import (
     compute_payload_metrics,
-    get_bloat_radar_snapshot,
     record_observed_shape,
 )
 from tests.helpers import last_await, tool_call_request
@@ -511,8 +510,7 @@ class TestToolBloatRadar:
         assert "Sarah Chen - private note" not in field_names
         assert len(field_names) <= 3
 
-    async def test_record_observed_shape_logs_bloat_radar_and_updates_snapshot(self) -> None:
-        tool_shape_service._bloat_radar.clear()
+    async def test_record_observed_shape_logs_bloat_radar(self) -> None:
         repo = MagicMock()
         repo.get_shape = AsyncMock(return_value=None)
         repo.record = AsyncMock()
@@ -524,8 +522,14 @@ class TestToolBloatRadar:
         ):
             await record_observed_shape("GITHUB_LIST_ISSUES", payload, integration_id=None)
 
+        mock_log.set_ns.assert_called_once()
+        ns_args, ns_kwargs = mock_log.set_ns.call_args
+        assert ns_args == ("tool_bloat",)
+        assert ns_kwargs["tool"] == "GITHUB_LIST_ISSUES"
+        assert ns_kwargs["record_count"] == 12
+        assert ns_kwargs["chars"] > 8_000
         mock_log.info.assert_called_once()
-        snapshot = get_bloat_radar_snapshot()
-        assert "GITHUB_LIST_ISSUES" in snapshot
-        assert snapshot["GITHUB_LIST_ISSUES"]["calls"] == 1
-        assert snapshot["GITHUB_LIST_ISSUES"]["last_record_count"] == 12
+        info_kwargs = mock_log.info.call_args.kwargs
+        assert info_kwargs["tool_name"] == "GITHUB_LIST_ISSUES"
+        assert info_kwargs["record_count"] == 12
+        assert info_kwargs["heavy_fields"][0]["field"] == "body"

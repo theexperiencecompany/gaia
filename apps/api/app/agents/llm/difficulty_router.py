@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import PurePosixPath
 import re
-from typing import Final
+from typing import Final, cast
 
 from langchain_core.messages import AnyMessage, HumanMessage
 
@@ -26,6 +26,7 @@ from app.constants.llm import (
     SIM_STUB_MODEL_NAME,
     LLMProviderName,
     OpenRouterEffort,
+    OpenRouterReasoning,
 )
 from app.models.agent_models import AgentConfigurable, AgentRunnableConfig
 from app.models.payment_models import PlanType
@@ -271,6 +272,11 @@ class DifficultyTier(StrEnum):
     FRONTIER = "frontier"
 
 
+def _reasoning_effort(lane: ModelLane) -> OpenRouterEffort | None:
+    reasoning: OpenRouterReasoning | None = lane.reasoning
+    return reasoning.get("effort") if reasoning is not None else None
+
+
 @dataclass(frozen=True, slots=True)
 class DifficultyDecision:
     """Result of sticky run-start difficulty routing, ready for wide-event logging."""
@@ -283,7 +289,7 @@ class DifficultyDecision:
     def to_wide_event(self) -> dict[str, object]:
         """Serialize routing metadata for the difficulty_routing wide-event namespace."""
         effort = (
-            self.lane.reasoning.get("effort")
+            _reasoning_effort(self.lane)
             if self.lane.reasoning
             else ("none" if self.tier is DifficultyTier.TRIVIAL else None)
         )
@@ -362,7 +368,7 @@ def _can_use_trivial(lane: ModelLane) -> bool:
         return False
     if lane.model not in (None, OPENAI_AGENT_MODEL_NAME):
         return False
-    return lane.reasoning is not None and lane.reasoning.get("effort") == "low"
+    return _reasoning_effort(lane) == "low"
 
 
 def _is_trivial_request(signal_text: str) -> bool:
@@ -382,7 +388,7 @@ def _trivial_decision(base_lane: ModelLane) -> DifficultyDecision:
 def _can_bump_to_medium(lane: ModelLane) -> bool:
     if lane.reasoning is None:
         return False
-    return lane.reasoning.get("effort") in _LOW_EFFORTS
+    return _reasoning_effort(lane) in _LOW_EFFORTS
 
 
 def _can_escalate_to_frontier(lane: ModelLane, plan_type: str | None) -> bool:
@@ -524,9 +530,10 @@ def apply_executor_difficulty_routing(
     """
     if resumes:
         return None
-    configurable = config.get("configurable")
-    if not isinstance(configurable, dict):
+    raw_configurable = config.get("configurable")
+    if not isinstance(raw_configurable, dict):
         return None
+    configurable: AgentConfigurable = cast(AgentConfigurable, raw_configurable)
     base_lane = ModelLane.from_configurable(configurable.get(LANE_FIELD_ID))
     if base_lane is None:
         return None

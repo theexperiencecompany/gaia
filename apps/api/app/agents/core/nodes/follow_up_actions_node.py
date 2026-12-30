@@ -5,7 +5,7 @@ From conversation context and tool usage.
 
 import re
 import time
-from typing import cast
+from typing import TypedDict, cast
 
 from langchain_core.messages import (
     AIMessage,
@@ -224,12 +224,17 @@ _ONE_LINE_CONFIRMATION_RE = re.compile(
 )
 
 
+class _NarratorResponseMetadata(TypedDict, total=False):
+    comms_narrator: object
+
+
 def _skip_for_reply_shape(messages: list[AnyMessage]) -> bool:
     """Skip follow-up chips on Tier-A fast confirmations and terse 1-line CRUD confirmations."""
     last_ai = next((m for m in reversed(messages) if isinstance(m, AIMessage)), None)
     if last_ai is None:
         return False
-    if last_ai.response_metadata.get("comms_narrator") == "fast_path":
+    metadata: _NarratorResponseMetadata = cast(_NarratorResponseMetadata, last_ai.response_metadata)
+    if metadata.get("comms_narrator") == "fast_path":
         return True
     text = extract_text_content(last_ai.content).strip()
     if not text or text.endswith("?"):

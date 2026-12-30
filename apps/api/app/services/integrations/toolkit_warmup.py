@@ -65,14 +65,6 @@ class WarmupStats:
     duration_ms: float = 0.0
 
 
-def reset_warmup_state() -> None:
-    """Clear in-process warmup dedupe, cooldown, and semaphore state."""
-    _inflight_users.clear()
-    _inflight_toolkits.clear()
-    _last_warmed_at.clear()
-    _loop_semaphores.clear()
-
-
 def _get_semaphore() -> asyncio.Semaphore:
     """Return the shared bounded concurrency semaphore for the running event loop."""
     loop = asyncio.get_running_loop()

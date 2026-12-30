@@ -340,10 +340,9 @@ async def delete_dev_user(email: str) -> DeleteDevUserResponse:
         if todo.trigger_subscriptions and todo.id:
             await teardown_subscriptions(todo.id, user_id, reason="user_deleted")
 
-    await mark_sandbox_dead(user_id)
-
     @unit_of_work
     async def delete_rows() -> DevDeletedCounts:
+        await mark_sandbox_dead(user_id)
         return DevDeletedCounts(
             todos=await todo_repository.delete_all_for_user(user_id),
             conversations=len(await conversation_repository.delete_all_for_user(user_id)),

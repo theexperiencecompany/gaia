@@ -11,7 +11,7 @@ import httpx
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import InMemorySaver
-from langgraph.graph import END, StateGraph
+from langgraph.graph import END
 import numpy as np
 import pandas as pd
 import pytest
@@ -45,14 +45,12 @@ from scripts.evals.suites.multichallenge import (
     ensure_dataset_cached,
     extract_user_turns,
     filter_cases,
-    format_axis_summary,
     multichallenge_mode,
     normalize_axis,
     parse_conversation_turns,
     parse_dataset_rows,
     score_verdict,
     stratify_by_axis,
-    summarize_by_axis,
 )
 
 from app.constants.conversation import LOG_SEQ
@@ -60,6 +58,7 @@ from app.db.repositories.conversation_entries import content_values, logged_from
 from app.models.conversation_log_models import CommsPhase
 from app.override.langgraph_bigtool.utils import State
 from app.services.conversation.turns_before import shown_turns
+from tests.helpers import state_graph
 
 pytestmark = pytest.mark.unit
 
@@ -444,7 +443,7 @@ def test_build_seeded_history_round_trips_log_entries_and_langgraph_checkpoint()
     # LangGraph DeltaChannel round-trip: Comms-topology graph sees all seeded turns
     # ahead of the live final turn and snapshot.next is empty after seeding.
     saver = InMemorySaver()
-    seed_builder = StateGraph(State)  # ty: ignore[invalid-argument-type]
+    seed_builder = state_graph(State)
     seed_builder.add_node("end_graph_hooks", lambda state: state)
     seed_builder.set_entry_point("end_graph_hooks")
     seed_builder.add_edge("end_graph_hooks", END)
@@ -462,7 +461,7 @@ def test_build_seeded_history_round_trips_log_entries_and_langgraph_checkpoint()
         seen_by_agent.extend(state["messages"])
         return {"messages": [AIMessage(content="The summit is in June.")]}
 
-    comms_builder = StateGraph(State)  # ty: ignore[invalid-argument-type]
+    comms_builder = state_graph(State)
     comms_builder.add_node("agent", fake_agent)
     comms_builder.add_node("end_graph_hooks", lambda state: {})
     comms_builder.set_entry_point("agent")
@@ -828,56 +827,3 @@ def test_score_returns_empty_on_error_and_zero_when_unjudged() -> None:
 
     unjudged = CaseRun(case_id=case.id, text="some reply", end_state={})
     assert suite.score(case, unjudged) == {GATE_NAME: 0.0}
-
-
-def test_summarize_by_axis_and_format_report() -> None:
-    records = [
-        {
-            "case_id": "mc-1",
-            "category": "inference_memory",
-            "status": "passed",
-            "duration_s": 10.0,
-            "tokens": {"input": 5000, "output": 200},
-            "end_state": {"usage": {"cached_tokens": 3500, "cost_usd": 0.012}},
-            "wire": {"cached": 0, "usd": 0.0001},
-        },
-        {
-            "case_id": "mc-2",
-            "category": "inference_memory",
-            "status": "failed",
-            "duration_s": 14.0,
-            "tokens": {"input": 6000, "output": 250},
-            "wire": {"cached": 3000, "usd": 0.003},
-        },
-        {
-            "case_id": "mc-3",
-            "category": "instruction_retention",
-            "status": "passed",
-            "duration_s": 8.0,
-            "tokens": {"input": 4000, "output": 150},
-            "wire": {"cached": 1000, "usd": 0.001},
-        },
-        {
-            "case_id": "mc-4",
-            "category": "self_coherence",
-            "status": "errored",
-            "duration_s": 5.0,
-            "tokens": {"input": 0, "output": 0},
-        },
-    ]
-    summary = summarize_by_axis(records)
-    assert summary["inference_memory"]["passed"] == 1
-    assert summary["inference_memory"]["graded"] == 2
-    assert summary["inference_memory"]["pass_rate"] == 0.5
-    assert summary["inference_memory"]["cost_usd"] == 0.015
-    assert summary["inference_memory"]["cached_tokens"] == 6500
-    assert summary["instruction_retention"]["pass_rate"] == 1.0
-    assert summary["self_coherence"]["errored"] == 1
-    assert summary["self_coherence"]["graded"] == 0
-
-    rendered = format_axis_summary(records)
-    assert "inference_memory" in rendered
-    assert "instruction_retention" in rendered
-    assert "self_coherence" in rendered
-    assert "reliable_versioned_editing" in rendered
-    assert "OVERALL" in rendered

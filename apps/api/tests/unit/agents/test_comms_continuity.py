@@ -235,6 +235,8 @@ async def test_build_comms_graph_registers_continuity_after_retry_and_narrator()
         return builder
 
     with (
+        patch.object(bg, "get_tool_registry", AsyncMock(return_value=MagicMock())),
+        patch.object(bg, "comms_tool_dict", return_value={}),
         patch.object(bg, "get_catalog_store", AsyncMock(return_value=InMemoryStore())),
         patch.object(bg, "get_checkpointer_manager", AsyncMock(return_value=None)),
         patch.object(bg, "create_agent", side_effect=spy_create_agent),

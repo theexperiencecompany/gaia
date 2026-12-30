@@ -142,24 +142,6 @@ class JudgeOutcome(TypedDict):
     target_question: str
 
 
-class AxisSummary(TypedDict):
-    """Per-axis aggregate metrics across a slice of MultiChallenge records."""
-
-    axis: str
-    total: int
-    graded: int
-    passed: int
-    failed: int
-    errored: int
-    pass_rate: float
-    avg_duration_s: float
-    p50_duration_s: float
-    input_tokens: int
-    output_tokens: int
-    cached_tokens: int
-    cost_usd: float
-
-
 class MultiChallengeVerdict(BaseModel):
     """Structured output returned by the MultiChallenge binary rubric judge."""
 
@@ -821,9 +803,9 @@ def _entry_row_params(
     )
 
 
-def _seed_checkpoint_graph() -> StateGraph[State]:  # ty: ignore[invalid-type-arguments]
+def _seed_checkpoint_graph() -> StateGraph[State]:  # ty: ignore[invalid-type-arguments]  # langgraph's state bound names dunder keys ty does not see on a TypedDict
     """Build a minimal StateGraph matching GAIA's DeltaChannel messages schema for seeding."""
-    builder = StateGraph(State)  # ty: ignore[invalid-argument-type]
+    builder = StateGraph(State)  # ty: ignore[invalid-argument-type]  # langgraph's state bound names dunder keys ty does not see on a TypedDict
     builder.add_node("end_graph_hooks", lambda state: state)
     builder.set_entry_point("end_graph_hooks")
     builder.add_edge("end_graph_hooks", END)
@@ -1371,106 +1353,3 @@ class MultiChallengeSuite(Suite):
     def finalize_scorers(self, cfg: EvalConfig) -> list[BaseMetric]:
         del cfg
         return [MultiChallengeMetric()]
-
-
-def _percentile(values: Sequence[float], pct: float) -> float:
-    if not values:
-        return 0.0
-    ordered = sorted(values)
-    idx = min(len(ordered) - 1, int(len(ordered) * pct))
-    return ordered[idx]
-
-
-def summarize_by_axis(records: Sequence[Mapping[str, object]]) -> dict[str, AxisSummary]:
-    """Aggregate pass rate, latency, tokens, and USD cost per MultiChallenge axis."""
-    grouped: dict[str, list[Mapping[str, object]]] = {axis: [] for axis in AXES}
-    for record in records:
-        expected = record.get("expected")
-        expected_cat = expected.get("category") if isinstance(expected, Mapping) else None
-        axis = str(record.get("category") or expected_cat or "unknown")
-        grouped.setdefault(axis, []).append(record)
-
-    summaries: dict[str, AxisSummary] = {}
-    for axis, items in grouped.items():
-        if not items and axis not in AXES:
-            continue
-        passed = sum(1 for r in items if r.get("status") == "passed")
-        errored = sum(1 for r in items if r.get("status") == "errored")
-        graded = len(items) - errored
-        failed = max(0, graded - passed)
-        durations = [float(cast("float | int", r.get("duration_s") or 0.0)) for r in items]
-        tokens_in = 0
-        tokens_out = 0
-        cached_tokens = 0
-        cost_usd = 0.0
-        for r in items:
-            tok = r.get("tokens")
-            if isinstance(tok, Mapping):
-                tokens_in += int(cast("int | float", tok.get("input") or 0))
-                tokens_out += int(cast("int | float", tok.get("output") or 0))
-            end_state = r.get("end_state")
-            usage = end_state.get("usage") if isinstance(end_state, Mapping) else None
-            if isinstance(usage, Mapping):
-                cached_tokens += int(cast("int | float", usage.get("cached_tokens") or 0))
-                cost_usd += float(cast("float | int", usage.get("cost_usd") or 0.0))
-            else:
-                wire = r.get("wire")
-                if isinstance(wire, Mapping):
-                    cached_tokens += int(cast("int | float", wire.get("cached") or 0))
-                    cost_usd += float(cast("float | int", wire.get("usd") or 0.0))
-        summaries[axis] = AxisSummary(
-            axis=axis,
-            total=len(items),
-            graded=graded,
-            passed=passed,
-            failed=failed,
-            errored=errored,
-            pass_rate=(passed / graded) if graded else 0.0,
-            avg_duration_s=round(sum(durations) / len(durations), 2) if durations else 0.0,
-            p50_duration_s=round(_percentile(durations, 0.5), 2),
-            input_tokens=tokens_in,
-            output_tokens=tokens_out,
-            cached_tokens=cached_tokens,
-            cost_usd=round(cost_usd, 6),
-        )
-    return summaries
-
-
-def format_axis_summary(records: Sequence[Mapping[str, object]]) -> str:
-    """Render a compact multi-axis pass rate, latency, token, and cost table."""
-    by_axis = summarize_by_axis(records)
-    lines = [
-        "AXIS                        PASS       RATE    AVG_S   P50_S      IN_TOK   OUT_TOK      USD",
-        "-" * 91,
-    ]
-    tot_passed = tot_graded = tot_err = tot_in = tot_out = 0
-    tot_usd = 0.0
-    all_durations: list[float] = []
-    for axis in AXES:
-        row = by_axis[axis]
-        tot_passed += row["passed"]
-        tot_graded += row["graded"]
-        tot_err += row["errored"]
-        tot_in += row["input_tokens"]
-        tot_out += row["output_tokens"]
-        tot_usd += row["cost_usd"]
-        err_suffix = f" (!{row['errored']})" if row["errored"] else ""
-        lines.append(
-            f"{axis:<27} {row['passed']:>2}/{row['graded']:<2}{err_suffix:<4} "
-            f"{row['pass_rate'] * 100:>6.1f}%  {row['avg_duration_s']:>6.1f}s "
-            f"{row['p50_duration_s']:>6.1f}s  {row['input_tokens']:>10,} {row['output_tokens']:>9,} "
-            f"${row['cost_usd']:>7.4f}"
-        )
-    for r in records:
-        all_durations.append(float(cast("float | int", r.get("duration_s") or 0.0)))
-    overall_rate = (tot_passed / tot_graded * 100.0) if tot_graded else 0.0
-    avg_d = (sum(all_durations) / len(all_durations)) if all_durations else 0.0
-    p50_d = _percentile(all_durations, 0.5)
-    err_suffix = f" (!{tot_err})" if tot_err else ""
-    lines.append("-" * 91)
-    lines.append(
-        f"{'OVERALL':<27} {tot_passed:>2}/{tot_graded:<2}{err_suffix:<4} "
-        f"{overall_rate:>6.1f}%  {avg_d:>6.1f}s {p50_d:>6.1f}s  "
-        f"{tot_in:>10,} {tot_out:>9,} ${tot_usd:>7.4f}"
-    )
-    return "\n".join(lines)

@@ -1656,18 +1656,6 @@ def _candidate_external_provider_groups(
     return explicit, domain_groups
 
 
-def _candidate_external_providers(text: str, existing: Sequence[str]) -> list[str]:
-    """Return ordered explicit + uncovered implicit domain provider IDs not already in existing."""
-    explicit, domain_groups = _candidate_external_provider_groups(text, existing)
-    domain = [
-        provider_id
-        for group in domain_groups
-        for provider_id in group
-        if provider_id not in existing and provider_id not in explicit
-    ]
-    return [*explicit, *dict.fromkeys(domain)]
-
-
 def _extend_internal_opens_with(opens_with: list[str], text: str) -> None:
     """Append matching built-in internal areas up to _AUTO_OPENS_WITH_CAP."""
     if (

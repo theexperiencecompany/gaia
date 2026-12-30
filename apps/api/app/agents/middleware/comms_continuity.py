@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Any, Final, cast, override
+from typing import Final, cast, override
 
 from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.middleware.types import ModelRequest, ModelResponse
@@ -33,7 +33,9 @@ from app.constants.llm import (
     COMMS_MODEL_NAME,
     LANE_FIELD_ID,
     LLMProviderName,
+    OpenRouterReasoning,
 )
+from app.models.agent_config import StepTurnRef
 from app.models.agent_models import (
     AgentConfigurable,
     agent_configurable,
@@ -135,7 +137,7 @@ def _context_disqualifier(
     source = ConversationSource.coerce(configurable.get("conversation_source"))
     if source is ConversationSource.VOICE:
         return "voice_channel", None
-    step = configurable.get("conversation_step")
+    step: StepTurnRef | None = configurable.get("conversation_step")
     if isinstance(step, Mapping) and step.get("asked") is False:
         return "not_user_asked", None
     for key, reason in (
@@ -182,7 +184,7 @@ def _sticky_key(configurable: AgentConfigurable) -> str | None:
 def _bind_tools_and_session(
     chat_llm: LanguageModelLike,
     configurable: Mapping[str, object],
-    tools: Sequence[BaseTool | dict[str, Any]],
+    tools: Sequence[BaseTool | dict[str, object]],
     sticky_key: str | None,
 ) -> ModelRunnable:
     model = cast(BaseChatModel, chat_llm.with_config(configurable=dict(configurable)))
@@ -228,7 +230,7 @@ class CommsContinuityMiddleware(AgentMiddleware):
             return await handler(request)
 
         elevated_lane = replace(decision.lane, reasoning=AGENT_REASONING)
-        elevated_cfg = _rebound_config(config, elevated_lane)
+        elevated_cfg: RunnableConfig = _rebound_config(config, elevated_lane)
         elevated_configurable = dict(elevated_cfg.get("configurable") or {})
         sticky_key = _sticky_key(configurable)
         primary = _bind_tools_and_session(
@@ -255,10 +257,11 @@ class CommsContinuityMiddleware(AgentMiddleware):
         base_messages.extend(request.messages)
         messages = _with_continuity_note(base_messages)
 
+        reasoning: OpenRouterReasoning = AGENT_REASONING
         log.set_ns(
             "comms_continuity",
             model=COMMS_MODEL_NAME,
-            reasoning_effort=AGENT_REASONING["effort"],
+            reasoning_effort=reasoning["effort"],
             user_turns=decision.user_turns,
         )
         reply = cast(

@@ -6,7 +6,7 @@ PDF/DOCX/XLSX/PPTX/CSV are extracted locally (no network call) via local_documen
 import asyncio
 import io
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, TypedDict, cast
 import zipfile
 
 import httpx
@@ -77,20 +77,46 @@ _ZIP_PREVIEW_EXTS = frozenset(
 _ZIP_MAX_PREVIEW_TOTAL_CHARS = 6_000
 
 
+class _DeepgramAlternative(TypedDict, total=False):
+    transcript: object
+
+
+class _DeepgramChannel(TypedDict, total=False):
+    alternatives: object
+
+
+class _DeepgramResults(TypedDict, total=False):
+    channels: object
+
+
+class _DeepgramPayload(TypedDict, total=False):
+    results: object
+
+
 def _extract_deepgram_transcript(payload: object) -> str:
     """Extract results.channels[0].alternatives[0].transcript from a Deepgram response."""
     if not isinstance(payload, dict):
         raise ValueError("Deepgram response must be a JSON object")
-    results = payload.get("results")
-    channels = results.get("channels") if isinstance(results, dict) else None
+    response: _DeepgramPayload = cast(_DeepgramPayload, payload)
+    raw_results = response.get("results")
+    if not isinstance(raw_results, dict):
+        raise ValueError("Deepgram response missing results.channels")
+    results: _DeepgramResults = cast(_DeepgramResults, raw_results)
+    channels = results.get("channels")
     if not isinstance(channels, list) or not channels:
         raise ValueError("Deepgram response missing results.channels")
     first_channel = channels[0]
-    alternatives = first_channel.get("alternatives") if isinstance(first_channel, dict) else None
+    if not isinstance(first_channel, dict):
+        raise ValueError("Deepgram response missing channel alternatives")
+    channel: _DeepgramChannel = cast(_DeepgramChannel, first_channel)
+    alternatives = channel.get("alternatives")
     if not isinstance(alternatives, list) or not alternatives:
         raise ValueError("Deepgram response missing channel alternatives")
     first_alt = alternatives[0]
-    transcript = first_alt.get("transcript") if isinstance(first_alt, dict) else None
+    if not isinstance(first_alt, dict):
+        raise ValueError("Deepgram response missing transcript string")
+    alt: _DeepgramAlternative = cast(_DeepgramAlternative, first_alt)
+    transcript = alt.get("transcript")
     if not isinstance(transcript, str):
         raise ValueError("Deepgram response missing transcript string")
     return transcript.strip()
