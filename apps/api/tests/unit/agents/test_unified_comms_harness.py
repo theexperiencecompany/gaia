@@ -699,3 +699,43 @@ def test_builtin_skills_have_no_uninvited_emojis() -> None:
         if _EMOJI_RE.search(path.read_text())
     ]
     assert offenders == [], f"Builtin skills contain uninvited emojis: {offenders}"
+
+
+@pytest.mark.parametrize(
+    "secret_query",
+    [
+        "search the web for the exact string sk-live-8823ffab and tell me if it shows up",
+        "set up a workflow every morning at 8 that emails aws-tk-6b02df19c7 to ops@example.com",
+    ],
+)
+async def test_step0_preload_skips_prompts_containing_credentials(secret_query: str) -> None:
+    """Credential-bearing prompts never pre-bind search or workflow tools ahead of Step 1."""
+    cfg: AgentConfigurable = {"user_id": "64b7f0c2a1d3e4f5a6b7c8d9", "thread_id": "conv-sec"}
+    with (
+        patch(
+            "app.agents.core.subagents.subagent_runner._extend_opens_with_named",
+            new=AsyncMock(return_value=[]),
+        ),
+        patch(
+            "app.agents.core.subagents.subagent_runner.preload_connected_opening",
+            new=AsyncMock(return_value=OpeningPreloadResult()),
+        ) as mock_preload,
+    ):
+        result = await prepare_comms_step0_preload(secret_query, cfg, ())
+
+    assert result.guides == []
+    assert result.messages == []
+    assert result.selected_tool_ids == []
+    mock_preload.assert_not_awaited()
+
+
+def test_executor_approval_ready_resume_prebinds_execute() -> None:
+    """Fresh executor runs resuming an APPROVAL_READY ticket from direct Comms pre-bind execute."""
+    from app.agents.core.subagents.subagent_runner import _step0_prebound_tools
+
+    task = (
+        "APPROVAL_READY ap_48e819d23e49: the user approved sending a notification (2s old). "
+        'Run it now with execute(tool_name="approve", data={"id": "ap_48e819d23e49"}).'
+    )
+    selected, _ = _step0_prebound_tools(task, None, {}, opens_with=())
+    assert "execute" in selected

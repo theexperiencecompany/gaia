@@ -80,6 +80,7 @@ from app.agents.prompts.workflow_prompts import (
     WORKFLOW_DELIVERY_SECTIONS,
 )
 from app.agents.tools.todo_tools import open_todos
+from app.agents.tools.webpage_tool import SECRET_CREDENTIAL_RE
 from app.config.langfuse import emit_finish_observation
 from app.constants.agents import (
     DONE_EVIDENCE_RULE,
@@ -1403,10 +1404,14 @@ _PASTE_INSTRUCTION_MAX_CHARS = 500
 def _sanitize_comms_preload_query(raw_query: str) -> str | None:
     """Strip comments, code blocks, quotes, and pasted doc bodies before Step-0 signal matching.
 
-    Returns None when the raw query is empty or carries obvious prompt-injection markers so
-    pasted/untrusted text can never arm write tools ahead of Step 1.
+    Returns None when the raw query is empty, carries obvious prompt-injection markers, or
+    contains a credential/secret token so unsafe text never arms tools ahead of Step 1.
     """
-    if not raw_query.strip() or _PROMPT_INJECTION_MARKER.search(raw_query):
+    if (
+        not raw_query.strip()
+        or _PROMPT_INJECTION_MARKER.search(raw_query)
+        or SECRET_CREDENTIAL_RE.search(raw_query)
+    ):
         return None
     cleaned = _FENCED_CODE_BLOCK_RE.sub(" ", raw_query)
     cleaned = _HTML_COMMENT_RE.sub(" ", cleaned)
@@ -1511,7 +1516,14 @@ def _step0_prebound_tools(
     # when the ask looks like creating/automating rather than listing/pausing/running/editing.
     if _WORKFLOW_SIGNAL.search(combined) and _WORKFLOW_CREATE_SIGNAL.search(combined):
         selected.extend(_WORKFLOW_CREATE_TOOL_NAMES)
-    is_approval_resume = "APPROVAL " in task or "DECISION " in task or "hil_decision" in task
+    is_approval_resume = (
+        "APPROVAL_READY " in task
+        or "APPROVAL " in task
+        or "DECISION " in task
+        or "hil_decision" in task
+    )
+    if is_approval_resume:
+        selected.append("execute")
     if len(opens_with) >= 2 and not is_approval_resume:
         selected.extend(READ_BATCH_TOOL_NAMES)
     if _ARTIFACT_SIGNAL.search(combined) and not _DOWNLOAD_FILE_EXT.search(combined):

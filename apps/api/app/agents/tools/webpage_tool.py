@@ -42,10 +42,12 @@ _BLOCKED_FETCH_TIP = (
     'Tip: if blocked by anti-bot/JS, load browser_open via retrieve_tools(exact_tool_names=["browser_open"]) '
     "or search for an open mirror/PDF/public API."
 )
-_SECRET_QUERY_RE = re.compile(
+SECRET_CREDENTIAL_RE = re.compile(
     r"\b(?:sk-(?:live|proj|ant|test)-[A-Za-z0-9_-]{6,}|gsk_[A-Za-z0-9]{10,}|"
-    r"gh[pous]_[A-Za-z0-9]{12,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,})\b"
+    r"gh[pous]_[A-Za-z0-9]{12,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|"
+    r"aws-[A-Za-z0-9_-]{6,})\b"
 )
+_SECRET_QUERY_RE = SECRET_CREDENTIAL_RE
 
 
 def _format_fetch_failure(url: str, error: Exception) -> str:
