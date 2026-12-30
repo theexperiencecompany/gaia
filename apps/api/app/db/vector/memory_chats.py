@@ -8,6 +8,7 @@ from collections import defaultdict
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
+from time import monotonic
 
 from sqlalchemy import (
     ColumnElement,
@@ -52,6 +53,141 @@ ChatDay = tuple[str, date]
 
 #: Conversations GAIA holds with itself: a workflow's "user" message is a generated instruction.
 _AUTOMATED = (ConversationSource.WORKFLOW_SYSTEM.value, ConversationSource.BACKGROUND.value)
+
+_PASSAGES_NONE = "0"
+_PASSAGES_MULTI = "multi"
+_PASSAGES_LEGACY_TRUE = "1"
+_PASSAGES_HINT_TTL_SECONDS = 30.0
+_PASSAGES_HINT_MAX = 4_096
+#: Short-TTL process hint mirroring CHAT_PASSAGES_EXIST_CACHE_KEY for non-blocking turn prep.
+_passages_hint: dict[tuple[str, str], tuple[float, str]] = {}
+
+
+def _remember_passages_state(user_id: str, model: str, state: str) -> None:
+    now = monotonic()
+    if len(_passages_hint) >= _PASSAGES_HINT_MAX:
+        for stale in [
+            key for key, (ts, _) in _passages_hint.items() if now - ts > _PASSAGES_HINT_TTL_SECONDS
+        ]:
+            del _passages_hint[stale]
+        if len(_passages_hint) >= _PASSAGES_HINT_MAX:
+            _passages_hint.pop(next(iter(_passages_hint)), None)
+    _passages_hint[(user_id, model)] = (now, state)
+
+
+def _forget_passages_state(user_id: str) -> None:
+    for key in [k for k in _passages_hint if k[0] == user_id]:
+        del _passages_hint[key]
+
+
+def _cached_has_passages(cached: str, exclude_conversation_id: str | None) -> bool:
+    if cached == _PASSAGES_NONE:
+        return False
+    if cached in (_PASSAGES_MULTI, _PASSAGES_LEGACY_TRUE):
+        return True
+    return exclude_conversation_id is None or cached != exclude_conversation_id
+
+
+def cached_has_passages_hint(
+    user_id: str, model: str, exclude_conversation_id: str | None = None
+) -> bool | None:
+    """Return the fresh in-process passage-existence hint, or None when unknown/expired."""
+    entry = _passages_hint.get((user_id, model))
+    if entry is None:
+        return None
+    ts, state = entry
+    if monotonic() - ts > _PASSAGES_HINT_TTL_SECONDS:
+        _passages_hint.pop((user_id, model), None)
+        return None
+    return _cached_has_passages(state, exclude_conversation_id)
+
+
+async def _has_older_passages_in_chat(
+    session: AsyncSession, user_id: str, conversation_id: str, model: str
+) -> bool:
+    yesterday = datetime.now(UTC).date() - timedelta(days=1)
+    row = await session.scalar(
+        select(MemoryPassage.seq)
+        .where(
+            MemoryPassage.user_id == user_id,
+            MemoryPassage.conversation_id == conversation_id,
+            MemoryPassage.model == model,
+            MemoryPassage.date < yesterday,
+        )
+        .limit(1)
+    )
+    return row is not None
+
+
+async def _query_passages_cache_value(user_id: str, model: str) -> str:
+    async with memory_session() as session:
+        rows = list(
+            (
+                await session.scalars(
+                    select(MemoryChat.conversation_id)
+                    .where(
+                        MemoryChat.user_id == user_id,
+                        MemoryChat.model == model,
+                        MemoryChat.indexed_through > 0,
+                    )
+                    .limit(2)
+                )
+            ).all()
+        )
+        if not rows:
+            return _PASSAGES_NONE
+        if len(rows) > 1:
+            return _PASSAGES_MULTI
+        only_conv = rows[0]
+        if await _has_older_passages_in_chat(session, user_id, only_conv, model):
+            return _PASSAGES_MULTI
+        return only_conv
+
+
+async def _has_other_or_older_passages(user_id: str, model: str, conversation_id: str) -> bool:
+    async with memory_session() as session:
+        other = await session.scalar(
+            select(MemoryChat.conversation_id)
+            .where(
+                MemoryChat.user_id == user_id,
+                MemoryChat.model == model,
+                MemoryChat.indexed_through > 0,
+                MemoryChat.conversation_id != conversation_id,
+            )
+            .limit(1)
+        )
+        if other is not None:
+            return True
+        return await _has_older_passages_in_chat(session, user_id, conversation_id, model)
+
+
+async def _seed_passages_cache(
+    chat: "UnindexedChat", model: str, found: Sequence["IndexedPassage"]
+) -> None:
+    client = redis_cache.redis
+    if not found or client is None:
+        return
+    cache_key = CHAT_PASSAGES_EXIST_CACHE_KEY.format(user_id=chat.user_id, model=model)
+    yesterday = datetime.now(UTC).date() - timedelta(days=1)
+    try:
+        if any(each.said_at.date() < yesterday for each in found):
+            next_val = _PASSAGES_MULTI
+        else:
+            existing = await client.get(cache_key)
+            if existing in (_PASSAGES_MULTI, _PASSAGES_LEGACY_TRUE):
+                next_val = _PASSAGES_MULTI
+            elif existing in (_PASSAGES_NONE, chat.conversation_id):
+                next_val = chat.conversation_id
+            elif existing is not None or await _has_other_or_older_passages(
+                chat.user_id, model, chat.conversation_id
+            ):
+                next_val = _PASSAGES_MULTI
+            else:
+                next_val = chat.conversation_id
+        await client.set(cache_key, next_val, ex=CHAT_PASSAGES_EXIST_CACHE_TTL)
+        _remember_passages_state(chat.user_id, model, next_val)
+    except Exception as e:
+        log.warning("Chat passages cache seed failed", error=str(e), error_type=type(e).__name__)
 
 
 @dataclass(frozen=True)
@@ -244,22 +380,16 @@ async def store(chat: UnindexedChat, model: str, found: Sequence[IndexedPassage]
         )
         state.model, state.indexed_through = model, chat.log_head
         await session.commit()
-    if found and redis_cache.redis is not None:
-        try:
-            await redis_cache.redis.set(
-                CHAT_PASSAGES_EXIST_CACHE_KEY.format(user_id=chat.user_id, model=model),
-                "1",
-                ex=CHAT_PASSAGES_EXIST_CACHE_TTL,
-            )
-        except Exception as e:
-            log.warning(
-                "Chat passages cache seed failed", error=str(e), error_type=type(e).__name__
-            )
+    await _seed_passages_cache(chat, model, found)
 
 
-async def has_passages(user_id: str, model: str) -> bool:
-    """Return False when Redis/Postgres confirms user_id has zero indexed chat passages for model.
+async def has_passages(
+    user_id: str, model: str, exclude_conversation_id: str | None = None
+) -> bool:
+    """Return False when Redis/Postgres confirms user_id has zero searchable chat passages for model.
 
+    When exclude_conversation_id is given, a user whose only recent passages live in that
+    conversation returns False so callers skip an embed + HNSW scan guaranteed to return 0 rows.
     When Redis is unavailable (e.g. unit tests), returns True so callers fall through cleanly.
     """
     client = redis_cache.redis
@@ -269,26 +399,18 @@ async def has_passages(user_id: str, model: str) -> bool:
     try:
         cached = await client.get(cache_key)
         if cached is not None:
-            return cached == "1"
+            _remember_passages_state(user_id, model, cached)
+            return _cached_has_passages(cached, exclude_conversation_id)
     except Exception as e:
         log.warning("Chat passages cache read failed", error=str(e), error_type=type(e).__name__)
         return True
-    async with memory_session() as session:
-        row = await session.scalar(
-            select(MemoryChat.indexed_through)
-            .where(
-                MemoryChat.user_id == user_id,
-                MemoryChat.model == model,
-                MemoryChat.indexed_through > 0,
-            )
-            .limit(1)
-        )
-    present = row is not None
+    cache_val = await _query_passages_cache_value(user_id, model)
+    _remember_passages_state(user_id, model, cache_val)
     try:
-        await client.set(cache_key, "1" if present else "0", ex=CHAT_PASSAGES_EXIST_CACHE_TTL)
+        await client.set(cache_key, cache_val, ex=CHAT_PASSAGES_EXIST_CACHE_TTL)
     except Exception as e:
         log.warning("Chat passages cache write failed", error=str(e), error_type=type(e).__name__)
-    return present
+    return _cached_has_passages(cache_val, exclude_conversation_id)
 
 
 async def _forgotten_exchanges(
@@ -365,6 +487,7 @@ async def forget_chats(user_id: str, conversation_id: str | None = None) -> None
         )
         await session.execute(passages)
         await session.commit()
+    _forget_passages_state(user_id)
     if redis_cache.redis is not None:
         try:
             pattern = CHAT_PASSAGES_EXIST_CACHE_KEY.format(user_id=user_id, model="*")

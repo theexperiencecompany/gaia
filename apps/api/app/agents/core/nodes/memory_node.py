@@ -19,6 +19,7 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolCal
 from langchain_core.runnables import RunnableConfig
 from langgraph.store.base import BaseStore
 
+from app.agents.context.fetchers import clear_user_live_memories_hint
 from app.agents.context.slots import (
     PromptSlot,
     is_conversation_summary,
@@ -517,6 +518,7 @@ async def _ingest_new_messages(messages: Sequence[AnyMessage], turn: IngestTurn)
             extraction_hints=turn.extraction_prompt,
             user_name=turn.user_name,
         )
+    clear_user_live_memories_hint(turn.user_id)
     await _mark_ingested(turn.user_id, turn.session_id, messages)
 
 
@@ -529,6 +531,20 @@ async def _precompute_next_turn_background(
     with contextlib.suppress(Exception):
         async with wide_task("memory_precompute", user=UserContext(id=user_id)):
             await precompute_next_turn(user_id, conversation_id, messages)
+
+
+def _latest_user_message_text(messages: Sequence[AnyMessage]) -> str:
+    """Return the text of the latest real user message in messages, or empty string."""
+    for msg in reversed(messages):
+        if (
+            isinstance(msg, HumanMessage)
+            and slot_of(msg) is PromptSlot.CONVERSATION
+            and not is_conversation_summary(msg)
+            and not is_gaia_authored_note(msg)
+            and not _is_system_event_note(msg)
+        ):
+            return extract_text_content(msg.content).strip()
+    return ""
 
 
 def _is_pure_handoff_turn(messages: Sequence[AnyMessage]) -> bool:
@@ -583,10 +599,13 @@ async def memory_node(
     extraction_prompt = get_memory_extraction_prompt(subagent_id) if subagent_id else None
 
     pure_handoff = _is_pure_handoff_turn(messages)
+    latest_user_text = _latest_user_message_text(messages)
+    stateless_command = bool(latest_user_text and _is_stateless_command_text(latest_user_text))
 
     # Ahead of the learning gate: the next turn needs its memories whether or
-    # not this one taught anything new, except a pure hand-off whose report arrives right after.
-    if user_id and conversation_id and not pure_handoff:
+    # not this one taught anything new, except a pure hand-off whose report arrives right after
+    # or a stateless CRUD/lookup command whose next turn is independent.
+    if user_id and conversation_id and not pure_handoff and not stateless_command:
         spawn_background_task(_precompute_next_turn_background(user_id, conversation_id, messages))
 
     should_learn, reason = _check_worth_learning(messages)

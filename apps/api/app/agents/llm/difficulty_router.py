@@ -4,8 +4,8 @@ Runs once at executor run start (never mid-thread, which would bust OpenAI promp
 caching). Short, unambiguous single-app everyday CRUD and reads run with zero
 reasoning on the cheap direct OpenAI lane, other everyday assistant turns stay on
 low effort, structured analytical, verification, and multi-step research tasks bump
-to medium effort on the same cheap model, and only high-confidence frontier turns
-escalate to a stronger OpenAI model.
+to medium effort on the same cheap model, and high-confidence frontier turns
+escalate to high reasoning effort on the same cheap OpenAI model.
 """
 
 from collections.abc import Sequence
@@ -36,10 +36,10 @@ from shared.py.wide_events import log
 #: DEV_DEFAULT_MODEL is set in the environment.
 AUTO_ROUTING_MODEL_KEY: Final[str] = "auto"
 
-#: Mid-tier direct OpenAI escalation target (2x cheaper than gpt-6.3-astra,
-#: natively priced in model_pricing.py and supported by ChatOpenAIDirect).
-FRONTIER_ESCALATION_MODEL: Final[str] = "gpt-6.2-sol"
-FRONTIER_ESCALATION_EFFORT: Final[OpenRouterEffort] = "medium"
+#: High-effort escalation target on the direct OpenAI agent model (keeps default
+#: routing on gpt-6-luna with high reasoning budget instead of jumping models).
+FRONTIER_ESCALATION_MODEL: Final[str] = OPENAI_AGENT_MODEL_NAME
+FRONTIER_ESCALATION_EFFORT: Final[OpenRouterEffort] = "high"
 MEDIUM_ESCALATION_EFFORT: Final[OpenRouterEffort] = "medium"
 
 _LOW_EFFORTS: Final[frozenset[str]] = frozenset({"low", "minimal", "none"})
@@ -392,7 +392,7 @@ def _can_bump_to_medium(lane: ModelLane) -> bool:
 
 
 def _can_escalate_to_frontier(lane: ModelLane, plan_type: str | None) -> bool:
-    """Only escalate to a frontier OpenAI model on direct OpenAI and non-FREE plans."""
+    """Only escalate to high effort on direct OpenAI and non-FREE plans."""
     if lane.provider is not LLMProviderName.OPENAI:
         return False
     if lane.model not in (None, OPENAI_AGENT_MODEL_NAME):

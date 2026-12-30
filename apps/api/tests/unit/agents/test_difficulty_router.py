@@ -802,3 +802,37 @@ async def test_dev_agent_service_supports_auto_routing_and_respects_explicit_ove
 
     explicit_cfg = await _run("gpt-6-luna-high")
     assert explicit_cfg["configurable"]["model"] == OPENAI_AGENT_MODEL_NAME
+
+
+@pytest.mark.unit
+def test_frontier_escalation_stays_on_gpt_6_luna_high_and_never_routes_to_gpt_6_2_sol() -> None:
+    """Default auto-routing must never escalate to gpt-6.2-sol; it uses gpt-6-luna at high effort."""
+    assert FRONTIER_ESCALATION_MODEL == OPENAI_AGENT_MODEL_NAME
+    assert FRONTIER_ESCALATION_MODEL != "gpt-6.2-sol"
+    assert FRONTIER_ESCALATION_EFFORT == "high"
+
+    base = _cheap_openai_lane("low")
+    decision = route_executor_difficulty(
+        base_lane=base,
+        user_request="Think deeply about the tradeoffs between these two architectures",
+        plan_type=PlanType.PRO.value,
+    )
+    assert decision.tier is DifficultyTier.FRONTIER
+    assert decision.escalated is True
+    assert decision.lane.model == OPENAI_AGENT_MODEL_NAME
+    assert decision.lane.reasoning == {"effort": "high"}
+
+    explicit_sol_lane = ModelLane(
+        provider=LLMProviderName.OPENAI,
+        model="gpt-6.2-sol",
+        reasoning={"effort": "medium"},
+        provider_pin=None,
+    )
+    bypass = route_executor_difficulty(
+        base_lane=explicit_sol_lane,
+        user_request="Add a todo: buy milk",
+        plan_type=PlanType.PRO.value,
+    )
+    assert bypass.lane == explicit_sol_lane
+    assert bypass.escalated is False
+    assert bypass.reasons == ("already_stronger_lane",)

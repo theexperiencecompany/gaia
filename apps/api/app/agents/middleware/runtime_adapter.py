@@ -39,6 +39,7 @@ class GaiaAgentState(AgentState[object], total=False):
     todos: list[Todo]
     work_log: list[WorkRecord]
     opens_with: list[str]
+    tool_placements: dict[str, str]
 
 
 def to_agent_state(state: State) -> GaiaAgentState:
@@ -52,6 +53,8 @@ def to_agent_state(state: State) -> GaiaAgentState:
         agent_state["work_log"] = state["work_log"]
     if "opens_with" in state:
         agent_state["opens_with"] = state["opens_with"]
+    if (placements := state.get("tool_placements")) is not None:
+        agent_state["tool_placements"] = dict(placements)
     jump_to = state.get("jump_to")
     if jump_to in {"tools", "model", "end"}:
         agent_state["jump_to"] = jump_to

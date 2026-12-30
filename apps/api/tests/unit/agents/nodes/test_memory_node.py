@@ -744,6 +744,25 @@ class TestNextTurnPrecompute:
 
         precompute.assert_not_awaited()
 
+    @pytest.mark.parametrize(
+        "cmd",
+        ["list my todos", "what's the weather in Tokyo?", "check my calendar for today"],
+    )
+    async def test_stateless_crud_commands_skip_next_turn_precompute(self, cmd: str) -> None:
+        state = State(messages=[HumanMessage(content=cmd), AIMessage(content="Here you go.")])
+        with (
+            patch(f"{NODE}.precompute_next_turn", new_callable=AsyncMock) as precompute,
+            patch(f"{NODE}._store_user_memory_background", new_callable=AsyncMock),
+        ):
+            await memory_node(
+                state,
+                {"configurable": {"user_id": "u1", "conversation_id": "c1"}},
+                MagicMock(),
+            )
+            await asyncio.sleep(0)
+
+        precompute.assert_not_awaited()
+
 
 @pytest.mark.unit
 class TestTheFencedTranscript:

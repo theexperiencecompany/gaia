@@ -1,13 +1,15 @@
 """Workflow generation service for LLM-based step creation."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 import re
 
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 
 from app.agents.llm.client import StructuredCallOptions, ainvoke_structured, metered_config
 from app.agents.prompts.trigger_prompts import generate_trigger_context
 from app.agents.prompts.workflow_prompts import (
+    WORKFLOW_GENERATION_SYSTEM_PROMPT,
     WORKFLOW_PROMPT_GENERATION_SYSTEM,
     WORKFLOW_PROMPT_GENERATION_TEMPLATE,
 )
@@ -292,7 +294,7 @@ def _build_integration_hints(
     return hint_parts
 
 
-async def _draft_steps(formatted_prompt: str, *, user_id: str) -> list[WorkflowStep]:
+async def _draft_steps(messages: Sequence[BaseMessage], *, user_id: str) -> list[WorkflowStep]:
     """Draft the steps in one structured call, raising WorkflowStepGenerationError on failure.
 
     ainvoke_llm already re-asks a malformed or empty draft (GeneratedWorkflow needs
@@ -301,7 +303,7 @@ async def _draft_steps(formatted_prompt: str, *, user_id: str) -> list[WorkflowS
     try:
         result = await ainvoke_structured(
             GeneratedWorkflow,
-            formatted_prompt,
+            messages,
             label="workflow_generation",
             config=metered_config(user_id),
             options=_GENERATION_OPTIONS,
@@ -415,16 +417,20 @@ class WorkflowGenerationService:
         if hint_parts:
             prompt_context = prompt_context + "\n\n" + "\n".join(hint_parts)
 
-        formatted_prompt = WORKFLOW_GENERATION_TEMPLATE.format(
+        user_prompt = WORKFLOW_GENERATION_TEMPLATE.format(
             description=prompt_context,
             title=title,
             trigger_context=trigger_context,
             tools="\n".join(tools_with_categories),
             categories=", ".join(category_names),
         )
-        log.info(f"{LogTag.WORKFLOW} Prompt built", prompt_chars=len(formatted_prompt))
+        messages: list[BaseMessage] = [
+            SystemMessage(content=WORKFLOW_GENERATION_SYSTEM_PROMPT),
+            HumanMessage(content=user_prompt),
+        ]
+        log.info(f"{LogTag.WORKFLOW} Prompt built", prompt_chars=len(user_prompt))
 
-        return await _draft_steps(formatted_prompt, user_id=user_id)
+        return await _draft_steps(messages, user_id=user_id)
 
     @staticmethod
     async def generate_workflow_prompt(

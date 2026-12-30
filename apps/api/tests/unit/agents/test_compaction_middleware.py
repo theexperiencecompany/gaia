@@ -2298,3 +2298,26 @@ class TestInlinePreviewThreshold:
         assert "messages" in _DIGEST_CAPTURE
         assert isinstance(result, ToolMessage)
         assert result.additional_kwargs["compaction_strategy"] == "llm_summary"
+
+
+def test_comms_middleware_bounds_tool_outputs_tighter_than_executor() -> None:
+    from app.agents.middleware.factory import (
+        create_comms_middleware,
+        create_executor_middleware,
+    )
+    from app.constants.summarization import COMPACTION_MAX_OUTPUT_CHARS
+
+    llm = create_fake_llm(["ok"])
+    comms_mw = next(
+        mw
+        for mw in create_comms_middleware(frozenset(), llm)
+        if isinstance(mw, WorkspaceCompactionMiddleware)
+    )
+    exec_mw = next(
+        mw
+        for mw in create_executor_middleware(chat_llm=llm)
+        if isinstance(mw, WorkspaceCompactionMiddleware)
+    )
+
+    assert comms_mw.max_output_chars == 12_000
+    assert exec_mw.max_output_chars == COMPACTION_MAX_OUTPUT_CHARS == 32_000

@@ -2,10 +2,11 @@
 
 from langchain_core.prompts import PromptTemplate
 
-from app.agents.prompts.workflow_prompts import WORKFLOW_GENERATION_SYSTEM_PROMPT
+from app.agents.prompts.workflow_prompts import WORKFLOW_GENERATION_USER_TEMPLATE
 
-# Create template without format_instructions — structured output is handled
-# natively via llm.with_structured_output(GeneratedWorkflow) in generation_service.
+# Dynamic user-message template only; static generation instructions live in
+# WORKFLOW_GENERATION_SYSTEM_PROMPT so OpenAI 12h prompt caching shares one
+# byte-identical prefix across every user and workflow.
 WORKFLOW_GENERATION_TEMPLATE = PromptTemplate(
     input_variables=[
         "description",
@@ -14,5 +15,5 @@ WORKFLOW_GENERATION_TEMPLATE = PromptTemplate(
         "tools",
         "categories",
     ],
-    template=WORKFLOW_GENERATION_SYSTEM_PROMPT,
+    template=WORKFLOW_GENERATION_USER_TEMPLATE,
 )

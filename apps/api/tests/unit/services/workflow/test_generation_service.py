@@ -9,16 +9,24 @@ so every branch is provable without touching a model.
 """
 
 from dataclasses import dataclass
+import json
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.messages import HumanMessage, SystemMessage
-from pydantic import ValidationError
+from langchain_core.runnables import RunnableBinding, RunnableSequence
+from pydantic import SecretStr, ValidationError
 import pytest
+import tiktoken
 
+from app.agents.llm.client import _structured_tool_runnable
 from app.agents.llm.exceptions import MalformedStructuredOutputError
-from app.agents.prompts.workflow_prompts import WORKFLOW_PROMPT_GENERATION_SYSTEM
+from app.agents.llm.openai_direct import ChatOpenAIDirect
+from app.agents.prompts.workflow_prompts import (
+    WORKFLOW_GENERATION_SYSTEM_PROMPT,
+    WORKFLOW_PROMPT_GENERATION_SYSTEM,
+)
 from app.constants.integrations import MANAGED_BY_INTERNAL
 from app.constants.llm import ReasoningLevel
 from app.constants.log_tags import LogTag
@@ -680,6 +688,9 @@ def _drafted(steps: list[WorkflowStep]) -> list[tuple[str, str, str]]:
     return [(step.title, step.category, step.description) for step in steps]
 
 
+_DRAFT_MESSAGES = [SystemMessage(content="static rules"), HumanMessage(content="the prompt")]
+
+
 class TestDraftSteps:
     """The one structured call that drafts the steps, and how it fails."""
 
@@ -692,7 +703,7 @@ class TestDraftSteps:
                 )
             ),
         ):
-            steps = await _draft_steps("the prompt", user_id="user-1")
+            steps = await _draft_steps(_DRAFT_MESSAGES, user_id="user-1")
 
         assert _drafted(steps) == [
             ("Fetch mail", "gmail", "read the inbox"),
@@ -705,9 +716,9 @@ class TestDraftSteps:
             _llm_plumbing(),
             _llm(return_value=_draft(("Step", "gaia", "do it"))) as mock_llm,
         ):
-            await _draft_steps("the prompt", user_id="user-42")
+            await _draft_steps(_DRAFT_MESSAGES, user_id="user-42")
 
-        assert mock_llm.await_args.args == (GeneratedWorkflow, "the prompt")
+        assert mock_llm.await_args.args == (GeneratedWorkflow, _DRAFT_MESSAGES)
         assert mock_llm.await_args.kwargs["config"] == {"cfg": 1}
         assert mock_llm.await_args.kwargs["label"] == "workflow_generation"
 
@@ -717,7 +728,7 @@ class TestDraftSteps:
             _llm_plumbing(),
             _llm(return_value=_draft(("Step", "gaia", "do it"))) as mock_llm,
         ):
-            await _draft_steps("the prompt", user_id="user-42")
+            await _draft_steps(_DRAFT_MESSAGES, user_id="user-42")
 
         assert mock_llm.await_args.kwargs["options"].reasoning is ReasoningLevel.OFF
 
@@ -727,7 +738,7 @@ class TestDraftSteps:
             _llm(return_value=_draft(("A", "gaia", "a"), ("B", "gaia", "b"))),
             patch(f"{MODULE}.log") as mock_log,
         ):
-            await _draft_steps("the prompt", user_id="user-1")
+            await _draft_steps(_DRAFT_MESSAGES, user_id="user-1")
 
         assert mock_log.info.call_args.kwargs == {"steps_data_count": 2}
 
@@ -738,7 +749,7 @@ class TestDraftSteps:
         )
         with _llm_plumbing(), _llm(side_effect=malformed) as mock_llm:
             with pytest.raises(WorkflowStepGenerationError) as caught:
-                await _draft_steps("the prompt", user_id="user-1")
+                await _draft_steps(_DRAFT_MESSAGES, user_id="user-1")
 
         assert mock_llm.await_count == 1
         assert caught.value.__cause__ is malformed
@@ -751,7 +762,7 @@ class TestDraftSteps:
         provider_error = RuntimeError("This request requires more credits")
         with _llm_plumbing(), _llm(side_effect=provider_error):
             with pytest.raises(WorkflowStepGenerationError) as caught:
-                await _draft_steps("the prompt", user_id="user-1")
+                await _draft_steps(_DRAFT_MESSAGES, user_id="user-1")
 
         assert caught.value.reason == "RuntimeError: This request requires more credits"
         assert caught.value.__cause__ is provider_error
@@ -764,7 +775,7 @@ class TestDraftSteps:
             patch(f"{MODULE}.log") as mock_log,
         ):
             with pytest.raises(WorkflowStepGenerationError):
-                await _draft_steps("the prompt", user_id="user-7")
+                await _draft_steps(_DRAFT_MESSAGES, user_id="user-7")
 
         assert mock_log.error.call_args.args == (f"{LogTag.WORKFLOW} ========== FAILED",)
         assert mock_log.error.call_args.kwargs == {
@@ -800,6 +811,17 @@ async def _generate_steps(**kwargs):
     return await WorkflowGenerationService.generate_steps_with_llm(**kwargs)
 
 
+def _split_messages(mock_llm: AsyncMock) -> tuple[str, str]:
+    """Assert the generation sent [SystemMessage(static), HumanMessage(dynamic)] and return their texts."""
+    assert mock_llm.await_args is not None
+    messages = mock_llm.await_args.args[1]
+    assert len(messages) == 2
+    assert isinstance(messages[0], SystemMessage)
+    assert isinstance(messages[1], HumanMessage)
+    assert messages[0].content == WORKFLOW_GENERATION_SYSTEM_PROMPT
+    return str(messages[0].content), str(messages[1].content)
+
+
 class TestGenerateStepsWithLlm:
     """The whole step-generation flow, from catalog to steps."""
 
@@ -830,7 +852,7 @@ class TestGenerateStepsWithLlm:
         ):
             await _generate_steps(prompt="p", title="t", user_id="user-1")
 
-        prompt = mock_llm.await_args.args[1]
+        _, prompt = _split_messages(mock_llm)
         assert (
             "gaia: GAIA reasoning, summarize content, draft text, classify items, "
             "generate outlines, extract key points, write briefs. No external tool call."
@@ -857,7 +879,7 @@ class TestGenerateStepsWithLlm:
                 prompt="p", title="t", integration_ids=["gmail"], user_id="user-1"
             )
 
-        prompt = mock_llm.await_args.args[1]
+        _, prompt = _split_messages(mock_llm)
         assert "productivity, todos, gmail, gaia" in prompt
         assert "gmail (integration): mail" in prompt
         assert "notion (subagent)" not in prompt
@@ -876,7 +898,8 @@ class TestGenerateStepsWithLlm:
         ):
             await _generate_steps(prompt="p", title="t", user_id="user-1")
 
-        assert "Always Available: raw_core_tool" in mock_llm.await_args.args[1]
+        _, prompt = _split_messages(mock_llm)
+        assert "Always Available: raw_core_tool" in prompt
 
     async def test_the_title_and_the_trigger_context_reach_the_prompt(self):
         metered = _llm_plumbing()
@@ -896,7 +919,7 @@ class TestGenerateStepsWithLlm:
             )
 
         mock_trigger.assert_called_once_with(trigger)
-        prompt = mock_llm.await_args.args[1]
+        _, prompt = _split_messages(mock_llm)
         assert "Inbox digest" in prompt
         assert "TRIGGER-CONTEXT" in prompt
 
@@ -917,9 +940,10 @@ class TestGenerateStepsWithLlm:
                 user_id="user-1",
             )
 
+        _, prompt = _split_messages(mock_llm)
         assert (
             "summarize my inbox\n\nShort display summary for additional context: A daily digest"
-            in mock_llm.await_args.args[1]
+            in prompt
         )
 
     async def test_without_a_description_no_summary_line_is_invented(self):
@@ -933,7 +957,8 @@ class TestGenerateStepsWithLlm:
         ):
             await _generate_steps(prompt="summarize my inbox", title="t", user_id="user-1")
 
-        assert "Short display summary" not in mock_llm.await_args.args[1]
+        _, prompt = _split_messages(mock_llm)
+        assert "Short display summary" not in prompt
 
     async def test_preferred_integrations_are_normalized_and_hinted(self):
         """Ids arrive from the frontend with whatever casing/whitespace the form had; the hint and the category gate both key on the slug."""
@@ -951,7 +976,7 @@ class TestGenerateStepsWithLlm:
                 prompt="p", title="t", integration_ids=[" GMAIL ", "gmail"], user_id="user-1"
             )
 
-        prompt = mock_llm.await_args.args[1]
+        _, prompt = _split_messages(mock_llm)
         assert (
             "Preferred integrations (use where the workflow makes sense): Gmail (category: gmail)"
             in prompt
@@ -974,7 +999,7 @@ class TestGenerateStepsWithLlm:
         ):
             await _generate_steps(prompt="save it to notion", title="t", user_id="user-1")
 
-        prompt = mock_llm.await_args.args[1]
+        _, prompt = _split_messages(mock_llm)
         assert (
             "Integrations the user explicitly named, MUST appear in the steps: "
             "Notion (category: notion)" in prompt
@@ -992,7 +1017,7 @@ class TestGenerateStepsWithLlm:
         ):
             await _generate_steps(prompt="p", title="t", user_id="user-1")
 
-        prompt = mock_llm.await_args.args[1]
+        _, prompt = _split_messages(mock_llm)
         assert "Preferred integrations" not in prompt
         assert "explicitly named" not in prompt
 
@@ -1016,7 +1041,7 @@ class TestGenerateStepsWithLlm:
             )
 
         mock_custom.assert_awaited_once_with("user-9")
-        prompt = mock_llm.await_args.args[1]
+        _, prompt = _split_messages(mock_llm)
         assert "abc-123 (custom integration): My CRM. My CRM" in prompt
         assert "My CRM (category: abc-123)" in prompt
         assert "gaia, abc-123" in prompt
@@ -1037,7 +1062,103 @@ class TestGenerateStepsWithLlm:
             await _generate_steps(prompt="p", title="t", integration_ids=["gmail"], user_id="")
 
         mock_custom.assert_not_awaited()
-        assert "Gmail (category: gmail)" in mock_llm.await_args.args[1]
+        _, prompt = _split_messages(mock_llm)
+        assert "Gmail (category: gmail)" in prompt
+
+    async def test_static_system_prompt_is_byte_identical_across_users_and_clears_cache_floor(
+        self,
+    ):
+        """Regression: formatting dynamic context into one string gave 0% prompt cache hit rate."""
+        metered = _llm_plumbing()
+        with (
+            _tool_registry(
+                categories={
+                    "gmail": _FakeCategory([_FakeTool("send")], require_integration=True),
+                    "slack": _FakeCategory([_FakeTool("post")], require_integration=True),
+                }
+            ),
+            _catalog(
+                _FakeIntegration("gmail", name="Gmail"),
+                _FakeIntegration("slack", name="Slack"),
+            ),
+            _no_custom_integrations(),
+            metered,
+            _llm(return_value=_draft(("Step", "gaia", "do"))) as mock_llm,
+        ):
+            await _generate_steps(
+                prompt="Triage urgent Gmail messages",
+                title="Morning Inbox",
+                description="Daily triage",
+                trigger_config=TriggerConfig(type="schedule", cron_expression="0 9 * * *"),
+                integration_ids=["gmail"],
+                user_id="user-ada",
+            )
+            first_messages = mock_llm.await_args.args[1]
+
+            await _generate_steps(
+                prompt="Post standup summary in Slack",
+                title="Standup Bot",
+                description="Team update",
+                trigger_config=TriggerConfig(type="manual"),
+                integration_ids=["slack"],
+                user_id="user-bo",
+            )
+            second_messages = mock_llm.await_args.args[1]
+
+        assert len(first_messages) == 2 and len(second_messages) == 2
+        assert isinstance(first_messages[0], SystemMessage)
+        assert isinstance(second_messages[0], SystemMessage)
+        assert isinstance(first_messages[1], HumanMessage)
+        assert isinstance(second_messages[1], HumanMessage)
+
+        # SystemMessage must stay byte-identical across different users/prompts/integrations.
+        assert first_messages[0].content == second_messages[0].content
+        assert first_messages[0].content == WORKFLOW_GENERATION_SYSTEM_PROMPT
+        assert first_messages[1].content != second_messages[1].content
+
+        # Dynamic user data must live solely in HumanMessage, never in SystemMessage.
+        sys_text = str(first_messages[0].content)
+        for dynamic_token in (
+            "Morning Inbox",
+            "Standup Bot",
+            "Triage urgent Gmail messages",
+            "Daily triage",
+            "TITLE:",
+            "AVAILABLE TOOL CATEGORIES:",
+            "{{",
+            "}}",
+        ):
+            assert dynamic_token not in sys_text
+
+        # Static prefix must exceed OpenAI's 1,024-token prompt cache floor globally.
+        enc = tiktoken.get_encoding("o200k_base")
+        static_tokens = len(enc.encode(sys_text))
+        assert static_tokens >= 1_050, (
+            f"WORKFLOW_GENERATION_SYSTEM_PROMPT is {static_tokens} tokens; must exceed 1,024"
+        )
+
+        # Real ChatOpenAIDirect payload attaches the 12h explicit breakpoint on input[0] only.
+        direct = ChatOpenAIDirect(
+            model="gpt-6-luna",
+            reasoning_effort="none",
+            temperature=0.1,
+            api_key=SecretStr("sk-test"),
+        )
+        seq = _structured_tool_runnable(direct, GeneratedWorkflow)
+        assert isinstance(seq, RunnableSequence)
+        binding = seq.first
+        assert isinstance(binding, RunnableBinding)
+        payload = direct._get_request_payload(first_messages, **binding.kwargs)
+        items = cast("list[dict[str, Any]]", payload["input"])
+        assert items[0]["role"] == "system"
+        assert items[0]["content"] == [
+            {
+                "type": "input_text",
+                "text": WORKFLOW_GENERATION_SYSTEM_PROMPT,
+                "prompt_cache_breakpoint": {"mode": "explicit", "ttl": "12h"},
+            }
+        ]
+        assert "prompt_cache_breakpoint" not in json.dumps(items[1:])
 
     async def test_a_working_draft_is_asked_for_once(self):
         metered = _llm_plumbing()

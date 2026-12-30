@@ -503,7 +503,9 @@ async def said_before(
 ) -> list[ChatPassage]:
     """Return what the user said in past chats that bears on a request, closest first."""
     model_name = active_model().name
-    if not await memory_chats.has_passages(user_id, model_name):
+    if not await memory_chats.has_passages(
+        user_id, model_name, exclude_conversation_id=conversation_id
+    ):
         return []
     embedding = await _embed_query_interactive(request)
     if embedding is None:

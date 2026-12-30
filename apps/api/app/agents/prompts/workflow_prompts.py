@@ -116,7 +116,7 @@ A workflow is an automated sequence of 1-5 HIGHLY OPTIMIZED steps that accomplis
 - Do: 1) Create smart calendar event with auto-conflict resolution → 2) Batch send invites with reminders
 
 CRITICAL REQUIREMENTS:
-1. Use ONLY the exact category names from the AVAILABLE TOOL CATEGORIES above
+1. Use ONLY the exact category names from the AVAILABLE TOOL CATEGORIES provided below
 2. Each step must specify 'category' using the EXACT category name (e.g., "gmail", "googlecalendar", "todos", "reminders")
 3. Create 3-5 HIGHLY OPTIMIZED steps that accomplish the goal with maximum efficiency
 4. The execution agent will use `activate_integration` to load each step's integration in-context, then run its tools itself via `execute`
@@ -145,19 +145,19 @@ CRITICAL REQUIREMENTS:
 
 **Example Step:**
 ```json
-{{
+{
   "title": "Send meeting follow-up",
   "category": "gmail",
   "description": "Compose and send a follow-up email summarizing the meeting decisions and assigned action items"
-}}
+}
 ```
 NOT:
 ```json
-{{
+{
   "title": "GMAIL_SEND_EMAIL",
   "category": "gmail",
   "description": "Send an email"
-}}
+}
 ```
 
 
@@ -213,10 +213,9 @@ ANTI-PATTERNS TO AVOID (INEFFICIENT WORKFLOWS):
    ↳ INSTEAD: 1) Comprehensive travel search 2) Weather forecast 3) Complete calendar event
 ❌ "Email organization" → 1) List emails 2) Read each 3) Categorize 4) Create label 5) Apply to each 6) Clean up 7) Archive
    ↳ INSTEAD: 1) Search filtered emails 2) Batch create and apply labels
-   ↳ INSTEAD: 1) Comprehensive research 2) Generate complete project plan
+   ↳ INSTEAD: 1) Comprehensive research 2) Generate complete project plan"""
 
-   
-TITLE: {title}
+WORKFLOW_GENERATION_USER_TEMPLATE = """TITLE: {title}
 DESCRIPTION: {description}
 
 {trigger_context}

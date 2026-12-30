@@ -2,21 +2,33 @@
 
 Everyday 1-3 turn chats stay on Comms' default zero-reasoning lane for instant
 TTFT and minimal cost. Once an interactive, non-voice conversation accumulates
-multiple prior user turns, Comms stays on gpt-5.6-luna with medium reasoning
+multiple prior user turns, pure conversational threads and explicit edit,
+revert, or cross-turn recall asks stay on gpt-5.6-luna with medium reasoning
 and an ephemeral pre-turn continuity check placed right before the latest user
-message, preserving full cross-user and prior-turn prompt caching.
+message, preserving tool placements and prompt caching. Deep tool/CRUD threads
+without edit or revert cues receive only the ephemeral continuity note on the
+zero-reasoning lane so prior turns keep full prefix cache hits.
 """
 
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from enum import StrEnum
+import re
 from typing import Final, cast, override
 
 from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.middleware.types import ModelRequest, ModelResponse
 from langchain_core.language_models import BaseChatModel, LanguageModelLike
-from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage
+from langchain_core.messages import (
+    AIMessage,
+    AnyMessage,
+    HumanMessage,
+    SystemMessage,
+    ToolCall,
+    ToolMessage,
+)
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 
@@ -24,7 +36,8 @@ from app.agents.context.slots import PRESENCE_NOTE_MARKER, PromptSlot, has_marke
 from app.agents.llm.client import LLMInvokeOptions, ainvoke_llm
 from app.agents.llm.lane import ModelLane
 from app.agents.llm.multimodal import extract_text_content
-from app.agents.llm.wire import ModelRunnable, bind_sticky_session
+from app.agents.llm.wire import ModelRunnable, bind_sticky_session, bind_tool_placements
+from app.agents.middleware.runtime_adapter import GaiaAgentState
 from app.config.settings import settings
 from app.constants.chat import ConversationSource
 from app.constants.general import COMMS_AGENT_NAME
@@ -82,14 +95,89 @@ COMMS_CONTINUITY_NOTE: Final[str] = (
 )
 
 
+#: Trivial Comms control tools that do not indicate a CRUD or integration tool thread.
+_COMMS_CONTROL_TOOLS: Final[frozenset[str]] = frozenset(
+    {"answered", "react", "stay_silent", "get_openui_spec"}
+)
+
+#: Explicit revert, rewrite, word-count, formatting, draft-version, or earlier-turn recall cues.
+_LONGFORM_EDIT_OR_REVERT_RE: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:"
+    r"revert(?:ed|ing)?|"
+    r"turn\s+\d+|"
+    r"word\s+count|"
+    r"words|"
+    r"rewrite|"
+    r"all[\s-]+caps|"
+    r"plain[\s-]+text\s+emphasis|"
+    r"earlier\s+(?:draft|version)|"
+    r"previous\s+(?:draft|version)|"
+    r"original\s+(?:draft|version)|"
+    r"from\s+before|"
+    r"(?:first|earlier|previous|original)\s+"
+    r"(?:thing|item|message|question|request|todo|task)\s+"
+    r"(?:i|we)\s+(?:asked|said|sent|mentioned|wrote)"
+    r")\b",
+    re.IGNORECASE,
+)
+_SCHEDULE_TERM_RE: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:schedule|itinerary|agenda|timetable)\b",
+    re.IGNORECASE,
+)
+_SCHEDULE_SHIFT_RE: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:move|moved|moving|shift|shifted|shifting|push(?:ed|ing)?|delay(?:ed|ing)?|reschedule(?:d|ing)?)\b",
+    re.IGNORECASE,
+)
+
+
+class ContinuityMode(StrEnum):
+    """How deep multi-turn Comms continuity handling applies to a model call."""
+
+    OFF = "off"
+    NOTE_ONLY = "note_only"
+    REASONING_MEDIUM = "reasoning_medium"
+
+
 @dataclass(frozen=True)
 class ContinuityEligibility:
     """Decision record for whether a Comms model call enables deep multi-turn continuity mode."""
 
     eligible: bool
     reason: str
+    mode: ContinuityMode = ContinuityMode.OFF
     user_turns: int = 0
     lane: ModelLane | None = None
+
+
+def _has_work_tool_history(messages: Sequence[AnyMessage]) -> bool:
+    """Return True when the thread contains any non-control tool call or tool result."""
+    for msg in messages:
+        if isinstance(msg, ToolMessage):
+            if (msg.name or "").strip() not in _COMMS_CONTROL_TOOLS:
+                return True
+        elif isinstance(msg, AIMessage) and msg.tool_calls:
+            tool_calls: Sequence[ToolCall] = msg.tool_calls
+            for call in tool_calls:
+                if (call.get("name") or "").strip() not in _COMMS_CONTROL_TOOLS:
+                    return True
+    return False
+
+
+def _latest_user_text(messages: Sequence[AnyMessage]) -> str:
+    """Return the text of the latest real user message, or an empty string if none exists."""
+    for msg in reversed(messages):
+        if _is_real_user_message(msg):
+            return extract_text_content(msg.content).strip()
+    return ""
+
+
+def _has_longform_edit_or_revert_signal(text: str) -> bool:
+    """Return True when text asks for a draft edit, revert, word target, schedule shift, or earlier-turn recall."""
+    if not text:
+        return False
+    if _LONGFORM_EDIT_OR_REVERT_RE.search(text):
+        return True
+    return bool(_SCHEDULE_TERM_RE.search(text) and _SCHEDULE_SHIFT_RE.search(text))
 
 
 def _is_real_user_message(msg: AnyMessage) -> bool:
@@ -157,14 +245,28 @@ def continuity_eligibility(
     enabled: bool = True,
     min_user_turns: int = COMMS_CONTINUITY_MIN_USER_TURNS,
 ) -> ContinuityEligibility:
-    """Decide whether a Comms model call should enable multi-turn continuity reasoning."""
+    """Decide whether a Comms model call should enable multi-turn continuity handling."""
     reason, lane = _context_disqualifier(configurable, enabled=enabled)
     if reason is not None or lane is None:
-        return ContinuityEligibility(False, reason or "ineligible_lane")
+        return ContinuityEligibility(False, reason or "ineligible_lane", ContinuityMode.OFF)
     turns = count_user_turns(messages)
     if turns < min_user_turns:
-        return ContinuityEligibility(False, "below_turn_threshold", user_turns=turns)
-    return ContinuityEligibility(True, "eligible", user_turns=turns, lane=lane)
+        return ContinuityEligibility(
+            False, "below_turn_threshold", ContinuityMode.OFF, user_turns=turns
+        )
+    if not _has_work_tool_history(messages) or _has_longform_edit_or_revert_signal(
+        _latest_user_text(messages)
+    ):
+        return ContinuityEligibility(
+            True, "eligible", ContinuityMode.REASONING_MEDIUM, user_turns=turns, lane=lane
+        )
+    return ContinuityEligibility(
+        True,
+        "tool_thread_note_only",
+        ContinuityMode.NOTE_ONLY,
+        user_turns=turns,
+        lane=lane,
+    )
 
 
 def _rebound_config(config: RunnableConfig, lane: ModelLane) -> RunnableConfig:
@@ -181,19 +283,37 @@ def _sticky_key(configurable: AgentConfigurable) -> str | None:
     return f"{session_id}-{COMMS_AGENT_NAME}"
 
 
+def _extract_tool_placements(request: ModelRequest) -> dict[str, str]:
+    """Extract tool placements from request.state when present."""
+    raw_state: object = getattr(request, "state", None)
+    if not isinstance(raw_state, Mapping):
+        return {}
+    state: GaiaAgentState = cast(GaiaAgentState, raw_state)
+    raw_placements = state.get("tool_placements")
+    if not isinstance(raw_placements, Mapping):
+        return {}
+    return dict(raw_placements)
+
+
 def _bind_tools_and_session(
     chat_llm: LanguageModelLike,
     configurable: Mapping[str, object],
     tools: Sequence[BaseTool | dict[str, object]],
     sticky_key: str | None,
+    placements: Mapping[str, str] | None = None,
 ) -> ModelRunnable:
     model = cast(BaseChatModel, chat_llm.with_config(configurable=dict(configurable)))
-    runnable: ModelRunnable = model.bind_tools(list(tools)) if tools else model
-    return bind_sticky_session(runnable, sticky_key)
+    if tools:
+        bound: ModelRunnable = model.bind_tools(list(tools))
+        if placements:
+            bound = bind_tool_placements(bound, placements)
+    else:
+        bound = model
+    return bind_sticky_session(bound, sticky_key)
 
 
 class CommsContinuityMiddleware(AgentMiddleware):
-    """Enable medium reasoning and an ephemeral continuity check on deep multi-turn Comms threads.
+    """Enable selective continuity handling and medium reasoning on deep multi-turn Comms threads.
 
     Sits innermost in the comms model-call middleware chain (after CommsNarratorMiddleware)
     so Turn-2 narrations stay on the slim narrator while budget walls and empty-completion
@@ -226,15 +346,26 @@ class CommsContinuityMiddleware(AgentMiddleware):
             enabled=self._enabled,
             min_user_turns=self._min_user_turns,
         )
-        if not decision.eligible or decision.lane is None:
+        if not decision.eligible or decision.lane is None or decision.mode is ContinuityMode.OFF:
             return await handler(request)
+
+        if decision.mode is ContinuityMode.NOTE_ONLY:
+            log.set_ns(
+                "comms_continuity",
+                model=COMMS_MODEL_NAME,
+                mode=decision.mode.value,
+                reasoning_effort="none",
+                user_turns=decision.user_turns,
+            )
+            return await handler(request.override(messages=_with_continuity_note(request.messages)))
 
         elevated_lane = replace(decision.lane, reasoning=AGENT_REASONING)
         elevated_cfg: RunnableConfig = _rebound_config(config, elevated_lane)
         elevated_configurable = dict(elevated_cfg.get("configurable") or {})
         sticky_key = _sticky_key(configurable)
+        placements = _extract_tool_placements(request)
         primary = _bind_tools_and_session(
-            self._chat_llm, elevated_configurable, request.tools, sticky_key
+            self._chat_llm, elevated_configurable, request.tools, sticky_key, placements
         )
 
         fallback_lane = elevated_lane.fallback()
@@ -246,7 +377,7 @@ class CommsContinuityMiddleware(AgentMiddleware):
 
             def _build_fallback() -> ModelRunnable:
                 return _bind_tools_and_session(
-                    self._chat_llm, fb_configurable, request.tools, sticky_key
+                    self._chat_llm, fb_configurable, request.tools, sticky_key, placements
                 )
 
             fallback_factory = _build_fallback
@@ -261,6 +392,7 @@ class CommsContinuityMiddleware(AgentMiddleware):
         log.set_ns(
             "comms_continuity",
             model=COMMS_MODEL_NAME,
+            mode=decision.mode.value,
             reasoning_effort=reasoning["effort"],
             user_turns=decision.user_turns,
         )

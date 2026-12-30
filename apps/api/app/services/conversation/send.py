@@ -194,7 +194,7 @@ async def submit_message(
     """
     await charge_turn(user.user_id)
     # Only once admitted: prep spends provider calls, and overlaps the accept below.
-    start_turn_prep(body.text)
+    start_turn_prep(body.text, user_id=user.user_id, conversation_id=conversation_id)
     # The accept's own head read is the existence check, so only a first send creates.
     try:
         sent = await send_message(conversation_id, user, body, surface)
@@ -241,7 +241,7 @@ async def submit_retry(
             meta={"conversation_id": conversation_id, "entry_id": body.target},
         )
     # Only once admitted: prep spends provider calls, and overlaps the accept below.
-    start_turn_prep(target.text)
+    start_turn_prep(target.text, user_id=user.user_id, conversation_id=conversation_id)
     retry = target.model_copy(
         update={
             "id": body.message_id,
@@ -280,7 +280,7 @@ async def submit_bot_message(body: BotChatRequest, user: AuthenticatedUser) -> B
     )
     await charge_turn(user_id)
     # Only once admitted: prep spends provider calls, and overlaps the accept below.
-    start_turn_prep(body.message)
+    start_turn_prep(body.message, user_id=user_id, conversation_id=conversation_id)
     sent = await send_message(
         conversation_id,
         user,

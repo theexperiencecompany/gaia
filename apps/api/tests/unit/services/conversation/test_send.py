@@ -502,7 +502,7 @@ async def test_an_admitted_send_starts_its_prep_once_charged(world: World) -> No
     world.log.opened.add(CONVERSATION)
     order: list[str] = []
     world.charge.side_effect = lambda *_args: order.append("charge")
-    world.prep.side_effect = lambda text: order.append(f"prep:{text}")
+    world.prep.side_effect = lambda text, **_kw: order.append(f"prep:{text}")
 
     await submit_message(
         CONVERSATION,
@@ -532,7 +532,7 @@ async def test_a_bot_message_starts_its_prep_only_once_charged(world: World) -> 
     world.log.opened.add(CONVERSATION)
     order: list[str] = []
     world.charge.side_effect = lambda *_args: order.append("charge")
-    world.prep.side_effect = lambda text: order.append(f"prep:{text}")
+    world.prep.side_effect = lambda text, **_kw: order.append(f"prep:{text}")
 
     await submit_bot_message(_bot_request(), world.user)
 

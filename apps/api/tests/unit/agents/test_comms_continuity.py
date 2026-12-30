@@ -6,7 +6,7 @@ from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain.agents.middleware.types import ModelRequest, ModelResponse
-from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 import pytest
@@ -17,6 +17,7 @@ from app.agents.middleware.comms_continuity import (
     COMMS_CONTINUITY_MIN_USER_TURNS,
     COMMS_CONTINUITY_NOTE,
     CommsContinuityMiddleware,
+    ContinuityMode,
     continuity_eligibility,
     count_user_turns,
 )
@@ -87,15 +88,90 @@ def test_everyday_short_chats_below_threshold_stay_on_default_lane(turns: int) -
     assert decision.user_turns == turns
 
 
+def _tool_thread(latest_user_text: str) -> list[AnyMessage]:
+    return [
+        SystemMessage(content="system prompt"),
+        HumanMessage(content="[#1] Add oat milk to my todos"),
+        AIMessage(
+            content="",
+            tool_calls=[{"name": "create_todo", "args": {"title": "oat milk"}, "id": "tc1"}],
+        ),
+        ToolMessage(content='{"ok": true}', tool_call_id="tc1", name="create_todo"),
+        AIMessage(content="Added oat milk."),
+        HumanMessage(content="[#2] List my todos"),
+        AIMessage(
+            content="",
+            tool_calls=[{"name": "list_todos", "args": {}, "id": "tc2"}],
+        ),
+        ToolMessage(content='{"todos": ["oat milk"]}', tool_call_id="tc2", name="list_todos"),
+        AIMessage(content="You have oat milk."),
+        HumanMessage(content="[#3] Add eggs to my todos"),
+        AIMessage(
+            content="",
+            tool_calls=[{"name": "create_todo", "args": {"title": "eggs"}, "id": "tc3"}],
+        ),
+        ToolMessage(content='{"ok": true}', tool_call_id="tc3", name="create_todo"),
+        AIMessage(content="Added eggs."),
+        HumanMessage(content=f"[#4] {latest_user_text}"),
+    ]
+
+
 def test_deep_multi_turn_web_chat_is_eligible() -> None:
     decision = continuity_eligibility(
         _thread(COMMS_CONTINUITY_MIN_USER_TURNS), _base_configurable()
     )
     assert decision.eligible is True
+    assert decision.mode is ContinuityMode.REASONING_MEDIUM
     assert decision.reason == "eligible"
     assert decision.user_turns == COMMS_CONTINUITY_MIN_USER_TURNS
     assert decision.lane is not None
     assert decision.lane.model == COMMS_MODEL_NAME
+
+
+def test_control_only_tool_history_still_elevates_to_reasoning_medium() -> None:
+    msgs: list[AnyMessage] = [
+        SystemMessage(content="system prompt"),
+        HumanMessage(content="[#1] Hello"),
+        AIMessage(
+            content="",
+            tool_calls=[{"name": "answered", "args": {"id": 1}, "id": "c1"}],
+        ),
+        ToolMessage(content="ok", tool_call_id="c1", name="answered"),
+        AIMessage(content="Hi there."),
+        HumanMessage(content="[#2] Tell me about coffee"),
+        AIMessage(content="Coffee is brewed from roasted beans."),
+        HumanMessage(content="[#3] What about tea"),
+        AIMessage(content="Tea is steeped from leaves."),
+        HumanMessage(content="[#4] Which fits my morning routine?"),
+    ]
+    decision = continuity_eligibility(msgs, _base_configurable())
+    assert decision.eligible is True
+    assert decision.mode is ContinuityMode.REASONING_MEDIUM
+
+
+def test_crud_tool_thread_without_edit_or_revert_cue_uses_note_only() -> None:
+    decision = continuity_eligibility(_tool_thread("Mark oat milk as done"), _base_configurable())
+    assert decision.eligible is True
+    assert decision.mode is ContinuityMode.NOTE_ONLY
+    assert decision.reason == "tool_thread_note_only"
+    assert decision.user_turns == 4
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "Revert to turn 2",
+        "Rewrite the earlier draft in 120 words",
+        "Convert markdown to plain text emphasis in ALL CAPS",
+        "Use the earlier version from before",
+        "Move the afternoon meeting on the schedule to 4pm",
+    ],
+)
+def test_tool_thread_with_edit_or_revert_cue_elevates_to_reasoning_medium(prompt: str) -> None:
+    decision = continuity_eligibility(_tool_thread(prompt), _base_configurable())
+    assert decision.eligible is True
+    assert decision.mode is ContinuityMode.REASONING_MEDIUM
+    assert decision.reason == "eligible"
 
 
 @pytest.mark.parametrize(
@@ -210,6 +286,97 @@ async def test_awrap_model_call_elevates_deep_thread_to_low_reasoning_with_tools
     assert invoke_kwargs["options"].sticky_session_id == "sess-123-comms_agent"
 
 
+async def test_awrap_model_call_preserves_tool_placements_on_reasoning_medium() -> None:
+    @tool
+    def dummy_lookup(query: str) -> str:
+        """Return the query unchanged."""
+        return query
+
+    bound_model = MagicMock()
+    bound_with_tools = MagicMock()
+    bound_with_placements = MagicMock()
+    bound_model.bind_tools.return_value = bound_with_tools
+    fake_llm = MagicMock()
+    fake_llm.with_config.return_value = bound_model
+
+    mw = CommsContinuityMiddleware(chat_llm=fake_llm)
+    handler = AsyncMock()
+    placements = {"create_todo": "msg-2", "list_todos": "msg-4"}
+    req = MagicMock(spec=ModelRequest)
+    req.messages = _tool_thread("Revert to turn 2 and keep it under 50 words")
+    req.system_message = SystemMessage(content="sys")
+    req.tools = [dummy_lookup]
+    req.state = {"tool_placements": placements}
+    cfg: RunnableConfig = {"configurable": dict(_base_configurable())}
+    elevated_reply = AIMessage(content="reverted reply")
+    fallback_lane = ModelLane(
+        provider=LLMProviderName.OPENROUTER,
+        model=COMMS_MODEL_NAME,
+        reasoning=AGENT_REASONING,
+        provider_pin=None,
+    )
+
+    with (
+        patch("app.agents.middleware.comms_continuity.current_run_config", return_value=cfg),
+        patch.object(ModelLane, "fallback", return_value=fallback_lane),
+        patch(
+            "app.agents.middleware.comms_continuity.bind_tool_placements",
+            return_value=bound_with_placements,
+        ) as mock_placements,
+        patch(
+            "app.agents.middleware.comms_continuity.bind_sticky_session",
+            return_value=bound_with_placements,
+        ) as mock_sticky,
+        patch(
+            "app.agents.middleware.comms_continuity.ainvoke_llm",
+            new=AsyncMock(return_value=elevated_reply),
+        ) as mock_invoke,
+    ):
+        result = await mw.awrap_model_call(req, handler)
+        assert mock_invoke.await_args is not None
+        fallback_factory = mock_invoke.await_args.kwargs["fallback"]
+        assert fallback_factory is not None
+        fallback_factory()
+
+    handler.assert_not_awaited()
+    assert result.result == [elevated_reply]
+    assert bound_model.bind_tools.call_count == 2
+    assert mock_placements.call_count == 2
+    mock_placements.assert_called_with(bound_with_tools, placements)
+    assert mock_sticky.call_count == 2
+    mock_sticky.assert_called_with(bound_with_placements, "sess-123-comms_agent")
+    assert mock_invoke.await_args is not None
+    sent_messages = mock_invoke.await_args.args[1]
+    assert sent_messages[-2] == SystemMessage(content=COMMS_CONTINUITY_NOTE)
+    assert sent_messages[-1] == req.messages[-1]
+
+
+async def test_awrap_model_call_uses_note_only_via_handler_for_crud_tool_threads() -> None:
+    fake_llm = MagicMock()
+    mw = CommsContinuityMiddleware(chat_llm=fake_llm)
+    expected = ModelResponse(result=[AIMessage(content="Marked oat milk done.")])
+    handler = AsyncMock(return_value=expected)
+    overridden_req = MagicMock(spec=ModelRequest)
+    req = MagicMock(spec=ModelRequest)
+    req.messages = _tool_thread("Mark oat milk as done")
+    req.system_message = SystemMessage(content="sys")
+    req.tools = []
+    req.state = {"tool_placements": {"create_todo": "msg-2"}}
+    req.override.return_value = overridden_req
+    cfg: RunnableConfig = {"configurable": dict(_base_configurable())}
+
+    with patch("app.agents.middleware.comms_continuity.current_run_config", return_value=cfg):
+        result = await mw.awrap_model_call(req, handler)
+
+    assert result is expected
+    fake_llm.with_config.assert_not_called()
+    req.override.assert_called_once()
+    overridden_messages = req.override.call_args.kwargs["messages"]
+    assert overridden_messages[-2] == SystemMessage(content=COMMS_CONTINUITY_NOTE)
+    assert overridden_messages[-1] == req.messages[-1]
+    handler.assert_awaited_once_with(overridden_req)
+
+
 def test_continuity_note_respects_prompt_hygiene() -> None:
     assert "—" not in COMMS_CONTINUITY_NOTE
     assert "–" not in COMMS_CONTINUITY_NOTE
@@ -248,3 +415,105 @@ async def test_build_comms_graph_registers_continuity_after_retry_and_narrator()
     assert isinstance(stack[-3], EmptyCompletionRetryMiddleware)
     assert isinstance(stack[-2], CommsNarratorMiddleware)
     assert isinstance(stack[-1], CommsContinuityMiddleware)
+
+
+async def test_acall_model_and_to_agent_state_forward_tool_placements_to_continuity_middleware() -> (
+    None
+):
+    """End-to-end boundary test: acall_model -> wrap_model_invocation -> to_agent_state -> middleware."""
+    from langgraph.store.memory import InMemoryStore
+
+    from app.agents.middleware.runtime_adapter import to_agent_state
+    from app.override.langgraph_bigtool.create_agent import (
+        AgentConfig,
+        ToolRetrievalConfig,
+        create_agent,
+    )
+
+    @tool
+    def earlier_loaded_tool(query: str) -> str:
+        """Look up earlier data."""
+        return query
+
+    @tool
+    def newly_loaded_tool(query: str) -> str:
+        """Look up fresh data."""
+        return query
+
+    messages: list[AnyMessage] = [
+        SystemMessage(content="static system", id="sys-1"),
+        HumanMessage(content="[#1] Check oat milk", id="h-1"),
+        AIMessage(
+            content="",
+            id="a-1",
+            tool_calls=[{"name": "earlier_loaded_tool", "args": {"query": "oat"}, "id": "tc-1"}],
+        ),
+        ToolMessage(content="ok", tool_call_id="tc-1", name="earlier_loaded_tool", id="tm-1"),
+        AIMessage(content="Checked.", id="a-2"),
+        HumanMessage(content="[#2] Check eggs", id="h-2"),
+        AIMessage(content="Checked eggs.", id="a-3"),
+        HumanMessage(content="[#3] Check bread", id="h-3"),
+        AIMessage(content="Checked bread.", id="a-4"),
+        HumanMessage(content="[#4] Revert to turn 1 and keep it under 40 words", id="h-4"),
+    ]
+
+    # Direct unit verification of to_agent_state forwarding.
+    converted = to_agent_state(
+        {
+            "messages": messages,
+            "selected_tool_ids": ["earlier_loaded_tool", "newly_loaded_tool"],
+            "tool_placements": {"earlier_loaded_tool": "tm-1"},
+        }
+    )
+    assert converted["tool_placements"] == {"earlier_loaded_tool": "tm-1"}
+
+    bound_model = MagicMock()
+    bound_with_tools = MagicMock()
+    bound_with_placements = MagicMock()
+    bound_model.bind_tools.return_value = bound_with_tools
+    fake_llm = MagicMock()
+    fake_llm.with_config.return_value = bound_model
+
+    mw = CommsContinuityMiddleware(chat_llm=fake_llm)
+    graph = create_agent(
+        fake_llm,
+        {
+            "earlier_loaded_tool": earlier_loaded_tool,
+            "newly_loaded_tool": newly_loaded_tool,
+        },
+        tools_config=ToolRetrievalConfig(disable_retrieve_tools=True),
+        agent_config=AgentConfig(middleware=[mw]),
+    ).compile(store=InMemoryStore())
+
+    cfg: RunnableConfig = {"configurable": dict(_base_configurable())}
+    elevated_reply = AIMessage(content="Reverted to turn 1.")
+
+    with (
+        patch("app.agents.middleware.comms_continuity.current_run_config", return_value=cfg),
+        patch(
+            "app.agents.middleware.comms_continuity.bind_tool_placements",
+            return_value=bound_with_placements,
+        ) as mock_placements,
+        patch(
+            "app.agents.middleware.comms_continuity.bind_sticky_session",
+            return_value=bound_with_placements,
+        ),
+        patch(
+            "app.agents.middleware.comms_continuity.ainvoke_llm",
+            new=AsyncMock(return_value=elevated_reply),
+        ),
+    ):
+        result = await graph.ainvoke(
+            {
+                "messages": messages,
+                "selected_tool_ids": ["earlier_loaded_tool", "newly_loaded_tool"],
+                "tool_placements": {"earlier_loaded_tool": "tm-1"},
+            },
+            config=cfg,
+        )
+
+    assert result["messages"][-1] == elevated_reply
+    mock_placements.assert_called_once_with(
+        bound_with_tools,
+        {"earlier_loaded_tool": "tm-1", "newly_loaded_tool": "h-4"},
+    )

@@ -1635,13 +1635,17 @@ class TestSaidBefore:
         near = [_passage(OLD, 0, "I moved to Berlin")]
         lookup = AsyncMock(return_value=near)
         embed = AsyncMock(return_value=[0.7])
+        has_passages = AsyncMock(return_value=True)
         with (
-            patch.object(memory_chats, "has_passages", new=AsyncMock(return_value=True)),
+            patch.object(memory_chats, "has_passages", new=has_passages),
             patch.object(retrieval, "embed_query", new=embed),
             patch.object(memory_chats, "nearest_said", new=lookup),
         ):
             assert await said_before(USER, "find me a flat", conversation_id="c-now") == near
 
+        has_passages.assert_awaited_once_with(
+            USER, active_model().name, exclude_conversation_id="c-now"
+        )
         embed.assert_awaited_once_with("find me a flat", interactive=True)
         lookup.assert_awaited_once_with(
             USER,
@@ -1649,6 +1653,60 @@ class TestSaidBefore:
             [0.7],
             PassageSearch(SAID_BEFORE, min_similarity=SAID_BEFORE_MIN_SIMILARITY, in_view="c-now"),
         )
+
+    async def test_single_conversation_cache_skips_embed_for_same_conversation(self) -> None:
+        from types import SimpleNamespace
+
+        from app.constants.memory import CHAT_PASSAGES_EXIST_CACHE_KEY, PassageKind
+        from app.db.vector.memory_chats import IndexedPassage, Passage, UnindexedChat
+
+        store: dict[str, str] = {}
+        redis_stub = SimpleNamespace(
+            get=AsyncMock(side_effect=lambda k: store.get(k)),
+            set=AsyncMock(side_effect=lambda k, v, ex=None: store.__setitem__(k, v)),
+        )
+        cache_key = CHAT_PASSAGES_EXIST_CACHE_KEY.format(user_id=USER, model="m")
+        store[cache_key] = "0"
+        today_passage = IndexedPassage(
+            passage=Passage(
+                seq=1, kind=PassageKind.SAID, part=0, at=datetime.now(UTC), content="x"
+            ),
+            said_at=datetime.now(UTC),
+            embedding=[0.1],
+        )
+        with patch.object(memory_chats, "redis_cache", SimpleNamespace(redis=redis_stub)):
+            # First chat indexed -> stores its conversation_id.
+            await memory_chats._seed_passages_cache(
+                UnindexedChat("c-first", USER, 2, 0), "m", [today_passage]
+            )
+            assert store[cache_key] == "c-first"
+            assert (
+                await memory_chats.has_passages(USER, "m", exclude_conversation_id="c-first")
+                is False
+            )
+            assert (
+                await memory_chats.has_passages(USER, "m", exclude_conversation_id="c-second")
+                is True
+            )
+            assert await memory_chats.has_passages(USER, "m") is True
+
+            # Second distinct chat indexed -> promotes to "multi".
+            await memory_chats._seed_passages_cache(
+                UnindexedChat("c-second", USER, 2, 0), "m", [today_passage]
+            )
+            assert store[cache_key] == "multi"
+            assert (
+                await memory_chats.has_passages(USER, "m", exclude_conversation_id="c-first")
+                is True
+            )
+
+            # Legacy "1" value from a rolling deploy still behaves as "multi".
+            store[cache_key] = "1"
+            assert (
+                await memory_chats.has_passages(USER, "m", exclude_conversation_id="c-first")
+                is True
+            )
+        memory_chats._forget_passages_state(USER)
 
     async def test_a_failing_embedder_costs_the_words_and_not_the_turn(self) -> None:
         lookup = AsyncMock()

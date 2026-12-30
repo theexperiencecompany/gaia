@@ -2550,9 +2550,11 @@ class TestGenerateStepsWithLLM:
             "Prompt text", "Title", description="Short description", user_id="test-user"
         )
 
-        # Verify description was included in the formatted prompt
-        formatted_prompt = last_await(mock_structured)[0][1]
-        assert "Short description" in formatted_prompt
+        # Verify description was included in the dynamic HumanMessage (not static SystemMessage)
+        messages = last_await(mock_structured)[0][1]
+        assert len(messages) == 2
+        assert "Short description" not in str(messages[0].content)
+        assert "Short description" in str(messages[1].content)
 
 
 class TestGenerateWorkflowPrompt:

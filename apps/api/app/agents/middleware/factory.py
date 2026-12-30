@@ -58,6 +58,10 @@ from app.models.agent_models import AgentMiddlewareStack
 from shared.py.wide_events import log
 
 SPAWN_SUBAGENT_TOOL = {"spawn_subagent"}
+# Comms bounds large direct tool outputs at creation time (before they enter the
+# prompt prefix) so long multi-turn threads keep 100% prefix-cache hit rate instead
+# of mutating historical ToolMessages mid-thread. Executor keeps COMPACTION_MAX_OUTPUT_CHARS.
+COMMS_COMPACTION_MAX_OUTPUT_CHARS = 12_000
 # Tool-discovery results are already self-bounded by ARGS_SCHEMA_MAX_CHARS and
 # ACTIVATION_TOOL_INDEX_MAX; compacting them forces extra grep/read round trips.
 TOOL_DISCOVERY_TOOL_NAMES = frozenset(
@@ -295,6 +299,7 @@ def create_comms_middleware(
         context=ContextOptions(
             compact=True,
             archive="read_tool",
+            max_output_chars=COMMS_COMPACTION_MAX_OUTPUT_CHARS,
             compaction_excluded_tools=set(TOOL_DISCOVERY_TOOL_NAMES),
             # Settled turns fold in the background at the trigger; inline only past the ceiling.
             summarization_trigger=("tokens", COMMS_SUMMARIZATION_CEILING_TOKENS),

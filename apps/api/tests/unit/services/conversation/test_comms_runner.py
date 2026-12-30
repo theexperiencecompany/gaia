@@ -1418,3 +1418,73 @@ async def test_a_finished_run_closes_the_feed_it_opened(conversation_id: str) ->
             await collect(run)
     (run_id,) = opened.call_args.args
     closed.assert_called_once_with(run_id)
+
+
+async def test_step0_preload_overlaps_build_turn_and_preserves_message_order(
+    conversation_id: str,
+) -> None:
+    """prepare_comms_step0_preload runs concurrently with build_turn instead of serially after it."""
+    from app.agents.core.subagents.subagent_runner import CommsStep0Preload
+
+    build_entered = asyncio.Event()
+    preload_entered = asyncio.Event()
+    preload_calls: list[tuple[str, Sequence[AnyMessage]]] = []
+
+    async def slow_build(c: StepClaim, b: Batch) -> CommsTurn:
+        build_entered.set()
+        async with asyncio.timeout(HANG_LIMIT_SECONDS):
+            await preload_entered.wait()
+        return CommsTurn(
+            config=_config(conversation_id),
+            opening=[
+                SystemMessage(content="STATIC PROMPT"),
+                mark(SystemMessage(content="DYNAMIC CONTEXT"), DYNAMIC_CONTEXT_MARKER),
+            ],
+            closing=[mark(HumanMessage(content="[clock]"), TIME_CONTEXT_MARKER)],
+            state={"query": "text of u1", "intent": "text of u1", "integration_usernames": {}},
+            analytics=AnalyticsContext(attribution=TEST_ATTRIBUTION),
+            run_started=AgentRunStarted(
+                agent="comms", mode="interactive", conversation_id=c.conversation_id
+            ),
+        )
+
+    async def fake_preload(
+        query: str, configurable: object, history: Sequence[AnyMessage]
+    ) -> CommsStep0Preload:
+        preload_calls.append((query, list(history)))
+        preload_entered.set()
+        async with asyncio.timeout(HANG_LIMIT_SECONDS):
+            await build_entered.wait()
+        from app.agents.context.slots import APP_GUIDE_MARKER
+
+        return CommsStep0Preload(
+            guides=[
+                SystemMessage(
+                    content="APP GUIDE GMAIL", additional_kwargs={APP_GUIDE_MARKER: "gmail"}
+                )
+            ],
+            messages=[AIMessage(content="preloaded msg")],
+            selected_tool_ids=["execute"],
+        )
+
+    model = gated("done")
+    async with comms_graph([], model=model) as graph:
+        with (
+            patched_graph(graph),
+            patch(
+                "app.services.conversation.comms_runner.prepare_comms_step0_preload",
+                new=fake_preload,
+            ),
+        ):
+            r = CommsGraphRunner(
+                slow_build, cancel_confirm_seconds=CONFIRM_SECONDS, history_fold=lambda: UNUSED_FOLD
+            )
+            run = await r.start(claim(conversation_id), batch(logged(1, user("u1"))), (), LEDGER)
+            await collect(run)
+
+    # Preload ran once (reused, not called a second time serially) and overlapped slow_build.
+    assert len(preload_calls) == 1
+    assert preload_calls[0][0] == "text of u1"
+    prompt = model.prompts[0]
+    system_texts = [str(m.content) for m in prompt if isinstance(m, SystemMessage)]
+    assert system_texts[:2] == ["STATIC PROMPT", "APP GUIDE GMAIL"]

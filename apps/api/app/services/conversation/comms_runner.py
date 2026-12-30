@@ -15,14 +15,17 @@ from langchain_core.messages import AnyMessage, HumanMessage, SystemMessage
 from langchain_core.runnables.config import set_config_context
 from langgraph.constants import CONF
 from langgraph.errors import GraphRecursionError
-from langgraph.types import StreamMode
+from langgraph.types import StateSnapshot, StreamMode
 
 from app.agents.core.graph_manager import CompiledAgentGraph, GraphManager
 from app.agents.core.interruption import record_interruption
 from app.agents.core.messages import MessageAttachments, MessageScope, human_content
 from app.agents.core.nodes.drain_conversation_log import close_feed, feed, open_feed
 from app.agents.core.nodes.manage_system_prompts import build_request
-from app.agents.core.subagents.subagent_runner import prepare_comms_step0_preload
+from app.agents.core.subagents.subagent_runner import (
+    CommsStep0Preload,
+    prepare_comms_step0_preload,
+)
 from app.agents.middleware.runtime_adapter import GaiaAgentState
 from app.agents.middleware.summarization import (
     SummaryUpdate,
@@ -281,10 +284,25 @@ class CommsGraphRunner:
         """Start an attempt on batch with context as notes, its closing tools writing ledger; a re-sent batch upserts its own messages."""
         graph = await GraphManager.get_graph(GraphName.COMMS)
         state_config: dict[str, object] = {CONF: {"thread_id": claim.conversation_id}}
-        built_turn, said, snapshot = await asyncio.gather(
+        is_user_turn = note is None and any(
+            isinstance(logged.entry, UserMessage) for logged in batch.waking
+        )
+        spec_query, spec_cfg = (
+            _speculative_preload_inputs(claim, batch, ledger) if is_user_turn else ("", None)
+        )
+
+        async def _snapshot_and_preload() -> tuple[StateSnapshot, CommsStep0Preload | None]:
+            snap = await graph.aget_state(cast(AgentRunnableConfig, state_config))
+            if not (spec_query and spec_cfg is not None):
+                return snap, None
+            snap_values: _ThreadValues = cast(_ThreadValues, snap.values or {})
+            snap_thread = snap_values.get("messages", [])
+            return snap, await prepare_comms_step0_preload(spec_query, spec_cfg, snap_thread)
+
+        built_turn, said, (snapshot, speculative_preload) = await asyncio.gather(
             self._build_turn(claim, batch),
             reframed_messages(claim, [*context, *batch.waking]),
-            graph.aget_state(cast(AgentRunnableConfig, state_config)),
+            _snapshot_and_preload(),
         )
         turn = replace(built_turn, counted=note is None)
         configurable: AgentConfigurable = {
@@ -295,13 +313,14 @@ class CommsGraphRunner:
         config = cast(AgentRunnableConfig, {**turn.config, CONF: configurable})
         values: _ThreadValues = cast(_ThreadValues, snapshot.values or {})
         thread = values.get("messages", [])
-        is_user_turn = note is None and any(
-            isinstance(logged.entry, UserMessage) for logged in batch.waking
-        )
         turn_state: _TurnState = cast(_TurnState, turn.state)
         query = str(turn_state.get("query") or "")
-        preload = (
-            await prepare_comms_step0_preload(query, configurable, thread) if is_user_turn else None
+        preload = await _resolve_step0_preload(
+            is_user_turn=is_user_turn,
+            query=query,
+            configurable=configurable,
+            thread=thread,
+            speculative=(spec_query, spec_cfg, speculative_preload),
         )
         opening = list(turn.opening)
         if preload and preload.guides:
@@ -374,6 +393,64 @@ class CommsGraphRunner:
         # as_node="tools" as record_interruption writes: the next turn's input starts a fresh run.
         await graph.aupdate_state(config, {"messages": list(plan.messages)}, as_node="tools")
         return True
+
+
+def _speculative_preload_inputs(
+    claim: StepClaim, batch: Batch, ledger: str
+) -> tuple[str, AgentConfigurable]:
+    """Derive Step-0 preload inputs directly from claim + batch so preload overlaps build_turn_context."""
+    said = [logged.entry for logged in batch.waking if isinstance(logged.entry, UserMessage)]
+    query = "\n\n".join(message.text for message in said)
+    pinned = next((message for message in reversed(said) if message.selected_tool), None)
+    configurable: AgentConfigurable = {
+        "user_id": claim.user_id,
+        "conversation_id": claim.conversation_id,
+        "thread_id": claim.conversation_id,
+        "comms_run": ledger,
+        "execution_mode": "interactive",
+        **(
+            {"tool_category": pinned.tool_category}
+            if pinned is not None and pinned.tool_category
+            else {}
+        ),
+    }
+    return query, configurable
+
+
+def _preload_inputs_match(
+    spec_query: str,
+    spec_cfg: AgentConfigurable | None,
+    query: str,
+    configurable: AgentConfigurable,
+) -> bool:
+    """Whether the built turn's inputs match the speculative Step-0 preload assumptions."""
+    if spec_cfg is None or spec_query != query:
+        return False
+    return (
+        configurable.get("user_id") == spec_cfg.get("user_id")
+        and configurable.get("conversation_id") == spec_cfg.get("conversation_id")
+        and configurable.get("tool_category") == spec_cfg.get("tool_category")
+        and not configurable.get("workflow_id")
+        and not configurable.get("active_todo_id")
+        and configurable.get("execution_mode", "interactive") != "background"
+    )
+
+
+async def _resolve_step0_preload(
+    *,
+    is_user_turn: bool,
+    query: str,
+    configurable: AgentConfigurable,
+    thread: Sequence[AnyMessage],
+    speculative: tuple[str, AgentConfigurable | None, CommsStep0Preload | None],
+) -> CommsStep0Preload | None:
+    """Reuse the overlapped preload when assumptions held, else compute with the final turn config."""
+    if not is_user_turn or not query:
+        return None
+    spec_query, spec_cfg, spec_preload = speculative
+    if _preload_inputs_match(spec_query, spec_cfg, query, configurable):
+        return spec_preload
+    return await prepare_comms_step0_preload(query, configurable, thread)
 
 
 def _thread_config(conversation_id: str, user_id: str) -> AgentRunnableConfig:

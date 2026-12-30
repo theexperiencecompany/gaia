@@ -25,7 +25,7 @@ from langchain_core.callbacks import (
 )
 from langchain_core.language_models import BaseChatModel
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
-from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, LLMResult
 from langchain_core.runnables import (
     Runnable,
@@ -2167,7 +2167,7 @@ class TestAinvokeStructured:
 
         monkeypatch.setattr(client_module, "structured_runnable", _answer)
         monkeypatch.setattr(
-            ChatOpenAI,
+            ChatOpenAIDirect,
             "with_structured_output",
             lambda model, schema, **_: _answer(model, schema),
         )
@@ -2182,7 +2182,7 @@ class TestAinvokeStructured:
         )
 
         assert result.answer == "from-openai"
-        assert _workers_ai_then_openai == ["ChatWorkersAI", "ChatOpenAI"]
+        assert _workers_ai_then_openai == ["ChatWorkersAI", "ChatOpenAIDirect"]
 
     async def test_the_memory_fallback_leaves_the_provider_that_failed(
         self, _workers_ai_then_openai: list[str]
@@ -2196,7 +2196,7 @@ class TestAinvokeStructured:
         )
 
         assert result.fact == "from-openai"
-        assert _workers_ai_then_openai == ["ChatWorkersAI", "ChatOpenAI"]
+        assert _workers_ai_then_openai == ["ChatWorkersAI", "ChatOpenAIDirect"]
 
     async def test_the_fallback_is_the_same_call_off_the_provider_that_failed(
         self, _workers_ai_then_openai: list[str]
@@ -2353,10 +2353,10 @@ class TestAinvokeStructured:
 
         assert isinstance(runnable, RunnableSequence)
 
-    async def test_openai_helper_routes_direct_with_shared_per_label_prompt_cache_key(
+    async def test_openai_helper_routes_through_chat_openai_direct_with_12h_explicit_breakpoint(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Stateless OpenAI helper calls share one prompt_cache_key per label across all users/conversations."""
+        """Direct OpenAI one-shots on breakpoint-capable models use ChatOpenAIDirect with 12h explicit breakpoints and no prompt_cache_key."""
         monkeypatch.setattr(settings, "GAIA_SIM_MODE", False)
         monkeypatch.setattr(settings, "DEV_DEFAULT_MODEL", None)
         monkeypatch.setattr(settings, "ENV", "production")
@@ -2364,14 +2364,13 @@ class TestAinvokeStructured:
         monkeypatch.setattr(settings, "OPENAI_API_KEY", "sk-openai")
         monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "sk-or")
 
-        seen: list[RunnableBinding] = []
+        seen: list[Runnable] = []
 
-        async def capture(runnable: RunnableBinding, *_: object, **__: object) -> BaseModel:
+        async def capture(runnable: Runnable, *_: object, **__: object) -> BaseModel:
             seen.append(runnable)
             return self._Schema(answer="ok")
 
         with patch(f"{_CLIENT}.ainvoke_llm", new=capture):
-            # Different conversations and a stateless call without any session_id all share one key.
             await ainvoke_structured(
                 self._Schema,
                 "prompt",
@@ -2392,20 +2391,66 @@ class TestAinvokeStructured:
             )
 
         assert len(seen) == 3
-        for bound in seen:
-            assert isinstance(bound, RunnableBinding)
-            client = wire_module.wire_client(bound)
-            assert isinstance(client, ChatOpenAI)
+        msgs = [SystemMessage("static instructions"), HumanMessage("dynamic input")]
+        for runnable in seen:
+            # Breakpoint-capable ChatOpenAIDirect skips prompt_cache_key so all users
+            # share one global 12h cache pool instead of splitting by key.
+            assert isinstance(runnable, RunnableSequence)
+            binding = runnable.first
+            assert isinstance(binding, RunnableBinding)
+            assert "prompt_cache_key" not in binding.kwargs
+            client = wire_module.wire_client(runnable)
+            assert isinstance(client, ChatOpenAIDirect)
             assert client.model_name == OPENAI_AGENT_MODEL_NAME
             assert client.openai_api_base is None
-        assert seen[0].kwargs == {"prompt_cache_key": "gaia:aux:follow_up_actions"}
-        assert seen[1].kwargs == {"prompt_cache_key": "gaia:aux:follow_up_actions"}
-        assert seen[2].kwargs == {"prompt_cache_key": "gaia:aux:brief_composition"}
+            assert client.use_responses_api is True
+            assert client.store is False
+            assert client.include == ["reasoning.encrypted_content"]
+            assert client.marks_shared_prefix is True
+            payload = client._get_request_payload(msgs, **binding.kwargs)
+            assert payload["max_output_tokens"] == HELPER_MAX_OUTPUT_TOKENS
+            assert payload["reasoning"] == {"effort": "none"}
+            assert payload["temperature"] == DEFAULT_LLM_TEMPERATURE
+            items = cast("list[dict[str, Any]]", payload["input"])
+            assert items[0]["content"] == [
+                {
+                    "type": "input_text",
+                    "text": "static instructions",
+                    "prompt_cache_breakpoint": {"mode": "explicit", "ttl": "12h"},
+                }
+            ]
+            assert "prompt_cache_breakpoint" not in json.dumps(items[1:])
+
+    def test_non_breakpoint_openai_one_shot_keeps_shared_per_label_prompt_cache_key(self) -> None:
+        """Models below gpt-5.6 (e.g. gpt-5.5, gpt-4.1-mini) keep prompt_cache_key and emit no breakpoint."""
+        for model_name in ("gpt-5.5", "gpt-4.1-mini"):
+            older = client_module._build_openai_wire_one_shot(
+                model_name,
+                DEFAULT_LLM_TEMPERATURE,
+                api_key="sk-openai",
+                base_url=None,
+                reasoning_effort="none",
+            )
+            assert isinstance(older, ChatOpenAIDirect)
+            assert older.marks_shared_prefix is False
+            with patch(f"{_CLIENT}.resolve_model", return_value=older):
+                runnable = _structured_runnable(
+                    self._Schema,
+                    RunnableConfig(configurable={"session_id": "conv-1"}),
+                    StructuredCallOptions(),
+                    label="follow_up_actions",
+                )
+            assert isinstance(runnable, RunnableBinding)
+            assert runnable.kwargs == {"prompt_cache_key": "gaia:aux:follow_up_actions"}
+            payload = older._get_request_payload(
+                [SystemMessage("static instructions"), HumanMessage("dynamic input")]
+            )
+            assert "prompt_cache_breakpoint" not in json.dumps(payload["input"])
 
     async def test_memory_extraction_routes_to_openai_helper_with_gemini_fallback(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """ainvoke_structured_gemini runs primary on direct OpenAI gpt-6-luna with shared label cache key and Gemini fallback."""
+        """ainvoke_structured_gemini runs primary on ChatOpenAIDirect gpt-6-luna (12h explicit breakpoint) with Gemini fallback."""
         monkeypatch.setattr(settings, "GAIA_SIM_MODE", False)
         monkeypatch.setattr(settings, "DEV_DEFAULT_MODEL", None)
         monkeypatch.setattr(settings, "ENV", "production")
@@ -2425,11 +2470,11 @@ class TestAinvokeStructured:
             )
 
         primary = last_await(mock_invoke).args[0]
-        assert isinstance(primary, RunnableBinding)
-        assert primary.kwargs == {"prompt_cache_key": "gaia:aux:memory:extraction"}
+        assert isinstance(primary, RunnableSequence)
         primary_client = wire_module.wire_client(primary)
-        assert isinstance(primary_client, ChatOpenAI)
+        assert isinstance(primary_client, ChatOpenAIDirect)
         assert primary_client.model_name == OPENAI_AGENT_MODEL_NAME
+        assert primary_client.marks_shared_prefix is True
 
         fallback = last_await(mock_invoke).kwargs["fallback"]()
         fallback_client = wire_module.wire_client(fallback)
@@ -4198,8 +4243,8 @@ def test_a_silent_metered_call_still_names_who_pays() -> None:
     assert client_module.silent_metered_config("u-1")["configurable"] == {"user_id": "u-1"}
 
 
-def test_openai_one_shot_uses_responses_api_when_reasoning_is_on() -> None:
-    """Regression: gpt-6-luna Chat Completions 400s function tools when reasoning_effort != none."""
+def test_openai_one_shot_routes_through_chat_openai_direct_with_12h_breakpoint() -> None:
+    """Direct OpenAI one-shots always use ChatOpenAIDirect (Responses API + 12h breakpoint + 8k cap), while custom endpoints stay ChatOpenAI."""
     light = client_module._build_openai_wire_one_shot(
         "gpt-6-luna",
         None,
@@ -4214,9 +4259,55 @@ def test_openai_one_shot_uses_responses_api_when_reasoning_is_on() -> None:
         base_url=None,
         reasoning_effort="none",
     )
+    custom = client_module._build_openai_wire_one_shot(
+        "gpt-6-luna",
+        0.1,
+        api_key="sk-test",
+        base_url="http://127.0.0.1:11434/v1",
+        reasoning_effort=None,
+    )
 
-    assert isinstance(light, ChatOpenAI) and light.use_responses_api is True
-    assert isinstance(off, ChatOpenAI) and not off.use_responses_api
+    assert isinstance(light, ChatOpenAIDirect)
+    assert isinstance(off, ChatOpenAIDirect)
+    assert isinstance(custom, ChatOpenAI) and not isinstance(custom, ChatOpenAIDirect)
+
+    msgs = [SystemMessage("static prompt"), HumanMessage("user input")]
+    light_payload = light._get_request_payload(msgs)
+    off_payload = off._get_request_payload(msgs)
+
+    for payload, expected_effort in ((light_payload, "low"), (off_payload, "none")):
+        assert payload["store"] is False
+        assert payload["include"] == ["reasoning.encrypted_content"]
+        assert payload["max_output_tokens"] == HELPER_MAX_OUTPUT_TOKENS
+        assert payload["reasoning"] == {"effort": expected_effort}
+        items = cast("list[dict[str, Any]]", payload["input"])
+        assert items[0]["content"] == [
+            {
+                "type": "input_text",
+                "text": "static prompt",
+                "prompt_cache_breakpoint": {"mode": "explicit", "ttl": "12h"},
+            }
+        ]
+    assert "temperature" not in light_payload
+    assert off_payload["temperature"] == 0.1
+
+    # Verify with_structured_output preserves the 12h explicit breakpoint and 8k cap on Responses API.
+    structured = off.with_structured_output(_Closing)
+    assert isinstance(structured, RunnableSequence)
+    binding = structured.first
+    assert isinstance(binding, RunnableBinding)
+    wso_client = wire_module.wire_client(structured)
+    assert isinstance(wso_client, ChatOpenAIDirect)
+    wso_payload = wso_client._get_request_payload(msgs, **binding.kwargs)
+    assert wso_payload["max_output_tokens"] == HELPER_MAX_OUTPUT_TOKENS
+    wso_items = cast("list[dict[str, Any]]", wso_payload["input"])
+    assert wso_items[0]["content"] == [
+        {
+            "type": "input_text",
+            "text": "static prompt",
+            "prompt_cache_breakpoint": {"mode": "explicit", "ttl": "12h"},
+        }
+    ]
 
 
 async def test_http_402_trips_provider_circuit_breaker_to_fallback() -> None:

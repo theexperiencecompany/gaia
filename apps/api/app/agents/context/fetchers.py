@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 import functools
 import re
+from time import monotonic
 from typing import Final, cast
 
 from app.agents.context.section_context import SectionContext
@@ -222,7 +223,9 @@ async def _recall_for_turn(ctx: SectionContext) -> MemorySearchResult | None:
     """
     if not ctx.user_id:
         return None
-    if not await fast_recall.user_has_live_memories(ctx.user_id):
+    has_live = await fast_recall.user_has_live_memories(ctx.user_id)
+    note_user_live_memories(ctx.user_id, has_live)
+    if not has_live:
         return None
     if ctx.request_query and ctx.request_query != ctx.query:
         shared = await _recall(ctx.user_id, ctx.request_query)
@@ -296,7 +299,45 @@ _TASK_FILES_SEGMENT_RE: Final = re.compile(
 )
 
 
-def _is_trivial_ack(query: str) -> bool:
+_LIVE_MEMORIES_HINT_TTL_SECONDS: Final = 30.0
+_LIVE_MEMORIES_HINT_MAX: Final = 4_096
+#: Short-TTL process hint mirroring user_has_live_memories for non-blocking turn prep.
+_live_memories_hint: dict[str, tuple[float, bool]] = {}
+
+
+def note_user_live_memories(user_id: str, has_memories: bool) -> None:
+    """Record a short-TTL process hint of whether user_id currently has live memories."""
+    now = monotonic()
+    if len(_live_memories_hint) >= _LIVE_MEMORIES_HINT_MAX:
+        for stale in [
+            uid
+            for uid, (ts, _) in _live_memories_hint.items()
+            if now - ts > _LIVE_MEMORIES_HINT_TTL_SECONDS
+        ]:
+            del _live_memories_hint[stale]
+        if len(_live_memories_hint) >= _LIVE_MEMORIES_HINT_MAX:
+            _live_memories_hint.pop(next(iter(_live_memories_hint)), None)
+    _live_memories_hint[user_id] = (now, has_memories)
+
+
+def clear_user_live_memories_hint(user_id: str) -> None:
+    """Drop the in-process live-memories hint for user_id after ingestion."""
+    _live_memories_hint.pop(user_id, None)
+
+
+def cached_user_has_live_memories_hint(user_id: str) -> bool | None:
+    """Return the fresh in-process live-memories hint for user_id, or None when unknown/expired."""
+    entry = _live_memories_hint.get(user_id)
+    if entry is None:
+        return None
+    ts, has_memories = entry
+    if monotonic() - ts > _LIVE_MEMORIES_HINT_TTL_SECONDS:
+        _live_memories_hint.pop(user_id, None)
+        return None
+    return has_memories
+
+
+def is_trivial_ack(query: str) -> bool:
     """Return whether query is a bare acknowledgement/emoji carrying no retrieval signal."""
     normalized = query.strip().lower().strip(".,!?~ ")
     if not normalized:
@@ -306,15 +347,30 @@ def _is_trivial_ack(query: str) -> bool:
     return len(normalized) <= 4 and all(not ch.isalnum() for ch in normalized)
 
 
+_is_trivial_ack = is_trivial_ack
+
+
+def needs_gaia_knowledge(request: str) -> bool:
+    """Return whether request passes the GAIA product-knowledge pre-filter."""
+    if not request or is_trivial_ack(request):
+        return False
+    return not request.isascii() or bool(_GAIA_PRODUCT_QUERY_RE.search(request))
+
+
 async def build_fast_recall_block(ctx: SectionContext) -> str:
     """Comms memories from the fast lane, dated.
 
     Its section's budget is the explicit trade: the reply never waits on memory,
     and search_memory still reaches every memory the lane missed.
     """
-    if not (ctx.user_id and ctx.query) or _is_trivial_ack(ctx.query):
+    if not (ctx.user_id and ctx.query) or is_trivial_ack(ctx.query):
         return ""
     try:
+        has_live = await fast_recall.user_has_live_memories(ctx.user_id)
+        note_user_live_memories(ctx.user_id, has_live)
+        if not has_live:
+            log.set_ns("memory_fast_recall", count=0)
+            return ""
         entries = await fast_recall.fast_recall(
             ctx.user_id, ctx.query, conversation_id=ctx.conversation_id
         )
@@ -376,9 +432,7 @@ async def build_said_before_block(ctx: SectionContext) -> str:
 async def build_gaia_knowledge_block(ctx: SectionContext) -> str:
     request = ctx.request_query or ctx.query
     # Bypass the English keyword gate for non-ASCII queries so non-English product questions still search.
-    if not request or _is_trivial_ack(request):
-        return ""
-    if request.isascii() and not _GAIA_PRODUCT_QUERY_RE.search(request):
+    if not request or not needs_gaia_knowledge(request):
         return ""
     try:
         results = await search_knowledge(request, limit=5)

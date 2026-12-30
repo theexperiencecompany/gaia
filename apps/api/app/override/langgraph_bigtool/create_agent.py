@@ -527,9 +527,10 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
         _log_message_preview(state)
 
         if middleware_executor and middleware_executor.has_wrap_model_call():
+            wrap_state: State = {**state, "tool_placements": dict(placements)}
             response = await middleware_executor.wrap_model_invocation(
                 model=_llm,
-                state=state,
+                state=wrap_state,
                 config=config,
                 store=store,
                 tools=tools_to_bind,

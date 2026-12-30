@@ -559,7 +559,10 @@ class TestExecutorStackComposition:
 class TestCommsAndSubagentDelegation:
     def test_comms_delegates_the_exact_options(self, monkeypatch) -> None:
         """Unified comms never spawns, compacts direct tool outputs, and excludes discovery tools."""
-        from app.agents.middleware.factory import TOOL_DISCOVERY_TOOL_NAMES
+        from app.agents.middleware.factory import (
+            COMMS_COMPACTION_MAX_OUTPUT_CHARS,
+            TOOL_DISCOVERY_TOOL_NAMES,
+        )
 
         captured = _spy_on_stack(monkeypatch)
         llm = _fake_llm()
@@ -573,6 +576,7 @@ class TestCommsAndSubagentDelegation:
             "context": ContextOptions(
                 compact=True,
                 archive="read_tool",
+                max_output_chars=COMMS_COMPACTION_MAX_OUTPUT_CHARS,
                 compaction_excluded_tools=set(TOOL_DISCOVERY_TOOL_NAMES),
                 summarization_trigger=("tokens", COMMS_SUMMARIZATION_CEILING_TOKENS),
                 summarization_keep=("tokens", COMMS_SUMMARIZATION_KEEP_TOKENS),

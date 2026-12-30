@@ -964,6 +964,7 @@ def one_shot_client(
                 api_key=str(config.api_key),
                 base_url=None,
                 reasoning_effort=effort,
+                chat_class=ChatOpenAIDirect,
             )
         case LLMProviderName.OLLAMA:
             config = _require_provider_config(provider)
@@ -1043,18 +1044,19 @@ def _build_openai_wire_one_shot(
     api_key: str,
     base_url: str | None,
     reasoning_effort: str | None,
-    chat_class: type[OpenAIWireModel] = ChatOpenAI,
+    chat_class: type[OpenAIWireModel] | None = None,
 ) -> BaseChatModel:
-    """Build a one-shot client for OpenAI itself (base_url None) or another OpenAI-wire API."""
-    # Direct OpenAI Chat Completions rejects function tools with reasoning_effort != "none".
-    use_responses = base_url is None and reasoning_effort not in (
-        None,
-        OPENAI_REASONING_EFFORT[ReasoningLevel.OFF],
-    )
-    kwargs: dict[str, Any] = {"use_responses_api": True} if use_responses else {}
+    """Build a one-shot client for OpenAI itself (base_url None) or another OpenAI-wire API.
+
+    Direct OpenAI one-shots (base_url None) run on ChatOpenAIDirect so every
+    breakpoint-capable model (>= gpt-5.6) uses the Responses API with 12-hour
+    explicit prompt caching on its static SystemMessage.
+    """
+    resolved_class = chat_class or (ChatOpenAIDirect if base_url is None else ChatOpenAI)
+    kwargs: dict[str, Any] = {}
     if base_url is None:
         kwargs["http_async_client"] = build_openai_http_client()
-    llm = chat_class(
+    llm = resolved_class(
         model=model,
         temperature=temperature,
         max_completion_tokens=HELPER_MAX_OUTPUT_TOKENS,
@@ -1796,9 +1798,10 @@ def _structured_runnable(
 ) -> ModelRunnable:
     """Build the structured runnable a one-shot runs on, on the model resolve_model picks for it off exclude.
 
-    Bound after bind_tools (which drops outer bindings): OpenAI one-shots get a shared
-    per-label prompt_cache_key so every user hits the same warm prefix; OpenRouter keeps
-    a suffixed per-conversation session_id so it never re-pins the conversation's provider.
+    Bound after bind_tools (which drops outer bindings): breakpoint-capable direct OpenAI
+    one-shots skip prompt_cache_key so all users share one global 12h breakpoint pool,
+    older OpenAI models get a shared per-label prompt_cache_key, and OpenRouter keeps a
+    suffixed per-conversation session_id so it never re-pins the conversation's provider.
     """
     model = resolve_model(
         options.use, temperature=options.temperature, reasoning=options.reasoning, exclude=exclude

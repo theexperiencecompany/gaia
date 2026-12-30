@@ -48,3 +48,50 @@ async def test_prep_shares_one_hosted_embedding_across_memory_and_catalog(
     assert memory_vec == catalog_vec == [0.1, 0.2]
     embed_query.assert_awaited_once_with("how does GAIA memory work?")
     assert store_module._catalog_queries == {}
+
+
+@pytest.mark.parametrize("ack", ["ok", "Thanks!", "👍", "   ", "got it."])
+def test_prep_skips_trivial_acks(ack: str) -> None:
+    with (
+        patch.object(turn_prep, "start_query_embedding") as memory_embed,
+        patch.object(turn_prep, "start_catalog_query_embedding") as catalog_embed,
+    ):
+        turn_prep.start_turn_prep(ack, user_id="u1", conversation_id="c1")
+
+    memory_embed.assert_not_called()
+    catalog_embed.assert_not_called()
+
+
+def test_prep_skips_zero_consumer_turns_from_non_blocking_hints() -> None:
+    from app.agents.context import fetchers
+    from app.db.vector import memory_chats
+    from app.embeddings.engine import active_model
+
+    fetchers.note_user_live_memories("u-empty", False)
+    memory_chats._remember_passages_state("u-empty", active_model().name, "c-only")
+    try:
+        with (
+            patch.object(turn_prep, "start_query_embedding") as memory_embed,
+            patch.object(turn_prep, "start_catalog_query_embedding") as catalog_embed,
+        ):
+            turn_prep.start_turn_prep(
+                "list my tasks for tomorrow", user_id="u-empty", conversation_id="c-only"
+            )
+            memory_embed.assert_not_called()
+            catalog_embed.assert_not_called()
+
+            # A GAIA product question still warms the embedding for knowledge search.
+            turn_prep.start_turn_prep(
+                "how does GAIA memory work?", user_id="u-empty", conversation_id="c-only"
+            )
+            memory_embed.assert_called_once_with("how does GAIA memory work?")
+            catalog_embed.assert_called_once_with("how does GAIA memory work?")
+
+            # Another conversation still has passages from c-only to search.
+            turn_prep.start_turn_prep(
+                "list my tasks for tomorrow", user_id="u-empty", conversation_id="c-other"
+            )
+            assert memory_embed.call_count == 2
+    finally:
+        fetchers.clear_user_live_memories_hint("u-empty")
+        memory_chats._forget_passages_state("u-empty")
