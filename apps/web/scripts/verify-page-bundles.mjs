@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Fail the build when a page asks a visitor to download code it should not.
+ * Fail the build when a page asks a visitor to download code or CSS it should not.
  *
  * Every landing page once shipped the chat send stack (dexie + the IndexedDB
  * chat store + the stream engine) through the post-OAuth toast, the PostHog SDK
@@ -10,93 +10,61 @@
  * <script>/<link> tags and the source maps of those chunks, so it checks
  * exactly what a visitor downloads before the page is interactive.
  *
- * The chat page once grew to 1.4 MB of JavaScript the same silent way, so every
- * page here also has a limit on its total, gzipped.
+ * Budgets and forbidden-source lists live in scripts/ci/lib/web_perf_budgets.py,
+ * which scripts/ci/baselines.py (baseline-growth) ratchets so ceilings can never
+ * be raised or banned modules dropped without explicit founder approval.
  *
  * Run after `next build` (needs productionBrowserSourceMaps):
  *   node scripts/verify-page-bundles.mjs
  */
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const repoRoot = join(root, "..", "..");
 const NEXT_DIR = join(root, ".next");
 const PRERENDER_DIR = join(NEXT_DIR, "server", "app");
+const BUDGETS_FILE = join(repoRoot, "scripts", "ci", "lib", "web_perf_budgets.py");
 
-/**
- * maxScriptKB is what the page weighed plus ~6-8% headroom. Over it, load the
- * new code when it is needed (`clientLazy`, `import()`); raise the limit only
- * for code the first view genuinely needs.
- */
-const PAGES = [
-  { page: "en", maxScriptKB: 330 },
-  { page: "en/pricing", maxScriptKB: 385 },
-  { page: "en/compare/motion", maxScriptKB: 345 },
-  { page: "en/for/consultants", maxScriptKB: 365 },
-  { page: "en/blog/why-open-source", maxScriptKB: 565 },
-  // The sign-in card needs React, the router and GAIA's player, and nothing of the site's.
-  { page: "en/login", maxScriptKB: 300 },
-  { page: "en/signup", maxScriptKB: 300 },
-  // Authenticated app routes: keep settings panels lazy, card-kit heavy
-  // renderers split, and heavy page deps off initial scripts.
-  { page: "en/c", maxScriptKB: 760, app: true, strictApp: true },
-  { page: "en/settings/account", maxScriptKB: 615, app: true, strictApp: true },
-  { page: "en/pins", maxScriptKB: 620, app: true, strictApp: true },
-  { page: "en/workflows", maxScriptKB: 675, app: true },
-  { page: "en/briefings", maxScriptKB: 650, app: true, strictApp: true },
-  { page: "en/integrations", maxScriptKB: 780, app: true },
-  { page: "en/todos", maxScriptKB: 820, app: true, strictApp: true },
-  { page: "en/dashboard", maxScriptKB: 885, app: true },
-];
+const budgets = JSON.parse(execFileSync("python3", [BUDGETS_FILE], { encoding: "utf8" }));
 
-/** Source-map paths that must never be in a landing page's eager scripts. */
-const FORBIDDEN_SOURCES = [
-  { label: "dexie", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?dexie\// },
-  { label: "posthog-js", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?posthog-js\// },
-  { label: "chat IndexedDB store", pattern: /apps\/web\/src\/lib\/db\// },
-  { label: "chat stream engine", pattern: /apps\/web\/src\/features\/chat\/stream\// },
-];
+const APP_PAGES = new Set([
+  "en/c",
+  "en/settings/account",
+  "en/pins",
+  "en/workflows",
+  "en/briefings",
+  "en/integrations",
+  "en/todos",
+  "en/dashboard",
+]);
 
-/**
- * Heavy or dev-only modules that must never be eagerly bundled into any
- * authenticated app route's initial scripts (must stay lazy behind `clientLazy`
- * / `import()` or tree-shaken out of production).
- */
-const APP_FORBIDDEN_SOURCES = [
-  { label: "highlight.js", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?highlight\.js\// },
-  { label: "refractor", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?refractor\// },
-  { label: "mermaid", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?mermaid\// },
-  { label: "livekit-client", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?livekit-client\// },
-  { label: "onnxruntime-web", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?onnxruntime-web\// },
-  { label: "maplibre-gl", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?maplibre-gl\// },
-  { label: "recharts", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?recharts\// },
-  { label: "@tiptap", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?@tiptap\// },
-  { label: "@supermemory/memory-graph", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?@supermemory\/memory-graph\// },
-  { label: "streamdown", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?streamdown\// },
-  { label: "katex", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?katex\// },
-  { label: "ModelSelectorDevControls", pattern: /ModelSelectorDevControls/ },
-  { label: "agentation", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?agentation\// },
-  { label: "@radix-ui/react-accordion", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?@radix-ui\/react-accordion\// },
-  { label: "@radix-ui/react-tooltip", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?@radix-ui\/react-tooltip\// },
-  { label: "@radix-ui/react-context-menu", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?@radix-ui\/react-context-menu\// },
-];
+const STRICT_APP_PAGES = new Set([
+  "en/c",
+  "en/settings/account",
+  "en/pins",
+  "en/briefings",
+  "en/todos",
+]);
 
-/**
- * Heavy page-specific packages that must stay off `/en/c` and `/en/settings/account`
- * (still legitimately used by `/en/workflows` or `/en/integrations`).
- */
-const CHAT_FORBIDDEN_SOURCES = [
-  { label: "cronstrue", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?cronstrue\// },
-  { label: "fuse.js", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?fuse\.js\// },
-  { label: "@radix-ui/react-dropdown-menu", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?@radix-ui\/react-dropdown-menu\// },
-  { label: "@radix-ui/react-avatar", pattern: /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?@radix-ui\/react-avatar\// },
-];
+const PAGES = Object.entries(budgets.jsBudgetsKB).map(([page, maxScriptKB]) => ({
+  page,
+  maxScriptKB,
+  maxCssKB: budgets.cssBudgetsKB[page],
+  app: APP_PAGES.has(page),
+  strictApp: STRICT_APP_PAGES.has(page),
+}));
 
-/** Selectors that must never be in a landing page's render-blocking CSS. */
-// .openui-card is react-ui's own Card; GAIA's .openui-document rules for its editor are global on purpose.
-const FORBIDDEN_CSS = [{ label: "OpenUI component styles", needle: ".openui-card" }];
+const compileRules = (entries) =>
+  entries.map(({ label, pattern }) => ({ label, pattern: new RegExp(pattern) }));
+
+const FORBIDDEN_SOURCES = compileRules(budgets.forbiddenLandingSources);
+const APP_FORBIDDEN_SOURCES = compileRules(budgets.forbiddenAppSources);
+const CHAT_FORBIDDEN_SOURCES = compileRules(budgets.forbiddenChatSources);
+const FORBIDDEN_CSS = budgets.forbiddenLandingCss;
 
 const SOURCE_MAP_URL = /\/\/# sourceMappingURL=(\S+)\s*$/;
 
@@ -120,7 +88,7 @@ function fail(page, label, detail) {
   if (!failures.has(key)) failures.set(key, `${key} (${detail})`);
 }
 
-for (const { page, maxScriptKB, app, strictApp } of PAGES) {
+for (const { page, maxScriptKB, maxCssKB, app, strictApp } of PAGES) {
   const htmlPath = join(PRERENDER_DIR, `${page}.html`);
   if (!existsSync(htmlPath)) {
     fail(page, "no prerendered HTML", htmlPath);
@@ -141,8 +109,16 @@ for (const { page, maxScriptKB, app, strictApp } of PAGES) {
   const scriptKB = Math.round(
     [...scripts].reduce((sum, script) => sum + gzipSync(readFileSync(staticFile(script))).length, 0) / 1024,
   );
-  console.log(`[verify-page-bundles] /${page}: ${scriptKB} KB of JavaScript (limit ${maxScriptKB})`);
+  const cssKB = Math.round(
+    [...styles].reduce((sum, style) => sum + gzipSync(readFileSync(staticFile(style))).length, 0) / 1024,
+  );
+  console.log(
+    `[verify-page-bundles] /${page}: ${scriptKB} KB JS (limit ${maxScriptKB}), ${cssKB} KB CSS (limit ${maxCssKB})`,
+  );
   if (scriptKB > maxScriptKB) fail(page, "too much JavaScript", `${scriptKB} KB, limit ${maxScriptKB} KB`);
+  if (typeof maxCssKB === "number" && cssKB > maxCssKB) {
+    fail(page, "too much CSS", `${cssKB} KB, limit ${maxCssKB} KB`);
+  }
 
   const forbidden = app
     ? strictApp
@@ -173,5 +149,5 @@ if (failures.size > 0) {
   process.exit(1);
 }
 console.log(
-  `[verify-page-bundles] ${PAGES.length} pages are within their JavaScript limit, and no landing or app route eagerly loads forbidden heavy/dev modules.`,
+  `[verify-page-bundles] ${PAGES.length} pages are within their JS and CSS limits, and no landing or app route eagerly loads forbidden heavy/dev modules.`,
 );

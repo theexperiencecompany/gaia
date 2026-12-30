@@ -96,5 +96,5 @@ def test_the_dev_servers_build_output_has_room_for_a_whole_run() -> None:
     workflows = REPO_ROOT / ".github" / "workflows"
     text = "".join((workflows / name).read_text() for name in ("ci.yml", "e2e-agentic.yml"))
     sizes = re.findall(r"mount -t tmpfs -o \"?size=(\d+)[gG]\S*.* \S*apps/web/\.next", text)
-    assert len(sizes) == 2
+    assert len(sizes) == 3
     assert min(map(int, sizes)) >= 4

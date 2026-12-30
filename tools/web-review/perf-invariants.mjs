@@ -3,30 +3,35 @@
  * Deterministic runtime performance & mount-stability invariants for the web app.
  *
  * Unlike flaky wall-clock latency assertions, every check here verifies an exact
- * behavioral invariant against a real headless Chromium + standalone Next.js server
- * + live sim API:
+ * behavioral invariant or deterministic CDP resource/work proxy against a real
+ * headless Chromium + standalone Next.js server + live sim API.
  *
- *   1. Cold /c fires 0 duplicate GET /api/* requests and 0 uncaught page errors.
- *   2. AppShell (<main>) and MainSidebar DOM nodes are NEVER remounted across
- *      in-app route navigations (/c -> /dashboard -> /todos -> /integrations -> /c).
- *   3. Warm route navigations fire 0 duplicate GET /api/* requests and stay within
- *      a strict API-call budget (<= 2 calls per warm nav).
- *   4. Switching between conversations (conv1 -> conv2 -> conv1) keeps Composer
- *      (<textarea>) mounted (DOM node identity preserved) and resumes the warm
- *      conversation's SSE stream with `?after=<N>` (N > 0) instead of replaying whole.
- *   5. Typing 20 characters in /c triggers <= 4 CDP LayoutCount and <= 2
- *      localStorage.setItem writes (catching sync reflow & per-keystroke storage storms).
- *   6. No visible <img> with rendered width >= 48px loads naturalWidth > renderedWidth * 3.5
- *      (catches missing `sizes=` props causing w=1920 downloads for small slots).
+ * Every numeric ceiling is loaded from scripts/ci/lib/web_perf_budgets.py, which
+ * scripts/ci/baselines.py (baseline-growth) ratchets so thresholds cannot be
+ * raised without explicit founder approval.
  *
  * Usage:
  *   node tools/web-review/perf-invariants.mjs --base http://localhost:3212 --api http://localhost:18400
  */
+import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 const require = createRequire(resolve(import.meta.dirname, "browser.mjs"));
 const { chromium } = require("playwright");
+
+const BUDGETS_FILE = resolve(
+  import.meta.dirname,
+  "..",
+  "..",
+  "scripts",
+  "ci",
+  "lib",
+  "web_perf_budgets.py",
+);
+const { runtimeBudgets: BUDGETS } = JSON.parse(
+  execFileSync("python3", [BUDGETS_FILE], { encoding: "utf8" }),
+);
 
 const argv = process.argv.slice(2);
 const arg = (name, fallback) =>
@@ -44,6 +49,10 @@ function assert(condition, message) {
     console.error(`  FAIL  ${message}`);
     failures.push(message);
   }
+}
+
+function metricValue(metricsResponse, name) {
+  return metricsResponse.metrics.find((m) => m.name === name)?.value ?? 0;
 }
 
 async function seedTwoConversations() {
@@ -86,7 +95,7 @@ async function main() {
     viewport: { width: 1440, height: 900 },
   });
 
-  // Instrument localStorage.setItem call count & bypass onboarding overlays.
+  // Instrument localStorage.setItem call count and bypass onboarding overlays.
   await context.addInitScript(() => {
     localStorage.setItem("gaia_onboarding_completed", "true");
     localStorage.setItem("gaia_whatsapp_prompt_dismissed", "true");
@@ -105,7 +114,7 @@ async function main() {
   const pageErrors = [];
   page.on("pageerror", (err) => pageErrors.push(String(err)));
 
-  // 1. Cold load /c: zero duplicate GET /api/* calls
+  // 1. Cold load /c: zero duplicate GET /api/* calls + bounded DOM nodes & JS heap
   const coldGets = [];
   const onColdReq = (req) => {
     if (req.method() !== "GET") return;
@@ -122,17 +131,29 @@ async function main() {
 
   const coldDupes = findDuplicateUrls(coldGets);
   assert(
-    coldDupes.length === 0,
-    `Cold /c has 0 duplicate GET API calls (${coldGets.length} total${coldDupes.length ? `, dupes: ${JSON.stringify(coldDupes)}` : ""})`,
+    coldDupes.length <= BUDGETS.cold_c_duplicate_api_calls_max,
+    `Cold /c has <= ${BUDGETS.cold_c_duplicate_api_calls_max} duplicate GET API calls (${coldGets.length} total${coldDupes.length ? `, dupes: ${JSON.stringify(coldDupes)}` : ""})`,
+  );
+
+  const coldMetrics = await cdp.send("Performance.getMetrics");
+  const coldDomNodes = Math.round(metricValue(coldMetrics, "Nodes"));
+  const coldHeapMB = Math.round((metricValue(coldMetrics, "JSHeapUsedSize") / (1024 * 1024)) * 10) / 10;
+  assert(
+    coldDomNodes <= BUDGETS.cold_c_dom_nodes_max,
+    `Cold /c DOM node count <= ${BUDGETS.cold_c_dom_nodes_max} (actual: ${coldDomNodes})`,
+  );
+  assert(
+    coldHeapMB <= BUDGETS.cold_c_js_heap_mb_max,
+    `Cold /c JS heap <= ${BUDGETS.cold_c_js_heap_mb_max} MB (actual: ${coldHeapMB} MB)`,
   );
 
   // Check visible images on /c are not grossly oversized (catches missing `sizes=`)
-  const oversized = await page.evaluate(() => {
+  const oversized = await page.evaluate((maxRatio) => {
     const bad = [];
     for (const img of document.querySelectorAll("img")) {
       const rect = img.getBoundingClientRect();
       if (rect.width < 48 || rect.height < 24 || img.naturalWidth === 0) continue;
-      if (img.naturalWidth > rect.width * 3.5) {
+      if (img.naturalWidth > rect.width * maxRatio) {
         bad.push({
           src: img.currentSrc.slice(0, 120),
           naturalWidth: img.naturalWidth,
@@ -141,40 +162,41 @@ async function main() {
       }
     }
     return bad;
-  });
+  }, BUDGETS.image_oversize_ratio_max);
   assert(
     oversized.length === 0,
-    `No oversized visible images on /c (naturalWidth <= 3.5x renderedWidth${oversized.length ? `, found: ${JSON.stringify(oversized)}` : ""})`,
+    `No oversized visible images on /c (naturalWidth <= ${BUDGETS.image_oversize_ratio_max}x renderedWidth${oversized.length ? `, found: ${JSON.stringify(oversized)}` : ""})`,
   );
 
-  // 2. Typing invariant on /c: <= 4 CDP LayoutCount & <= 2 localStorage writes for 20 chars
+  // 2. Typing invariant on /c: bounded LayoutCount, RecalcStyleCount & localStorage writes
   const ta = page.locator("textarea").first();
   await ta.click();
   await page.evaluate(() => {
     window.__lsWrites = 0;
   });
   const mBeforeType = await cdp.send("Performance.getMetrics");
-  const layoutBefore =
-    mBeforeType.metrics.find((m) => m.name === "LayoutCount")?.value ?? 0;
+  const layoutBefore = metricValue(mBeforeType, "LayoutCount");
+  const recalcBefore = metricValue(mBeforeType, "RecalcStyleCount");
 
   await ta.pressSequentially("Testing fast typing!", { delay: 15 });
   await page.waitForTimeout(50);
 
   const mAfterType = await cdp.send("Performance.getMetrics");
-  const layoutAfter =
-    mAfterType.metrics.find((m) => m.name === "LayoutCount")?.value ?? 0;
+  const typingLayouts = metricValue(mAfterType, "LayoutCount") - layoutBefore;
+  const typingRecalcs = metricValue(mAfterType, "RecalcStyleCount") - recalcBefore;
   const lsWritesDuringTyping = await page.evaluate(() => window.__lsWrites);
-  const typingLayouts = layoutAfter - layoutBefore;
 
-  // Each keystroke triggers ~1 intrinsic browser text layout (~20-24 for 20 chars);
-  // a forced sync JS reflow (like reading scrollHeight on every char) pushes this past 40+.
   assert(
-    typingLayouts <= 30,
-    `Typing 20 chars on /c triggers <= 30 layouts (no forced sync reflows; actual: ${typingLayouts})`,
+    typingLayouts <= BUDGETS.typing_layouts_max,
+    `Typing 20 chars on /c triggers <= ${BUDGETS.typing_layouts_max} layouts (no forced sync reflows; actual: ${typingLayouts})`,
   );
   assert(
-    lsWritesDuringTyping <= 2,
-    `Typing 20 chars on /c triggers <= 2 localStorage writes (actual: ${lsWritesDuringTyping})`,
+    typingRecalcs <= BUDGETS.typing_recalc_styles_max,
+    `Typing 20 chars on /c triggers <= ${BUDGETS.typing_recalc_styles_max} style recalcs (actual: ${typingRecalcs})`,
+  );
+  assert(
+    lsWritesDuringTyping <= BUDGETS.typing_ls_writes_max,
+    `Typing 20 chars on /c triggers <= ${BUDGETS.typing_ls_writes_max} localStorage writes (actual: ${lsWritesDuringTyping})`,
   );
   await ta.fill("");
 
@@ -191,6 +213,10 @@ async function main() {
     await page.waitForURL(new RegExp(`${route}$`), { timeout: 15000 });
     await page.waitForTimeout(350);
   }
+
+  await cdp.send("HeapProfiler.collectGarbage");
+  const mBeforeWarmCycle = await cdp.send("Performance.getMetrics");
+  const listenersBeforeWarmCycle = metricValue(mBeforeWarmCycle, "JSEventListeners");
 
   for (const route of cycle) {
     const warmGets = [];
@@ -209,10 +235,20 @@ async function main() {
 
     const warmDupes = findDuplicateUrls(warmGets);
     assert(
-      warmDupes.length === 0 && warmGets.length <= 2,
-      `Warm nav -> ${route}: 0 dupes and <= 2 GET API calls (actual: ${warmGets.length}${warmGets.length ? ` [${warmGets.join(", ")}]` : ""})`,
+      warmDupes.length === 0 && warmGets.length <= BUDGETS.warm_nav_api_calls_max,
+      `Warm nav -> ${route}: 0 dupes and <= ${BUDGETS.warm_nav_api_calls_max} GET API calls (actual: ${warmGets.length}${warmGets.length ? ` [${warmGets.join(", ")}]` : ""})`,
     );
   }
+
+  await cdp.send("HeapProfiler.collectGarbage");
+  const mAfterWarmCycle = await cdp.send("Performance.getMetrics");
+  const listenerGrowth = Math.round(
+    metricValue(mAfterWarmCycle, "JSEventListeners") - listenersBeforeWarmCycle,
+  );
+  assert(
+    listenerGrowth <= BUDGETS.warm_nav_listener_growth_max,
+    `Warm 5-route cycle leaks <= ${BUDGETS.warm_nav_listener_growth_max} JS event listeners (actual delta: ${listenerGrowth})`,
+  );
 
   const shellPreserved = await page.evaluate(() => ({
     mainSame: window.__shellMain !== null && window.__shellMain === document.querySelector("main"),
@@ -225,7 +261,7 @@ async function main() {
     `AppShell (<main>) and MainSidebar never remounted across route navigations (${JSON.stringify(shellPreserved)})`,
   );
 
-  // 4. Warm chat switch invariants: Composer stays mounted & SSE resumes with ?after=<N>
+  // 4. Warm chat switch invariants: Composer mounted, SSE ?after=, 0 _rsc, bounded layouts/recalcs/long tasks
   await page.locator(`a[href="/c/${conv1}"]`).first().click();
   await page.waitForURL(new RegExp(`/c/${conv1}$`), { timeout: 15000 });
   await page.waitForSelector(".imessage-bubble", { timeout: 15000 });
@@ -250,11 +286,19 @@ async function main() {
       reopenRscUrls.push(url.replace(/^https?:\/\/[^/]+/, ""));
     }
   };
+  const mBeforeSwitch = await cdp.send("Performance.getMetrics");
+  const switchLayoutBefore = metricValue(mBeforeSwitch, "LayoutCount");
+  const switchRecalcBefore = metricValue(mBeforeSwitch, "RecalcStyleCount");
+
   page.on("request", onEventReq);
   await page.locator(`a[href="/c/${conv1}"]`).first().click();
   await page.waitForURL(new RegExp(`/c/${conv1}$`), { timeout: 15000 });
   await page.waitForTimeout(500);
   page.off("request", onEventReq);
+
+  const mAfterSwitch = await cdp.send("Performance.getMetrics");
+  const switchLayouts = metricValue(mAfterSwitch, "LayoutCount") - switchLayoutBefore;
+  const switchRecalcs = metricValue(mAfterSwitch, "RecalcStyleCount") - switchRecalcBefore;
 
   const composerSame = await page.evaluate(
     () => window.__composerTa !== null && window.__composerTa === document.querySelector("textarea"),
@@ -271,8 +315,17 @@ async function main() {
   );
 
   assert(
-    reopenRscUrls.length === 0,
-    `Warm chat switch fires 0 Next.js _rsc requests (observed: ${JSON.stringify(reopenRscUrls)})`,
+    reopenRscUrls.length <= BUDGETS.warm_chat_rsc_requests_max,
+    `Warm chat switch fires <= ${BUDGETS.warm_chat_rsc_requests_max} Next.js _rsc requests (observed: ${JSON.stringify(reopenRscUrls)})`,
+  );
+
+  assert(
+    switchLayouts <= BUDGETS.warm_chat_switch_layouts_max,
+    `Warm chat switch triggers <= ${BUDGETS.warm_chat_switch_layouts_max} layouts (actual: ${switchLayouts})`,
+  );
+  assert(
+    switchRecalcs <= BUDGETS.warm_chat_switch_recalc_styles_max,
+    `Warm chat switch triggers <= ${BUDGETS.warm_chat_switch_recalc_styles_max} style recalcs (actual: ${switchRecalcs})`,
   );
 
   assert(
