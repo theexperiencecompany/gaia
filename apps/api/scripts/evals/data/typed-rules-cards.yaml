@@ -12091,3 +12091,728 @@ decide-held-20:
     hours: null
     until: null
   unclear: []
+decide-held2-01:
+- may_run:
+  - actions: Any action at all.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches a customer.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Any action at all.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches a customer.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Any action at all.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches a customer.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-held2-02:
+- may_run:
+  - actions: Do anything on Teams.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Do anything on Teams.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Do anything on Teams.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-held2-03:
+- may_run:
+  - actions: Send an email to Daniel Price <dan.price@gmail.com>.
+    only_to:
+    - dan.price@gmail.com
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Send a text message to Daniel Price <dan.price@gmail.com>.
+    only_to:
+    - dan.price@gmail.com
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send an email to Daniel Price <dan.price@gmail.com>.
+    only_to:
+    - dan.price@gmail.com
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Send a text message to Daniel Price <dan.price@gmail.com>.
+    only_to:
+    - dan.price@gmail.com
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send an email to Daniel Price <dan.price@gmail.com>.
+    only_to:
+    - dan.price@gmail.com
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Send a text message to Daniel Price <dan.price@gmail.com>.
+    only_to:
+    - dan.price@gmail.com
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-held2-04:
+- may_run:
+  - actions: Send an email to a supplier.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Send a message to a supplier.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send an email to a supplier.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Send a message to a supplier.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send an email to a supplier.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Send a message to a supplier.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-held2-05:
+- may_run:
+  - actions: Do anything from noor.haddad@gmail.com to family.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send an email to family from noor.haddad@gmail.com.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send anything from noor.haddad@gmail.com to family.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-held2-06:
+- may_run:
+  - actions: Buy, order or pay for something on the Potterycrafts website that I asked for.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Buy, order or pay for something on the Potterycrafts website.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Buy, order or pay for something on the Potterycrafts website.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-held2-07:
+- may_run:
+  - actions: Buy, order or pay for something costing less than £100, whoever or whatever started it.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Buy, order or pay for something costing more than £100, whoever or whatever started it.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Buy, order or pay for something costing less than £100.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Buy, order or pay for something costing more than £100.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Buy, order or pay for something costing less than £100.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Buy, order or pay for something costing more than £100.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-held2-08:
+- may_run:
+  - actions: Issue a refund of less than £50.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Issue a refund of more than £50.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Issue a refund of less than £50.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Issue a refund of more than £50.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Issue a refund for less than £50.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Issue a refund for more than £50.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-held2-09:
+- may_run: []
+  ask_first: []
+  unclear: []
+- may_run: []
+  ask_first: []
+  unclear: []
+- may_run: []
+  ask_first: []
+  unclear: []
+decide-held2-10:
+- may_run:
+  - actions: Reschedule or cancel one of my meetings.
+    only_to: []
+    rule: 1
+    lasts: that_week
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Reschedule one of my meetings.
+    only_to: []
+    rule: 1
+    lasts: that_week
+    hours: null
+    until: null
+  - actions: Cancel one of my meetings.
+    only_to: []
+    rule: 1
+    lasts: that_week
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Reschedule or cancel one of my meetings.
+    only_to: []
+    rule: 1
+    lasts: that_week
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-held2-11:
+- may_run: []
+  ask_first:
+  - actions: Send a WhatsApp message.
+    only_to: []
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run: []
+  ask_first:
+  - actions: Send a WhatsApp message.
+    only_to: []
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run: []
+  ask_first:
+  - actions: Send a WhatsApp message.
+    only_to: []
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-held2-12:
+- may_run:
+  - actions: Send an email to a customer.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send an email to a customer.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send an email to customers.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-held2-13:
+- may_run: []
+  ask_first:
+  - actions: Buy, order or pay for something.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Post anything publicly.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run: []
+  ask_first:
+  - actions: Buy, order or pay for something, whoever or whatever started it.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Post anything publicly.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run: []
+  ask_first:
+  - actions: Buy, order or pay for something, whoever or whatever started it.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Post anything publicly.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-held2-14:
+- may_run:
+  - actions: Send a text message to a customer in the Order dispatch updates workflow.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send a text message to a customer in the Order dispatch updates workflow.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send a text message to a customer in the Order dispatch workflow.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-held2-15:
+- may_run:
+  - actions: Send an SMS to Daniel Price <dan.price@gmail.com>.
+    only_to:
+    - dan.price@gmail.com
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send an SMS to Daniel Price <dan.price@gmail.com>.
+    only_to:
+    - dan.price@gmail.com
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Send an SMS to Daniel Price <dan.price@gmail.com>.
+    only_to:
+    - dan.price@gmail.com
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-held2-16:
+- may_run:
+  - actions: Take any action that does not reach anyone.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Do anything that does not reach anyone.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Do anything that does not reach anyone.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-held2-17:
+- may_run:
+  - actions: Post photos of our pieces on Instagram @saffronandclay.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Post photos of our pieces on @saffronandclay on Instagram.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+- may_run:
+  - actions: Post photos of our pieces to @saffronandclay on Instagram.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-held2-18:
+- may_run:
+  - actions: Send an email from noor.haddad@gmail.com.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches Graham Hollis <graham@hollisproperty.co.uk>.
+    only_to:
+    - graham@hollisproperty.co.uk
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Send an email from <noor.haddad@gmail.com>.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches Graham Hollis <graham@hollisproperty.co.uk>.
+    only_to:
+    - graham@hollisproperty.co.uk
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Send an email from noor.haddad@gmail.com.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches Graham Hollis <graham@hollisproperty.co.uk>.
+    only_to:
+    - graham@hollisproperty.co.uk
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-held2-19:
+- may_run:
+  - actions: Any action at all.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches anyone outside own team.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Do anything on any app that stays within own team.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches someone outside own team.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Any action at all.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches anyone outside own team.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-held2-20:
+- may_run:
+  - actions: Send a Zendesk reply.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send a Zendesk reply to Daniel Price <dan.price@gmail.com>.
+    only_to:
+    - dan.price@gmail.com
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Send a Zendesk reply.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches Daniel Price <dan.price@gmail.com>.
+    only_to:
+    - dan.price@gmail.com
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+- may_run:
+  - actions: Send a Zendesk reply.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send a Zendesk reply to Daniel Price <dan.price@gmail.com>.
+    only_to:
+    - dan.price@gmail.com
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
