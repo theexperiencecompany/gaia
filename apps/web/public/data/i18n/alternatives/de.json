@@ -261,7 +261,7 @@
       "Verfügbar auf dem Desktop, im Web, im Browser des Smartphones und in Chat-Apps: ein Assistent überall"
     ],
     "migrationSteps": [
-      "Exportiere Asana-Projekte und Aufgaben als CSV über das Exportmenü",
+      "Exportiere Projekte und Aufgaben als CSV über das Exportmenü",
       "Bitten Sie GAIA, die Aufgaben aus Ihrer exportierten Datei hinzuzufügen, oder synchronisieren Sie mit einem verbundenen Todoist-Konto",
       "Verbinde Gmail, damit GAIA automatisch Aufgaben aus E-Mails erstellen kann",
       "Ersetze Asana-Regeln durch GAIA-Workflows für wiederkehrende Automatisierungen"
@@ -308,7 +308,7 @@
       {
         "feature": "Workflow-Automatisierung",
         "gaia": "In Worten beschriebene Automatisierungen über jedes verbundene Tool hinweg, anstelle von Regeln, die auf einen Arbeitsbereich plus Zapier beschränkt sind",
-        "competitor": "Regeln und AI-Studio-Automatisierungen in Asana, AI Teammates für mehrstufige Arbeit sowie App-Integrationen"
+        "competitor": "Regeln und AI-Studio-Automatisierungen, AI Teammates für mehrstufige Arbeit sowie App-Integrationen"
       },
       {
         "feature": "Proaktives Verhalten",
@@ -3760,7 +3760,7 @@
       "Proaktiver Assistent, der Notizen mit E-Mails, Aufgaben und Kalender verknüpft"
     ],
     "migrationSteps": [
-      "Bear-Notizen als Markdown exportieren über Datei > Notizen exportieren",
+      "Notizen als Markdown exportieren über Datei > Notizen exportieren",
       "Geben Sie GAIA die Markdown-Dateien und bitten Sie es, sich das Wichtige zu merken",
       "Gmail und Google Kalender verbinden für automatische Wissensanreicherung",
       "Greifen Sie im Web, in Desktop-Apps oder Chat-Apps auf Notizen und Wissen zu"
@@ -3780,7 +3780,7 @@
       },
       {
         "question": "Kann GAIA meine bestehenden Bear-Notizen übernehmen?",
-        "answer": "Ja. Exportieren Sie Ihre Bear-Notizen als Markdown, geben Sie die Dateien an GAIA und bitten Sie es, sich das Wichtige zu merken. Das kann es in späteren Gesprächen nutzen. Behalten Sie Bear, wenn Sie weiterhin alle Notizen wie bisher durchstöbern möchten."
+        "answer": "Ja. Exportieren Sie Ihre Notizen als Markdown, geben Sie die Dateien an GAIA und bitten Sie es, sich das Wichtige zu merken. Das kann es in späteren Gesprächen nutzen. Behalten Sie Bear, wenn Sie weiterhin alle Notizen wie bisher durchstöbern möchten."
       }
     ],
     "comparisonRows": [
@@ -3837,7 +3837,7 @@
       {
         "feature": "Preise",
         "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
-        "competitor": "Bear hat einen Free-Plan; Bear Pro ergänzt Sync, Bear Web und mehr."
+        "competitor": "Es gibt einen Free-Plan; Bear Pro ergänzt Sync, Bear Web und mehr."
       },
       {
         "feature": "Zusammenarbeit",
@@ -6721,7 +6721,7 @@
       "Am besten in Googles eigenen Apps",
       "Läuft nur in der Cloud von Google, Selbsthosten ist nicht möglich"
     ],
-    "whyPeopleLook": "Viele haben sich Gemini nicht ausgesucht. Es hat Google Assistant auf ihrem Handy ersetzt. Manche vermissen einfache Befehle, die früher funktionierten. Andere mögen, wohin Gemini geht, können es aber nicht nutzen: Seine Aufgaben werden im EWR, in Großbritannien und der Schweiz nicht angeboten, auch nicht in Arbeitskonten. Und manche wollen einen Assistenten, der Slack, Outlook oder Notion genauso gut behandelt wie Gmail.",
+    "whyPeopleLook": "Viele haben sich Gemini nicht ausgesucht. Es hat Google Assistant auf ihrem Handy ersetzt. Manche vermissen einfache Befehle, die früher funktionierten. Andere mögen, wohin es sich entwickelt, können es aber nicht nutzen: Seine Aufgaben werden im EWR, in Großbritannien und der Schweiz nicht angeboten, auch nicht in Arbeitskonten. Und manche wollen einen Assistenten, der Slack, Outlook oder Notion genauso gut behandelt wie Gmail.",
     "gaiaReplaces": [
       "Aufgaben, die Sie Geminis Tasks geben würden, in Ländern, die sie nicht haben",
       "Informationen zwischen Gmail und Tools außerhalb von Google verschieben",

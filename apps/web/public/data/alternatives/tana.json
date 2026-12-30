@@ -41,15 +41,15 @@
     "No Supertags or schemas to learn before it is useful"
   ],
   "migrationSteps": [
-    "Export key Tana nodes and databases as Markdown or JSON",
+    "Export key nodes and databases as Markdown or JSON",
     "Ask GAIA to remember the key points from your exported files",
     "Connect Gmail and Google Calendar for automatic knowledge enrichment going forward",
-    "Use GAIA's conversational queries to retrieve knowledge instead of Tana's graph navigation"
+    "Use GAIA's conversational queries to retrieve knowledge instead of graph navigation"
   ],
   "faqs": [
     {
       "question": "Does GAIA have Tana's Supertag system?",
-      "answer": "GAIA does not have Supertags, which live on in Tana Outliner, the new name for Tana's note app since March 2026. Its graph-based memory automatically infers entity types and relationships from your digital activity, achieving similar structured knowledge without requiring manual schema design."
+      "answer": "GAIA does not have Supertags, which live on in Tana Outliner, the new name for the company's note app since March 2026. Its graph-based memory automatically infers entity types and relationships from your digital activity, achieving similar structured knowledge without requiring manual schema design."
     },
     {
       "question": "Is GAIA easier to learn than Tana?",

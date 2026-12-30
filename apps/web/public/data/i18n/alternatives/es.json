@@ -239,13 +239,13 @@
       "tareas desde el correo electrónico con IA"
     ],
     "painPoints": [
-      "Muchas funciones requieren planes de pago; el plan gratuito Personal de Asana es para una o dos personas",
+      "Muchas funciones requieren planes de pago; el plan gratuito Personal es para una o dos personas",
       "Asana Dash y AI Teammates son un complemento de pago y se centran más en el trabajo en equipo que en tu propia bandeja",
       "Convertir un correo en tarea suele implicar reenviarlo o usar el complemento de Gmail",
       "Exceso de notificaciones: difícil distinguir lo urgente de lo rutinario",
       "La complejidad de la interfaz aumenta con el volumen del proyecto, lo que lleva a tareas abandonadas"
     ],
-    "whyPeopleLook": "Asana ha sido durante mucho tiempo una herramienta de referencia para el seguimiento de tareas en equipo, pero está construida en torno a proyectos de equipo. Ahora tiene AI Teammates y Asana Dash, que muestra prioridades y próximos pasos, como complemento de pago. Puede ser más de lo que una persona necesita para gestionar su propio día. La gente busca alternativas a Asana cuando quiere una herramienta que haga más del trabajo intelectual: un asistente que lea tus correos, cree tareas automáticamente, reprograme reuniones y anticipe lo que necesita atención antes de que lo solicites.",
+    "whyPeopleLook": "Asana ha sido durante mucho tiempo una herramienta de referencia para el seguimiento de tareas en equipo, pero está construida en torno a proyectos de equipo. Ahora tiene AI Teammates y Asana Dash, que muestra prioridades y próximos pasos, como complemento de pago. Puede ser más de lo que una persona necesita para gestionar su propio día. La gente busca alternativas cuando quiere una herramienta que haga más del trabajo intelectual: un asistente que lea tus correos, cree tareas automáticamente, reprograme reuniones y anticipe lo que necesita atención antes de que lo solicites.",
     "gaiaReplaces": [
       "Creación automática de tareas a partir de correos electrónicos e invitaciones de calendario",
       "Priorización diaria del trabajo según plazos y contexto",
@@ -1935,7 +1935,7 @@
   },
   "sanebox": {
     "name": "SaneBox",
-    "tagline": "La mejor alternativa a SaneBox depende de lo que necesites: filtros gratuitos integrados, un limpiador de bandeja masivo, otro cliente de correo o GAIA para actuar sobre el correo que importa",
+    "tagline": "La mejor alternativa a SaneBox depende de lo que necesites: filtros gratuitos integrados, un limpiador de bandeja masivo, otro cliente de correo o GAIA para actuar sobre lo que importa",
     "metaTitle": "Alternativa a SaneBox en {{CURRENT_YEAR}}: IA que actúa, no solo filtra",
     "metaDescription": "SaneBox solo filtra tu bandeja. GAIA ordena el correo, redacta respuestas y crea tareas y eventos por ti. Compara precios y mira cómo cambiarte.",
     "keywords": [
@@ -1954,13 +1954,13 @@
       "gestión de correo electrónico con IA"
     ],
     "painPoints": [
-      "Se centra en el correo: ordena, recuerda y redacta, pero no trabaja en tus otras apps",
-      "Es caro para ser básicamente un filtro inteligente de correo",
+      "Se centra en la bandeja: ordena, recuerda y redacta, pero no trabaja en tus otras apps",
+      "Es caro para ser básicamente un filtro inteligente",
       "No figura integración con calendario ni flujos entre apps; las tareas salen de reenviar un correo",
       "Funciona sobre tu cliente de correo en lugar de reemplazarlo",
-      "El filtrado aprende de cómo gestionas el correo, así que hay que mover los mensajes mal clasificados para entrenarlo"
+      "El filtrado aprende de tus acciones, así que hay que mover los mensajes mal clasificados para entrenarlo"
     ],
-    "whyPeopleLook": "SaneBox es un servicio de filtrado de pago que funciona sobre tu buzón actual (Gmail, Outlook, iCloud o cualquier cuenta IMAP). Analiza los encabezados de los mensajes, no su contenido, mueve el correo de baja prioridad a carpetas como SaneLater y SaneNews y te envía un resumen de lo que movió. Un AI Bundle opcional añade borradores y resúmenes. Quienes buscan alternativas a SaneBox suelen tener uno de tres motivos: quieren algo más barato o gratis, ya no quieren pagar una suscripción aparte solo para filtrar, o quieren un asistente que haga algo con el correo importante en vez de limitarse a ordenarlo. Elige la alternativa según cuál sea tu caso.\n\nSi solo quieres ordenar el correo, y más barato: empieza por lo que tu buzón ya incluye sin coste. Las categorías de Gmail (Principal, Promociones, Social, Notificaciones) junto con los filtros, y la Bandeja Prioritarios de Outlook, cubren buena parte de lo que hace SaneBox. Si además te das de baja de los remitentes que nunca lees, desaparece la mayor parte del ruido.\n\nSi quieres una limpieza puntual: limpiadores de bandeja como Clean Email y Mailstrom agrupan tu correo por remitente para que puedas archivar, borrar o darte de baja en bloque, y crear reglas para el correo futuro de esos remitentes.\n\nSi estás dispuesto a cambiar de app de correo: Superhuman, Shortwave, Spark y HEY ordenan el correo dentro de su propio cliente, con bandejas divididas, una bandeja inteligente o el Screener de HEY para remitentes nuevos. La clasificación viene con la app en la que lees el correo. HEY es su propio servicio de correo, así que también implica una dirección nueva.\n\nSi quieres que el correo importante se resuelva, no solo que se encuentre: ahí encaja GAIA. GAIA se conecta a Gmail u Outlook, lee el contenido de cada mensaje y actúa: redacta respuestas, convierte peticiones en tareas, añade reuniones a tu calendario y te envía un resumen de lo que necesita una decisión. Un flujo de trabajo que se ejecuta con cada correo nuevo de Gmail puede etiquetar, resumir o derivar mensajes en cuanto llegan. GAIA no replica el entrenamiento por carpetas de SaneBox ni su compatibilidad con IMAP. Si tu correo está en iCloud, Yahoo u otro proveedor solo IMAP, SaneBox funciona ahí y GAIA no puede conectarse.",
+    "whyPeopleLook": "SaneBox es un servicio de filtrado de pago que funciona sobre tu buzón actual (Gmail, Outlook, iCloud o cualquier cuenta IMAP). Analiza los encabezados de los mensajes, no su contenido, mueve los de baja prioridad a carpetas como SaneLater y SaneNews y te envía un resumen de lo que movió. Un AI Bundle opcional añade borradores y resúmenes. Quienes buscan alternativas a SaneBox suelen tener uno de tres motivos: quieren algo más barato o gratis, ya no quieren pagar una suscripción aparte solo para filtrar, o quieren un asistente que haga algo con los mensajes importantes en vez de limitarse a ordenarlos. Elige la alternativa según cuál sea tu caso.\n\nSi solo quieres ordenar la bandeja, y más barato: empieza por lo que tu buzón ya incluye sin coste. Las categorías de Gmail (Principal, Promociones, Social, Notificaciones) junto con los filtros, y la Bandeja Prioritarios de Outlook, cubren buena parte de lo que hace SaneBox. Si además te das de baja de los remitentes que nunca lees, desaparece la mayor parte del ruido.\n\nSi quieres una limpieza puntual: limpiadores de bandeja como Clean Email y Mailstrom agrupan los mensajes por remitente para que puedas archivar, borrar o darte de baja en bloque, y crear reglas para lo que esos remitentes envíen en el futuro.\n\nSi estás dispuesto a cambiar de app de correo: Superhuman, Shortwave, Spark y HEY ordenan los mensajes dentro de su propio cliente, con bandejas divididas, una bandeja inteligente o el Screener de HEY para remitentes nuevos. La clasificación viene con la app en la que los lees. HEY es su propio servicio de correo, así que también implica una dirección nueva.\n\nSi quieres que lo importante se resuelva, no solo que se encuentre: ahí encaja GAIA. GAIA se conecta a Gmail u Outlook, lee el contenido de cada mensaje y actúa: redacta respuestas, convierte peticiones en tareas, añade reuniones a tu calendario y te envía un resumen de lo que necesita una decisión. Un flujo de trabajo que se ejecuta con cada correo nuevo de Gmail puede etiquetar, resumir o derivar mensajes en cuanto llegan. GAIA no replica el entrenamiento por carpetas de SaneBox ni su compatibilidad con IMAP. Si tu cuenta está en iCloud, Yahoo u otro proveedor solo IMAP, SaneBox funciona ahí y GAIA no puede conectarse.",
     "gaiaReplaces": [
       "Gestión inteligente de la bandeja de entrada más allá de ordenar carpetas",
       "Resúmenes de correo para hilos largos y boletines",
@@ -1970,22 +1970,22 @@
     ],
     "gaiaAdvantages": [
       "Toma acción sobre el correo, no solo lo organiza",
-      "Integración total con calendario y tareas, más allá del filtrado de correos",
+      "Integración total con calendario y tareas, más allá del filtrado",
       "Proactivo: destaca correos urgentes antes de que los busques",
       "Código disponible, y puede autohospedarse con el modelo de IA que elijas",
-      "Funciones de IA útiles para el correo, no solo filtros"
+      "Funciones de IA útiles para lo que recibes, no solo filtros"
     ],
     "migrationSteps": [
       "Conecta Gmail u Outlook a GAIA desde la página de integraciones. Puedes mantener SaneBox activo mientras comparas ambos durante una semana.",
       "Dile a GAIA quién y qué importa (personas clave, clientes, palabras clave) y qué puede ignorar. Guarda estas preferencias en su memoria.",
-      "Crea un flujo de trabajo que se ejecute con cada correo nuevo de Gmail, por ejemplo: \"Si un correo necesita respuesta mía, añade una tarea y redacta un borrador. Si es un boletín, etiquétalo como Leer más tarde.\"",
-      "Programa un flujo de trabajo con un resumen diario del correo para sustituir el resumen de SaneBox.",
+      "Crea un flujo de trabajo que se ejecute con cada correo nuevo de Gmail, por ejemplo: \"Si necesita una respuesta mía, añade una tarea y redacta un borrador. Si es un boletín, etiquétalo como Leer más tarde.\"",
+      "Programa un flujo de trabajo con un resumen diario del correo para sustituir el de SaneBox.",
       "Cuando canceles SaneBox, sus carpetas (SaneLater, SaneNews y las demás) quedan en tu buzón como carpetas o etiquetas normales. Devuelve a la bandeja de entrada lo que necesites y borra las carpetas vacías."
     ],
     "faqs": [
       {
         "question": "¿GAIA filtra y organiza el correo electrónico como SaneBox?",
-        "answer": "GAIA prioriza los correos electrónicos de manera proactiva y puede categorizar y jerarquizar los mensajes. En lugar de mover automáticamente los correos a carpetas, GAIA destaca lo que realmente requiere tu atención y puede realizar acciones: redactar respuestas, crear tareas y agendar reuniones."
+        "answer": "GAIA prioriza los correos electrónicos de manera proactiva y puede categorizar y jerarquizar los mensajes. En lugar de moverlos automáticamente a carpetas, GAIA destaca lo que realmente requiere tu atención y puede realizar acciones: redactar respuestas, crear tareas y agendar reuniones."
       },
       {
         "question": "¿GAIA es más caro que SaneBox?",
@@ -2001,7 +2001,7 @@
       },
       {
         "question": "¿Cuál es la mejor alternativa gratuita a SaneBox?",
-        "answer": "Para ordenar el correo sin pagar, usa lo que ya trae tu buzón: las categorías y filtros de Gmail o la Bandeja Prioritarios de Outlook. Si además quieres ayuda con el correo importante (redactar respuestas, crear tareas, agendar reuniones), GAIA es un plan de pago que se conecta a Gmail u Outlook, y puedes autoalojarlo gratis para uso no comercial."
+        "answer": "Para ordenar la bandeja sin pagar, usa lo que ya trae tu buzón: las categorías y filtros de Gmail o la Bandeja Prioritarios de Outlook. Si además quieres ayuda con los mensajes importantes (redactar respuestas, crear tareas, agendar reuniones), GAIA es un plan de pago que se conecta a Gmail u Outlook, y puedes autoalojarlo gratis para uso no comercial."
       },
       {
         "question": "¿Cuáles son los principales competidores de SaneBox?",
@@ -2009,7 +2009,7 @@
       },
       {
         "question": "¿Puedo usar GAIA y SaneBox a la vez?",
-        "answer": "Sí. SaneBox sigue sacando de la bandeja de entrada el correo de baja prioridad y GAIA trabaja con lo que queda: redacta respuestas, convierte peticiones en tareas y agenda reuniones. GAIA lee todo tu buzón, incluidas las carpetas de SaneBox, así que también puedes preguntarle qué llegó a SaneLater esta semana."
+        "answer": "Sí. SaneBox sigue sacando de la bandeja de entrada lo de baja prioridad y GAIA trabaja con lo que queda: redacta respuestas, convierte peticiones en tareas y agenda reuniones. GAIA lee todo tu buzón, incluidas las carpetas de SaneBox, así que también puedes preguntarle qué llegó a SaneLater esta semana."
       }
     ],
     "comparisonRows": [
@@ -2021,7 +2021,7 @@
       {
         "feature": "Filtrado de correo",
         "gaia": "Clasificación por urgencia y etiquetas automáticas que se adaptan según la memoria en grafo de tu comportamiento y relaciones",
-        "competitor": "Ordena el correo en SaneLater, SaneNews, SaneNoReplies y carpetas personalizadas; aprende la importancia de los remitentes por tu interacción; funciona con Gmail, Outlook, Apple Mail y cualquier cliente IMAP"
+        "competitor": "Ordena los mensajes en SaneLater, SaneNews, SaneNoReplies y carpetas personalizadas; aprende la importancia de los remitentes por tu interacción; funciona con Gmail, Outlook, Apple Mail y cualquier cliente IMAP"
       },
       {
         "feature": "Redacción de correos",
@@ -2295,7 +2295,7 @@
       {
         "feature": "Gestión de tareas",
         "gaia": "Fechas límite y prioridades fijadas automáticamente según el contexto de calendario y correo, sin revisar listas para estar al día",
-        "competitor": "Gestión de tareas sólida con subtareas, etiquetas, prioridades, fechas límite y hasta 299 listas en Premium"
+        "competitor": "Gestión sólida con subtareas, etiquetas, prioridades, fechas límite y hasta 299 listas en Premium"
       },
       {
         "feature": "Capacidades de IA",
@@ -2366,7 +2366,7 @@
       "El correo y el calendario se quedan en Mail to Things y en mostrar eventos",
       "Bonito, pero solo actúa cuando tú o tu app de IA se lo piden"
     ],
-    "whyPeopleLook": "Things 3 es una lección magistral de diseño de gestores de tareas: limpio, rápido y con criterio en el mejor sentido. Pero es solo para Apple, y ahora se abre a apps de IA por MCP sin actuar por sí solo. En su sitio no figuran el filtrado de la bandeja ni flujos programados integrados. Los usuarios que pasan a Android, se mudan a Windows o simplemente quieren que su gestor de tareas haga más que guardar listas al estilo GTD buscan alternativas que combinen la sencillez de Things con la inteligencia de la IA moderna.",
+    "whyPeopleLook": "Things 3 es una lección magistral de diseño de gestores de tareas: limpio, rápido y con criterio en el mejor sentido. Pero es solo para Apple, y ahora se abre a apps de IA por MCP sin actuar por sí solo. En su sitio no figuran el filtrado de la bandeja ni flujos programados integrados. Los usuarios que pasan a Android, se mudan a Windows o simplemente quieren que su gestor haga más que guardar listas al estilo GTD buscan alternativas que combinen la sencillez de Things con la inteligencia de la IA moderna.",
     "gaiaReplaces": [
       "Gestión de tareas multiplataforma en cualquier dispositivo o sistema operativo",
       "Creación de tareas en lenguaje natural mediante conversación",
@@ -2397,7 +2397,7 @@
       },
       {
         "question": "¿GAIA es compatible con la metodología GTD como Things 3?",
-        "answer": "GAIA permite organizar tareas por proyecto y prioridad, lo que puede apoyar los flujos de trabajo GTD. No impone una estructura GTD específica, sino que utiliza IA para mostrar las tareas adecuadas en el momento adecuado."
+        "answer": "GAIA permite organizar tareas por proyecto y prioridad, lo que puede apoyar los flujos de trabajo GTD. No impone una estructura GTD específica, sino que utiliza IA para mostrar las adecuadas en el momento adecuado."
       },
       {
         "question": "¿Cómo se compara el precio de GAIA con el pago único de Things 3?",
@@ -3396,13 +3396,13 @@
       "toma de notas autohospedada"
     ],
     "painPoints": [
-      "Pensado para las notas: sin funciones de correo, y las tareas son casillas dentro de las notas",
+      "Pensado para las notas: sin funciones de correo, y las tareas son casillas dentro de ellas",
       "Las funciones de IA están enfocadas en la asistencia de escritura, no en inteligencia proactiva",
       "La IA requiere la clave de tu propio proveedor, que se factura aparte, y la app para iPhone es de pago",
       "No figura ninguna app para Android en su sitio a diciembre de 2026",
       "Pocas integraciones anunciadas más allá de calendario, contactos, sincronización y una extensión de navegador"
     ],
-    "whyPeopleLook": "Reflect es una app de notas bellamente diseñada con enlaces en red, reconstruida como Reflect Open, de código abierto, en julio de 2026. Pero como todas las apps de notas, te pide que escribas en ella. Muestra eventos del calendario, pero no anuncia conexión con tu correo ni ayuda que actúe por sí sola. Quienes quieren que su herramienta de conocimiento aprenda de su actividad digital y saque cosas a la luz sin pedirlo la encuentran demasiado pasiva.",
+    "whyPeopleLook": "Reflect es una app de notas bellamente diseñada con enlaces en red, reconstruida como Reflect Open, de código abierto, en julio de 2026. Pero como todas las de su tipo, te pide que escribas en ella. Muestra eventos del calendario, pero no anuncia conexión con tu correo ni ayuda que actúe por sí sola. Quienes quieren que su herramienta de conocimiento aprenda de su actividad digital y saque cosas a la luz sin pedirlo la encuentran demasiado pasiva.",
     "gaiaReplaces": [
       "Captura automática de conocimiento a partir de correos y actividad en el calendario",
       "Información relevante mostrada de forma proactiva según el contexto de trabajo actual",
@@ -3410,7 +3410,7 @@
       "Recuperación semántica del conocimiento entre todas tus herramientas conectadas"
     ],
     "gaiaAdvantages": [
-      "El conocimiento se captura de manera pasiva — no es necesario escribir notas activamente",
+      "El conocimiento se captura de manera pasiva — no es necesario escribir nada activamente",
       "Correo y calendario se integran automáticamente para construir contexto",
       "Proactivo: te muestra información relevante del pasado según lo que hagas en el momento",
       "De código disponible y autohospedable, incluido el asistente que actúa sobre tu correo",
@@ -3479,7 +3479,7 @@
       {
         "feature": "Código disponible",
         "gaia": "Código disponible y autoalojable: todo el asistente se ejecuta en tu propio servidor, con el modelo de IA que elijas",
-        "competitor": "Reflect Open es de código abierto con licencia MIT y guarda las notas como archivos locales; el antiguo Reflect Classic se sigue manteniendo"
+        "competitor": "Reflect Open es de código abierto con licencia MIT y lo guarda todo como archivos locales; el antiguo Reflect Classic se sigue manteniendo"
       },
       {
         "feature": "Precios",
@@ -3628,7 +3628,7 @@
       "Los enlaces con correo y calendario alimentan tus notas; no anuncia triaje automático de la bandeja",
       "El plan Free está limitado a 50 notas, 1 libreta y 1 dispositivo"
     ],
-    "whyPeopleLook": "Evernote fue la app de notas más conocida durante más de una década, pero los cambios de propiedad y de planes han llevado a muchos usuarios a mirar alternativas. Su plan Free permite 50 notas, 1 libreta y 1 dispositivo, y para más se necesita Starter o Advanced. Evernote ahora tiene un AI Assistant, enlaces con el calendario y notas de reuniones, pero sigue centrado en tus notas. Algunos quieren un asistente que recoja el trabajo de su correo y calendario y actúe sobre él, en lugar de otro sitio donde archivar cosas.",
+    "whyPeopleLook": "Evernote fue la app de notas más conocida durante más de una década, pero los cambios de propiedad y de planes han llevado a muchos usuarios a mirar alternativas. Su plan Free permite 50 notas, 1 libreta y 1 dispositivo, y para más se necesita Starter o Advanced. Evernote ahora tiene un AI Assistant, enlaces con el calendario y notas de reuniones, pero sigue centrado en lo que guardas en él. Algunos quieren un asistente que recoja el trabajo de su correo y calendario y actúe sobre él, en lugar de otro sitio donde archivar cosas.",
     "gaiaReplaces": [
       "Captura de información automáticamente desde hilos de correo y eventos de calendario",
       "Búsqueda semántica en tus notas y correos",
@@ -3638,13 +3638,13 @@
     ],
     "gaiaAdvantages": [
       "El conocimiento se construye automáticamente desde tu correo y calendario — sin necesidad de recortes manuales",
-      "Las notas relevantes aparecen cuando las necesitas gracias a la recomendación proactiva",
+      "Lo relevante aparece cuando lo necesitas gracias a la recomendación proactiva",
       "Código disponible y autoalojable; Evernote es SaaS de código cerrado",
       "Un precio fijo y sencillo, sin cambios agresivos de planes",
       "Un asistente de productividad completo, no solo un almacenamiento de notas"
     ],
     "migrationSteps": [
-      "Exporta tus notas de Evernote usando Archivo > Exportar como ENEX o HTML",
+      "Exporta tus datos de Evernote usando Archivo > Exportar como ENEX o HTML",
       "Entrega los archivos exportados a GAIA y pídele que recuerde lo importante",
       "Conecta Gmail y Google Calendar para enriquecer automáticamente la base de conocimientos de GAIA",
       "Utiliza la búsqueda semántica de GAIA para recuperar información en vez de los cuadernos de Evernote"
@@ -3664,7 +3664,7 @@
       },
       {
         "question": "¿Puedo importar mis notas actuales de Evernote a GAIA?",
-        "answer": "Exporta tus notas de Evernote como ENEX, entrega los archivos a GAIA y pídele que recuerde lo importante. Podrá usarlo en conversaciones posteriores. Conserva tu archivo de Evernote si quieres consultar todas las notas como antes."
+        "answer": "Exporta tus notas como ENEX, entrega los archivos a GAIA y pídele que recuerde lo importante. Podrá usarlo en conversaciones posteriores. Conserva tu archivo de Evernote si quieres consultarlo todo como antes."
       }
     ],
     "comparisonRows": [
@@ -3686,7 +3686,7 @@
       {
         "feature": "Gestión de correo electrónico",
         "gaia": "Gestión completa de la bandeja: clasificación, redacción de respuestas y correo a tarea, en lugar de reenviar correos a notas",
-        "competitor": "Se conecta a Gmail y Outlook e incorpora a las notas el contenido que envías por correo; su sitio no anuncia triaje de la bandeja ni redacción de respuestas"
+        "competitor": "Se conecta a Gmail y Outlook e incorpora el contenido que envías por correo; su sitio no anuncia triaje de la bandeja ni redacción de respuestas"
       },
       {
         "feature": "Integración de calendario",
@@ -3706,7 +3706,7 @@
       {
         "feature": "Búsqueda y recuperación",
         "gaia": "Búsqueda semántica en notas, correspondencia y tareas, que responde a partir de toda tu huella digital",
-        "competitor": "Punto fuerte: búsqueda de texto completo en contenido escrito, manuscrito y escaneado; la búsqueda fiable y rápida en grandes archivos de notas es una virtud de Evernote desde hace años"
+        "competitor": "Punto fuerte: búsqueda de texto completo en contenido escrito, manuscrito y escaneado; la búsqueda fiable y rápida en grandes archivos es una virtud de Evernote desde hace años"
       },
       {
         "feature": "Código disponible y autoalojamiento",
@@ -3760,7 +3760,7 @@
       "Asistente proactivo que conecta notas con correos, tareas y calendario"
     ],
     "migrationSteps": [
-      "Exporta tus notas de Bear a Markdown mediante Archivo > Exportar Notas",
+      "Exporta tus notas a Markdown mediante Archivo > Exportar Notas",
       "Entrega los archivos Markdown a GAIA y pídele que recuerde lo importante",
       "Conecta Gmail y Google Calendar para un enriquecimiento automático del conocimiento",
       "Accede a tus notas y conocimientos desde la web, las apps de escritorio o las apps de chat"
@@ -3780,7 +3780,7 @@
       },
       {
         "question": "¿GAIA puede importar mis notas existentes de Bear?",
-        "answer": "Sí. Exporta tus notas de Bear como Markdown, entrega los archivos a GAIA y pídele que recuerde lo importante. Podrá usarlo en conversaciones posteriores. Conserva Bear si quieres consultar todas las notas como antes."
+        "answer": "Sí. Exporta tus notas como Markdown, entrega los archivos a GAIA y pídele que recuerde lo importante. Podrá usarlo en conversaciones posteriores. Conserva la app si quieres consultar todas las notas como antes."
       }
     ],
     "comparisonRows": [
@@ -4365,9 +4365,9 @@
       "Las automatizaciones de IA con disparadores aún figuran como próximamente",
       "Las apps móviles son complementos que requieren configurar antes la app de escritorio o web"
     ],
-    "whyPeopleLook": "Akiflow atrae a quienes quieren las tareas de Asana, Jira, Todoist y Gmail en una sola bandeja para luego bloquear su día, con atajos y un asistente de IA integrado llamado Aki. Sigue centrado en tareas y calendario: no anuncia triaje de la bandeja ni respuestas redactadas, y Akiflow no tiene plan gratuito, solo una prueba. Quienes quieren que también se gestione el correo buscan en otra parte.",
+    "whyPeopleLook": "Akiflow atrae a quienes quieren reunir Asana, Jira, Todoist y Gmail en una sola bandeja para luego bloquear su día, con atajos y un asistente de IA integrado llamado Aki. Sigue centrado en tareas y calendario: no anuncia triaje de la bandeja ni respuestas redactadas, y Akiflow no tiene plan gratuito, solo una prueba. Quienes quieren que también se gestione el correo buscan en otra parte.",
     "gaiaReplaces": [
-      "Bandeja de tareas unificada que agrupa tareas de varias herramientas",
+      "Bandeja unificada que agrupa tareas de varias herramientas",
       "Creación de tareas desde email sin entrada manual ni revisión de bandeja",
       "Priorización de tareas según el calendario que sugiere la programación automáticamente",
       "Planificación diaria mediante resúmenes de IA en lugar de bloqueos de tiempo manuales",
@@ -4389,7 +4389,7 @@
     "faqs": [
       {
         "question": "¿GAIA tiene una barra de comandos como Akiflow?",
-        "answer": "GAIA utiliza una interfaz conversacional en vez de una barra de comandos controlada por teclado. Puedes crear y gestionar tareas en lenguaje natural, lo cual es más rápido que cambiar a una paleta de comandos dedicada."
+        "answer": "GAIA utiliza una interfaz conversacional en vez de una barra de comandos controlada por teclado. Puedes crearlas y gestionarlas en lenguaje natural, lo cual es más rápido que cambiar a una paleta de comandos dedicada."
       },
       {
         "question": "¿Puede GAIA bloquear tiempo para tareas en mi calendario como Akiflow?",
@@ -4401,7 +4401,7 @@
       },
       {
         "question": "¿GAIA reúne tareas de herramientas como Asana y Jira como hace Akiflow?",
-        "answer": "GAIA puede conectarse a fuentes de tareas como Asana y Jira, leer sus tareas y darte una sola vista. La bandeja de Akiflow está hecha para eso y lo hace mejor. La ventaja de GAIA es que lee y ordena tu correo y ejecuta flujos entre herramientas."
+        "answer": "GAIA puede conectarse a fuentes de tareas como Asana y Jira, leer su contenido y darte una sola vista. La bandeja de Akiflow está hecha para eso y lo hace mejor. La ventaja de GAIA es que lee y ordena tu correo y ejecuta flujos entre herramientas."
       }
     ],
     "comparisonRows": [
@@ -4413,7 +4413,7 @@
       {
         "feature": "Creación de tareas",
         "gaia": "Crea él mismo tareas a partir de Gmail y de lo acordado en las reuniones, así que no hay nada que reunir a mano",
-        "competitor": "Convierte correos en tareas con un clic o reenviándolos a Aki, importa de herramientas como Asana, Jira y Linear, y Aki añade tareas por chat o voz"
+        "competitor": "Convierte correos en tareas con un clic o reenviándolos a Aki, importa de herramientas como Asana, Jira y Linear, y Aki también las añade por chat o voz"
       },
       {
         "feature": "Gestión de correo electrónico",
@@ -4422,7 +4422,7 @@
       },
       {
         "feature": "Integración de calendario",
-        "gaia": "Programa tareas pendientes y reuniones según tu disponibilidad real en Google Calendar",
+        "gaia": "Programa lo pendiente y las reuniones según tu disponibilidad real en Google Calendar",
         "competitor": "Punto fuerte: arrastra tareas a huecos horarios o deja que bloquee el tiempo por ti; sincroniza calendarios de Google, Outlook e iCloud"
       },
       {

@@ -44,7 +44,7 @@ export default function Thanks({ toolsMetadata }: Readonly<ThanksProps>) {
         </div>
 
         <div className="space-y-16">
-          {toolCategories.map((category) => {
+          {toolCategories.map((category, index) => {
             const categoryTools = toolsByCategory[category];
             if (!categoryTools || categoryTools.length === 0) return null;
 
@@ -63,6 +63,7 @@ export default function Thanks({ toolsMetadata }: Readonly<ThanksProps>) {
                       key={tool.name}
                       tool={tool}
                       metadata={toolsMetadata[tool.url]}
+                      eager={index === 0}
                     />
                   ))}
                 </div>

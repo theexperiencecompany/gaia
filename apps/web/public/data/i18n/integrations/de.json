@@ -8453,7 +8453,7 @@
       },
       {
         "title": "Retrospektive-Vorlagen automatisch mit Sprint-Daten füllen",
-        "description": "Am Ende jedes Linear-Zyklus füllt GAIA die Retrospektivvorlage des Teams in Notion mit Zyklusmetriken – abgeschlossene Issues, Übertrag, Zykluszeit und Blocker – sodass sich das Retro-Meeting auf die Diskussion statt auf"
+        "description": "Am Ende jedes Linear-Zyklus füllt GAIA die Retrospektivvorlage des Teams in Notion mit Zyklusmetriken – abgeschlossene Issues, Übertrag, Zykluszeit und Blocker – sodass sich das Retro-Meeting auf die Diskussion statt auf die Dateneingabe konzentriert."
       },
       {
         "title": "Embed live issue status in Notion docs",

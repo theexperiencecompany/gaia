@@ -14,9 +14,11 @@ import { faviconFlip as flipClassOf } from "../faviconFlip";
 interface ToolCardProps {
   tool: Tool;
   metadata?: URLResponse;
+  /** Set for the cards in the first viewport, whose favicon is not to wait for a scroll. */
+  eager?: boolean;
 }
 
-const ToolCard = memo(({ tool, metadata }: ToolCardProps) => {
+const ToolCard = memo(({ tool, metadata, eager }: ToolCardProps) => {
   const elementRef = useRef<HTMLAnchorElement>(null);
   const [imageError, setImageError] = useState(false);
   const [faviconFlip, setFaviconFlip] = useState("");
@@ -57,6 +59,7 @@ const ToolCard = memo(({ tool, metadata }: ToolCardProps) => {
                 key={favicon}
                 width={100}
                 height={100}
+                loading={eager ? "eager" : "lazy"}
                 alt={`${tool.name} favicon`}
                 className={`h-6 w-6 object-contain ${faviconFlip}`}
                 src={favicon}

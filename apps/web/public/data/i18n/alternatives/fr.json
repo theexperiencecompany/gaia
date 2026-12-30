@@ -3664,14 +3664,14 @@
       },
       {
         "question": "Puis-je importer mes notes Evernote existantes dans GAIA ?",
-        "answer": "Exportez vos notes Evernote au format ENEX, puis donnez les fichiers à GAIA et demandez-lui de retenir ce qui compte. Il pourra s’en servir dans les conversations suivantes. Gardez votre archive Evernote si vous voulez parcourir chaque note comme avant."
+        "answer": "Exportez-les au format ENEX, puis donnez les fichiers à GAIA et demandez-lui de retenir ce qui compte. Il pourra s’en servir dans les conversations suivantes. Gardez votre archive Evernote si vous voulez parcourir chaque note comme avant."
       }
     ],
     "comparisonRows": [
       {
         "feature": "Approche",
         "gaia": "Une plateforme de connaissances qui capte et agit : notes, e-mails, tâches et calendrier gérés par un seul assistant",
-        "competitor": "Plateforme de prise de notes numériques et d'organisation personnelle – capturez des notes, des extraits, des scans et des documents dans des carnets consultables organisés par l'utilisateur"
+        "competitor": "Plateforme de prise de notes numériques et d'organisation personnelle – capturez des extraits, des scans et des documents dans des carnets consultables organisés par l'utilisateur"
       },
       {
         "feature": "Capture d'informations",
@@ -3706,7 +3706,7 @@
       {
         "feature": "Recherche et récupération",
         "gaia": "Recherche sémantique dans les notes, mais aussi la correspondance et les tâches, avec des réponses tirées de toute votre empreinte numérique",
-        "competitor": "Fonctionnalité principale – recherche plein texte sur le contenu tapé, manuscrit et numérisé ; la recherche fiable et rapide dans une grande archive de notes est une force de longue date d'Evernote"
+        "competitor": "Fonctionnalité principale – recherche plein texte sur le contenu tapé, manuscrit et numérisé ; la recherche fiable et rapide dans une grande archive est une force de longue date d'Evernote"
       },
       {
         "feature": "Code source disponible et auto-hébergement",
@@ -4367,11 +4367,11 @@
     ],
     "whyPeopleLook": "Akiflow séduit les personnes qui veulent les tâches d'Asana, Jira, Todoist et Gmail dans une seule boîte de réception puis bloquer leur journée, avec des raccourcis et un assistant IA intégré nommé Aki. Il reste centré sur les tâches et l'agenda : le tri de la boîte de réception et les brouillons de réponses ne sont pas indiqués, et Akiflow n'a pas d'offre gratuite, seulement un essai. Les personnes qui veulent aussi que leurs e-mails soient gérés cherchent ailleurs.",
     "gaiaReplaces": [
-      "Boîte de réception de tâches unifiée agrégeant les tâches de plusieurs outils",
+      "Boîte de réception unifiée agrégeant les tâches de plusieurs outils",
       "Création de tâches à partir d’e-mails sans saisie manuelle ni revue de boîte de réception",
       "Priorisation des tâches consciente du calendrier qui suggère une planification automatique",
       "Planification du travail quotidien via des briefings IA au lieu d’une revue manuelle du blocage de temps",
-      "Automatisation inter-outils au-delà de l’agrégation de tâches"
+      "Automatisation inter-outils au-delà de la simple agrégation"
     ],
     "gaiaAdvantages": [
       "Les tâches sont créées automatiquement à partir des e-mails — aucune revue manuelle de la boîte de réception requise",
@@ -4401,7 +4401,7 @@
       },
       {
         "question": "GAIA agrège-t-il les tâches d’outils comme Asana et Jira comme Akiflow ?",
-        "answer": "GAIA peut se connecter à des sources de tâches comme Asana et Jira, y lire les tâches et vous donner une vue unique. La boîte de réception d'Akiflow est conçue pour cela et le fait mieux. L'avantage de GAIA est de lire et trier vos e-mails et d'exécuter des workflows entre outils."
+        "answer": "GAIA peut se connecter à des sources de tâches comme Asana et Jira et vous en donner une vue unique. La boîte de réception d'Akiflow est conçue pour cela et le fait mieux. L'avantage de GAIA est de lire et trier vos e-mails et d'exécuter des workflows entre outils."
       }
     ],
     "comparisonRows": [
@@ -4413,7 +4413,7 @@
       {
         "feature": "Création de tâches",
         "gaia": "Crée lui-même les tâches à partir de Gmail et des conclusions de réunion : il n'y a rien à rassembler à la main",
-        "competitor": "Transforme les e-mails en tâches en un clic ou par transfert à Aki, importe depuis des outils comme Asana, Jira et Linear, et Aki ajoute des tâches par chat ou à la voix"
+        "competitor": "Transforme les e-mails en tâches en un clic ou par transfert à Aki, importe depuis des outils comme Asana, Jira et Linear, et Aki en ajoute par chat ou à la voix"
       },
       {
         "feature": "Gestion des e-mails",
@@ -6721,7 +6721,7 @@
       "Surtout à l’aise dans les applications de Google",
       "Ne tourne que dans le cloud de Google, sans possibilité de l’héberger vous-même"
     ],
-    "whyPeopleLook": "Beaucoup n’ont pas choisi Gemini. Il a remplacé Google Assistant sur leur téléphone. Certains regrettent des commandes simples qui marchaient. D’autres aiment la direction que prend Gemini mais ne peuvent pas en profiter : ses tâches ne sont pas proposées dans l’EEE, au Royaume-Uni ou en Suisse, ni sur les comptes professionnels. Et certains veulent un assistant qui traite Slack, Outlook ou Notion aussi bien que Gmail.",
+    "whyPeopleLook": "Beaucoup n’ont pas choisi Gemini. Il a remplacé Google Assistant sur leur téléphone. Certains regrettent des commandes simples qui marchaient. D’autres aiment la direction qu’il prend mais ne peuvent pas en profiter : ses tâches ne sont pas proposées dans l’EEE, au Royaume-Uni ou en Suisse, ni sur les comptes professionnels. Et certains veulent un assistant qui traite Slack, Outlook ou Notion aussi bien que Gmail.",
     "gaiaReplaces": [
       "Les tâches que vous confieriez à Gemini, dans les pays qui ne les ont pas",
       "Déplacer des informations entre Gmail et des outils hors de Google",
@@ -6736,7 +6736,7 @@
       "Un code public, et vous pouvez le faire tourner sur votre propre serveur"
     ],
     "migrationSteps": [
-      "Gardez Gemini comme assistant du téléphone pour les appels, les alarmes et les réglages",
+      "Gardez Gemini sur le téléphone pour les appels, les alarmes et les réglages",
       "Connectez à GAIA Gmail ou Outlook, votre agenda et vos applications de travail",
       "Reliez WhatsApp ou Telegram pour avoir GAIA à portée d’un geste",
       "Écrivez à GAIA les tâches que vous vouliez confier à Gemini"
@@ -6918,7 +6918,7 @@
       },
       {
         "answer": "GAIA hébergé est un forfait payant fixe de ${{PRO_MONTHLY_PRICE}}/mois. GAIA auto-hébergé, gratuit pour un usage non commercial, n'a aucun compteur par exécution.",
-        "question": "Combien coûte GAIA ?"
+        "question": "Combien coûte GAIA ?"
       },
       {
         "answer": "Inventoriez les automatisations OpenClaw dont vous dépendez vraiment, connectez les mêmes outils à GAIA et décrivez chaque flux en mots simples. GAIA les reconstruit sans code.",
@@ -7009,7 +7009,7 @@
         "answer": "Oui. GAIA fonctionne dans iMessage, WhatsApp et Telegram, ainsi que dans Slack, Discord, sur le web et dans l’app de bureau. Vous gardez l’habitude et gagnez les outils."
       },
       {
-        "question": "Combien coûte GAIA ?",
+        "question": "Combien coûte GAIA ?",
         "answer": "Le service hébergé de GAIA est un abonnement payant, avec l’offre Pro à ${{PRO_MONTHLY_PRICE}}/mois. L’auto-hébergement est gratuit pour un usage personnel et non commercial sous licence PolyForm Noncommercial."
       },
       {
@@ -7196,7 +7196,7 @@
         "answer": "Non. GAIA n’est pas une app de prise de notes. Il retient ce que vous lui dites et peut écrire dans Notion ou Google Docs, mais il n’a ni éditeur de notes, ni tags, ni dossiers. Beaucoup gardent une app de notes pour les notes et utilisent GAIA pour le travail."
       },
       {
-        "question": "Combien coûte GAIA ?",
+        "question": "Combien coûte GAIA ?",
         "answer": "Le service hébergé de GAIA est un abonnement payant par personne, avec Pro à ${{PRO_MONTHLY_PRICE}}/mois, et GAIA Enterprise est proposé sur devis. Le code est source-available sous licence PolyForm Noncommercial : l’auto-hébergement est donc gratuit pour un usage personnel et non commercial, et les entreprises à but lucratif auto-hébergent GAIA avec une licence Enterprise (contactez l’équipe GAIA)."
       },
       {
@@ -7302,7 +7302,7 @@
         "answer": "Non. GAIA ne passe ni ne reçoit d’appels téléphoniques. Les équipes qui ont besoin de gérer des appels devraient garder Carly ou un autre service téléphonique pour cela."
       },
       {
-        "question": "Combien coûte GAIA ?",
+        "question": "Combien coûte GAIA ?",
         "answer": "Le service hébergé de GAIA est un abonnement payant par personne, avec Pro à ${{PRO_MONTHLY_PRICE}}/mois, et GAIA Enterprise est proposé sur devis. Le code est source-available sous licence PolyForm Noncommercial : l’auto-hébergement est donc gratuit pour un usage personnel et non commercial, et les entreprises à but lucratif auto-hébergent GAIA avec une licence Enterprise (contactez l’équipe GAIA)."
       },
       {
@@ -7408,7 +7408,7 @@
         "answer": "Non. GAIA ne lit ni les données des objets connectés ni les données de santé. Vous pouvez lui dire quand vous êtes le plus concentré et il planifiera en conséquence sur demande, mais il ne s’adapte pas à votre sommeil ni à votre récupération."
       },
       {
-        "question": "Combien coûte GAIA ?",
+        "question": "Combien coûte GAIA ?",
         "answer": "Le service hébergé de GAIA est un abonnement payant par personne, avec Pro à ${{PRO_MONTHLY_PRICE}}/mois, et GAIA Enterprise est proposé sur devis. Le code est source-available sous licence PolyForm Noncommercial : l’auto-hébergement est donc gratuit pour un usage personnel et non commercial, et les entreprises à but lucratif auto-hébergent GAIA avec une licence Enterprise (contactez l’équipe GAIA)."
       },
       {
@@ -7514,7 +7514,7 @@
         "answer": "Non. GAIA n’est pas une app d’agenda et ne réunit pas les agendas Apple, Fastmail ou CalDAV. Il travaille sur votre Google Agenda depuis le chat, le web et le bureau. Beaucoup gardent une app d’agenda et confient à GAIA le travail autour."
       },
       {
-        "question": "Combien coûte GAIA ?",
+        "question": "Combien coûte GAIA ?",
         "answer": "Le service hébergé de GAIA est un abonnement payant par personne, avec Pro à ${{PRO_MONTHLY_PRICE}}/mois, et GAIA Enterprise est proposé sur devis. Le code est source-available sous licence PolyForm Noncommercial : l’auto-hébergement est donc gratuit pour un usage personnel et non commercial, et les entreprises à but lucratif auto-hébergent GAIA avec une licence Enterprise (contactez l’équipe GAIA)."
       },
       {
@@ -7708,11 +7708,11 @@
         "answer": "Granola traite l'audio avec des prestataires cloud et conserve les notes dans un cloud aux États-Unis. GAIA hébergé traite aussi les données dans le cloud. GAIA auto-hébergé tourne sur votre propre serveur, avec le modèle d'IA de votre choix : un modèle local est donc possible."
       },
       {
-        "question": "GAIA fonctionne-t-il sous Windows ?",
+        "question": "GAIA fonctionne-t-il sous Windows ?",
         "answer": "Oui. GAIA fonctionne dans l'appli web et en application de bureau pour Mac, Windows et Linux. Il n'y a pas encore d'application GAIA pour téléphone ; utilisez le navigateur de votre téléphone ou les messageries. Granola a aussi une application Windows, ainsi que des applis iPhone et Android."
       },
       {
-        "question": "Combien coûte GAIA ?",
+        "question": "Combien coûte GAIA ?",
         "answer": "GAIA hébergé est une offre payante à ${{PRO_MONTHLY_PRICE}}/mois, et l'auto-hébergement est gratuit pour un usage non commercial (hors coûts d'API de votre propre modèle). Vous payez pour une automatisation qui couvre tous vos outils, pas seulement pour l'amélioration de notes."
       }
     ],

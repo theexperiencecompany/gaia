@@ -12998,7 +12998,7 @@
       "workflow Zoom Google Drive",
       "GAIA Zoom Google Drive"
     ],
-    "intro": "Les enregistrements Zoom s'accumulent dans le cloud sans organisation, rendant difficile la recherche d'un appel précis des semaines plus tard. Google Drive est l'endroit où la plupart des équipes stockent déjà documents et fichiers partagés, pourtant les enregistrements n'y arrivent jamais automatiquement.\n\nGAIA transfère les enregistrements vers Drive dès qu'ils sont prêts et les organise en dossiers par nom de réunion, date ou projet. Votre équipe sait toujours exactement où trouver un enregistrement, et cette archive unique détient documents comme vidéos.",
+    "intro": "Les enregistrements Zoom s'accumulent dans le cloud sans organisation, rendant difficile la recherche d'un appel précis des semaines plus tard. Google Drive est l'endroit où la plupart des équipes stockent déjà documents et fichiers partagés, pourtant les enregistrements n'y arrivent jamais automatiquement.\n\nGAIA y transfère les enregistrements dès qu'ils sont prêts et les organise en dossiers par nom de réunion, date ou projet. Votre équipe sait toujours exactement où trouver un enregistrement, et cette archive unique détient documents comme vidéos.",
     "useCases": [
       {
         "title": "Téléverser les enregistrements Zoom vers Google Drive",
@@ -13020,7 +13020,7 @@
     "howItWorks": [
       {
         "step": "Connectez Zoom et Google Drive à GAIA",
-        "description": "Autorisez GAIA avec votre compte Zoom et Google Drive. Précisez le dossier racine où stocker les enregistrements."
+        "description": "Autorisez GAIA avec vos deux comptes. Précisez le dossier racine où stocker les enregistrements."
       },
       {
         "step": "Définissez les règles d'organisation des dossiers",

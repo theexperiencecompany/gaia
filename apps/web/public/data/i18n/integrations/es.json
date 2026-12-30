@@ -2034,10 +2034,10 @@
       "automatización del calendario de proyectos",
       "flujo de trabajo Notion y calendario"
     ],
-    "intro": "Notion es donde viven los proyectos, las tareas y los planes de contenido, con sus fechas límite y propiedades de planificación. Pero esas fechas se quedan encerradas dentro, invisibles para tu calendario y desconectadas de cómo organizas de verdad tu tiempo. GAIA cubre ese hueco para que los calendarios que defines allí aparezcan solos en tu Google Calendar.\n\nLos hitos de tus bases de datos se convierten en eventos de Google Calendar. Las fechas de publicación de contenido se vuelven recordatorios de plazo. Las notas de reunión de Notion se conectan con los eventos que las originaron. Planificación y agenda pasan a ser un único flujo.\n\nEsta integración resulta especialmente valiosa para creadores de contenido, gestores de proyecto y equipos de producto que planifican a fondo en su espacio de trabajo pero necesitan ver la agenda en formato de calendario.",
+    "intro": "Notion es donde viven los proyectos, las tareas y los planes de contenido, con sus fechas límite y propiedades de planificación. Pero esas fechas se quedan encerradas dentro, invisibles para tu calendario y desconectadas de cómo organizas de verdad tu tiempo. GAIA cubre ese hueco para que los calendarios que defines allí aparezcan solos en tu calendario.\n\nLos hitos de tus bases de datos se convierten en eventos de Google Calendar. Las fechas de publicación de contenido se vuelven recordatorios de plazo. Las notas de reunión de Notion se conectan con los eventos que las originaron. Planificación y agenda pasan a ser un único flujo.\n\nEsta integración resulta especialmente valiosa para creadores de contenido, gestores de proyecto y equipos de producto que planifican a fondo en su espacio de trabajo pero necesitan ver la agenda en formato de calendario.",
     "useCases": [
       {
-        "title": "Sincroniza las fechas de proyecto con Google Calendar",
+        "title": "Sincroniza las fechas de proyecto con tu calendario",
         "description": "Las fechas de tu base de datos de proyectos crean solas eventos de calendario, así los hitos, las fechas de lanzamiento y los plazos aparecen en tu calendario sin escribirlos a mano."
       },
       {
@@ -7375,7 +7375,7 @@
         "question": "¿Puede GAIA crear actas en una estructura concreta de carpetas?"
       },
       {
-        "answer": "Sí. GAIA añade los enlaces de Drive a la descripción del evento o usa el campo de adjuntos cuando está disponible. Nunca elimina el contenido existente y solo añade a las descripciones actuales.",
+        "answer": "Sí. GAIA añade los enlaces a la descripción del evento o usa el campo de adjuntos cuando está disponible. Nunca elimina el contenido existente y solo añade a las descripciones actuales.",
         "question": "¿Modifica GAIA los eventos existentes para añadir enlaces de Drive?"
       }
     ],
@@ -14209,11 +14209,11 @@
       "avisos de comentarios de google docs en slack",
       "crear documento de google desde slack"
     ],
-    "intro": "Los borradores viven en Google Docs, las decisiones se toman en Slack y los dos rara vez se encuentran bien. Los enlaces pegados en el chat chocan con muros de solicitud de acceso, los comentarios se dispersan en hilos que nunca llegan al documento y las fechas de revisión se retrasan porque nadie sabe que el documento ha cambiado.\n\nGAIA conecta Google Docs y Slack para que los documentos se muevan a la velocidad del chat. Pide a GAIA que comparta un documento y comprobará que los miembros del canal tienen acceso antes de publicarlo, corrigiendo primero los permisos. Los comentarios, las sugerencias y las ediciones llegan como avisos de Slack en el canal adecuado, y los hilos de Slack pueden convertirse en documentos con un solo comando.\n\nEstá pensado para equipos que revisan juntos especificaciones, propuestas y publicaciones: quienes escriben siguen trabajando en Docs mientras los demás implicados siguen el proceso, aprueban y comentan desde Slack sin aprender una herramienta nueva.",
+    "intro": "Los borradores viven en Google Docs, las decisiones se toman en Slack y los dos rara vez se encuentran bien. Los enlaces pegados en el chat chocan con muros de solicitud de acceso, los comentarios se dispersan en hilos que nunca llegan al documento y las fechas de revisión se retrasan porque nadie sabe que el documento ha cambiado.\n\nGAIA conecta Google Docs y Slack para que los documentos se muevan a la velocidad del chat. Pide a GAIA que comparta un documento y comprobará que los miembros del canal tienen acceso antes de publicarlo, corrigiendo primero los permisos. Los comentarios, las sugerencias y las ediciones llegan como avisos al canal adecuado, y los hilos de Slack pueden convertirse en documentos con un solo comando.\n\nEstá pensado para equipos que revisan juntos especificaciones, propuestas y publicaciones: quienes escriben siguen trabajando en Docs mientras los demás implicados siguen el proceso, aprueban y comentan desde el chat sin aprender una herramienta nueva.",
     "howItWorks": [
       {
         "step": "Conecta Google Docs y Slack a GAIA",
-        "description": "Autoriza a GAIA con tu cuenta de Google y tu espacio de trabajo de Slack. GAIA obtiene permisos de lectura, escritura y uso compartido en Docs, además de permiso para publicar en Slack."
+        "description": "Autoriza a GAIA con tu cuenta de Google y tu espacio de trabajo de Slack. GAIA obtiene permisos de lectura, escritura y uso compartido en Docs, además de permiso para publicar mensajes."
       },
       {
         "step": "Elige los documentos vigilados y los canales de aviso",

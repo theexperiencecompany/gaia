@@ -609,7 +609,7 @@
       {
         "feature": "Workflow-Automatisierung",
         "gaia": "Mehrschrittige Automatisierungen, beschrieben in natürlicher Sprache mit Auslösern, Bedingungen und Aktionen für beliebige verbundene Tools",
-        "competitor": "Regeln und AI-Studio-Automatisierungen in Asana, AI Teammates für mehrstufige Arbeit sowie App-Integrationen"
+        "competitor": "Regeln und AI-Studio-Automatisierungen, AI Teammates für mehrstufige Arbeit sowie App-Integrationen"
       },
       {
         "feature": "Proaktives Verhalten",
@@ -941,7 +941,7 @@
       {
         "feature": "Preise",
         "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
-        "competitor": "Bear hat einen Free-Plan; Bear Pro ergänzt Sync, Bear Web und mehr."
+        "competitor": "Es gibt einen Free-Plan; Bear Pro ergänzt Sync, Bear Web und mehr."
       },
       {
         "feature": "Zusammenarbeit",
@@ -1921,7 +1921,7 @@
         "answer": "Eine direkte Clockify-Verbindung ist in GAIA nicht integriert, obwohl Clockify einen eigenen MCP-Server für KI-Agenten anbietet. GAIA verbindet sich mit Gmail, Slack, GitHub, Linear, Notion und mehr, dort, wo Ihre Arbeit entsteht."
       },
       {
-        "question": "Ist GAIA Source-available?",
+        "question": "Ist GAIA source-available?",
         "answer": "Ja. GAIA ist Source-available (PolyForm Noncommercial) auf GitHub. Sie können es für nichtkommerzielle Nutzung kostenlos selbst hosten (zzgl. eigener Modell-API-Kosten), auf Ihrem eigenen Server mit dem KI-Modell Ihrer Wahl. Clockify ist ein proprietäres SaaS-Produkt ohne Self-Hosting-Option."
       },
       {
@@ -3435,7 +3435,7 @@
         "answer": "Focusmate bietet 3 kostenlose Sitzungen pro Woche und verlangt für unbegrenzten Zugang einen kostenpflichtigen Plan. GAIA Pro ist ein kostenpflichtiger Plan für ${{PRO_MONTHLY_PRICE}}/Monat mit deutlich breiteren Funktionen, und das Self-Hosting von GAIA ist für nichtkommerzielle Nutzung kostenlos (zzgl. eigener Modell-API-Kosten) für alle, die es auf eigenem Server betreiben möchten."
       },
       {
-        "question": "Ist GAIA Source-available?",
+        "question": "Ist GAIA source-available?",
         "answer": "Ja. GAIA ist Source-available (PolyForm Noncommercial) auf GitHub und kann auf Ihrer eigenen Infrastruktur selbst gehostet werden. Focusmate ist eine proprietäre SaaS-Plattform. Für Nutzer, denen Datentransparenz und das Vermeiden von Anbieterabhängigkeit wichtig sind, ist das Source-available-Modell von GAIA ein spürbarer Vorteil."
       },
       {
@@ -3595,7 +3595,7 @@
         "answer": "Gehostetes GAIA ist ein kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat mit KI-Aufgabenverwaltung, E-Mail-Integration und Kalendersynchronisierung; Self-Hosting ist für nicht-kommerzielle Nutzung kostenlos (zzgl. eigener Modell-API-Kosten). Der Einstieg in Forest ist kostenlos, mit optionalem Plus-Abonnement. GAIA bietet eine grundlegend umfassendere Palette von Funktionen."
       },
       {
-        "question": "Ist GAIA Source-available?",
+        "question": "Ist GAIA source-available?",
         "answer": "GAIA ist source-available (PolyForm Noncommercial) auf GitHub und kann für nicht-kommerzielle Nutzung kostenlos auf Ihrer eigenen Infrastruktur selbst gehostet werden. Forest ist eine proprietäre geschlossene Source-Mobile-Anwendung ohne Self-Hosting-Option. Für Benutzer, denen die Datentransparenz wichtig ist und die verstehen möchten, wie ihr Produktivitätstool funktioniert, ist die offene Codebasis von GAIA prüfbar und erweiterbar."
       },
       {
@@ -3823,7 +3823,7 @@
   "google-calendar": {
     "name": "Google Kalender",
     "tagline": "Googles kostenloser Kalender für Terminplanung und Zeitmanagement",
-    "description": "Google Kalender ist die weltweit am häufigsten genutzte digitale Kalenderanwendung – kostenlos, zuverlässig und tief in Gmail und Google Workspace integriert für die Planung von Ereignissen, die Verwaltung von Erinnerungen und die gemeinsame Nutzung von Verfügbarkeiten. GAIA ist ein proaktiver KI-Assistent, der Google Kalender mit intelligenter Automatisierung ergänzt: Vorbereitung von Besprechungs-Briefings, Erkennung von Terminplanungskonflikten, Erstellung von Ereignissen aus E-Mails und Orchestrierung Ihrer Zeit über zahlreiche verbundene Werkzeuge hinweg.",
+    "description": "Google Kalender ist die weltweit am häufigsten genutzte digitale Kalenderanwendung – kostenlos, zuverlässig und tief in Gmail und Google Workspace integriert für die Planung von Ereignissen, die Verwaltung von Erinnerungen und die gemeinsame Nutzung von Verfügbarkeiten. GAIA ist ein proaktiver KI-Assistent, der den Dienst mit intelligenter Automatisierung ergänzt: Vorbereitung von Besprechungs-Briefings, Erkennung von Terminplanungskonflikten, Erstellung von Ereignissen aus E-Mails und Orchestrierung Ihrer Zeit über zahlreiche verbundene Werkzeuge hinweg.",
     "metaTitle": "Google Kalender KI: GAIA vs Google Kalender",
     "metaDescription": "Google Kalender hat jetzt Gemini für die Planung. GAIA arbeitet über Kalender, Gmail, Aufgaben und weitere Tools, aus iMessage, WhatsApp und Slack.",
     "keywords": [
@@ -4504,7 +4504,7 @@
   "hey-email": {
     "name": "HEY Email",
     "tagline": "E-Mail mit erfrischend eigenwilliger Haltung",
-    "description": "HEY ist ein kostenpflichtiger E-Mail-Dienst von 37signals (den Machern von Basecamp) unter hey.com. Er prüft neue Absender im Screener und verteilt freigegebene Mails auf Imbox, The Feed und Paper Trail, mit einer @hey.com-Adresse oder Ihrer eigenen Domain, und er verbindet sich mit KI-Assistenten wie ChatGPT und Claude. GAIA ist etwas anderes: ein KI-Assistent, der auf Ihrem bestehenden Gmail- oder Outlook-Postfach arbeitet, statt es zu ersetzen.",
+    "description": "HEY ist ein kostenpflichtiger E-Mail-Dienst von 37signals (den Machern von Basecamp) unter hey.com. Er prüft neue Absender im Screener und verteilt freigegebene Nachrichten auf Imbox, The Feed und Paper Trail, mit einer @hey.com-Adresse oder Ihrer eigenen Domain, und er verbindet sich mit KI-Assistenten wie ChatGPT und Claude. GAIA ist etwas anderes: ein KI-Assistent, der auf Ihrem bestehenden Gmail- oder Outlook-Postfach arbeitet, statt es zu ersetzen.",
     "metaTitle": "HEY Email im Vergleich: Preise, Vor- und Nachteile",
     "metaDescription": "HEY sortiert Mails in Imbox, Feed und Paper Trail, braucht aber ein neues Postfach. GAIA sortiert stattdessen Ihr Gmail. Vergleich und Umstieg ansehen.",
     "keywords": [
@@ -6009,7 +6009,7 @@
   "missive": {
     "name": "Missive",
     "tagline": "Team-Postfach und kollaborativer E-Mail-Client für die gemeinsame Kommunikation",
-    "description": "Missive ist ein kollaborativer E-Mail-Client, der Ihr Postfach in einen gemeinsamen Arbeitsbereich verwandelt, mit geteilten Postfächern, Team-Chat im Thread, Zuweisungsregeln, eingebautem KI-Assistenten, Kalender und Integrationen mit CRMs und Projekt-Tools. GAIA ist ein proaktives KI-Produktivitäts-OS, das E-Mail, Kalender, Aufgaben und Ihre übrigen Tools eigenständig verwaltet, gebaut für Einzelpersonen und Teams, die eine KI für die administrative Ebene wollen, nicht vor allem einen gemeinsamen Ort zum E-Mail-Lesen.",
+    "description": "Missive ist ein kollaborativer E-Mail-Client, der Ihr Postfach in einen gemeinsamen Arbeitsbereich verwandelt, mit geteilten Postfächern, Team-Chat im Thread, Zuweisungsregeln, eingebautem KI-Assistenten, Kalender und Integrationen mit CRMs und Projekt-Tools. GAIA ist ein proaktives KI-Produktivitäts-OS, das E-Mail, Kalender, Aufgaben und Ihre übrigen Tools eigenständig verwaltet, gebaut für Einzelpersonen und Teams, die eine KI für die administrative Ebene wollen, nicht vor allem einen gemeinsamen Ort zum Lesen.",
     "metaTitle": "Missive-Alternative: Team-Postfach vs GAIA im Vergleich",
     "metaDescription": "Missive ist ein Team-Postfach mit eingebauter KI. GAIA ist ein persönlicher Assistent, der Gmail sortiert, Antworten entwirft und Workflows ausführt.",
     "keywords": [
@@ -6505,7 +6505,7 @@
   "notion-calendar": {
     "name": "Notion Calendar",
     "tagline": "Ihr Kalender, verbunden mit Ihrem Notion-Workspace",
-    "description": "Notion Calendar (früher Cron) ist eine ausgereifte, tastaturgesteuerte Kalender-App, die Google-Kalender-Termine mit Notion-Seiten und -Datenbanken verbindet. GAIA ist ein proaktiver KI-Assistent, der Ihre E-Mails, Meetings, Aufgaben und Workflows selbstständig über Ihre verbundenen Tools verwaltet.",
+    "description": "Notion Calendar (früher Cron) ist eine ausgereifte, tastaturgesteuerte Kalender-App, die Google-Termine mit Notion-Seiten und -Datenbanken verbindet. GAIA ist ein proaktiver KI-Assistent, der Ihre E-Mails, Meetings, Aufgaben und Workflows selbstständig über Ihre verbundenen Tools verwaltet.",
     "metaTitle": "Notion Calendar im Vergleich: KI-Alternative GAIA",
     "metaDescription": "Notion Calendar ist eine kostenlose Kalender-App, die KI-Agenten leben in Notion. GAIA arbeitet mit E-Mail, Kalender und Aufgaben aus Chat-Apps und Web.",
     "keywords": [
@@ -8752,7 +8752,7 @@
   "shortwave": {
     "name": "Shortwave",
     "tagline": "KI-gestützter E-Mail-Client auf Basis von Gmail",
-    "description": "Shortwave ist ein KI-E-Mail-Client, der intelligente Schreibhilfe, Thread-Zusammenfassungen und Postfach-Automatisierung auf Gmail aufsetzt. GAIA ist ein proaktives Produktivitäts-OS, das Ihre E-Mails zusammen mit Kalender, Aufgaben, Workflows und Ihren übrigen Tools verwaltet, alles über einen einzigen Assistenten.",
+    "description": "Shortwave ist ein KI-E-Mail-Client, der intelligente Schreibhilfe, Thread-Zusammenfassungen und Postfach-Automatisierung auf Gmail aufsetzt. GAIA ist ein proaktives Produktivitäts-OS, das Ihr Postfach zusammen mit Kalender, Aufgaben, Workflows und Ihren übrigen Tools verwaltet, alles über einen einzigen Assistenten.",
     "metaTitle": "Shortwave-Alternative: KI für E-Mail, Kalender und Aufgaben",
     "metaDescription": "Shortwave ist ein KI-E-Mail-Client für Gmail. GAIA sortiert Gmail und arbeitet auch aus Ihren Chat-Apps an Kalender, Aufgaben und Workflows. Vergleich.",
     "keywords": [
@@ -9227,7 +9227,7 @@
   "superhuman": {
     "name": "Superhuman",
     "tagline": "KI-native E-Mail-App, jetzt Teil der Superhuman-Suite",
-    "description": "Superhuman ist eine KI-native, tastaturgesteuerte E-Mail-App für Gmail und Outlook und gehört seit Juli 2025 zu Grammarly, das jetzt Superhuman heißt. GAIA ist ein proaktiver Assistent, der aus Ihren Chat-Apps über E-Mail, Kalender, Todos und Workflows arbeitet statt innerhalb einer einzigen E-Mail-App.",
+    "description": "Superhuman ist eine KI-native, tastaturgesteuerte E-Mail-App für Gmail und Outlook und gehört seit Juli 2025 zu Grammarly, das jetzt Superhuman heißt. GAIA ist ein proaktiver Assistent, der aus Ihren Chat-Apps über E-Mail, Kalender, Todos und Workflows arbeitet statt innerhalb einer einzigen App.",
     "metaTitle": "Superhuman-Alternative: Proaktiver KI-E-Mail-Assistent",
     "metaDescription": "Superhuman sortiert und entwirft E-Mails jetzt mit KI. GAIA arbeitet aus Ihren Chat-Apps mit Gmail, Kalender, Todos und weiteren Tools. Funktionen im Vergleich.",
     "keywords": [
@@ -12161,7 +12161,7 @@
   "jevmail": {
     "name": "Jevmail",
     "tagline": "Quelloffene, schreibgeschützte KI-Sortierung für Gmail in fünf Fächern",
-    "description": "Jevmail ist ein unabhängiges, quelloffenes Nebenprojekt, das Ihr Gmail mit dem Jev-Modell in fünf Fächer sortiert. Es läuft lokal und ändert nie Ihre Mails. GAIA ist ein proaktiver Assistent, der außerdem Antworten entwirft, Kalender und Aufgaben verwaltet und Workflows ausführt.",
+    "description": "Jevmail ist ein unabhängiges, quelloffenes Nebenprojekt, das Ihr Gmail mit dem Jev-Modell in fünf Fächer sortiert. Es läuft lokal und ändert nie Ihre Nachrichten. GAIA ist ein proaktiver Assistent, der außerdem Antworten entwirft, Kalender und Aufgaben verwaltet und Workflows ausführt.",
     "metaTitle": "Jevmail Alternative: Gmail sortieren plus Kalender",
     "metaDescription": "Jevmail ist eine quelloffene Gmail-Sortierung mit Lesezugriff. GAIA sortiert Gmail ebenfalls, entwirft Antworten, legt Aufgaben an und verwaltet Ihren Kalender.",
     "keywords": [
@@ -12252,7 +12252,7 @@
   },
   "aziru": {
     "name": "Aziru",
-    "tagline": "Quelloffene KI-E-Mail-Sortierung für Gmail und Outlook in Ihre Ordner",
+    "tagline": "Quelloffene KI-Sortierung für Gmail und Outlook in Ihre Ordner",
     "description": "Aziru sortiert Gmail und Outlook in eigene Ordner, fasst Threads zusammen und entwirft Antworten. Open Source (AGPL-3.0) mit kostenlosem Aziru-Workspace. GAIA sortiert Gmail ebenfalls und ergänzt dann Meetings, Todos, Workflows und Chat-Apps.",
     "metaTitle": "Aziru Alternative: KI-Mailsortierung mit Kalender und To-dos",
     "metaDescription": "Aziru sortiert Gmail und Outlook in Ordner und entwirft Antworten. GAIA sortiert Gmail täglich und ergänzt Aufgaben, Kalender, Workflows. Im Vergleich.",
@@ -12344,8 +12344,8 @@
   },
   "mailtwine": {
     "name": "Mailtwine",
-    "tagline": "KI-E-Mail-Assistent für Einzelne und Teams, der Mails priorisiert und weiterleitet",
-    "description": "Mailtwine ist ein KI-E-Mail-Assistent in offener Beta, der eingehende Mails priorisiert, Antworten zur Freigabe vorbereitet, Follow-ups verfolgt und Teamanfragen weiterleitet. GAIA sortiert Gmail ebenfalls und ergänzt Kalender, Aufgaben, Workflows und Chat-Apps. Mailtwine ist in der Beta kostenlos.",
+    "tagline": "KI-E-Mail-Assistent für Einzelne und Teams, der Nachrichten priorisiert und weiterleitet",
+    "description": "Mailtwine ist ein KI-E-Mail-Assistent in offener Beta, der eingehende Nachrichten priorisiert, Antworten zur Freigabe vorbereitet, Follow-ups verfolgt und Teamanfragen weiterleitet. GAIA sortiert Gmail ebenfalls und ergänzt Kalender, Aufgaben, Workflows und Chat-Apps. Mailtwine ist in der Beta kostenlos.",
     "metaTitle": "Mailtwine Alternative: KI-Mail plus Kalender und To-dos",
     "metaDescription": "Mailtwine ist ein gehosteter KI-E-Mail-Assistent in offener Beta für Teams. GAIA sortiert Gmail und verwaltet zusätzlich Kalender, Aufgaben, Workflows.",
     "keywords": [
@@ -13454,7 +13454,7 @@
   "inbox-zero": {
     "name": "Inbox Zero",
     "tagline": "KI-E-Mail-Assistent für Gmail und Outlook",
-    "description": "Inbox Zero ist ein KI-E-Mail-Assistent für Gmail und Outlook, der dein Postfach sortiert, Antworten entwirft und lästige Absender aussortiert. GAIA ist ein proaktiver Assistent, der dein Gmail-Postfach täglich abarbeitet und außerdem Kalender, Aufgaben und Workflows über deine anderen Apps hinweg steuert.",
+    "description": "Inbox Zero ist ein KI-Assistent für Gmail und Outlook, der dein Postfach sortiert, Antworten entwirft und lästige Absender aussortiert. GAIA ist ein proaktiver Assistent, der dein Gmail-Postfach täglich abarbeitet und außerdem Kalender, Aufgaben und Workflows über deine anderen Apps hinweg steuert.",
     "metaTitle": "Inbox Zero Alternative: E-Mail, Kalender und Aufgaben",
     "metaDescription": "Inbox Zero sortiert Gmail und Outlook per KI. GAIA sortiert dein Gmail-Postfach auch und steuert dazu Kalender, Aufgaben und Workflows. Jetzt vergleichen.",
     "keywords": [
@@ -14427,7 +14427,7 @@
   "toki": {
     "name": "Toki",
     "tagline": "KI-Agent, der offene Angelegenheiten findet und nachverfolgt",
-    "description": "Toki ist ein KI-Agent von Orion Arm, der offene Angelegenheiten in E-Mail, Kalender und Slack findet, Kalender synchronisiert und mit Ihrer Freigabe nachfasst. Der WhatsApp-Assistent endete am 15. Februar 2026. GAIA läuft in WhatsApp, Telegram und iMessage.",
+    "description": "Toki ist ein KI-Agent von Orion Arm, der offene Angelegenheiten in E-Mail, Kalender und Slack findet, Termine synchronisiert und mit Ihrer Freigabe nachfasst. Der WhatsApp-Assistent endete am 15. Februar 2026. GAIA läuft in WhatsApp, Telegram und iMessage.",
     "metaTitle": "Toki Alternative: KI-Assistent in WhatsApp und Telegram",
     "metaDescription": "Tokis WhatsApp-Assistent endete am 15. Februar 2026. GAIA arbeitet in WhatsApp, Telegram und iMessage und übernimmt Kalender, Gmail, Workflows. Pläne im Blick.",
     "keywords": [

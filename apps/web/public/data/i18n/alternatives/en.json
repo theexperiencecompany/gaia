@@ -1689,7 +1689,7 @@
       "Audit your Zapier Zaps to identify which can be replaced with GAIA workflows",
       "Connect GAIA to the same apps your Zaps use via MCP integrations",
       "Recreate your most important automations in GAIA's workflow builder",
-      "Test automations and deprecate corresponding Zapier Zaps"
+      "Test automations and deprecate the corresponding Zaps"
     ],
     "faqs": [
       {
@@ -3071,10 +3071,10 @@
       "Captures knowledge without the complexity of Tana's structural requirements"
     ],
     "migrationSteps": [
-      "Export key Tana nodes and databases as Markdown or JSON",
+      "Export key nodes and databases as Markdown or JSON",
       "Import relevant content into GAIA's memory system",
       "Connect Gmail and Google Calendar for automatic knowledge enrichment going forward",
-      "Use GAIA's conversational queries to retrieve knowledge instead of Tana's graph navigation"
+      "Use GAIA's conversational queries to retrieve knowledge instead of graph navigation"
     ],
     "faqs": [
       {

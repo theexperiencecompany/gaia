@@ -51,6 +51,8 @@ REACT_ID = re.compile(r"react-aria-[\w-]+")
 # Listing pages with no sitemap page under them, kept short on purpose (#1701 shortened their intros).
 SHORT_PAGES = frozenset({"/download", "/contact"})
 MARKETPLACE_PAGE = re.compile(r"^/marketplace/[^/]+$")
+# The marketplace A to Z list, one page of it: /marketplace/page/7.
+MARKETPLACE_LIST_PAGE = re.compile(r"^/marketplace/page/\d+$")
 WIKI_LINK = re.compile(r"^\[\[[^\[\]'\"]+\]\]$")
 # One integration's page; the paginated hub (/marketplace/page/N) is ours and stays checked.
 # Pages whose first viewport holds fewer than three images, so squirrel's first-three
@@ -160,7 +162,8 @@ def _synced_tool_docs(seen: Observed, _pages: frozenset[str]) -> bool:
 def _hub_word_count(seen: Observed, pages: frozenset[str]) -> bool:
     page = seen.finding.page
     index = page != "/" and any(other.startswith(f"{page}/") for other in pages)
-    listing = SITE_LOCALE.sub("", page) in SHORT_PAGES
+    bare = SITE_LOCALE.sub("", page)
+    listing = bare in SHORT_PAGES or bool(MARKETPLACE_LIST_PAGE.match(bare))
     return seen.finding.rule == "content/word-count" and (index or listing)
 
 
@@ -210,10 +213,10 @@ IGNORED = (
     ),
     Ignore(
         "founder's decision, not a squirrel bug: hub indexes (a page other pages sit under: "
-        "/marketplace, /blog, /use-cases, /compare, /ja/for) and the /download and /contact "
-        "listings are short by design",
+        "/marketplace, /blog, /use-cases, /compare, /ja/for), the /download and /contact "
+        "listings, and the paginated A to Z list /marketplace/page/N are short by design",
         "/ja/for 49 words, /contact 59, /marketplace 178, /blog 188, /download 193; #1701 "
-        "shortened their intros on purpose",
+        "shortened their intros on purpose; the founder approved /marketplace/page/N on 2026-12-30",
         _hub_word_count,
     ),
     Ignore(

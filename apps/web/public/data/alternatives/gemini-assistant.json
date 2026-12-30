@@ -8,7 +8,7 @@
     },
     {
       "question": "What is the best Gemini alternative on Android?",
-      "answer": "For controlling the phone, Gemini is still the one Android is built around. For handing over jobs by text, try GAIA in WhatsApp, Telegram or the browser. For questions, ChatGPT and Claude both have good Android apps."
+      "answer": "For controlling the phone, it is still the assistant Android is built around. For handing over jobs by text, try GAIA in WhatsApp, Telegram or the browser. For questions, ChatGPT and Claude both have good Android apps."
     },
     {
       "question": "How much does GAIA cost?",
@@ -43,7 +43,7 @@
     "Keep Gemini as the phone's assistant for calls, alarms and settings",
     "Connect Gmail or Outlook, your calendar and your work apps to GAIA",
     "Link WhatsApp or Telegram so GAIA is one tap away",
-    "Text GAIA the jobs you wanted Gemini to handle"
+    "Text GAIA the jobs you wanted handled"
   ],
   "name": "Gemini Assistant",
   "painPoints": [
@@ -55,7 +55,7 @@
   ],
   "slug": "gemini-assistant",
   "tagline": "An assistant that isn't tied to one company's apps.",
-  "whyPeopleLook": "Many people didn't choose Gemini. It replaced Google Assistant on their phone. Some miss simple commands that used to work. Others like where Gemini is going but can't use it: its tasks aren't offered in the EEA, the UK or Switzerland, or on work accounts. And some want an assistant that treats Slack, Outlook or Notion as well as it treats Gmail.",
+  "whyPeopleLook": "Many people didn't choose Gemini. It replaced Google Assistant on their phone. Some miss simple commands that used to work. Others like where it is going but can't use it: its tasks aren't offered in the EEA, the UK or Switzerland, or on work accounts. And some want an assistant that treats Slack, Outlook or Notion as well as it treats Gmail.",
   "comparisonRows": [
     {
       "feature": "Chat apps",
