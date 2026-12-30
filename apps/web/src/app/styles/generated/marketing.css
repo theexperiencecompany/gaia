@@ -823,6 +823,7 @@
 @source "../../../features/chat/components/artifacts/FileViewerBody.tsx";
 @source "../../../features/chat/components/artifacts/FileViewerPanel.tsx";
 @source "../../../features/chat/components/artifacts/fileViewerSource.ts";
+@source "../../../features/chat/components/artifacts/PdfBody.tsx";
 @source "../../../features/chat/components/browser/BrowserLivePanel.tsx";
 @source "../../../features/chat/components/code-block/ChatCodeBlock.tsx";
 @source "../../../features/chat/components/code-block/CodeBlock.tsx";

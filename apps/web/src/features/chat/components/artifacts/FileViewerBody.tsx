@@ -3,6 +3,8 @@
 import { getExtension } from "@shared/cards/file-types";
 import Image from "next/image";
 import { AgentHtmlFrame } from "@/components/shared/AgentHtmlFrame";
+import type { FileViewerSource } from "@/features/chat/components/artifacts/fileViewerSource";
+import { PdfBody } from "@/features/chat/components/artifacts/PdfBody";
 import MarkdownRenderer from "@/features/chat/components/interface/MarkdownRenderer";
 import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 
@@ -116,7 +118,9 @@ interface FileViewerBodyProps {
   content: string | null;
   contentType: string;
   filename: string;
-  /** URL the browser loads images and PDFs from directly. */
+  /** Where the file's bytes are read from. */
+  source: FileViewerSource;
+  /** URL the browser loads images from directly. */
   fileUrl: string;
   viewMode: ViewMode;
 }
@@ -129,6 +133,7 @@ export function FileViewerBody({
   content,
   contentType,
   filename,
+  source,
   fileUrl,
   viewMode,
 }: Readonly<FileViewerBodyProps>) {
@@ -147,17 +152,7 @@ export function FileViewerBody({
     );
   }
   if (isPdf) {
-    // Native PDF viewer — never fetch as text (old fallback streamed the
-    // binary as a string, slow on cold R2 reads, rendered as garbage). Fully
-    // sandboxed like the HTML preview; downloads stay via the panel's own button.
-    return (
-      <iframe
-        title={filename}
-        src={fileUrl}
-        className="h-full w-full bg-sheet"
-        sandbox=""
-      />
-    );
+    return <PdfBody source={source} filename={filename} />;
   }
   if (loading) {
     return (
