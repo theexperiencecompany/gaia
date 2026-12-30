@@ -119,6 +119,7 @@ pytestmark = pytest.mark.usefixtures("fake_redis")
 MODULE = "app.services.workflow.playbook.runner"
 TOOL_GRAPH = "app.services.workflow.playbook.tool_graph"
 GATE = "app.services.hil.gate"
+LEDGER_ASK = "app.services.hil.ledger_ask"
 ALLOW = PolicyAllow()
 
 #: A real ObjectId: the gated tool call captures analytics, and UserId refuses anything else.
@@ -442,9 +443,11 @@ async def test_a_ledger_gated_call_stops_the_replay_pending_without_invoking_the
     )
     with (
         patch(f"{GATE}.approval_ledger_repository", ledger),
-        patch(f"{GATE}.new_approval_id", return_value="ap_ledger01"),
+        patch(f"{LEDGER_ASK}.approval_ledger_repository", ledger),
+        patch(f"{LEDGER_ASK}.new_approval_id", return_value="ap_ledger01"),
         patch(f"{GATE}.integration_name_of", AsyncMock(return_value=None)),
-        patch(f"{GATE}.announce_approval", autospec=True) as publish,
+        patch(f"{LEDGER_ASK}.integration_name_of", AsyncMock(return_value=None)),
+        patch(f"{LEDGER_ASK}.announce_approval", autospec=True) as publish,
     ):
         result, _ = await _run(_playbook(AGENDA_STEPS), registry, policy=ASK_POLICY)
 

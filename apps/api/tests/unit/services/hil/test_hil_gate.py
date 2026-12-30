@@ -29,6 +29,7 @@ from tests.factories import make_tool
 from .conftest import CONVERSATION_ID, STREAM_ID, USER_ID, make_request, run_through_gate
 
 MODULE = "app.services.hil.gate"
+LEDGER_ASK = "app.services.hil.ledger_ask"
 
 
 @pytest.fixture(autouse=True)
@@ -325,7 +326,8 @@ class TestTheApprovalCardNamesTheIntegration:
     async def test_a_registry_tool_names_its_category_without_resolving_the_tool(self) -> None:
         with (
             patch(
-                f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=self._registry("Gmail"))
+                f"{LEDGER_ASK}.get_tool_registry",
+                new=AsyncMock(return_value=self._registry("Gmail")),
             ),
             patch(f"{MODULE}.gated_tool_object", new=AsyncMock()) as gated,
         ):
@@ -340,10 +342,12 @@ class TestTheApprovalCardNamesTheIntegration:
         )
         request = make_request(name="delete_item")
         with (
-            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=self._registry(None))),
+            patch(
+                f"{LEDGER_ASK}.get_tool_registry", new=AsyncMock(return_value=self._registry(None))
+            ),
             patch(f"{MODULE}.gated_tool_object", new=AsyncMock(return_value=tool)) as gated,
             patch(
-                f"{MODULE}.IntegrationResolver.resolve",
+                f"{LEDGER_ASK}.IntegrationResolver.resolve",
                 new=AsyncMock(return_value=SimpleNamespace(name="Acme Tracker")),
             ) as resolve,
         ):
@@ -358,18 +362,22 @@ class TestTheApprovalCardNamesTheIntegration:
             metadata={"integration_id": "gone_srv", "mcp_server_name": "delete_item"},
         )
         with (
-            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=self._registry(None))),
+            patch(
+                f"{LEDGER_ASK}.get_tool_registry", new=AsyncMock(return_value=self._registry(None))
+            ),
             patch(f"{MODULE}.gated_tool_object", new=AsyncMock(return_value=tool)),
-            patch(f"{MODULE}.IntegrationResolver.resolve", new=AsyncMock(return_value=None)),
+            patch(f"{LEDGER_ASK}.IntegrationResolver.resolve", new=AsyncMock(return_value=None)),
         ):
             name = await _integration_name_for(make_request(), USER_ID, "delete_item")
         assert name == "gone_srv"
 
     async def test_a_tool_with_no_category_and_no_integration_names_nothing(self) -> None:
         with (
-            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=self._registry(None))),
+            patch(
+                f"{LEDGER_ASK}.get_tool_registry", new=AsyncMock(return_value=self._registry(None))
+            ),
             patch(f"{MODULE}.gated_tool_object", new=AsyncMock(return_value=make_tool())),
-            patch(f"{MODULE}.IntegrationResolver.resolve", new=AsyncMock()) as resolve,
+            patch(f"{LEDGER_ASK}.IntegrationResolver.resolve", new=AsyncMock()) as resolve,
         ):
             assert await _integration_name_for(make_request(), USER_ID, "send_email") is None
         resolve.assert_not_awaited()
