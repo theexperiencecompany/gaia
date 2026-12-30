@@ -134,10 +134,10 @@ class TestProductionRoutingIsPinned:
         monkeypatch.setattr(settings, "GOOGLE_API_KEY", "g-key")
         monkeypatch.setattr(settings, "OPENAI_API_KEY", "sk-openai")
 
-    async def test_comms_runs_openai_gpt_5_6_luna(self) -> None:
+    async def test_comms_runs_openai_gpt_6_luna(self) -> None:
         lane, _ = await resolve_lane(None, AgentRole.COMMS)
 
-        assert (lane.provider, lane.model, lane.reasoning) == ("openai", "gpt-5.6-luna", None)
+        assert (lane.provider, lane.model, lane.reasoning) == ("openai", "gpt-6-luna", None)
 
     @pytest.mark.parametrize("role", [AgentRole.EXECUTOR, AgentRole.SUBAGENT])
     async def test_work_tiers_run_openai_gpt_6_luna_at_medium_reasoning(
@@ -242,7 +242,7 @@ class TestProductionRoutingIsPinned:
         lane, _ = await resolve_lane(None, AgentRole.COMMS)
         chat = _default_client(client_module.init_openai_llm(), ChatOpenAI)
 
-        assert lane.model == "gpt-5.6-luna"
+        assert lane.model == "gpt-6-luna"
         assert chat.model_name == "gpt-6-luna"
         assert chat_model(LLMProviderName.OPENAI) == "gpt-6-luna"
 
@@ -290,7 +290,7 @@ class TestCloudflareConfiguredButNotOverriding:
         executor, _ = await resolve_lane(None, AgentRole.EXECUTOR)
 
         assert provider_configured(LLMProviderName.CLOUDFLARE)
-        assert (comms.model, executor.provider) == ("gpt-5.6-luna", "openai")
+        assert (comms.model, executor.provider) == ("gpt-6-luna", "openai")
 
     @pytest.mark.parametrize("use", list(ModelUse))
     def test_one_shot_roles_keep_their_hosted_provider(self, use: ModelUse) -> None:
@@ -348,7 +348,7 @@ class TestCloudflareOverridesProduction:
         fallback = lane.fallback()
 
         assert fallback is not None
-        assert (fallback.provider, fallback.model) == ("openai", "gpt-5.6-luna")
+        assert (fallback.provider, fallback.model) == ("openai", "gpt-6-luna")
 
     async def test_without_openai_the_fallback_walks_the_priority_order(
         self, monkeypatch: pytest.MonkeyPatch
@@ -466,7 +466,7 @@ class TestCloudflareOverridesProduction:
         comms, _ = await resolve_lane(None, AgentRole.COMMS)
         executor, _ = await resolve_lane(None, AgentRole.EXECUTOR)
 
-        assert (comms.model, executor.model) == ("gpt-5.6-luna", "gpt-6-luna")
+        assert (comms.model, executor.model) == ("gpt-6-luna", "gpt-6-luna")
         assert one_shot_route(ModelUse.MEMORY) == ("gemini", "gemini-3.1-flash-lite")
 
     async def test_sim_mode_does_not_switch_the_override_on(
@@ -489,7 +489,7 @@ class TestOpenAIOnly:
     @pytest.mark.parametrize(
         ("role", "model", "reasoning"),
         [
-            (AgentRole.COMMS, "gpt-5.6-luna", None),
+            (AgentRole.COMMS, "gpt-6-luna", None),
             (AgentRole.EXECUTOR, "gpt-6-luna", {"effort": "medium"}),
             (AgentRole.SUBAGENT, "gpt-6-luna", {"effort": "medium"}),
         ],

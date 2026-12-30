@@ -455,15 +455,16 @@ SIM_STUB_BASE_URL = "http://localhost:9797/api/v1"
 SIM_STUB_API_KEY = "sk-stub-dev"  # pragma: allowlist secret
 SIM_STUB_MODEL_NAME = "gaia-sim-stub"
 
-# Comms' own lane, direct to OpenAI on every plan; beat gpt-5.4-mini/nano on voice and
-# OpenUI at $0.0006 a turn, and gpt-6-luna re-dispatched the executor on every ack.
-COMMS_MODEL_NAME = "gpt-5.6-luna"
-# Comms texts without thinking; a lane's reasoning key raises it per run.
-COMMS_REASONING_EFFORT = "none"
-OPENAI_MAX_OUTPUT_TOKENS = 16_000
+# Vision fallback model on direct OpenAI (gpt-6-luna has no image input modality).
+OPENAI_VISION_MODEL_NAME: Final = "gpt-5.6-luna"
 # The executor's and subagents' model, direct on OpenAI; OpenRouter's DEFAULT_MODEL_NAME is
 # the same model, so their fallback behaves alike.
 OPENAI_AGENT_MODEL_NAME: Final = "gpt-6-luna"
+# Comms' own lane, direct to OpenAI on every plan.
+COMMS_MODEL_NAME = OPENAI_AGENT_MODEL_NAME
+# Comms texts without thinking; a lane's reasoning key raises it per run.
+COMMS_REASONING_EFFORT = "none"
+OPENAI_MAX_OUTPUT_TOKENS = 16_000
 # Reasoning tokens count against this cap; bounds runaway output loops (e.g. 64k).
 OPENAI_AGENT_MAX_OUTPUT_TOKENS = 24_000
 # The Responses include that returns reasoning encrypted, replayable with store off.

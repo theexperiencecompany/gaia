@@ -302,7 +302,7 @@ async def build_comms_graph(
     )
     # Innermost in the comms wrap_model_call chain: sits inside LLMAccountingMiddleware
     # (budget wall still applies) and EmptyCompletionRetryMiddleware (empty/broken retry
-    # appends EMPTY_COMPLETION_RETRY_NOTICE and falls back to full gpt-5.6-luna Comms).
+    # appends EMPTY_COMPLETION_RETRY_NOTICE and falls back to full Comms).
     middleware.append(CommsNarratorMiddleware(chat_llm=chat_llm))
     middleware.append(CommsContinuityMiddleware(chat_llm=chat_llm))
 

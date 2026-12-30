@@ -360,6 +360,7 @@ async def test_a_sandbox_script_calling_back_records_into_its_run(
         patch("app.agents.tools.execute.dispatch.capture"),
         patch("app.agents.tools.execute.dispatch.spawn_logged_task", MagicMock()),
         patch("app.api.v1.endpoints.sandbox_execute.enforce_token_budget", AsyncMock()),
+        patch("app.services.hil.policy.call_policy", AsyncMock(return_value="allow")),
     ):
         response = await sandbox_execute(
             SandboxExecuteRequest(tool_name="probe", data={"query": "q"}),

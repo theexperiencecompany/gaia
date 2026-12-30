@@ -143,7 +143,7 @@ MODEL_PRICING: dict[str, ModelPricing] = {
     HIL_JEV_MODEL_NAME: _JEV,
     HIL_JEV_JUDGE_MODEL_NAME: _JEV,
     "~typesafe/jev-latest": _JEV,
-    # COMMS_MODEL_NAME, the comms lane direct on OpenAI. List price 2026-12-23
+    # OPENAI_VISION_MODEL_NAME, direct on OpenAI (vision fallback; gpt-6-luna has no image input). List price 2026-12-23
     # (developers.openai.com/api/docs/models/gpt-5.6-luna): $0.20/$1.20/$0.02 per 1M in/out/cached,
     # writes at 1.25x input, and past 272K input tokens 2x input and 1.5x output.
     "gpt-5.6-luna": ModelPricing(

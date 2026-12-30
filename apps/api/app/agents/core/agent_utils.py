@@ -290,7 +290,7 @@ _SPECIAL_TOOLS: dict[str, tuple[str, str, bool]] = {
 _ACTIVATE_INTEGRATION_NAMED_LABEL = "Connecting to {name}"
 
 
-def _owning_integration(tool_name: str, registry_category: str) -> OAuthIntegration | None:
+def _owning_integration(tool_name: str, registry_category: str | None) -> OAuthIntegration | None:
     """Return the integration a tool belongs to, or None for a core tool.
 
     A Composio tool by its TOOLKIT_ACTION slug, registered or materialized on
@@ -299,6 +299,8 @@ def _owning_integration(tool_name: str, registry_category: str) -> OAuthIntegrat
     composio = get_integration_by_tool_slug(tool_name)
     if composio is not None:
         return composio
+    if not registry_category:
+        return None
     mcp = get_integration_by_id(registry_category)
     return mcp if mcp is not None and mcp.managed_by == "mcp" else None
 

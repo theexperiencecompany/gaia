@@ -32,6 +32,7 @@ from app.constants.llm import (
     HOSTED_IMAGE_MODEL_NAME,
     OLLAMA_DEFAULT_MODEL_NAME,
     OPENAI_AGENT_MODEL_NAME,
+    OPENAI_VISION_MODEL_NAME,
     OPENROUTER_MODEL_TOOL_IMAGE_SUPPORT,
     SIM_STUB_MODEL_NAME,
     UNKNOWN_MODEL_NAME,
@@ -306,7 +307,8 @@ class TestCacheWritePricing:
         [
             (OPENAI_AGENT_MODEL_NAME, 0.125, 0.25),
             (DEFAULT_MODEL_NAME, 0.125, 0.25),
-            (COMMS_MODEL_NAME, 0.25, 0.5),
+            (COMMS_MODEL_NAME, 0.125, 0.25),
+            (OPENAI_VISION_MODEL_NAME, 0.25, 0.5),
         ],
     )
     def test_a_write_costs_more_than_the_input_it_replaces(

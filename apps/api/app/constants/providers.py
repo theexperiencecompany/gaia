@@ -22,6 +22,7 @@ from app.constants.llm import (
     MEMORY_MODEL_NAME,
     OLLAMA_DEFAULT_MODEL_NAME,
     OPENAI_AGENT_MODEL_NAME,
+    OPENAI_VISION_MODEL_NAME,
     OPENROUTER_VISION_MODEL_NAME,
     VISION_MODEL_NAME,
     LLMProviderName,
@@ -80,7 +81,7 @@ LLM_MODEL_PROFILES: dict[LLMProviderName, LLMModelProfile] = {
         judge=None,
         memory=None,
         # Takes image input (OpenRouter catalog input_modalities for openai/gpt-5.6-luna).
-        vision=COMMS_MODEL_NAME,
+        vision=OPENAI_VISION_MODEL_NAME,
     ),
     LLMProviderName.OLLAMA: LLMModelProfile(
         chat=OLLAMA_DEFAULT_MODEL_NAME,

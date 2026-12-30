@@ -26,7 +26,7 @@ from app.constants.llm import (
     AGENT_REASONING,
     COMMS_MODEL_NAME,
     LANE_FIELD_ID,
-    OPENAI_AGENT_MODEL_NAME,
+    OPENAI_VISION_MODEL_NAME,
     LLMProviderName,
 )
 from app.models.agent_models import AgentConfigurable
@@ -186,7 +186,7 @@ def test_tool_thread_with_edit_or_revert_cue_elevates_to_reasoning_medium(prompt
             {
                 LANE_FIELD_ID: ModelLane(
                     provider=LLMProviderName.OPENAI,
-                    model=OPENAI_AGENT_MODEL_NAME,
+                    model=OPENAI_VISION_MODEL_NAME,
                     reasoning=None,
                     provider_pin=None,
                 ).to_configurable()

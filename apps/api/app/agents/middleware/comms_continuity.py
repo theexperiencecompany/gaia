@@ -3,7 +3,7 @@
 Everyday 1-3 turn chats stay on Comms' default zero-reasoning lane for instant
 TTFT and minimal cost. Once an interactive, non-voice conversation accumulates
 multiple prior user turns, pure conversational threads and explicit edit,
-revert, or cross-turn recall asks stay on gpt-5.6-luna with medium reasoning
+revert, or cross-turn recall asks stay on the Comms model with medium reasoning
 and an ephemeral pre-turn continuity check placed right before the latest user
 message, preserving tool placements and prompt caching. Deep tool/CRUD threads
 without edit or revert cues receive only the ephemeral continuity note on the

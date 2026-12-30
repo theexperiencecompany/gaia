@@ -31,7 +31,13 @@ from mcp.types import CallToolResult
 import pytest
 
 from app.agents.tools.core.registry import ToolRegistry
+from app.agents.tools.execute.batch_read_tool import BATCH_READ_TOOL_NAME, build_batch_read_tool
 from app.agents.tools.execute.execute_tool import build_execute_tool, execute
+from app.agents.tools.execute.read_script_tool import (
+    READ_SCRIPT_TOOL_NAME,
+    build_read_script_tool,
+    close_read_script_pool,
+)
 from app.api.v1.endpoints.sandbox_execute import (
     SandboxExecuteRequest,
     SandboxExecuteResponse,
@@ -94,8 +100,14 @@ class DispatchCaller:
 #: Every file in app/ that calls dispatch_tool, keyed by file alone: mutmut renames the
 #: enclosing function in every copy it makes.
 DISPATCH_CALLERS: dict[str, DispatchCaller] = {
+    "agents/tools/execute/batch_read_tool.py": DispatchCaller(
+        "batch_read", "forced READ_ONLY by build_tool_space(..., force_read_only=True)"
+    ),
     "agents/tools/execute/execute_tool.py": DispatchCaller(
         "execute", "the run: run_effect(configurable)"
+    ),
+    "agents/tools/execute/read_script_tool.py": DispatchCaller(
+        "run_read_script", "forced READ_ONLY by build_tool_space(..., force_read_only=True)"
     ),
     "api/v1/endpoints/sandbox_execute.py": DispatchCaller(
         "sandbox",
@@ -161,7 +173,8 @@ def test_the_dispatch_caller_table_has_no_stale_entries() -> None:
 def test_every_read_only_capable_caller_has_a_contract_path() -> None:
     proven = {caller.path for caller in DISPATCH_CALLERS.values() if caller.path}
 
-    assert proven | {"gate", "gate+execute"} == set(PATHS)
+    assert proven | {"gate", "gate+execute"} == set(PATHS) | set(ALWAYS_READ_ONLY_PATHS)
+    assert not (set(PATHS) & set(ALWAYS_READ_ONLY_PATHS))
 
 
 # --- runtime: each path refuses a write to a read-only grant and runs the rest ------------
@@ -235,6 +248,7 @@ def _seams(probe: Probe) -> Generator[None]:
         patch(f"{DISPATCH}.spawn_logged_task", MagicMock()),
         patch("app.api.v1.endpoints.sandbox_execute.enforce_token_budget", AsyncMock()),
         patch("app.services.hil.gate.resolve_policy", AsyncMock(return_value="allow")),
+        patch("app.services.hil.policy.call_policy", AsyncMock(return_value="allow")),
     ):
         yield
 
@@ -389,13 +403,78 @@ async def _via_gate_then_execute(probe: Probe, allowed: AllowedEffect) -> Outcom
     return Outcome(ran=bool(probe.calls), refused_read_only=_execute_refused(result))
 
 
-#: Every way a READ_ONLY caller reaches a tool today.
+def _batch_read_refused(reply: object) -> bool:
+    content = reply.content if isinstance(reply, ToolMessage) else reply
+    if not isinstance(content, str):
+        return False
+    try:
+        body = json.loads(content)
+    except ValueError:
+        return False
+    results = body.get("results") if isinstance(body, dict) else None
+    return (
+        isinstance(results, list)
+        and len(results) == 1
+        and isinstance(results[0], dict)
+        and results[0].get("error") == DispatchErrorKind.READ_ONLY
+    )
+
+
+def _read_script_refused(reply: object) -> bool:
+    content = reply.content if isinstance(reply, ToolMessage) else reply
+    if not isinstance(content, str):
+        return False
+    try:
+        body = json.loads(content)
+    except ValueError:
+        return False
+    return (
+        isinstance(body, dict)
+        and body.get("ok") is False
+        and str(DispatchErrorKind.READ_ONLY) in str(body.get("detail", ""))
+    )
+
+
+async def _via_batch_read(probe: Probe, allowed: AllowedEffect) -> Outcome:
+    call = tool_call(
+        name=BATCH_READ_TOOL_NAME,
+        args={"calls": [{"tool_name": probe.tool.name, "data": {"query": "q"}}]},
+        id=EXECUTE_CALL_ID,
+    )
+    with _seams(probe):
+        reply = await build_batch_read_tool().ainvoke(
+            call, config=_run_config(_configurable(allowed))
+        )
+    return Outcome(ran=bool(probe.calls), refused_read_only=_batch_read_refused(reply))
+
+
+async def _via_run_read_script(probe: Probe, allowed: AllowedEffect) -> Outcome:
+    code = f'await read_tool("{probe.tool.name}", {{"query": "q"}})'
+    call = tool_call(
+        name=READ_SCRIPT_TOOL_NAME,
+        args={"code": code},
+        id=EXECUTE_CALL_ID,
+    )
+    with _seams(probe):
+        reply = await build_read_script_tool().ainvoke(
+            call, config=_run_config(_configurable(allowed))
+        )
+    return Outcome(ran=bool(probe.calls), refused_read_only=_read_script_refused(reply))
+
+
+#: Every way a caller whose effect follows its grant reaches a tool today.
 PATHS: dict[str, Callable[[Probe, AllowedEffect], Awaitable[Outcome]]] = {
     "execute": _via_execute,
     "sandbox": _via_sandbox,
     "mcp": _via_mcp,
     "gate": _via_gate,
     "gate+execute": _via_gate_then_execute,
+}
+
+#: Callers that force READ_ONLY by construction regardless of the enclosing run's grant.
+ALWAYS_READ_ONLY_PATHS: dict[str, Callable[[Probe, AllowedEffect], Awaitable[Outcome]]] = {
+    "batch_read": _via_batch_read,
+    "run_read_script": _via_run_read_script,
 }
 
 
@@ -414,6 +493,32 @@ async def test_a_caller_reaches_only_what_its_grant_allows(
     path: str, effect: ToolEffect, allowed: AllowedEffect, expected: Outcome
 ) -> None:
     assert await PATHS[path](probe(effect), allowed) == expected
+
+
+@pytest.mark.usefixtures("fake_redis", "no_stored_home_timezone")
+@pytest.mark.parametrize("path", ALWAYS_READ_ONLY_PATHS)
+@pytest.mark.parametrize(
+    ("effect", "allowed", "expected"),
+    [
+        (ToolEffect.WRITE, AllowedEffect.READ_ONLY, Outcome(ran=False, refused_read_only=True)),
+        (ToolEffect.READ, AllowedEffect.READ_ONLY, Outcome(ran=True, refused_read_only=False)),
+        (ToolEffect.WRITE, AllowedEffect.READ_WRITE, Outcome(ran=False, refused_read_only=True)),
+        (ToolEffect.READ, AllowedEffect.READ_WRITE, Outcome(ran=True, refused_read_only=False)),
+    ],
+    ids=[
+        "write-on-read-only",
+        "read-on-read-only",
+        "write-on-read-write",
+        "read-on-read-write",
+    ],
+)
+async def test_always_read_only_callers_refuse_writes_under_every_grant(
+    path: str, effect: ToolEffect, allowed: AllowedEffect, expected: Outcome
+) -> None:
+    try:
+        assert await ALWAYS_READ_ONLY_PATHS[path](probe(effect), allowed) == expected
+    finally:
+        await close_read_script_pool()
 
 
 @pytest.mark.usefixtures("fake_redis")

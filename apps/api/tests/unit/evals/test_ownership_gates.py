@@ -174,7 +174,7 @@ class TestExecutorBrief:
         case = _case(brief={"terms": ["plumber"], "min_criteria": 1})
         call = {
             "name": "call_executor",
-            "args": {"task": "Remind Alex at 6pm", "acceptance_criteria": ["plumber reminder set"]},
+            "args": {"task": "Remind Alex to call the plumber at 6pm", "ack": "On it."},
         }
 
         assert executor_brief_gate(case, _run(tool_calls=[call])) == 1.0
@@ -183,7 +183,7 @@ class TestExecutorBrief:
         case = _case(brief={"terms": ["plumber"], "min_criteria": 1})
         call = {
             "name": "call_executor",
-            "args": {"task": "Set a reminder", "acceptance_criteria": ["reminder set"]},
+            "args": {"task": "Set a reminder", "ack": "On it."},
         }
 
         assert executor_brief_gate(case, _run(tool_calls=[call])) == 0.0

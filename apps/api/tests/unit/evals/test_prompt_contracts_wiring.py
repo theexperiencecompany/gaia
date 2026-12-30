@@ -151,7 +151,10 @@ def test_deleting_an_openui_rule_fails_the_case_instead_of_grading_a_ghost(
     _ship_edited_prompt(
         monkeypatch,
         "openui",
-        lambda text: text.replace("3. Casual chat, one-liner, opinion, feelings", "3. Removed"),
+        lambda text: text.replace(
+            "3. User formatting constraints (no bold, plain text, strict word/sentence caps)",
+            "3. Removed",
+        ),
     )
 
     with pytest.raises(ClauseResolutionError, match="openui.rule_plain_text"):

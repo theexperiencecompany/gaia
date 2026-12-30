@@ -62,6 +62,8 @@ NEVER_EXPOSED = [
     "finish_task",
     "execute",
     "get_tool_schema",
+    "batch_read",
+    "run_read_script",
     "bash",
     "write",
     "read_playbook",
@@ -855,9 +857,11 @@ def test_the_turn_machinery_is_what_the_graphs_bind_to_run_a_turn(registry: Tool
     assert _turn_machinery(registry) == {
         *ASK_TURN_GRAPH_PLUMBING,
         *REFUSED_IN_AN_ASK,
+        "batch_read",
         "execute",
         "finish_task",
         "get_tool_schema",
+        "run_read_script",
     }
 
 
@@ -878,7 +882,11 @@ async def test_an_apps_ask_cannot_answer_the_users_open_items(name: str) -> None
 
 @pytest.mark.usefixtures("live_ask_grant")
 @pytest.mark.parametrize(
-    "name", sorted(set(NEVER_EXPOSED) - {"finish_task", "execute", "get_tool_schema"})
+    "name",
+    sorted(
+        set(NEVER_EXPOSED)
+        - {"finish_task", "execute", "get_tool_schema", "batch_read", "run_read_script"}
+    ),
 )
 async def test_an_ask_turn_is_refused_every_never_exposed_tool(name: str) -> None:
     refusal = await ask_turn_refusal(None, GRANT, name, {}, CONVERSATION)
