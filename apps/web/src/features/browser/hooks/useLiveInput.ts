@@ -28,7 +28,7 @@ type CssSize = RefObject<{ w: number; h: number }>;
  */
 export function useLiveInput({
   canvasRef,
-  typingRef,
+  typing,
   cssSizeRef,
   send,
   onTap,
@@ -36,7 +36,7 @@ export function useLiveInput({
 }: {
   canvasRef: RefObject<HTMLCanvasElement | null>;
   /** The editable element over the canvas, which holds focus and takes the keys. */
-  typingRef: RefObject<HTMLElement | null>;
+  typing: HTMLElement | null;
   cssSizeRef: CssSize;
   send: Send;
   /** A finger tapped the page here, in page CSS pixels. */
@@ -45,7 +45,6 @@ export function useLiveInput({
 }) {
   useEffect(() => {
     const canvas = canvasRef.current;
-    const typing = typingRef.current;
     if (!enabled || !canvas || !typing) return undefined;
 
     const scale = () => {
@@ -245,5 +244,5 @@ export function useLiveInput({
       glide.stop();
       for (const [on, type, fn] of listeners) on.removeEventListener(type, fn);
     };
-  }, [enabled, canvasRef, typingRef, cssSizeRef, send, onTap]);
+  }, [enabled, canvasRef, typing, cssSizeRef, send, onTap]);
 }

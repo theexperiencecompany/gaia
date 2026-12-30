@@ -34,7 +34,7 @@ const send = vi.fn<(msg: BrowserLiveInputMessage) => void>();
 
 function Harness({ live }: { live: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const typingRef = useRef<HTMLDivElement | null>(null);
+  const [typing, setTyping] = useState<HTMLElement | null>(null);
   const cssSizeRef = useRef({ w: 400, h: 800 });
   const [keyboard, setKeyboard] = useState<HTMLInputElement | null>(null);
   const { setFields, tapPage } = useLiveKeyboard({
@@ -45,7 +45,7 @@ function Harness({ live }: { live: boolean }) {
   });
   useLiveInput({
     canvasRef,
-    typingRef,
+    typing,
     cssSizeRef,
     send,
     onTap: tapPage,
@@ -54,7 +54,7 @@ function Harness({ live }: { live: boolean }) {
   return (
     <>
       <canvas ref={canvasRef} data-testid="page" />
-      <div ref={typingRef} />
+      <div ref={setTyping} />
       {live && <input aria-label="kb" ref={setKeyboard} />}
       <button type="button" onClick={() => setFields([EMAIL, PASSWORD])}>
         fields arrive
