@@ -59,7 +59,7 @@ def vote_plan(
     numbers: dict[tuple[str, str], int] = {}
 
     def key(prefix: str, line: CardLine, not_this: str, who: str) -> str:
-        number = numbers.setdefault((prefix, line.actions), len(numbers))
+        number = numbers.setdefault((prefix, line.described()), len(numbers))
         found = f"{prefix}{number}" + (f"{EACH_MARK}{each.index(who)}" if who else "")
         questions.setdefault(found, line_question(line, not_this, who))
         return found
@@ -67,7 +67,7 @@ def vote_plan(
     def doubted(line: CardLine) -> tuple[str, ...]:
         if not doubt:
             return ()
-        found = f"{ASK_PREFIX}{numbers.setdefault((ASK_PREFIX, line.actions), len(numbers))}{DOUBT_MARK}"
+        found = f"{ASK_PREFIX}{numbers.setdefault((ASK_PREFIX, line.described()), len(numbers))}{DOUBT_MARK}"
         questions.setdefault(found, doubt_question(line))
         return (found,)
 

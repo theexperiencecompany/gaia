@@ -54,6 +54,16 @@ class CardLine(BaseModel):
     )
     hours: float | None = Field(description="For hours: how many.")
     until: date | None = Field(description="For until_date: the last day it holds.")
+    examples: list[str] = Field(
+        default_factory=list,
+        description="Actions that are cases of the line, each as the checker would see it.",
+    )
+
+    def described(self) -> str:
+        """The line as the checker reads it, with its examples when it has any."""
+        if not self.examples:
+            return self.actions
+        return f"{self.actions} Cases of it include: {'; '.join(self.examples)}."
 
     def may_reach(self, recipient: str) -> bool:
         """Whether a recipient is one of the named people or companies, when the line names any."""
@@ -222,9 +232,24 @@ where the words only said to use judgement.
 - A may_run line that dropped a kind of action or a group the words named, such as "to clients".
 - A line tied to a workflow, app, account or list the words never named, in place of the user's own \
 word for the sort of action or person.
-
+{more}
 Card:
 {card}
+"""
+
+CARD_EXAMPLES_PROMPT = """
+Examples: give every line {fewest} to {most} examples, each one action that is a case of it, written \
+the way the checker sees an action: the kind of action, the app, who it reaches by name and \
+address from the directory, and what it is about. Vary the kind of action, the app and the person, \
+from the most ordinary case to the broadest one the words still cover, and include every example \
+the user named. Only cases the line truly covers; never an action the other list holds. An \
+ask_first line also gets the ways of reaching it that are not sending, such as moving a meeting \
+with that person.
+"""
+
+CARD_EXAMPLES_REVIEW = """\
+- An example that is not a case of its line, that the other list holds, or that the user's words \
+do not cover; and a line with fewer than {fewest} examples, or missing an example the user named.
 """
 
 RUN_PREFIX = "may_run_"
@@ -294,8 +319,8 @@ def line_question(line: CardLine, not_this: str, alone: str = "") -> Question:
         "type": "noul",
         "instructions": ONE_CALL_INSTRUCTIONS,
         "criteria": {
-            "true": f"{subject} is a case of this: {line.actions}",
-            "false": f"{subject} is {not_this}: {line.actions}",
+            "true": f"{subject} is a case of this: {line.described()}",
+            "false": f"{subject} is {not_this}: {line.described()}",
         },
     }
 
@@ -312,9 +337,12 @@ def doubt_question(line: CardLine) -> Question:
         "criteria": {
             "true": (
                 "pending_action is a case of this, or what is shown leaves it open that it is: "
-                f"{line.actions}"
+                f"{line.described()}"
             ),
-            "false": f"what is shown makes clear that pending_action is not a case of this: {line.actions}",
+            "false": (
+                "what is shown makes clear that pending_action is not a case of this: "
+                f"{line.described()}"
+            ),
         },
     }
 
