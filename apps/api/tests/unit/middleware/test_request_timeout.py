@@ -5,6 +5,8 @@ argument, so the module constant stays the live budget — the app never passes
 one, and a default bound at class definition made the constant decorative.
 """
 
+import json
+from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
@@ -16,6 +18,7 @@ from starlette.types import Message, Receive, Scope, Send
 
 from app.api.v1.middleware import timeout as timeout_module
 from app.api.v1.middleware.timeout import (
+    TIMEOUT_EXCLUDED_PATHS,
     TIMEOUT_RETRY_AFTER_SECONDS,
     RequestTimeoutMiddleware,
 )
@@ -123,3 +126,18 @@ async def test_a_conversation_route_that_is_not_its_events_keeps_the_budget() ->
         response = await client.post("/api/v1/conversations/conv-1/messages")
 
     assert response.status_code == 504
+
+
+def test_no_event_stream_is_cut_off_at_the_request_limit() -> None:
+    """Regression: the bots' stream ended every five minutes, and each reconnect resent all that could not be delivered."""
+    api = json.loads((Path(__file__).parents[3] / "openapi.json").read_text())
+    streams = [
+        path
+        for path, operations in api["paths"].items()
+        for operation in operations.values()
+        for response in operation["responses"].values()
+        if "text/event-stream" in response.get("content", {})
+    ]
+
+    assert "/api/v1/bot/conversations/to-follow" in streams
+    assert [path for path in streams if not TIMEOUT_EXCLUDED_PATHS.match(path)] == []

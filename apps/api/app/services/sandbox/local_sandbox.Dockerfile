@@ -8,7 +8,7 @@
 # saving OpenCode's database, git for the agents' repos. SANDBOX_USER_HOME is
 # the agents' home on both backends; any uid may write it, since the container
 # runs as the API's uid, which has no passwd entry here.
-ARG PYTHON_VERSION=3.12.15
+ARG PYTHON_VERSION=3.15.3
 FROM python:${PYTHON_VERSION}-slim
 
 ARG SANDBOX_USER_HOME

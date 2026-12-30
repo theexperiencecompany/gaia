@@ -1,7 +1,7 @@
 """How the browser stack's API process boots: its services, as production starts them.
 
 This is unified_startup's eager half: providers registered, Redis
-verified, the outbound bot queues declared. What it leaves out is the strict
+verified. What it leaves out is the strict
 auto-initialisation of every provider, because two of those cannot run
 hermetically: the triggers store embeds through Google's API over the network,
 and startup validation needs a seeded plans collection. Neither is on a browser
@@ -24,7 +24,6 @@ import uvicorn
 from app.constants.notifications import TELL_TASK
 from app.core.app_factory import create_app
 from app.core.provider_registration import boot_process
-from app.db.rabbitmq import declare_outbound_topology_on_startup
 from app.db.redis import redis_cache
 from app.services.browser import sandbox_runner
 from app.services.conversation.composition import build_runtime_ports
@@ -40,7 +39,6 @@ async def start_app_services() -> None:
     boot_process()
 
     await redis_cache.verify_connection()
-    await declare_outbound_topology_on_startup()
     install_runtime_ports(build_runtime_ports())
     pytest.MonkeyPatch().setattr(sandbox_runner, "acquire_sandbox", acquire_host_sandbox)
 

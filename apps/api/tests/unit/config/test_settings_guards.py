@@ -626,7 +626,7 @@ def test_selfhost_refuses_to_boot_without_its_infrastructure(
 ) -> None:
     _clear_required_env(monkeypatch, DeploymentKind.SELFHOST)
 
-    with pytest.raises(RuntimeError, match="RABBITMQ_URL"):
+    with pytest.raises(RuntimeError, match="AGENT_SECRET"):
         Settings(
             ENV=DeploymentKind.SELFHOST,
             POSTGRES_URL="postgresql://postgres:5432/gaia",

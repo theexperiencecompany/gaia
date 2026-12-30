@@ -125,7 +125,6 @@ def _mount_workspace() -> None:
 async def _bootstrap_app() -> None:
     """Register lazy providers and eager services the app startup would run."""
     from app.core.provider_registration import boot_process
-    from app.db.rabbitmq import declare_outbound_topology_on_startup
     from app.db.redis import redis_cache
     from app.helpers.lifespan_helpers import (
         init_reminder_service,
@@ -143,7 +142,6 @@ async def _bootstrap_app() -> None:
         init_reminder_service(),
         init_workflow_service(),
         load_integration_catalogue(),
-        declare_outbound_topology_on_startup(),
     )
     fake_app.install([fake_gmail.stand_in(), fake_calendar.stand_in()])
 

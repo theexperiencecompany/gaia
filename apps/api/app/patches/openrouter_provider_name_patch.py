@@ -18,7 +18,8 @@ from typing import Any
 
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, BaseMessageChunk
 from langchain_core.outputs import ChatGenerationChunk, ChatResult
-from langchain_openrouter import ChatOpenRouter, chat_models as _chat_models
+import langchain_openrouter.chat_models as _chat_models
+from langchain_openrouter.chat_models import ChatOpenRouter
 from openrouter.components.chatresult import ChatResult as SDKChatResult
 from openrouter.components.chatstreamchunk import ChatStreamChunk as SDKChatStreamChunk
 from pydantic.fields import FieldInfo

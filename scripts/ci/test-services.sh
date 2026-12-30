@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# test-services.sh — the PostgreSQL/Redis/RabbitMQ topology the
+# test-services.sh — the PostgreSQL/Redis topology the
 # API pytest suite runs against, on whichever runner it lands on.
 #
 # Subcommands:
@@ -30,13 +30,11 @@
 #   GAIA_CI_RUNDIR          where the env files and the locks live (/tmp). Users of one
 #                           machine must share it: a lane lock elsewhere is not seen.
 #   GAIA_TEST_SERVICES_ENV  override the env file path.
-#   GAIA_TEST_SERVICES_ONLY comma-separated subset of postgres,redis,rabbitmq (default: all three).
+#   GAIA_TEST_SERVICES_ONLY comma-separated subset of postgres,redis (default: both).
 #   GAIA_KEEP_SCHEMA_DB     when 1, prepare preserves <pg_db>_schema for schema_db.py ensure reuse.
 #   GAIA_POSTGRES_NO_PULL   when 1, skip pulling prebuilt ghcr.io/.../gaia-postgres:ci.
 #   GAIA_TEST_SERVICES_READY_TIMEOUT_SECS  how long a service gets to answer (90).
 #   GAIA_TEST_SERVICES_PROBE_TIMEOUT_SECS  how long one probe attempt may take (10).
-#   GAIA_RABBITMQ_CALL_TIMEOUT_SECS  rabbitmqctl's own --timeout on a vhost call (60).
-#   GAIA_RABBITMQ_EXEC_BOUND_SECS    how long one vhost call into the broker may take (90).
 #   GITHUB_ENV              when set, `prepare` publishes the endpoints to it.
 set -euo pipefail
 
@@ -53,7 +51,7 @@ POSTGRES_CI_REMOTE="${GAIA_POSTGRES_CI_IMAGE:-ghcr.io/theexperiencecompany/gaia-
 POSTGRES_BUILD_DIR="$(dirname "$0")/../../infra/docker/postgres"
 POSTGRES_HASH_LABEL="gaia.postgres.hash"
 
-SERVICES_ONLY="${GAIA_TEST_SERVICES_ONLY:-postgres,redis,rabbitmq}"
+SERVICES_ONLY="${GAIA_TEST_SERVICES_ONLY:-postgres,redis}"
 
 _validate_services_only() {
   local svc
@@ -61,8 +59,8 @@ _validate_services_only() {
   [ "${#_svcs[@]}" -gt 0 ] || ci_die "GAIA_TEST_SERVICES_ONLY must name at least one service"
   for svc in "${_svcs[@]}"; do
     case "$svc" in
-      postgres | redis | rabbitmq) ;;
-      *) ci_die "GAIA_TEST_SERVICES_ONLY: unknown service '${svc}' (expected postgres, redis, rabbitmq)" ;;
+      postgres | redis) ;;
+      *) ci_die "GAIA_TEST_SERVICES_ONLY: unknown service '${svc}' (expected postgres, redis)" ;;
     esac
   done
 }
@@ -77,25 +75,11 @@ _want_service() {
 READY_TIMEOUT_SECS="${GAIA_TEST_SERVICES_READY_TIMEOUT_SECS:-90}"
 # One probe attempt that never returns (a wedged `docker exec`) once held a lane for 20 minutes.
 PROBE_TIMEOUT_SECS="${GAIA_TEST_SERVICES_PROBE_TIMEOUT_SECS:-10}"
-# rabbitmqctl's own --timeout, and the bound on one vhost call into the broker: under
-# load an unbounded vhost call hung a lane for 10-20 minutes.
-RABBITMQ_CALL_TIMEOUT_SECS="${GAIA_RABBITMQ_CALL_TIMEOUT_SECS:-60}"
-RABBITMQ_EXEC_BOUND_SECS="${GAIA_RABBITMQ_EXEC_BOUND_SECS:-90}"
-# Exit status of a command that `bounded` killed with SIGTERM (128 + 15).
-BOUND_KILLED_STATUS=143
 PULL_ATTEMPTS=5
 PULL_BACKOFF_SECS=5
 
 # Lanes are numbered 0..MAX_LANE; lane r binds the canonical ports + r*100.
 MAX_LANE=12
-
-# One RabbitMQ vhost per pytest-xdist worker of a lane, <base>_gw0 .. <base>_gw15
-# (tests/helpers.py:worker_rabbitmq_url): a browser stack's bot is the one consumer
-# of its outbound queue, as in production, so two stacks on one vhost took each
-# other's deliveries. 16 covers `-n auto` on a 16-thread machine.
-RABBITMQ_WORKER_VHOSTS=16
-# Each rabbitmqctl call boots an Erlang VM (~1 s): vhosts are deleted this many at once.
-RABBITMQ_DELETE_PARALLEL=4
 
 # max_connections for a per-job Postgres: the default 100 is a single-client
 # default, and this suite is not one client. `pytest -n auto` gives a worker per
@@ -107,9 +91,6 @@ RABBITMQ_DELETE_PARALLEL=4
 PERJOB_PG_MAX_CONNECTIONS=300
 # 32 logical databases so each pytest-xdist worker gets an isolated Redis DB.
 REDIS_DATABASES=32
-# The per-job containers' worker vhosts are gaia_test_gw<n>, beside the default vhost the lane uses.
-PERJOB_RABBITMQ_VHOST_BASE=gaia_test
-
 # Shared by every user of the machine, for the locks (same rule in setup-python-test-env).
 RUNDIR="${GAIA_CI_RUNDIR:-/tmp}"
 [ -d "$RUNDIR" ] || RUNDIR=/tmp
@@ -158,11 +139,11 @@ lane_of() {
 is_lane "$RUNNER_INDEX" ||
   ci_die "RUNNER_INDEX must be a lane from 0 to ${MAX_LANE}, got '${RUNNER_INDEX}'"
 
-# The host ports, in Postgres Redis RabbitMQ order, of lane $1: each canonical port
+# The host ports, Postgres then Redis, of lane $1: each canonical port
 # offset by lane*100, so concurrent lanes on one runner never collide.
 perjob_ports() {
   local offset=$(($1 * 100))
-  echo $((5432 + offset)) $((6379 + offset)) $((5672 + offset))
+  echo $((5432 + offset)) $((6379 + offset))
 }
 
 # Names and host ports of this lane; everything below reads these. Fixed host
@@ -172,10 +153,9 @@ perjob_ports() {
 set_topology() {
   local idx
   idx="${RUNNER_INDEX:-0}"
-  read -r POSTGRES_PORT REDIS_PORT RABBITMQ_PORT <<<"$(perjob_ports "$idx")"
+  read -r POSTGRES_PORT REDIS_PORT <<<"$(perjob_ports "$idx")"
   PG_NAME="gaia-test-postgres-${idx}"
   REDIS_NAME="gaia-test-redis-${idx}"
-  RABBITMQ_NAME="gaia-test-rabbitmq-${idx}"
 }
 
 # ── container lifecycle ───────────────────────────────────────────────────
@@ -239,13 +219,6 @@ start_redis() {
   _run_labelled "$REDIS_NAME" "$(_redis_spec)" \
     -p "127.0.0.1:${REDIS_PORT}:6379" "$REDIS_IMAGE" \
     redis-server --databases "$REDIS_DATABASES" --save "" --appendonly no
-}
-
-_rabbitmq_spec() { echo "${RABBITMQ_IMAGE}|${RABBITMQ_PORT}"; }
-
-start_rabbitmq() {
-  _run_labelled "$RABBITMQ_NAME" "$(_rabbitmq_spec)" \
-    -p "127.0.0.1:${RABBITMQ_PORT}:5672" "$RABBITMQ_IMAGE"
 }
 
 # Docker Hub pulls flake — the registry times out or rate-limits transiently.
@@ -324,43 +297,6 @@ _bring_up() {
 # then restarts, and a query sent between the two fails.
 pg_probe() { docker exec "$PG_NAME" pg_isready -h 127.0.0.1 -U gaia -d gaia_test; }
 redis_probe() { docker exec "$REDIS_NAME" redis-cli ping; }
-# -u rabbitmq is load-bearing: the image has no USER directive, so a plain exec
-# runs as root with HOME=/var/lib/rabbitmq — during boot, a root
-# `rabbitmq-diagnostics` creates .erlang.cookie owned by root and the server
-# (running as rabbitmq) then crashes with eacces
-# (docker-library/rabbitmq#318, rabbitmq-server discussion #11856).
-#
-# `ping` and `check_running` alone pass while the metadata store is broken, and every
-# suite then dies after 30 vhost attempts; declaring and deleting a vhost is what the
-# suite's setup needs, so that is what ready means. One call: each starts an Erlang VM, and
-# three took 9.4 s of PROBE_TIMEOUT_SECS on an ordinary laptop, so under load a healthy
-# broker never passed and was deleted for it. It asks is_running first: a vhost added during
-# boot makes the broker skip creating guest, because its database is no longer empty.
-rabbitmq_probe() {
-  local vhost="gaia_readiness_$$"
-  docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q eval \
-    "true = rabbit:is_running(), V = <<\"${vhost}\">>, ok = rabbit_vhost:add(V, <<\"probe\">>), ok = rabbit_vhost:delete(V, <<\"probe\">>)."
-}
-
-# rabbit_exec <step> <command...>: run command in the broker as rabbitmq, bounded by
-# RABBITMQ_EXEC_BOUND_SECS, its own output dropped (callers say what happened); every
-# rabbitmqctl in it carries RABBITMQ_CALL_TIMEOUT_SECS. A step that hangs is retried
-# once; a second hang names the step and the lane and returns BOUND_KILLED_STATUS, so `prepare`
-# fails on it and teardown only warns.
-rabbit_exec() {
-  local step="$1" attempt status
-  local PROBE_TIMEOUT_SECS="$RABBITMQ_EXEC_BOUND_SECS"
-  shift
-  for attempt in 1 2; do
-    status=0
-    bounded docker exec -u rabbitmq "$RABBITMQ_NAME" "$@" >/dev/null 2>&1 || status=$?
-    ((status == BOUND_KILLED_STATUS)) || return "$status"
-    ci_warn "RabbitMQ: ${step} on lane ${RUNNER_INDEX} gave no answer in ${RABBITMQ_EXEC_BOUND_SECS}s (attempt ${attempt}/2)"
-  done
-  ci_warn "RabbitMQ: ${step} on lane ${RUNNER_INDEX} hung twice"
-  return "$BOUND_KILLED_STATUS"
-}
-
 # bounded <cmd...> — run cmd, killing it and its children after PROBE_TIMEOUT_SECS.
 bounded() {
   "$@" &
@@ -398,7 +334,6 @@ container_config() {
 all_running() {
   if _want_service postgres; then container_running "$PG_NAME" || return 1; fi
   if _want_service redis; then container_running "$REDIS_NAME" || return 1; fi
-  if _want_service rabbitmq; then container_running "$RABBITMQ_NAME" || return 1; fi
   return 0
 }
 
@@ -407,7 +342,6 @@ all_healthy() {
   config_current || return 1
   if _want_service postgres; then bounded pg_probe >/dev/null 2>&1 || return 1; fi
   if _want_service redis; then bounded redis_probe >/dev/null 2>&1 || return 1; fi
-  if _want_service rabbitmq; then bounded rabbitmq_probe >/dev/null 2>&1 || return 1; fi
   return 0
 }
 
@@ -418,9 +352,6 @@ config_current() {
   fi
   if _want_service redis; then
     [ "$(container_config "$REDIS_NAME")" = "$(_fingerprint "$(_redis_spec)")" ] || return 1
-  fi
-  if _want_service rabbitmq; then
-    [ "$(container_config "$RABBITMQ_NAME")" = "$(_fingerprint "$(_rabbitmq_spec)")" ] || return 1
   fi
   return 0
 }
@@ -446,7 +377,7 @@ wait_ready() {
     return 0
   fi
   docker logs "$container" 2>&1 | tail -50
-  ci_die "${label} (${container}) not ready after ${READY_TIMEOUT_SECS}s and one recreate. Inspect it (docker logs ${container}), then run: docker restart ${container}. If it is up but its data is broken (RabbitMQ cannot declare a vhost), recreate it: docker rm -f ${container}, then run test-services.sh up again"
+  ci_die "${label} (${container}) not ready after ${READY_TIMEOUT_SECS}s and one recreate. Inspect it (docker logs ${container}), then run: docker restart ${container}"
 }
 
 # ── up ────────────────────────────────────────────────────────────────────
@@ -454,7 +385,7 @@ wait_ready() {
 cmd_up() {
   _validate_services_only
   set_topology
-  echo "test services: lane ${RUNNER_INDEX:-0} (${SERVICES_ONLY}) — pg=${POSTGRES_PORT} redis=${REDIS_PORT} rabbit=${RABBITMQ_PORT}"
+  echo "test services: lane ${RUNNER_INDEX:-0} (${SERVICES_ONLY}) — pg=${POSTGRES_PORT} redis=${REDIS_PORT}"
 
   # The whole point is to pay nothing on the common path: every lane calls `up`
   # and only the first one on a cold box does any work. The pre-lock check keeps
@@ -490,10 +421,6 @@ cmd_up() {
     _bring_up "$REDIS_NAME" "$(_redis_spec)" start_redis pull_with_retry "$REDIS_IMAGE" &
     pids+=("$!")
   fi
-  if _want_service rabbitmq; then
-    _bring_up "$RABBITMQ_NAME" "$(_rabbitmq_spec)" start_rabbitmq pull_with_retry "$RABBITMQ_IMAGE" &
-    pids+=("$!")
-  fi
   # A bare `wait` swallows background exit codes; wait on each PID so a pull
   # that exhausted its retries fails here.
   for pid in "${pids[@]}"; do
@@ -505,9 +432,8 @@ cmd_up() {
   ci_group "Wait for readiness"
   if _want_service postgres; then wait_ready "PostgreSQL" "$PG_NAME" start_postgres pg_probe; fi
   if _want_service redis; then wait_ready "Redis" "$REDIS_NAME" start_redis redis_probe; fi
-  if _want_service rabbitmq; then wait_ready "RabbitMQ" "$RABBITMQ_NAME" start_rabbitmq rabbitmq_probe; fi
   ci_endgroup
-  ci_ok "test services: up (${SERVICES_ONLY}; pg=${POSTGRES_PORT} redis=${REDIS_PORT} rabbit=${RABBITMQ_PORT})"
+  ci_ok "test services: up (${SERVICES_ONLY}; pg=${POSTGRES_PORT} redis=${REDIS_PORT})"
 }
 
 # ── prepare ───────────────────────────────────────────────────────────────
@@ -523,7 +449,7 @@ cmd_prepare() {
   all_running || ci_die "test services are not running — run '$0 up' first"
 
   # Clean every requested service's namespace.
-  clean_namespace gaia_test 0 / "$PERJOB_RABBITMQ_VHOST_BASE"
+  clean_namespace gaia_test 0
 
   local env_file containers=()
   env_file="${GAIA_TEST_SERVICES_ENV:-$(env_file_for "${RUNNER_INDEX:-0}")}"
@@ -536,12 +462,6 @@ cmd_prepare() {
     if _want_service redis; then
       echo "REDIS_URL=redis://localhost:${REDIS_PORT}/0"
       containers+=("$REDIS_NAME")
-    fi
-    if _want_service rabbitmq; then
-      echo "RABBITMQ_URL=amqp://guest:guest@localhost:${RABBITMQ_PORT}/"
-      echo "GAIA_RABBITMQ_VHOST_BASE=${PERJOB_RABBITMQ_VHOST_BASE}"
-      echo "GAIA_RABBITMQ_WORKER_VHOSTS=${RABBITMQ_WORKER_VHOSTS}"
-      containers+=("$RABBITMQ_NAME")
     fi
     echo "GAIA_TEST_CONTAINERS=\"${containers[*]}\""
   } > "$env_file"
@@ -560,10 +480,9 @@ cmd_prepare() {
 # developer machine's `up` reuses the containers a previous run left, and the
 # next suite would start against a half-populated store and fail in ways that
 # look like test pollution.
-# Args: postgres db, first redis DB to flush, rabbitmq vhost, and the base its
-# xdist workers' vhosts are named from.
+# Args: postgres db and the first redis DB to flush.
 clean_namespace() {
-  local pg_db="$1" redis_base="$2" vhost="$3" worker_base="$4"
+  local pg_db="$1" redis_base="$2"
 
   if _want_service postgres; then
     # Drop and recreate rather than CREATE-IF-ABSENT: WITH (FORCE) also
@@ -585,9 +504,6 @@ clean_namespace() {
       || ci_die "Redis: could not flush DBs from ${redis_base} in ${REDIS_NAME} — restart it with 'docker restart ${REDIS_NAME}' and re-run"
   fi
 
-  if _want_service rabbitmq; then
-    provision_rabbitmq_vhosts "$vhost" "$worker_base"
-  fi
 }
 
 # ── cleaning a namespace ──────────────────────────────────────────────────
@@ -621,57 +537,6 @@ drop_worker_databases() {
   done
 }
 
-# Delete the lane vhost (none for the default /, which is never deleted) and every
-# worker vhost under base that exists; a vhost takes its queues and their contents with it.
-delete_rabbitmq_vhosts() {
-  local lane_vhost="$1" base="$2" ctl="rabbitmqctl --timeout ${RABBITMQ_CALL_TIMEOUT_SECS} -q"
-  rabbit_exec "deleting the vhosts under ${base}" sh -c \
-    "${ctl} list_vhosts name | grep -xE '${lane_vhost:+${lane_vhost}|}${base}_gw[0-9]+' \
-      | xargs -r -n1 -P${RABBITMQ_DELETE_PARALLEL} ${ctl} delete_vhost"
-}
-
-# The definitions that make the lane vhost (none for the default /) and its workers', guest
-# allowed everything on each: one import, not two rabbitmqctl calls per vhost.
-rabbitmq_vhost_definitions() {
-  local lane_vhost="$1" base="$2" workers="$RABBITMQ_WORKER_VHOSTS"
-  [ "${GAIA_RABBITMQ_SKIP_WORKER_VHOSTS:-0}" = "1" ] && workers=0
-  python3 -c 'import json, sys
-lane, base, workers = sys.argv[1], sys.argv[2], int(sys.argv[3])
-names = ([lane] if lane else []) + [f"{base}_gw{n}" for n in range(workers)]
-grant = {"user": "guest", "configure": ".*", "write": ".*", "read": ".*"}
-print(json.dumps({"vhosts": [{"name": n} for n in names],
-                  "permissions": [{**grant, "vhost": n} for n in names]}))' \
-    "$lane_vhost" "$base" "$workers"
-}
-
-# Recreate the lane vhost and its workers' empty: a vhost a cancelled job left keeps
-# its queues and their contents, so each is deleted before it is made again.
-provision_rabbitmq_vhosts() {
-  local lane_vhost="$1" base="$2" definitions tries=0 status
-  if [ "${GAIA_RABBITMQ_SKIP_WORKER_VHOSTS:-0}" = "1" ] && [ -z "$lane_vhost" ]; then
-    echo "RabbitMQ: default vhost ready (worker vhosts skipped)"
-    return 0
-  fi
-  definitions="$(rabbitmq_vhost_definitions "$lane_vhost" "$base")"
-  # A rabbitmqctl call can still fail right after `up` (the readiness probe already
-  # declared a vhost, but a lane's import is bigger). Retry briefly.
-  while true; do
-    status=0
-    {
-      delete_rabbitmq_vhosts "$lane_vhost" "$base" \
-        && rabbit_exec "importing the vhosts under ${base}" sh -c \
-          "printf '%s' \"\$1\" > /tmp/gaia-test-vhosts.json && rabbitmqctl --timeout ${RABBITMQ_CALL_TIMEOUT_SECS} -q import_definitions /tmp/gaia-test-vhosts.json" \
-          _ "$definitions"
-    } || status=$?
-    ((status != 0)) || break
-    ((status != BOUND_KILLED_STATUS)) || ci_die "RabbitMQ: provisioning the vhosts under ${base} on lane ${RUNNER_INDEX} hung"
-    tries=$((tries + 1))
-    ((tries < 30)) || ci_die "RabbitMQ: could not provision the vhosts under ${base} after 30 attempts"
-    sleep 1
-  done
-  echo "RabbitMQ: vhost${lane_vhost:+ ${lane_vhost} and} ${base}_gw0-$((RABBITMQ_WORKER_VHOSTS - 1)) ready"
-}
-
 # ── down ──────────────────────────────────────────────────────────────────
 
 # Remove the containers this job started. Reads the list `prepare` recorded so
@@ -692,7 +557,7 @@ cmd_down() {
   fi
   # Always include every standard container for this lane so a later selective
   # GAIA_TEST_SERVICES_ONLY run cannot orphan services started earlier on the same lane.
-  local all_containers="$containers $PG_NAME $REDIS_NAME $RABBITMQ_NAME"
+  local all_containers="$containers $PG_NAME $REDIS_NAME"
   containers="$(printf '%s\n' $all_containers | awk 'NF && !seen[$0]++' | tr '\n' ' ')"
   # The container list is intentionally word-split into separate arguments.
   # shellcheck disable=SC2086

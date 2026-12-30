@@ -25,7 +25,8 @@ def billing_window_holds_now(
     assert 0 <= minute <= 59
     now = datetime(year, month, day, hour, minute, tzinfo=UTC)
     key, reset = billing_month_window(billing_day, now)
-    start = datetime.strptime(key, "%Y%m%d").replace(tzinfo=UTC)
+    # Read by hand: CrossHair cannot parse the strptime of Python 3.15.
+    start = datetime(int(key[:4]), int(key[4:6]), int(key[6:]), tzinfo=UTC)
     assert start <= now < reset
     assert timedelta(days=28) <= reset - start <= timedelta(days=31)
     assert start.day == min(billing_day, monthrange(start.year, start.month)[1])

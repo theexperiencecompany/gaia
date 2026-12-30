@@ -203,10 +203,10 @@ async function quietHoursOff(apiUrl: string, email: string): Promise<void> {
 }
 
 /**
- * Keeps the adapter (and its outbound RabbitMQ consumer) alive `settleMs` after a
- * turn's stream closes, so deliveries published afterward land in that turn's
+ * Keeps the adapter alive `settleMs` after a
+ * turn's stream closes, so messages logged afterward land in that turn's
  * events. A handoff turn closes SSE on the preamble while the real answer
- * publishes later; shutting down early strands it in the queue instead of losing it.
+ * comes later; shutting down early leaves it owed to the next run.
  * SIGTERM ends the window early (see below).
  */
 function settle(settleMs: number, cutShort: Promise<void>): Promise<void> {
@@ -270,7 +270,7 @@ export async function bootAdapter(
   platform: PlatformName,
   apiUrl: string,
   transcript: TranscriptRecorder,
-  consumesOutbound = true,
+  followsOwed = true,
 ): Promise<HarnessAdapter> {
   // Set first so the bot config loader (dotenv does not override existing env)
   // points the real GaiaClient at the same API the dev endpoints used.
@@ -279,13 +279,13 @@ export async function bootAdapter(
   // a free one so two senders (and the real bot) never collide.
   delete process.env.BOT_SERVER_PORT;
   const adapter = new HarnessAdapter(resolveEmulation(platform), transcript, {
-    consumesOutbound,
+    followsOwed,
   });
   try {
     // The same commands the real bots register, so /stop, /new and /help behave as they do live.
     await adapter.boot(allCommands);
   } catch (error: unknown) {
-    // Boot can fail after the outbound consumer is up; left running it keeps
+    // Boot can fail after the follow stream is up; left running it keeps
     // the process alive and silently takes another run's replies.
     await adapter.shutdown("harness").catch(() => undefined);
     throw error;
@@ -314,7 +314,7 @@ export async function sendOneShot(params: {
   /** See {@link settle} — 0 (the default) shuts down as soon as the stream ends. */
   settleMs?: number;
   /** False for a message into a conversation another sender already consumes for. */
-  consumesOutbound?: boolean;
+  followsOwed?: boolean;
   /** Where each transcript event is written as it is recorded. */
   outPath?: string;
 }): Promise<SendResult> {
@@ -325,17 +325,12 @@ export async function sendOneShot(params: {
     message,
     channelId,
     settleMs = 0,
-    consumesOutbound = true,
+    followsOwed = true,
     outPath,
   } = params;
   const user = await linkDevUser(apiUrl, email, emulate);
   const transcript = new TranscriptRecorder(emulate, outPath);
-  const adapter = await bootAdapter(
-    emulate,
-    apiUrl,
-    transcript,
-    consumesOutbound,
-  );
+  const adapter = await bootAdapter(emulate, apiUrl, transcript, followsOwed);
   const cutShort = terminationRequested();
   try {
     await Promise.race([

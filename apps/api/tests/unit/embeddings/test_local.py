@@ -8,6 +8,8 @@ import pytest
 
 from app.constants.memory import (
     LOCAL_EMBEDDING_MODEL,
+    MODEL_PROCESS_IDLE_TIMEOUT_S,
+    MODEL_PYTHON,
     RERANK_MAX_CHARS,
     RERANKER_MODEL_NAME,
     RERANKER_MODEL_REVISION,
@@ -35,13 +37,13 @@ class TestWhereAModelIsLoadedFrom:
             (tmp_path / name).mkdir(parents=True)
 
         assert local._embed_command() == [
-            sys.executable,
+            MODEL_PYTHON,
             "-m",
             "app.embeddings.embed_process",
             str(tmp_path / LOCAL_EMBEDDING_MODEL.name),
         ]
         assert local._rerank_command() == [
-            sys.executable,
+            MODEL_PYTHON,
             "-m",
             "app.embeddings.rerank_process",
             str(tmp_path / RERANKER_MODEL_NAME),
@@ -61,7 +63,7 @@ class TestWhereAModelIsLoadedFrom:
         monkeypatch.setattr(local, "MODEL_CACHE_DIR", "/cache")
         monkeypatch.setattr(local, "snapshot_download", download)
 
-        assert local._embed_command() == [sys.executable, "-m", "app.embeddings.embed_process"]
+        assert local._embed_command() == [MODEL_PYTHON, "-m", "app.embeddings.embed_process"]
         assert local._rerank_command()[-1] == "/cache/jina"
         assert downloads == [
             (
@@ -105,6 +107,12 @@ class TestWhatAModelIsAsked:
                 "documents": [fact[:RERANK_MAX_CHARS], "short fact"],
             }
         ]
+
+
+@pytest.mark.unit
+def test_local_model_processes_configure_idle_timeout() -> None:
+    assert local._embedder._idle_timeout_s == MODEL_PROCESS_IDLE_TIMEOUT_S
+    assert local._reranker._idle_timeout_s == MODEL_PROCESS_IDLE_TIMEOUT_S
 
 
 @pytest.mark.unit

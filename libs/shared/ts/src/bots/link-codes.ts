@@ -13,10 +13,7 @@
  * matching.
  */
 
-import type {
-  OfferLinkCodeResponse,
-  RedeemLinkCodeResponse,
-} from "../api/generated";
+import type { OfferLinkCodeResponse } from "../api/generated";
 import { LINKED_ACCOUNTS_SETTINGS_PATH } from "../constants/routes";
 import { GaiaApiError } from "./api";
 import type {
@@ -232,9 +229,8 @@ async function offerLinkCode(
 }
 
 /**
- * Links the account the sender said yes to. On success the API delivers GAIA's first contact
- * itself via the outbound queue (no model turn) and this sends nothing — unless that delivery
- * failed, in which case the API hands the bubbles back for this to send.
+ * Links the account the sender said yes to. On success this sends nothing: the API logs GAIA's
+ * first contact in the chat (no model turn) and the bot follows it there.
  *
  * Returns false when no offer was waiting, else true after linking or answering the failure
  * (never a stack trace or silence, never rethrown).
@@ -245,9 +241,8 @@ async function redeemLinkOffer(sender: LinkCodeSender): Promise<boolean> {
     "link_code_redemption",
     linkEventFields(target),
     async () => {
-      let redeemed: RedeemLinkCodeResponse;
       try {
-        redeemed = await gaia.redeemLinkCode(target.platform, target.userId);
+        await gaia.redeemLinkCode(target.platform, target.userId);
       } catch (error: unknown) {
         if (error instanceof GaiaApiError && error.status === 404) {
           wideLog.set({ link_result: "no_offer" });
@@ -259,16 +254,7 @@ async function redeemLinkOffer(sender: LinkCodeSender): Promise<boolean> {
       wideLog.audit("platform_linked_via_code", {
         user_hash: hashLogIdentifier(target.userId),
       });
-      wideLog.set({
-        link_result: "linked",
-        first_contact_sent_by_bot: !redeemed.delivered,
-      });
-      // The outbound publish is never retried, so bubbles the queue refused
-      // are sent from here or not at all — and the one message a new user is
-      // guaranteed to read is the whole point of the link.
-      if (!redeemed.delivered) {
-        await sendFirstContact(target, redeemed.first_contact);
-      }
+      wideLog.set({ link_result: "linked" });
       return true;
     },
   );
@@ -307,30 +293,6 @@ function linkEventFields(target: MessageTarget) {
     component: "link-codes",
     user_hash: hashLogIdentifier(target.userId),
   };
-}
-
-/**
- * Sends the first contact the API handed back. The account is linked whatever
- * happens here, so a send that fails is recorded on the event, never answered
- * with a failure message that would tell the user the link did not work.
- */
-async function sendFirstContact(
-  target: MessageTarget,
-  bubbles: string[],
-): Promise<void> {
-  let sent = 0;
-  try {
-    for (const bubble of bubbles) {
-      await target.send(bubble);
-      sent += 1;
-    }
-  } catch (error: unknown) {
-    recordBotFailure("link_first_contact_undelivered", error, {
-      bubbles: bubbles.length,
-    });
-  } finally {
-    wideLog.set({ first_contact_sent: sent });
-  }
 }
 
 /** Answers a code the API refused or that broke on our side; never rethrows. */

@@ -138,7 +138,7 @@ function estimateDownload(state: ComposeProgressState): DownloadAmount {
   };
 }
 
-/** "RabbitMQ", "server and web app", "RabbitMQ, PostgreSQL and 1 more", by plain names. */
+/** "Redis", "server and web app", "Redis, PostgreSQL and 1 more", by plain names. */
 function nameServices(services: readonly string[]): string {
   const named = services.slice(0, NAMED_WAITING).map(serviceName);
   const rest = services.length - named.length;
@@ -147,7 +147,7 @@ function nameServices(services: readonly string[]): string {
     : named.join(" and ");
 }
 
-/** "Stopping GAIA: waiting on RabbitMQ, PostgreSQL and 1 more (3 of 6 stopped)". */
+/** "Stopping GAIA: waiting on Redis, PostgreSQL and 1 more (3 of 6 stopped)". */
 function describeStop(stopping: Map<string, boolean>): ComposePhase {
   const waiting = [...stopping]
     .filter(([, done]) => !done)

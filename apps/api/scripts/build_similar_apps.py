@@ -4,17 +4,18 @@ Apps are compared by what they do: their description, page intro and example job
 small local model. Names are left out, because "LeadIQ" reads as close to any app about leads.
 Run it after adding, removing or rewriting apps (about two minutes of CPU, no key needed):
 
-    cd apps/api && uv run python -m scripts.build_similar_apps
+    cd apps/api && GAIA_EMBEDDING_MODEL=BAAI/bge-small-en-v1.5 uv run python -m scripts.build_similar_apps
 """
 
 import json
 import re
 
-from fastembed import TextEmbedding
 import numpy as np
 
 from app.config.oauth_config import all_integrations
 from app.config.similar_apps import SIMILAR_APPS_FILE
+from app.constants.memory import LOCAL_EMBEDDING_MODEL
+from app.embeddings.local import embed_local_sync
 from app.models.integration_models import CatalogueApp
 from app.services.integrations.catalogue_sync import catalogue_apps
 
@@ -91,10 +92,14 @@ def link_everyone(
 
 
 def main() -> None:
+    if LOCAL_EMBEDDING_MODEL.name != MODEL:
+        raise SystemExit(
+            f"Run with GAIA_EMBEDDING_MODEL={MODEL}: LOWEST_SCORE is set for that model."
+        )
     built_in = {i.id for i in all_integrations()}
     internal = {i.id for i in all_integrations() if i.managed_by == "internal"}
     apps = [app for app in catalogue_apps() if app.integration_id not in internal]
-    vectors = np.array(list(TextEmbedding(MODEL).embed([what_it_does(app) for app in apps])))
+    vectors = np.array(embed_local_sync([what_it_does(app) for app in apps]))
     vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)
     categories = np.array([app.category for app in apps])
     is_built_in = np.array([app.integration_id in built_in for app in apps])

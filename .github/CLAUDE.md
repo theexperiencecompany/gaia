@@ -209,7 +209,7 @@ The step cannot fail the job: a GitHub error is a warning. There is no
 quarantine list; the issue is the list, and fixing the test closes it.
 
 `test-python` (and `coverage`) run pytest directly on the runner
-against PostgreSQL/Redis/RabbitMQ started by
+against PostgreSQL/Redis started by
 `scripts/ci/test-services.sh` via the composite action
 `actions/setup-python-test-env`. Plain `docker run`, not GitHub `services:`,
 because Redis needs a command override (`--databases 32` for xdist isolation)
@@ -363,15 +363,6 @@ rule/why/exact-fix/doc-pointer on failure (see `tools/lints/`).
   what's pulled. The readiness wait recreates a container once on
   timeout (a genuine boot flake costs ~90s instead of a red build); a second
   timeout fails loud with container logs.
-- RabbitMQ readiness probes MUST use `docker exec -u rabbitmq`. The image has
-  no USER directive, so a plain exec runs as root with
-  HOME=/var/lib/rabbitmq; probing during boot creates a root-owned
-  `.erlang.cookie` and the server crashes with `eacces`
-  (docker-library/rabbitmq#318). This bit us as an intermittent-looking
-  failure that was actually a race our own probe caused — restart-retry
-  couldn't save it because the recreated container got re-poisoned instantly.
-  Ready also means the broker can declare and delete a vhost: `ping` passed on
-  a broken metadata store and every suite then died after 30 vhost attempts.
 - **No slice of a pool is cut by hand.** Slices with a `"pool"` in
   `test-slices.json` (`unit-*`, `contracts-*`) name the pool's folders; `detect`
   packs their files by the seconds the newest green queue batch recorded

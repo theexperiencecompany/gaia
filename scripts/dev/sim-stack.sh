@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The one way to run the sim stack: scripted LLM stub, API (which runs the ARQ queues in-process) and web, with the
-# dev auth bypass, on this worktree's own ports, database, Redis and RabbitMQ vhost.
+# dev auth bypass, on this worktree's own ports, database and Redis.
 #
 #   sim-stack.sh up [--no-web] [--no-seed]   start detached; return once every process is ready
 #   sim-stack.sh down [--purge]              stop what `up` started (--purge drops the Postgres database)
@@ -164,13 +164,13 @@ cmd_up() {
   {
     echo "commit=$(git -C "$root" rev-parse --short HEAD)"
     echo "started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    echo "slot=${GAIA_WT_SLOT:-0} postgres_db=${POSTGRES_URL##*/} redis=${REDIS_URL:-shared} vhost=${RABBITMQ_VHOST:-/}"
+    echo "slot=${GAIA_WT_SLOT:-0} postgres_db=${POSTGRES_URL##*/} redis=${REDIS_URL:-shared}"
     echo "user=$DEV_AUTH_BYPASS_EMAIL api=$api web=http://localhost:$(ports_of web) stub=$OPENROUTER_BASE_URL"
   } >"$state_dir/state"
 
   echo "sim stack starting (logs in $state_dir/):"
   wait_for stub "curl -sf --max-time $probe_timeout_s -o /dev/null http://localhost:$LLM_STUB_PORT/health"
-  # /health/ready, not /health: it answers only once Postgres, Redis and RabbitMQ do.
+  # /health/ready, not /health: it answers only once Postgres and Redis do.
   wait_for api "curl -sf --max-time $probe_timeout_s -o /dev/null $api/health/ready"
   if [ "${GAIA_WT_SLOT:-0}" -ne 0 ]; then
     wait_for 'queue worker' queue_worker_registered

@@ -15,7 +15,6 @@ without a Docker daemon. Each test names a defect that shipped:
 from __future__ import annotations
 
 import getpass
-import json
 import os
 from pathlib import Path
 import re
@@ -61,18 +60,6 @@ case "$1" in
     for a in "$@"; do rm -f "$REC/label-$a"; done
     exit 0 ;;
   exec)
-    # $REC/rabbit-hangs holds how many more rabbitmqctl calls hang, as a wedged broker's do.
-    case "$*" in *rabbitmqctl*)
-      left="$(cat "$REC/rabbit-hangs" 2>/dev/null || echo 0)"
-      if [ "$left" -gt 0 ]; then
-        echo $((left - 1)) > "$REC/rabbit-hangs"
-        exec sleep 30
-      fi ;;
-    esac
-    # $REC/rabbit-store-broken: the broker answers diagnostics but cannot write its metadata store.
-    if [ -f "$REC/rabbit-store-broken" ]; then
-      case "$*" in *rabbitmqctl*rabbit_vhost:add*) echo "Error: metadata store unavailable" >&2; exit 69 ;; esac
-    fi
     # $REC/pg-setup-probes: for that many more probes only the setup server is up, on the socket alone.
     case "$*" in *pg_isready*)
       left="$(cat "$REC/pg-setup-probes" 2>/dev/null || echo 0)"
@@ -81,7 +68,7 @@ case "$1" in
         case "$*" in *"-h 127.0.0.1"*) exit 2 ;; *) exit 0 ;; esac
       fi ;;
     esac
-    # $REC/hang-<command> makes that command never answer, like a wedged broker.
+    # $REC/hang-<command> makes that command never answer, like a wedged server.
     for a in "$@"; do [ -f "$REC/hang-$a" ] && exec sleep 600; done
     # psql SELECT-1 existence probe answers "1"; everything else just succeeds.
     case "$*" in *"SELECT 1 FROM pg_database"*) echo 1 ;; esac
@@ -208,7 +195,7 @@ def test_per_job_up_starts_every_container_without_a_restart_policy(tmp_path: Pa
     proc = run(tmp_path, "up")
     assert proc.returncode == 0, proc.stderr
     runs = [line for line in docker_log(tmp_path).splitlines() if line.startswith("run ")]
-    assert len(runs) == 3
+    assert len(runs) == 2
     assert not any("--restart" in line for line in runs)
 
 
@@ -261,28 +248,6 @@ def _worker_databases_dropped(log: str, names: list[str]) -> list[str]:
     return [name for name in names if regex.fullmatch(name)]
 
 
-def _provisioned_vhosts(tmp_path: Path) -> dict[str, str]:
-    # The definitions are the import's last argument, after the `sh -c` script's "_" $0.
-    [imported] = _rabbit_calls(tmp_path, "import_definitions")
-    definitions = json.loads(imported.split(" _ ", 1)[1])
-    granted = {grant["vhost"]: grant["user"] for grant in definitions["permissions"]}
-    assert [vhost["name"] for vhost in definitions["vhosts"]] == list(granted)
-    return granted
-
-
-def test_perjob_prepare_gives_each_worker_its_own_vhost_beside_the_default(
-    tmp_path: Path,
-) -> None:
-    # Two browser stacks on one vhost took each other's bot deliveries, so the slice ran serial.
-    proc = run(tmp_path, "prepare")
-    assert proc.returncode == 0, proc.stderr
-    workers = [f"gaia_test_gw{n}" for n in range(16)]
-    assert _provisioned_vhosts(tmp_path) == dict.fromkeys(["/", *workers], "guest")
-    written = env_file(tmp_path, 3).read_text()
-    assert "GAIA_RABBITMQ_VHOST_BASE=gaia_test" in written
-    assert "GAIA_RABBITMQ_WORKER_VHOSTS=16" in written
-
-
 @pytest.mark.parametrize(
     ("marker", "service"),
     [("redis-down", "Redis")],
@@ -321,9 +286,6 @@ def test_perjob_prepare_cleans_containers_an_earlier_run_left_behind(tmp_path: P
     assert "DROP DATABASE IF EXISTS gaia_test WITH (FORCE)" in log
     assert "CREATE DATABASE gaia_test OWNER gaia" in log
     assert "seq 0 31" in log  # every Redis DB the per-job server has
-    deleted = re.search(r"grep -xE '(.+?)'", log)
-    assert deleted is not None and re.fullmatch(deleted.group(1), "/")
-    assert "/" in _provisioned_vhosts(tmp_path)
     names = ["gaia_test_pgrepo_gw0", "gaia_test_browser_gw1", "gaia_testing", "postgres"]
     assert _worker_databases_dropped(log, names) == [
         "gaia_test_pgrepo_gw0",
@@ -577,76 +539,6 @@ def test_a_live_owner_of_another_account_keeps_its_lane(tmp_path: Path) -> None:
     assert str(lock.readlink()) == "1"
 
 
-# --- the RabbitMQ probe that a root exec poisons ----------------------------
-
-
-def _rabbit_calls(tmp_path: Path, command: str) -> list[str]:
-    return [
-        line
-        for line in docker_log(tmp_path).splitlines()
-        if line.startswith("exec") and command in line
-    ]
-
-
-def _hang_rabbit(tmp_path: Path, calls: int) -> None:
-    (tmp_path / "rabbit-hangs").write_text(f"{calls}\n")
-
-
-def test_every_rabbitmqctl_call_carries_its_own_timeout(tmp_path: Path) -> None:
-    proc = run(tmp_path, "prepare", GAIA_RABBITMQ_CALL_TIMEOUT_SECS="1")
-    assert proc.returncode == 0, proc.stderr
-    calls = [line for line in docker_log(tmp_path).splitlines() if "rabbitmqctl" in line]
-    assert calls
-    for line in calls:
-        assert line.count("rabbitmqctl") == line.count("rabbitmqctl --timeout 1 -q"), line
-
-
-def test_a_rabbitmq_call_that_hangs_once_is_retried_and_the_lane_prepares(
-    tmp_path: Path,
-) -> None:
-    _hang_rabbit(tmp_path, 1)
-    proc = run(
-        tmp_path,
-        "prepare",
-        GAIA_RABBITMQ_CALL_TIMEOUT_SECS="1",
-        GAIA_RABBITMQ_EXEC_BOUND_SECS="2",
-    )
-    assert proc.returncode == 0, proc.stderr
-    assert len(_rabbit_calls(tmp_path, "list_vhosts")) == 2
-    assert (
-        "RabbitMQ: deleting the vhosts under gaia_test on lane 3 gave no answer in 2s (attempt 1/2)"
-        in proc.stderr
-    )
-
-
-def test_a_rabbitmq_call_that_hangs_twice_fails_prepare_naming_the_step_and_lane(
-    tmp_path: Path,
-) -> None:
-    _hang_rabbit(tmp_path, 2)
-    proc = run(
-        tmp_path,
-        "prepare",
-        GAIA_RABBITMQ_CALL_TIMEOUT_SECS="1",
-        GAIA_RABBITMQ_EXEC_BOUND_SECS="2",
-    )
-    assert proc.returncode != 0
-    assert "RabbitMQ: deleting the vhosts under gaia_test on lane 3 hung twice" in proc.stderr
-    assert _rabbit_calls(tmp_path, "import_definitions") == []
-    assert not env_file(tmp_path, 3).exists()
-
-
-def test_rabbitmq_is_always_execed_as_the_rabbitmq_user(tmp_path: Path) -> None:
-    # A plain exec runs as root, creates a root-owned .erlang.cookie during
-    # boot and crashes the server with eacces (docker-library/rabbitmq#318).
-    run(tmp_path, "up")
-    run(tmp_path, "prepare")
-    execs = [line for line in docker_log(tmp_path).splitlines() if line.startswith("exec")]
-    assert any("gaia-test-rabbitmq-3" in line for line in execs)
-    for line in execs:
-        if "gaia-test-rabbitmq-3" in line:
-            assert "-u rabbitmq" in line, line
-
-
 # --- a probe that never answers must not hang the lane ----------------------
 
 # Short windows so a hung probe fails in seconds, not the 90s a real boot gets.
@@ -673,44 +565,22 @@ def run_bounded(
     return proc, time.monotonic() - start
 
 
-def test_a_rabbitmq_probe_that_never_answers_fails_loud_instead_of_hanging(
-    tmp_path: Path,
-) -> None:
-    (tmp_path / "hang-rabbitmqctl").touch()
+def test_a_probe_that_never_answers_fails_loud_instead_of_hanging(tmp_path: Path) -> None:
+    (tmp_path / "hang-redis-cli").touch()
     proc, elapsed = run_bounded(tmp_path, "up")
     assert proc.returncode == 1
     assert elapsed < HANG_BOUND_SECS
-    assert "RabbitMQ" in proc.stderr
+    assert "Redis" in proc.stderr
     assert "docker restart" in proc.stderr
 
 
-def test_a_broker_that_pings_but_cannot_declare_a_vhost_is_not_ready(tmp_path: Path) -> None:
-    """Regression: `rabbitmq-diagnostics ping` passed on a broken metadata store; every run then died after 30 vhost attempts."""
-    (tmp_path / "rabbit-store-broken").touch()
-    proc, _ = run_bounded(tmp_path, "up")
-    assert proc.returncode == 1
-    assert "attempts" not in proc.stderr
-    assert "gaia-test-rabbitmq" in proc.stderr
-    assert "docker rm -f" in proc.stderr
-
-
-def test_the_readiness_check_asks_the_broker_once(tmp_path: Path) -> None:
-    """Three calls took 9.4 of the 10 seconds a check gets, so a loaded machine deleted a healthy broker."""
+def test_the_readiness_check_asks_each_service_once(tmp_path: Path) -> None:
     run(tmp_path, "up")
     (tmp_path / "docker.log").unlink()
     proc = run(tmp_path, "up")
     assert "already healthy" in proc.stdout
-    calls = [line for line in docker_log(tmp_path).splitlines() if "-u rabbitmq" in line]
-    assert len(calls) == 1, calls
-
-
-def test_the_readiness_check_writes_nothing_while_the_broker_boots(tmp_path: Path) -> None:
-    """Regression: a vhost added during boot left the broker without its guest user, and every import failed."""
-    run(tmp_path, "up")
-    probes = [line for line in docker_log(tmp_path).splitlines() if "rabbit_vhost:add" in line]
-    assert probes
-    for line in probes:
-        assert "true = rabbit:is_running()" in line.split("rabbit_vhost:add")[0], line
+    calls = [line for line in docker_log(tmp_path).splitlines() if line.startswith("exec")]
+    assert len(calls) == 2, calls
 
 
 def test_up_waits_past_the_setup_server_a_new_postgres_runs_first(tmp_path: Path) -> None:
@@ -765,11 +635,9 @@ def test_services_only_boots_and_prepares_only_the_requested_subset(tmp_path: Pa
     log = docker_log(tmp_path)
     assert "gaia-test-postgres-3" in log
     assert "gaia-test-redis-3" not in log
-    assert "gaia-test-rabbitmq-3" not in log
     contract = env_file(tmp_path, 3).read_text()
     assert "POSTGRES_URL=" in contract
     assert "REDIS_URL=" not in contract
-    assert "RABBITMQ_URL=" not in contract
     assert 'GAIA_TEST_CONTAINERS="gaia-test-postgres-3"' in contract
 
 

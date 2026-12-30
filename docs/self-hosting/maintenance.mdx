@@ -26,7 +26,6 @@ All your data lives in Docker volumes, so updates and restarts keep it.
   | --- | --- |
   | `pgdata` | PostgreSQL data |
   | `redis_data` | Redis data |
-  | `rabbitmq_data` | RabbitMQ messages |
   | `files` | Uploaded and generated files |
   | `workspace` | Every user's workspace: uploads the agent opens, artifacts, installed skills |
   | `models_cache` | Embedding model cache (~1.85 GB, safe to delete, it re-downloads) |
@@ -60,7 +59,7 @@ What is saved:
 - **Files and workspaces**: the `files` and `workspace` volumes
 - Your `apps/api/.env`
 
-Redis and RabbitMQ are not backed up. They rebuild on their own.
+Redis is not backed up. It rebuilds on its own.
 
 <Accordion title="More backup and restore options">
   ```bash
@@ -92,14 +91,6 @@ Redis and RabbitMQ are not backed up. They rebuild on their own.
   ```bash
   docker compose -f docker-compose.selfhost.yml exec postgres psql -U postgres -d langgraph -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
   cat backups/postgres-<stamp>.sql | docker compose -f docker-compose.selfhost.yml exec -T postgres psql -U postgres -d langgraph
-  ```
-</Accordion>
-
-<Accordion title="Backing up RabbitMQ (optional)">
-  RabbitMQ holds only temporary messages and is rebuilt on boot. To keep custom queue setup, export it. The file contains password hashes, so treat it like a credential:
-
-  ```bash
-  docker compose -f docker-compose.selfhost.yml exec rabbitmq rabbitmqctl export_definitions - > backups/rabbitmq-definitions-$(date +%F).json
   ```
 </Accordion>
 

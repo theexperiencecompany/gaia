@@ -381,13 +381,6 @@ export const tools: Tool[] = [
       "Cloud-based image and video management with on-the-fly transformations.",
     category: "Backend & Infrastructure",
   },
-  {
-    name: "RabbitMQ",
-    url: "https://rabbitmq.com",
-    description:
-      "Open-source message broker supporting multiple messaging protocols.",
-    category: "Backend & Infrastructure",
-  },
 
   // Database & Storage
   {

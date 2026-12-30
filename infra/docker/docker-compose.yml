@@ -76,7 +76,6 @@ services:
       # branch's rows never reach another branch's migrations; `langgraph` in the main checkout.
       POSTGRES_URL: postgresql://postgres:postgres@postgres:5432/${POSTGRES_DB_NAME:-langgraph}
       REDIS_URL: redis://redis:6379/0
-      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
       # Dev overrides the Infisical/cloud JUICEFS_META_URL_TEMPLATE (redis DB
       # numbers, {shard} = the DB index) with the local jfs-meta-redis service.
       # Prod keeps the cloud meta so the API host and the E2B sandboxes share
@@ -227,30 +226,6 @@ services:
     networks:
       - gaia_network
 
-  # RabbitMQ Service
-  rabbitmq:
-    image: rabbitmq:4.1.8-management
-    container_name: rabbitmq
-    ports:
-      - "${DEV_BIND_ADDRESS:-127.0.0.1}:${RABBITMQ_HOST_PORT:-5672}:5672" # AMQP protocol
-      - "${DEV_BIND_ADDRESS:-127.0.0.1}:${RABBITMQ_MGMT_PORT:-15672}:15672"
-      - "${DEV_BIND_ADDRESS:-127.0.0.1}:${RABBITMQ_PROM_PORT:-15692}:15692" # Prometheus metrics
-    volumes:
-      - rabbitmq_data:/var/lib/rabbitmq
-      - ./observability/rabbitmq-enabled-plugins:/etc/rabbitmq/enabled_plugins:ro
-    restart: always
-    healthcheck:
-      # A TCP probe, not rabbitmqctl: each CLI run boots an Erlang VM (~10s of
-      # CPU). The AMQP listener only opens once the broker has finished booting.
-      test: ["CMD", "bash", "-c", "echo > /dev/tcp/127.0.0.1/5672"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 60s
-      start_interval: 2s
-    networks:
-      - gaia_network
-
   # The release step (apps/api/scripts/post_deploy.py: schema, then data migrations), run to the end
   # before the dockered API starts, as in production. Natively, `nx dev api` runs
   # them first through the api:migrate target.
@@ -266,7 +241,6 @@ services:
       - UV_NO_SYNC=1
       - POSTGRES_URL=postgresql://postgres:postgres@postgres:5432/${POSTGRES_DB_NAME:-langgraph}
       - REDIS_URL=redis://redis:6379/0
-      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
     command: ["python", "-m", "scripts.post_deploy", "--apply"]
     restart: "no"
     volumes:
@@ -295,16 +269,11 @@ services:
       - BOT_SERVER_PORT=3200
       - LOG_FORMAT=json
       - LOG_COLORIZE=false
-      # In-container the broker is reached via its network alias, overriding
-      # any host-oriented RABBITMQ_URL from apps/bots/.env.
-      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
     ports:
       - "${DEV_BIND_ADDRESS:-127.0.0.1}:${DISCORD_BOT_PORT:-3200}:3200"
     restart: on-failure
     depends_on:
       gaia-backend:
-        condition: service_healthy
-      rabbitmq:
         condition: service_healthy
     networks:
       - gaia_network
@@ -324,14 +293,11 @@ services:
       - BOT_SERVER_PORT=3201
       - LOG_FORMAT=json
       - LOG_COLORIZE=false
-      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
     ports:
       - "${DEV_BIND_ADDRESS:-127.0.0.1}:${SLACK_BOT_PORT:-3201}:3201"
     restart: on-failure
     depends_on:
       gaia-backend:
-        condition: service_healthy
-      rabbitmq:
         condition: service_healthy
     networks:
       - gaia_network
@@ -352,14 +318,11 @@ services:
       - BOT_SERVER_PORT=3202
       - LOG_FORMAT=json
       - LOG_COLORIZE=false
-      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
     ports:
       - "${DEV_BIND_ADDRESS:-127.0.0.1}:${TELEGRAM_BOT_PORT:-3202}:3202"
     restart: on-failure
     depends_on:
       gaia-backend:
-        condition: service_healthy
-      rabbitmq:
         condition: service_healthy
     networks:
       - gaia_network
@@ -379,14 +342,11 @@ services:
       - BOT_SERVER_PORT=3203
       - LOG_FORMAT=json
       - LOG_COLORIZE=false
-      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
     ports:
       - "${DEV_BIND_ADDRESS:-127.0.0.1}:${WHATSAPP_BOT_PORT:-3203}:3203"
     restart: on-failure
     depends_on:
       gaia-backend:
-        condition: service_healthy
-      rabbitmq:
         condition: service_healthy
     networks:
       - gaia_network
@@ -406,14 +366,11 @@ services:
       - BOT_SERVER_PORT=3204
       - LOG_FORMAT=json
       - LOG_COLORIZE=false
-      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
     ports:
       - "${DEV_BIND_ADDRESS:-127.0.0.1}:${IMESSAGE_BOT_PORT:-3204}:3204"
     restart: on-failure
     depends_on:
       gaia-backend:
-        condition: service_healthy
-      rabbitmq:
         condition: service_healthy
     networks:
       - gaia_network
@@ -702,7 +659,6 @@ volumes:
   pgdata:
   redis_data:
   jfs_meta_data:
-  rabbitmq_data:
   loki_data:
   grafana_data:
   prometheus_data:

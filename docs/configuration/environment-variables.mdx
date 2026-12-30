@@ -74,7 +74,6 @@ In production and self-host, these are also required:
 
 | Variable                    | Description                                                          |
 | --------------------------- | -------------------------------------------------------------------- |
-| `RABBITMQ_URL`              | RabbitMQ connection (optional in development)                        |
 | `AGENT_SECRET`              | Voice agent authentication secret                                    |
 | `BOT_SESSION_TOKEN_SECRET`  | Secret for bot session tokens (min 32 chars)                          |
 | `EMAIL_UNSUBSCRIBE_SECRET`  | Secret for signing unsubscribe links                                 |
@@ -116,7 +115,6 @@ In production and self-host, these are also required:
 | Variable        | Docker Default                                           | Description                   |
 | --------------- | -------------------------------------------------------- | ----------------------------- |
 | `POSTGRES_URL`  | `postgresql://postgres:postgres@postgres:5432/langgraph` | PostgreSQL connection         |
-| `RABBITMQ_URL`  | `amqp://guest:guest@rabbitmq:5672/`                      | RabbitMQ for message queue    |
 
 ---
 
@@ -301,7 +299,6 @@ FRONTEND_URL=http://localhost:3000
 
 REDIS_URL=redis://redis:6379
 POSTGRES_URL=postgresql://postgres:postgres@postgres:5432/langgraph
-RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
 
 # Auth — email + password, no external provider needed
 
@@ -345,7 +342,6 @@ AUTH_MODE=local
 
 REDIS_URL=redis://redis:6379
 POSTGRES_URL=postgresql://postgres:postgres@postgres:5432/langgraph
-RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
 
 # Generated per machine by gaia up — never commit these anywhere
 AGENT_SECRET=<generated>

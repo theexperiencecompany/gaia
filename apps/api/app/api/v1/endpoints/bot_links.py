@@ -32,14 +32,8 @@ from app.models.bot_models import (
     OfferLinkCodeResponse,
     RedeemLinkCodeResponse,
 )
-from app.models.conversation_log_models import Notice, UserMessage
-from app.models.user_models import AuthenticatedUser
 from app.schemas.errors import error_responses
-from app.services.bot_service import BotService
-from app.services.conversation.log import accept
-from app.services.conversation.runtime import runtime_ports
 from app.services.onboarding.first_contact import build_first_contact
-from app.services.outbound_delivery import account_linked_text
 from app.services.platform_link_code_service import (
     claim_platform_link_code,
     discard_platform_link_code,
@@ -50,7 +44,9 @@ from app.services.platform_link_code_service import (
     store_link_offer,
 )
 from app.services.platform_link_completion import (
+    FirstContact,
     PostLinkSideEffectError,
+    account_linked_text,
     complete_platform_link,
 )
 from app.services.platform_link_service import (
@@ -66,11 +62,7 @@ from app.utils.email_utils import mask_email
 from app.utils.errors import AppError, create_error
 from app.utils.log_identifiers import hash_platform_user_id
 from app.utils.user_display import display_first_name
-from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
 from shared.py.wide_events import log
-
-#: The origin of the bot's introduction, logged at account linking.
-FIRST_CONTACT_ORIGIN = "first_contact"
 
 router = APIRouter()
 
@@ -290,8 +282,7 @@ async def redeem_link_code(
 async def _redeem_offer(body: OfferLinkCodeRequest) -> RedeemLinkCodeResponse:
     """Consume the offered code and link the platform account that accepted it.
 
-    GAIA's first contact is composed here and delivered on the outbound queue;
-    the bubbles come back only when that delivery failed, for the bot to send.
+    GAIA's first contact is composed here and logged in the chat, where the bot delivers it.
     Idempotent for the account the code already linked.
     """
     claim = await claim_platform_link_code(body.code)
@@ -311,9 +302,7 @@ async def _redeem_offer(body: OfferLinkCodeRequest) -> RedeemLinkCodeResponse:
                 provider=body.platform,
             )
             log.set(outcome="success", is_new_link=False)
-            # The first tap delivered the first contact; a second one owes
-            # nothing, so there is nothing for the bot to send.
-            return RedeemLinkCodeResponse(linked=True, delivered=True)
+            return RedeemLinkCodeResponse(linked=True)
 
         if claim.in_flight:
             # A twin delivery holds the claim and is running the link right
@@ -326,7 +315,7 @@ async def _redeem_offer(body: OfferLinkCodeRequest) -> RedeemLinkCodeResponse:
                 provider=body.platform,
             )
             log.set(outcome="success", is_new_link=False)
-            return RedeemLinkCodeResponse(linked=True, delivered=True)
+            return RedeemLinkCodeResponse(linked=True)
 
         raise _dead_code_error(body)
 
@@ -339,7 +328,7 @@ async def _redeem_offer(body: OfferLinkCodeRequest) -> RedeemLinkCodeResponse:
         # Composed here, not as a model turn: that skipped per-pick promises and
         # sometimes the connect links. A settings code's user has met GAIA already,
         # so they get only the confirmation.
-        bubbles = [account_linked_text(ConversationSource(body.platform))]
+        contact = FirstContact([account_linked_text(ConversationSource(body.platform))])
         if payload.preferences is not None:
             user = await get_user_by_id(payload.user_id)
             bubbles = await build_first_contact(
@@ -348,12 +337,15 @@ async def _redeem_offer(body: OfferLinkCodeRequest) -> RedeemLinkCodeResponse:
                 display_first_name(user) if user else None,
                 payload.preferences,
             )
-        completion = await complete_platform_link(
+            # Only what the user really sent: WhatsApp and iMessage prefill is editable and kept
+            # verbatim; Telegram's deep link carries no text, and a canned one would fake input.
+            contact = FirstContact(bubbles, user_message=body.first_message)
+        link = await complete_platform_link(
             payload.user_id,
             body.platform,
             body.platform_user_id,
             profile=profile,
-            first_contact=bubbles,
+            first_contact=contact,
         )
     except PostLinkSideEffectError:
         # The link is written; only its follow-through failed. Spent, not released:
@@ -373,15 +365,8 @@ async def _redeem_offer(body: OfferLinkCodeRequest) -> RedeemLinkCodeResponse:
         resource=hash_platform_user_id(body.platform_user_id),
         provider=body.platform,
     )
-    delivered = completion.first_contact_delivered
-    log.set(outcome="success", is_new_link=completion.link.is_new_link, delivered=delivered)
-    if payload.preferences is not None:
-        await _persist_first_contact(payload.user_id, body, bubbles)
-    # A publish the queue refused is never retried, so the bubbles go back to
-    # the bot that asked for the link rather than being lost.
-    return RedeemLinkCodeResponse(
-        linked=True, delivered=delivered, first_contact=[] if delivered else bubbles
-    )
+    log.set(outcome="success", is_new_link=link.is_new_link)
+    return RedeemLinkCodeResponse(linked=True)
 
 
 async def _spend_code_after_link(code: str) -> None:
@@ -400,57 +385,6 @@ async def _spend_code_after_link(code: str) -> None:
             error_type=type(e).__name__,
             error=str(e),
             replay_window_seconds=PLATFORM_LINK_CODE_TTL,
-        )
-
-
-async def _persist_first_contact(
-    user_id: str,
-    body: OfferLinkCodeRequest,
-    bubbles: list[str],
-) -> None:
-    """Write the first contact into the platform's bot conversation.
-
-    Nothing else does it, so without this the user's next message arrives
-    into an empty thread. Best-effort: losing the transcript must never turn
-    a successful link into an error, retried with a code already spent.
-    """
-    try:
-        actor = AuthenticatedUser(user_id=user_id)
-        conversation_id = await BotService.get_or_create_session(
-            body.platform, body.platform_user_id, None, actor, is_dm=True
-        )
-        entries: list[UserMessage | Notice] = []
-        # Only a turn the user really sent: WhatsApp/iMessage prefill is
-        # editable and stored verbatim; Telegram's deep link carries no
-        # text, so a canned-opener turn would fake input for "has spoken" checks.
-        if body.first_message:
-            entries.append(
-                UserMessage(
-                    id=f"first-contact:{conversation_id}:user",
-                    text=body.first_message,
-                    surface=ConversationSource(body.platform),
-                    first_contact=True,
-                )
-            )
-        entries.append(
-            Notice(
-                id=f"first-contact:{conversation_id}:intro",
-                text=NEW_MESSAGE_BREAKER.join(bubbles),
-                origin=FIRST_CONTACT_ORIGIN,
-            )
-        )
-        for entry in entries:
-            await accept(runtime_ports(), conversation_id, user_id, entry)
-    except Exception as e:
-        # Swallowed deliberately (see above), but logged at error: nothing
-        # retries this, so the thread is permanently missing the introduction
-        # GAIA already sent. At warning it never reached an error dashboard.
-        log.error(
-            "could not persist the first-contact exchange",
-            user={"id": user_id},
-            provider=body.platform,
-            error=str(e),
-            error_type=type(e).__name__,
         )
 
 

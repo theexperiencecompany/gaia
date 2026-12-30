@@ -273,3 +273,50 @@ def test_raising_speed_budget_fails_while_adding_new_budget_passes(repo: Path) -
     raised = _run(repo)
     assert raised.returncode == 1
     assert "600` -> `'queue: whole': 720`" in raised.stdout
+
+
+def test_raising_or_removing_memory_budget_fails_while_tightening_passes(repo: Path) -> None:
+    mem_lib = repo / "scripts/ci/lib/memory_budgets.py"
+    mem_lib.parent.mkdir(parents=True, exist_ok=True)
+    mem_lib.write_text(
+        'MEMORY_BUDGETS = {\n    "api:boot_rss_mb": 220,\n    "voice:boot_rss_mb": 120,\n}\n'
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "add memory budgets")
+
+    # Tightening an existing ceiling and adding a new ceiling both pass without approval.
+    _edit(
+        repo,
+        "scripts/ci/lib/memory_budgets.py",
+        '    "api:boot_rss_mb": 220,\n    "voice:boot_rss_mb": 120,\n',
+        '    "api:boot_rss_mb": 200,\n    "voice:boot_rss_mb": 120,\n    "api:soak_rss_mb": 300,\n',
+    )
+    assert _run(repo).returncode == 0
+
+    # Raising an existing ceiling fails without approval.
+    _edit(
+        repo, "scripts/ci/lib/memory_budgets.py", '"api:boot_rss_mb": 200', '"api:boot_rss_mb": 250'
+    )
+    raised = _run(repo)
+    assert raised.returncode == 1
+    assert "'api:boot_rss_mb': 220` -> `'api:boot_rss_mb': 250`" in raised.stdout
+
+    # Founder approval directly above the raised entry allows it.
+    _edit(
+        repo,
+        "scripts/ci/lib/memory_budgets.py",
+        '    "api:boot_rss_mb": 250,',
+        f'    {APPROVAL}\n    "api:boot_rss_mb": 250,',
+    )
+    assert _run(repo).returncode == 0
+
+    # Removing an existing memory ceiling without approval fails.
+    _edit(
+        repo,
+        "scripts/ci/lib/memory_budgets.py",
+        f'    {APPROVAL}\n    "api:boot_rss_mb": 250,\n    "voice:boot_rss_mb": 120,\n',
+        '    "api:boot_rss_mb": 200,\n',
+    )
+    removed = _run(repo)
+    assert removed.returncode == 1
+    assert "baseline budget removed `'voice:boot_rss_mb': 120`" in removed.stdout

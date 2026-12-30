@@ -10,7 +10,11 @@ results, the draws, the items shown and the reader's briefing state.
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
-from app.agents.core.background.platform_chat import ProactiveMessage, post_to_platform_chat
+from app.agents.core.background.platform_chat import (
+    ChatPost,
+    ProactiveMessage,
+    post_to_platform_chat,
+)
 from app.constants.briefing import (
     BRIEF_FAILED_NOTICE,
     BRIEF_NOTIFICATION_ACTION_LABEL,
@@ -75,7 +79,6 @@ from app.services.delivery.chat_channel import (
 )
 from app.services.notification.channel_preferences import wants_email
 from app.services.notification_service import notification_service
-from app.services.outbound_delivery import OutboundResult
 from app.utils.auth_utils import build_user_context
 from shared.py.wide_events import log
 
@@ -172,7 +175,7 @@ async def _post_to_chat(user: UserDocument, channel: ChatChannel, brief: Briefin
             else None,
         ),
     )
-    return result is OutboundResult.PUBLISHED
+    return result is ChatPost.PUBLISHED
 
 
 async def _send_to_place(
@@ -291,4 +294,4 @@ async def tell_brief_failed(user: UserDocument, kind: BriefingKind) -> bool:
             message_class=ProactiveMessageClass.ROUTINE,
         ),
     )
-    return result is OutboundResult.PUBLISHED
+    return result is ChatPost.PUBLISHED

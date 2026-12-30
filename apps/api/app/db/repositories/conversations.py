@@ -14,27 +14,31 @@ sees advance (updated_at, kept by the table's trigger, moves on every write).
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from itertools import batched
 from typing import ClassVar, Final, cast, override
 
 from sqlalchemy import (
     ColumnElement,
     Select,
     and_,
+    cast as sql_cast,
     delete,
     exists,
     func,
     inspect,
+    literal,
     or_,
     select,
     true,
     update as sql_update,
 )
-from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.postgresql import JSONPATH, insert as pg_insert
 from sqlalchemy.engine import RowMapping
 
+from app.constants.browser import BROWSER_TASK_EVENT
 from app.constants.chat import (
     CONVERSATION_READ_LIMIT,
     SEARCH_RESULT_LIMIT,
@@ -42,7 +46,9 @@ from app.constants.chat import (
     TemporaryChat,
 )
 from app.constants.conversation import CONVERSATION_LIST_CHANGED_EVENT
+from app.constants.outbox import DELETED_CHATS_PART
 from app.core.websocket_manager import websocket_manager
+from app.db.repositories.browser_tasks import browser_task_repository
 from app.db.repositories.conversation_entries import (
     ENTRIES,
     ENTRY_COLUMNS,
@@ -53,6 +59,8 @@ from app.db.repositories.conversation_entries import (
     openers_outside,
 )
 from app.db.repositories.errors import AlreadyExistsError
+from app.db.repositories.files import file_repository
+from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.postgres_base import UserScopedPostgresRepository
 from app.db.tables.conversations import SWEEP_DUE, ConversationEntryRow, ConversationRow
 from app.db.unit_of_work import AfterCommit, current_unit, unit_of_work
@@ -86,9 +94,11 @@ from app.models.conversation_models import (
     LogPage,
     StoredConversation,
 )
+from app.models.outbox_models import DeletedChats, Owed
 from app.services.conversation.screen import RELATED_KINDS, needed_beside, text_item
 from app.utils.artifact_utils import FILE_LINKS
 from app.utils.errors import ConversationAlreadyExistsError, ConversationIdTakenError
+from shared.py.ids import new_object_id
 from shared.py.wide_events import spawn_logged_task
 
 _Head = ConversationRow
@@ -107,6 +117,29 @@ _CREATED_AT = "created_at"
 _ACTIVITY_AT = "activity_at"
 _AWAITING = "awaiting_approval"
 _TIMES: Final = frozenset({_CREATED_AT, _ACTIVITY_AT})
+
+
+#: Every picture of a browser step in an entry's cards, those inside a subagent's group too.
+# Only a browser card the server put there: a tool's own data may name anyone's picture.
+_STEP_SCREENSHOTS = sql_cast(
+    literal(f'$[*] ? (@.tool_name == "{BROWSER_TASK_EVENT}").data.screenshot'), JSONPATH
+)
+
+
+def _leftovers_owed(user_id: str, chats: Iterable[str], urls: Iterable[str]) -> list[Owed]:
+    """Return the effects that delete what these chats leave, each small enough to end in one run."""
+    parts = [
+        *(
+            DeletedChats(user_id=user_id, conversation_ids=list(some))
+            for some in batched(chats, DELETED_CHATS_PART)
+        ),
+        *(
+            DeletedChats(user_id=user_id, urls=list(some))
+            for some in batched(urls, DELETED_CHATS_PART)
+        ),
+    ]
+    # A row is deleted once, so its files are owed once, and no key ever needs to repeat.
+    return [Owed(payload=part, key=new_object_id()) for part in parts]
 
 
 @dataclass(frozen=True)
@@ -243,24 +276,37 @@ class ConversationRepository(
     async def image_urls_for_user(
         self, user_id: str, conversation_ids: Sequence[str] | None = None
     ) -> list[str]:
-        """Return where every image GAIA made in the user's conversations, or in these, is stored."""
-        these = (
-            ()
-            if conversation_ids is None
-            else (ConversationEntryRow.conversation_id.in_(list(conversation_ids)),)
-        )
+        """Return where the images the user's conversations show are stored, only these conversations' when named.
+
+        An image made before the files table recorded them is named nowhere else.
+        """
         url = func.jsonb_extract_path_text(ConversationEntryRow.body, "image", "url")
-        rows = await self._scalars(
-            select(url)
-            .where(
-                ConversationEntryRow.user_id == user_id,
-                ConversationEntryRow.kind.in_((EntryKind.REPLY, EntryKind.WORK_FINISHED)),
-                url.is_not(None),
-                *these,
-            )
-            .distinct()
-        )
+        where = [
+            ConversationEntryRow.user_id == user_id,
+            ConversationEntryRow.kind.in_((EntryKind.REPLY, EntryKind.WORK_FINISHED)),
+            url.is_not(None),
+        ]
+        if conversation_ids is not None:
+            where.append(ConversationEntryRow.conversation_id.in_(conversation_ids))
+        rows = await self._scalars(select(url).where(*where).distinct())
         return [str(found) for found in rows]
+
+    async def step_screenshot_urls(
+        self, user_id: str, conversation_ids: Sequence[str] | None = None
+    ) -> list[str]:
+        """Return where the browser steps the user's conversations show keep their pictures, only these conversations' when named.
+
+        The chat shows a step for good, while its task's row can be deleted from the user's history.
+        """
+        shown = func.jsonb_path_query(ConversationEntryRow.tool_data, _STEP_SCREENSHOTS)
+        where = [
+            ConversationEntryRow.user_id == user_id,
+            ConversationEntryRow.tool_data.is_not(None),
+        ]
+        if conversation_ids is not None:
+            where.append(ConversationEntryRow.conversation_id.in_(conversation_ids))
+        rows = await self._scalars(select(shown).where(*where))
+        return sorted({url for url in rows if isinstance(url, str)})
 
     async def chat_ids_for_user(self, user_id: str) -> list[str]:
         """Every conversation id the user owns but a tracked todo's own chat and the temporary ones."""
@@ -629,7 +675,7 @@ class ConversationRepository(
         return bool(await self._delete_conversations(user_id, _Head.conversation_id == doc_id))
 
     async def delete_for_todos(self, user_id: str, todo_ids: Sequence[str]) -> list[str]:
-        """Delete the chats bound to these todos, returning their ids for checkpoint cleanup."""
+        """Delete the chats bound to these todos, returning their ids."""
         return await self._delete_conversations(user_id, _Head.todo_id.in_(list(todo_ids)))
 
     @unit_of_work
@@ -708,7 +754,7 @@ class ConversationRepository(
     # ---- bulk deletes / maintenance ----
 
     async def delete_all_for_user(self, user_id: str) -> list[str]:
-        """Delete every conversation for a user, returning the ids for checkpoint cleanup."""
+        """Delete every conversation for a user, returning their ids."""
         return await self._delete_conversations(user_id)
 
     async def delete_all_chats_for_user(self, user_id: str) -> list[str]:
@@ -885,12 +931,29 @@ class ConversationRepository(
         # Background runs stay out of the sidebar unless their work awaits the user's approval.
         return or_(_Head.source != ConversationSource.BACKGROUND.value, _Head.awaiting_approval)
 
+    @unit_of_work
     async def _delete_conversations(self, user_id: str, *where: ColumnElement[bool]) -> list[str]:
-        """Delete the user's conversations matching where, returning their ids; their rows cascade."""
-        deleted = await self._scalars(
-            delete(_Head).where(_Head.user_id == user_id, *where).returning(_Head.conversation_id)
+        """Delete the user's conversations matching where, returning their ids.
+
+        Their rows cascade, and those hold the only record of their files, so the outbox is owed
+        the files in the same transaction.
+        """
+        # Locked first: no file can join a conversation once its files were read.
+        locked = await self._scalars(
+            select(_Head.conversation_id).where(_Head.user_id == user_id, *where).with_for_update()
         )
-        return [str(conversation_id) for conversation_id in deleted]
+        doomed = [str(conversation_id) for conversation_id in locked]
+        if not doomed:
+            return []
+        urls = {
+            *await file_repository.urls_in_conversations(user_id, doomed),
+            *await self.image_urls_for_user(user_id, doomed),
+            *await self.step_screenshot_urls(user_id, doomed),
+            *await browser_task_repository.screenshot_urls(user_id, doomed),
+        }
+        await outbox_repository.add(_leftovers_owed(user_id, doomed, urls), user_id=user_id)
+        await self._rowcount(delete(_Head).where(_Head.conversation_id.in_(doomed)))
+        return doomed
 
     # ---- the entry log's reads ----
 

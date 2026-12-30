@@ -27,7 +27,7 @@ describe("getContainerStatuses", () => {
     mockedExeca.mockResolvedValueOnce({
       stdout: [
         "gaia-backend|running|Up 3 minutes (healthy)",
-        "rabbitmq|exited|Exited (0) 2 minutes ago",
+        "redis|exited|Exited (0) 2 minutes ago",
         "gaia-web|running|Up 3 minutes (health: starting)",
         "proxy|running|Up 1 minute",
       ].join("\n"),
@@ -45,7 +45,7 @@ describe("getContainerStatuses", () => {
     ]);
     expect(result).toEqual([
       { name: "gaia-backend", status: "running", health: "healthy" },
-      { name: "rabbitmq", status: "stopped", health: undefined },
+      { name: "redis", status: "stopped", health: undefined },
       { name: "gaia-web", status: "running", health: "health: starting" },
       { name: "proxy", status: "running", health: undefined },
     ]);

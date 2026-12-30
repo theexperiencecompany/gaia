@@ -155,7 +155,7 @@ class TestResolveChannelPriority:
 
     def test_unknown_platforms_are_dropped(self) -> None:
         # A hand-edited or legacy document must never route a message to a
-        # channel the outbound queues do not have.
+        # channel no bot delivers to.
         assert resolve_channel_priority(["carrier_pigeon", NotificationChannel.SLACK]) == [
             NotificationChannel.MOBILE,
             NotificationChannel.SLACK,

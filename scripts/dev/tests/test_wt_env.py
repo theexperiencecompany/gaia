@@ -107,13 +107,12 @@ def test_no_usable_slot_binds_a_port_the_shared_dev_stack_publishes() -> None:
             assert not clashes, f"slot {slot} binds {sorted(clashes)}"
 
 
-def test_a_linked_slot_names_its_own_database_redis_and_vhost() -> None:
+def test_a_linked_slot_names_its_own_database_and_redis() -> None:
     lines = dict(
         line.split("=", 1) for line in Allocation(5).env_lines() if not line.startswith("#")
     )
     assert lines["POSTGRES_URL"].endswith("@localhost:5432/gaia_wt50")
     assert lines["REDIS_URL"] == f"redis://localhost:{lines['WT_REDIS_PORT']}/0"
-    assert lines["RABBITMQ_URL"].endswith("/gaia_wt50")
     assert lines["ENV"] == "development"
 
 

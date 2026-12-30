@@ -61,6 +61,7 @@ class ProviderOptions(TypedDict, total=False):
     validate_values_func: Callable[[], bool] | None
     is_global_context: bool
     auto_initialize: bool
+    warmup: bool
     dependencies: list[str] | None
 
 
@@ -86,6 +87,7 @@ class LazyLoader(Generic[T]):
         self.validate_values_func = options.get("validate_values_func")
         self.is_global_context = options.get("is_global_context", False)
         self.auto_initialize = options.get("auto_initialize", False)
+        self.warmup = options.get("warmup", True)
         self.dependencies = options.get("dependencies") or []
 
         # Check if the loader function is async
@@ -564,6 +566,8 @@ class ProviderRegistry:
         warmup_names: list[str] = []
         skipped_unavailable = 0
         for name, loader in snapshot:
+            if not loader.warmup:
+                continue
             if loader.is_available():
                 warmup_names.append(name)
             else:

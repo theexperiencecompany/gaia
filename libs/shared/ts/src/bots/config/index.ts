@@ -82,19 +82,10 @@ export async function loadConfig(): Promise<BotConfig> {
     });
   }
 
-  const rabbitmqUrl = process.env.RABBITMQ_URL;
-  if (!rabbitmqUrl) {
-    wideLog.warning("config_optional_missing", {
-      key: "RABBITMQ_URL",
-      effect: "outbound_consumer_disabled",
-    });
-  }
-
   return {
     gaiaApiUrl: gaiaApiUrl!,
     gaiaApiKey: gaiaApiKey!,
     gaiaFrontendUrl: gaiaFrontendUrl!,
     posthogProjectToken,
-    rabbitmqUrl,
   };
 }

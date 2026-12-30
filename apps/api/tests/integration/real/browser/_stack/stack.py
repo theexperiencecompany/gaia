@@ -43,7 +43,6 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.pool import NullPool
 
 from app.agents.core.background.executor_queue import get_lock_holder
-from app.config.settings import settings
 from app.constants.browser import BrowserEngine
 from app.constants.cache import SUBSCRIPTION_PLAN_CACHE_PREFIX, SUBSCRIPTION_PLAN_CACHE_TTL
 from app.constants.llm import LLMProviderName
@@ -66,10 +65,8 @@ from tests._harness.waits import until
 from tests._harness.worker_redis import worker_redis
 from tests.helpers import (
     pick_free_port,
-    present,
     recreate_migrated_database,
     worker_database_url,
-    worker_rabbitmq_url,
     worker_redis_url,
 )
 from tests.integration.real.browser._stack.bot import SimBot
@@ -174,8 +171,6 @@ class BrowserStack:
         # Each xdist worker's own, like its Redis: another stack's live work has no lock
         # in this one's Redis.
         self.database_url = worker_database_url("browser")
-        # And its own vhost: the bot is the one consumer of the outbound queue, as in production.
-        self.rabbitmq_url = worker_rabbitmq_url(present(settings.RABBITMQ_URL))
         self.api_port = pick_free_port()
         self.proxy_port = pick_free_port()
         #: One key for both hosts: the API presents the same BROWSER_HOST_KEY to each.
@@ -187,7 +182,6 @@ class BrowserStack:
             api_url=self.public_url,
             frontend_url=self.public_url,
             bot_key=_BOT_KEY,
-            rabbitmq_url=self.rabbitmq_url,
             log_dir=log_dir,
         )
         self.tls: FixtureTls | None = None
@@ -217,7 +211,7 @@ class BrowserStack:
     async def start(self) -> None:
         say = self.progress.say
         say(
-            f"booting on Redis {self.redis_url}, Postgres {urlsplit(self.database_url).path.lstrip('/')}, RabbitMQ {_without_credentials(self.rabbitmq_url)}"
+            f"booting on Redis {self.redis_url}, Postgres {urlsplit(self.database_url).path.lstrip('/')}"
         )
         await self._own_the_stores()
         tls = self.tls = issue(self.log_dir, self.site.host)
@@ -378,7 +372,6 @@ class BrowserStack:
             "ENV": "development",
             "REDIS_URL": self.redis_url,
             "POSTGRES_URL": self.database_url,
-            "RABBITMQ_URL": self.rabbitmq_url,
             **({} if self.real_models else self._fake_model_environment()),
             "BROWSER_HOST_URL": self.obscura.url,
             "BROWSER_HOST_KEY": self.host_key,
@@ -516,7 +509,7 @@ class BrowserStack:
                     f"work started and never finished: {sorted(str(task) for task in open_work)}"
                 )
             elif not await self.bot.drained(_DRAIN_SLICE_SECONDS):
-                holding = "the bot, still answering or with deliveries queued"
+                holding = "the bot, still answering"
             else:
                 holding = ""
             in_a_row = 0 if holding else in_a_row + 1
@@ -564,12 +557,6 @@ class BrowserStack:
         async with httpx.AsyncClient() as page:
             answer = await page.post(f"{self.public_url}{_LIVE_SOCKET_PATH}{code}/reopen")
         return answer.status_code
-
-
-def _without_credentials(url: str) -> str:
-    parts = urlsplit(url)
-    host = f"{parts.hostname or ''}{f':{parts.port}' if parts.port else ''}"
-    return parts._replace(netloc=host).geturl()
 
 
 async def _make_pro(user_id: str) -> None:

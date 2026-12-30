@@ -1069,7 +1069,7 @@ class TestDecodePartPayload:
         assert _decode_part_payload(part) == b"Plain body"
 
     def test_a_malformed_part_is_skipped_and_the_failure_is_named(self):
-        # An empty part claiming base64 makes the stdlib raise UnboundLocalError.
+        # An empty part claiming base64 makes the stdlib raise AttributeError.
         # The warning is the only trace the message came back short, so the
         # exception type has to reach it — "something failed" is not a diagnosis.
         part = email.message.Message()
@@ -1081,7 +1081,7 @@ class TestDecodePartPayload:
         warnings = log.get()["warnings"]
         assert len(warnings) == 1
         assert warnings[0]["msg"] == "Skipping malformed MIME part during content extraction"
-        assert warnings[0]["error_type"] == "UnboundLocalError"
+        assert warnings[0]["error_type"] == "AttributeError"
 
     def test_a_healthy_part_is_decoded_without_warning(self):
         part = email.message.Message()

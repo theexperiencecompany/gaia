@@ -79,6 +79,7 @@ from app.services.conversation_service import (
     create_conversation_service,
     get_or_create_todo_conversation,
 )
+from app.services.outbox.drain import drain_outbox
 from app.services.tracked_todo_service import TrackedTodoService
 from app.utils.occurrence import occurrence_stamp
 from app.utils.timezone import Timezone
@@ -603,6 +604,7 @@ class TestDeletingTheTodoDeletesItsChat:
 
             assert deleted.status_code == 204
             assert await _chats_of_todos(pg_engine, todo_id) == []
+            await drain_outbox()
             assert await stack.threads_of(conversation_id) == {}
         reopened = await client.post(f"/api/v1/todos/{todo_id}/conversation")
         assert reopened.status_code == 404

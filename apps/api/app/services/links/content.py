@@ -362,9 +362,9 @@ async def delete_snapshot(owner_id: str, snapshot: LinkSnapshot) -> None:
     if snapshot.content_id is None:
         return
     store = link_content_store()
-    await store.delete(owner_id, _object_key(snapshot.content_id))
+    await store.delete(owner_id, _object_key(snapshot.content_id), resource_type="raw")
     if snapshot.has_thumbnail:
-        await store.delete(owner_id, _thumbnail_key(snapshot.content_id))
+        await store.delete(owner_id, _thumbnail_key(snapshot.content_id), resource_type="image")
 
 
 async def read_snapshot(owner_id: str, content_id: str) -> bytes:

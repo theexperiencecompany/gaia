@@ -6,7 +6,7 @@ from langchain_core.tools import tool
 from app.agents.tools.core.mutations import user_id_from_config
 from app.constants.log_tags import LogTag
 from app.decorators import with_doc, with_rate_limiting
-from app.models.agent_models import current_stream_writer
+from app.models.agent_models import current_stream_writer, read_agent_configurable
 from app.services.image_service import api_generate_image
 from app.templates.docstrings.image_tool_docs import GENERATE_IMAGE
 from shared.py.wide_events import log
@@ -31,7 +31,10 @@ async def generate_image(
         writer({"status": "generating_image"})
 
         image_result = await api_generate_image(
-            message=prompt, user_id=user_id, improve_prompt=False
+            message=prompt,
+            user_id=user_id,
+            improve_prompt=False,
+            conversation_id=read_agent_configurable(config).conversation_id or None,
         )
 
         # Send image data to frontend via writer

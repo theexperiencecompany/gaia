@@ -577,6 +577,8 @@ def _run_worker_cli() -> None:
             # A thread per call: a process per call held about 200 MB each, four of them idle.
             job_executor_type=JobExecutorType.THREAD,
             num_idle_processes=WARM_JOB_THREADS,
+            # Thread mode spawns no job processes; spawn avoids forkserver preloading av/plugins.
+            multiprocessing_context="spawn",
             # Worker metrics (lk_agents_active_job_count, lk_agents_worker_load,
             # ...) at :{port}/metrics for the Prometheus scrape job.
             prometheus_port=PROMETHEUS_METRICS_PORT,
@@ -587,6 +589,9 @@ def _run_worker_cli() -> None:
 def start_worker() -> None:
     """Start the voice agent worker, with the Infisical secrets in its environment."""
     inject_infisical_secrets()
+    # livekit-agents >=1.8 preloads a ~440 MB local end-of-turn model in thread mode unless
+    # disabled; applied after Infisical injection so an explicit Infisical override still wins.
+    os.environ.setdefault("LIVEKIT_AGENTS_PRELOAD_LOCAL_INFERENCE", "0")
     _run_worker_cli()
 
 

@@ -25,7 +25,7 @@ from langchain_core.callbacks import (
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.messages.ai import UsageMetadata
 from langchain_core.outputs import ChatGenerationChunk
-from langchain_openrouter import ChatOpenRouter
+from langchain_openrouter.chat_models import ChatOpenRouter
 
 from shared.py.wide_events import log
 

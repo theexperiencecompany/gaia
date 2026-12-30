@@ -48,7 +48,6 @@ _EAGER_ENTRYPOINTS = (
     "init_workflow_service",
     "init_system_subtree",
     "load_integration_catalogue",
-    "declare_outbound_topology_on_startup",
     "warmup_tools_cache",
     "init_websocket_broadcast_listener",
     "resync_stale_user_workspaces",
@@ -217,7 +216,6 @@ _CLOSERS = (
     "close_checkpointer_manager",
     "close_mcp_client_pool",
     "close_langfuse",
-    "close_publisher_async",
     "close_websocket_async",
 )
 
@@ -229,7 +227,6 @@ _CLOSER_SERVICE_NAMES = {
     "close_checkpointer_manager": "checkpointer_manager",
     "close_mcp_client_pool": "mcp_client_pool",
     "close_langfuse": "langfuse",
-    "close_publisher_async": "publisher",
     "close_websocket_async": "websocket",
 }
 
@@ -267,7 +264,7 @@ class TestShutdownClosesWhatStartupOpened:
                 "error_type": "RuntimeError",
             }
         ]
-        assert closers["close_publisher_async"].await_count == 1
+        assert closers["close_websocket_async"].await_count == 1
 
     @pytest.mark.parametrize(("closer_name", "service_name"), list(_CLOSER_SERVICE_NAMES.items()))
     async def test_each_failing_closer_is_reported_under_its_service_name(
@@ -333,10 +330,16 @@ def nothing_frozen() -> Iterator[None]:
 class TestStartupLeavesGarbageCollection:
     """A full collection over everything startup built stalled every reply for half a second."""
 
-    async def test_after_a_blocking_boot(self, auto_init_spy: AsyncMock) -> None:
+    async def test_after_a_blocking_boot(
+        self, auto_init_spy: AsyncMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        trimmed = MagicMock(return_value=True)
+        monkeypatch.setattr(provider_registration, "return_freed_memory", trimmed)
+
         await unified_startup()
 
         assert gc.get_freeze_count() > 0
+        trimmed.assert_called_once_with()
 
     async def test_after_the_background_warmup_of_a_non_blocking_boot(
         self, auto_init_spy: AsyncMock, monkeypatch: pytest.MonkeyPatch

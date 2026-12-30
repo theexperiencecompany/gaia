@@ -64,13 +64,15 @@ LINE_BASELINE_GLOBS = (
 )
 ALLOWLIST_MODULE_GLOB = "tools/lints/*.py"
 WORKFLOW_GLOB = ".github/workflows/*.yml"
-# Speed/timeout ceiling dicts whose values may only tighten without founder approval.
+# Speed, timeout, and memory ceiling dicts whose values may only tighten without founder approval.
 SPEED_BUDGET_TARGETS: tuple[tuple[str, str, bool, bool], ...] = (
     # (repo-relative path, variable name, new_key_is_growth, removed_key_is_growth)
     # Adding a new key to BUDGET_SECONDS tightens monitoring; raising or removing an existing one loosens it.
     ("scripts/ci/lib/ci_speed.py", "BUDGET_SECONDS", False, True),
     # Adding a new job to LONGER loosens the 20-minute ceiling, so both new keys and raised values are growth.
     ("scripts/ci/tests/test_workflow_time_limits.py", "LONGER", True, False),
+    # Adding a new key to MEMORY_BUDGETS tightens monitoring; raising or removing an existing one loosens it.
+    ("scripts/ci/lib/memory_budgets.py", "MEMORY_BUDGETS", False, True),
 )
 ALLOWLIST_NAME_MARKER = "ALLOWLIST"
 DEFERRAL_PREFIX = "deferred-until="

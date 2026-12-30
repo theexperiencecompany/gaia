@@ -279,7 +279,6 @@ _cmd_swarm_stack() {
     "$OBS_DIR/loki-config.yaml" \
     "$OBS_DIR/promtail-config.yaml" \
     "$OBS_DIR/blackbox.yml" \
-    "$OBS_DIR/rabbitmq-enabled-plugins" \
     | sha256sum | cut -c1-12)
   export OBS_CFG_HASH
   GAIA_BROWSER_IMAGE_TAG=$(_browser_image_tag "${GAIA_IMAGE_TAG:-}")

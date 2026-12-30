@@ -428,6 +428,11 @@ async def reset_onboarding(
 
     @unit_of_work
     async def delete_seeded() -> tuple[int, int, int]:
+        # Their chats first: a todo takes its chat's rows along, and only those name the chat's files.
+        # pragma: no mutate start — 0 asks for every todo, and None reads the same
+        seeded = await todo_repository.list_onboarding_todos(user_id, limit=0)
+        # pragma: no mutate end
+        await conversation_repository.delete_for_todos(user_id, [todo.id for todo in seeded])
         todos = await todo_repository.delete_onboarding_todos(user_id)
         conversations = 0
         for conversation_id in seeded_conversation_ids:

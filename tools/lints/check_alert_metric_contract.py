@@ -78,14 +78,18 @@ EXPORTER_METRIC_ALLOWLIST: frozenset[str] = frozenset(
         "node_memory_MemTotal_bytes",  # node_exporter
         "container_start_time_seconds",  # cadvisor
         "container_oom_events_total",  # cadvisor
+        # growth approved by aryanranderiya on 2026-12-29: swap-aware memory and swap-thrashing alerts
+        "container_memory_rss",  # cadvisor
+        # growth approved by aryanranderiya on 2026-12-29: swap-aware memory and swap-thrashing alerts
+        "container_memory_swap",  # cadvisor
+        # growth approved by aryanranderiya on 2026-12-29: swap-aware memory and swap-thrashing alerts
+        "container_memory_failures_total",  # cadvisor
         "redis_up",  # redis_exporter: its own connect result
         "redis_memory_used_bytes",  # redis_exporter
         "redis_memory_max_bytes",  # redis_exporter
         "redis_evicted_keys_total",  # redis_exporter
         "redis_rdb_last_bgsave_status",  # redis_exporter
         "redis_aof_last_write_status",  # redis_exporter
-        "rabbitmq_queue_messages_ready",  # RabbitMQ's prometheus plugin
-        "rabbitmq_queue_consumers",  # RabbitMQ's prometheus plugin
         # growth approved by aryanranderiya on 2026-12-14: PlanetScale Postgres alert series
         "planetscale_volume_available_bytes",  # PlanetScale metrics endpoint
         # growth approved by aryanranderiya on 2026-12-14: PlanetScale Postgres alert series

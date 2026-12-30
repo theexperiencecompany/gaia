@@ -17,7 +17,7 @@ from app.api.v1.endpoints.platform_auth import _SlackAuthedUser, _TokenResponse,
 from app.config.settings import settings
 from app.constants.platform_links import Platform
 from app.models.oauth_models import OAuthStateData
-from app.models.platform_models import PlatformLinkCompletion, PlatformLinkResult
+from app.models.platform_models import PlatformLinkResult
 from app.models.user_models import AuthenticatedUser
 from app.services.mcp.mcp_token_store import oauth_browser_cookie
 from app.utils.errors import create_error
@@ -88,15 +88,12 @@ class TestPlatformOAuthCallback:
     """GET /api/v1/platform-auth/{platform}/callback."""
 
     async def test_discord_callback_captures_connected_event(self, client: AsyncClient) -> None:
-        completion = PlatformLinkCompletion(
-            link=PlatformLinkResult(
-                status="linked",
-                platform="discord",
-                platform_user_id="DISC1",
-                connected_at="2024-01-01T00:00:00Z",
-                is_new_link=True,
-            ),
-            first_contact_delivered=True,
+        completion = PlatformLinkResult(
+            status="linked",
+            platform="discord",
+            platform_user_id="DISC1",
+            connected_at="2024-01-01T00:00:00Z",
+            is_new_link=True,
         )
         with (
             patch(
@@ -498,15 +495,12 @@ class TestLinkPlatformAccount:
         from app.api.v1.endpoints.platform_auth import PLATFORM_CONFIGS, _link_platform_account
 
         profile: dict[str, str | None] = {"username": "u", "display_name": "U"}
-        completion = PlatformLinkCompletion(
-            link=PlatformLinkResult(
-                status="linked",
-                platform="discord",
-                platform_user_id="DISC1",
-                connected_at="2024-01-01T00:00:00Z",
-                is_new_link=True,
-            ),
-            first_contact_delivered=True,
+        completion = PlatformLinkResult(
+            status="linked",
+            platform="discord",
+            platform_user_id="DISC1",
+            connected_at="2024-01-01T00:00:00Z",
+            is_new_link=True,
         )
         with (
             patch(
@@ -641,15 +635,12 @@ class TestCallbackRedirectTargets:
     async def test_success_returns_to_the_stored_redirect_path_naming_the_integration(
         self, client: AsyncClient
     ) -> None:
-        completion = PlatformLinkCompletion(
-            link=PlatformLinkResult(
-                status="linked",
-                platform="discord",
-                platform_user_id="DISC1",
-                connected_at="2024-01-01T00:00:00Z",
-                is_new_link=True,
-            ),
-            first_contact_delivered=True,
+        completion = PlatformLinkResult(
+            status="linked",
+            platform="discord",
+            platform_user_id="DISC1",
+            connected_at="2024-01-01T00:00:00Z",
+            is_new_link=True,
         )
         with (
             patch(

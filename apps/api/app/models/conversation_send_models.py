@@ -115,6 +115,15 @@ class ActiveBotConversation(ResponseModel):
         )
 
 
+class BotToFollow(ResponseModel):
+    """One event of the stream a platform's bot reads: first everything it owes, then each conversation woken.
+
+    None ends the stream: another process of the same bot connected after this one and took over.
+    """
+
+    conversations: list[ActiveBotConversation] | None
+
+
 class BotDeliveryReport(BaseModel):
     """What a bot follower put on the platform: every item through delivered_seq, plus partial_reply.
 

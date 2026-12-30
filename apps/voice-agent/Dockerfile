@@ -3,7 +3,7 @@
 # Build from repo root with: docker build -f apps/voice-agent/Dockerfile .
 
 # ---- Builder: compile Python packages ----
-ARG PYTHON_VERSION=3.12.15
+ARG PYTHON_VERSION=3.15.3
 
 FROM python:${PYTHON_VERSION}-slim AS builder
 WORKDIR /app

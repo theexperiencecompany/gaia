@@ -68,16 +68,6 @@ class SettingsValidator:
             )
         )
 
-        self.register_group(
-            SettingsGroup(
-                name="RabbitMQ Connection",
-                keys=["RABBITMQ_URL"],
-                description="RabbitMQ message queue connection",
-                affected_features="Asynchronous task processing and job queue",
-                docs_url="https://www.rabbitmq.com/uri-spec.html",
-            )
-        )
-
         # Authentication
         self.register_group(
             SettingsGroup(

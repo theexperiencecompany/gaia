@@ -91,7 +91,7 @@ def _decode_part_payload(part: email.message.Message) -> bytes | str | None:
     """Decode a MIME part's raw payload, or None if the part is malformed.
 
     get_payload(decode=True) can raise on a malformed part (the stdlib's
-    unbound-bpayload path) — callers should skip the part, not the whole message.
+    empty base64 path) — callers should skip the part, not the whole message.
     """
     try:
         # decode=True only ever yields the leaf's decoded bytes (or the raw str

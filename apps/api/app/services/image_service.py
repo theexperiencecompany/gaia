@@ -1,4 +1,5 @@
 from collections.abc import AsyncGenerator
+from datetime import UTC, datetime
 import json
 import re
 import uuid
@@ -7,8 +8,10 @@ from fastapi import HTTPException, UploadFile
 
 from app.agents.llm.exceptions import LLMNotConfiguredError
 from app.agents.prompts.image_prompts import IMAGE_PROMPT_REFINER
-from app.constants.files import BlobKind
+from app.constants.files import CLOUDINARY_IMAGE, BlobKind
 from app.constants.media import PNG_MIME
+from app.db.repositories.files import file_repository
+from app.models.files_models import FileDocument
 from app.models.image_models import ImageToTextResponse
 from app.services.blob_store import blob_store
 from app.services.conversation.chat_utils import do_prompt_no_stream
@@ -29,8 +32,47 @@ def generate_public_id(refined_text: str, max_length: int = 50) -> str:
     return f"generated_image_{slug}_{unique_suffix}"
 
 
-async def api_generate_image(message: str, user_id: str, improve_prompt: bool = True) -> ImageData:
-    """Generate an image from the prompt and store it in the blob store under the user."""
+async def _store_image(png: bytes, prompt: str, user_id: str, conversation_id: str | None) -> str:
+    """Store a generated image and the row that names it, which is how it is ever deleted; return its URL."""
+    public_id = generate_public_id(prompt)
+    store = blob_store()
+    url = await store.put(
+        user_id,
+        public_id,
+        png,
+        resource_type=CLOUDINARY_IMAGE,
+        kind=BlobKind.GENERATED_IMAGE,
+        content_type=PNG_MIME,
+    )
+    try:
+        await file_repository.create(
+            FileDocument(
+                file_id=str(uuid.uuid4()),
+                kind=BlobKind.GENERATED_IMAGE,
+                filename=f"{public_id}.png",
+                type=PNG_MIME,
+                size=len(png),
+                url=url,
+                public_id=public_id,
+                user_id=user_id,
+                conversation_id=conversation_id,
+                created_at=datetime.now(UTC),
+            )
+        )
+    except Exception:
+        # Its chat may be gone by now, and then nothing would ever name the image.
+        await store.delete(user_id, public_id, resource_type=CLOUDINARY_IMAGE)
+        raise
+    return url
+
+
+async def api_generate_image(
+    message: str,
+    user_id: str,
+    improve_prompt: bool = True,
+    conversation_id: str | None = None,
+) -> ImageData:
+    """Generate an image from the prompt and store it under the user, as a file of the chat when one is named."""
     log.set(
         component="image_service",
         operation="generate_image",
@@ -63,14 +105,7 @@ async def api_generate_image(message: str, user_id: str, improve_prompt: bool = 
         image_bytes = await generate_image(message, user_id=user_id)
 
         # Both image generators return PNG (output_format png, gpt-image-2's default).
-        image_url = await blob_store().put(
-            user_id,
-            generate_public_id(message),
-            image_bytes,
-            resource_type="image",
-            kind=BlobKind.GENERATED_IMAGE,
-            content_type=PNG_MIME,
-        )
+        image_url = await _store_image(image_bytes, message, user_id, conversation_id)
         log.info("Image uploaded successfully. URL", image_url=image_url)
 
         return ImageData(

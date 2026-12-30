@@ -1,4 +1,4 @@
-"""Repository for the files table: user-scoped uploaded-file metadata.
+"""Repository for the files table: what the user uploaded and the images GAIA made for them.
 
 Every access is by the business file_id (UNIQUE) scoped to the owning user; the row id
 (ObjectId) is incidental but surfaces as id because the update endpoint still returns it.
@@ -8,6 +8,7 @@ from collections.abc import Sequence
 
 from sqlalchemy import exists, or_, select, update as sql_update
 
+from app.constants.files import BlobKind
 from app.db.gaps import found_first
 from app.db.repositories.postgres_base import UserScopedPostgresRepository
 from app.db.tables.content import FileRow
@@ -36,17 +37,15 @@ class FilesRepository(UserScopedPostgresRepository[FileDocument, FileUpdate]):
         return await self._find(FileRow.file_id.in_(file_ids), FileRow.user_id == user_id)
 
     async def urls_for_user(self, user_id: str) -> list[str]:
-        """Return where every file the user uploaded is stored."""
+        """Return where every file of the user is stored."""
         return await self._distinct("url", FileRow.user_id == user_id)
 
     async def urls_in_conversations(
         self, user_id: str, conversation_ids: Sequence[str]
     ) -> list[str]:
-        """Return where every file the user uploaded into these conversations is stored."""
+        """Return where every file of these chats of the user is stored."""
         return await self._distinct(
-            "url",
-            FileRow.user_id == user_id,
-            FileRow.conversation_id.in_(list(conversation_ids)),
+            "url", FileRow.user_id == user_id, FileRow.conversation_id.in_(conversation_ids)
         )
 
     async def page_lacking_vectors(
@@ -72,12 +71,13 @@ class FilesRepository(UserScopedPostgresRepository[FileDocument, FileUpdate]):
         # pragma: no mutate end
 
     async def find_for_conversation(self, conversation_id: str, user_id: str) -> list[FileDocument]:
-        """Return every file the user uploaded in this conversation."""
-        # pragma: no mutate start — the conversation foreign key already pins its files to one user
+        """Return every file the user uploaded in this conversation; the images GAIA made there are not."""
         return await self._find(
-            FileRow.user_id == user_id, FileRow.conversation_id == conversation_id
+            FileRow.user_id
+            == user_id,  # pragma: no mutate — the chat's key pins its files to one user
+            FileRow.conversation_id == conversation_id,
+            FileRow.kind == BlobKind.CHAT_UPLOAD,
         )
-        # pragma: no mutate end
 
     async def find_ids_for_conversation(self, conversation_id: str, user_id: str) -> list[str]:
         """Return the user's file_ids visible in one conversation.

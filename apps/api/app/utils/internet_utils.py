@@ -132,7 +132,7 @@ async def _validate_url_for_fetch(url: str) -> None:
             detail=HOST_NOT_ALLOWED,
         )
 
-    # Single-label hostnames (e.g. "rabbitmq", "grafana") are docker service
+    # Single-label hostnames (e.g. "redis", "grafana") are docker service
     # DNS inside swarm networks — never valid for an external URL
     if "." not in hostname:
         raise HTTPException(

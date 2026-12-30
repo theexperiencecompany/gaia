@@ -21,7 +21,7 @@ dependencies = [
   "pendulum>=3.0.0",
   "uuid7>=0.1.0",
   "croniter>=3.0.0",
-  "rich==14.0.0",
+  "rich>=14.2,<15",
   "aiohttp>=3.14.4",
   "urllib3>=2.8.0",
   "ormsgpack>=1.12.0",
@@ -31,11 +31,8 @@ dependencies = [
   "favicon>=0.7.0",
   "e2b>=2.37.1",
   "playwright>=1.58.0",
-  "fastembed>=0.7",
   "huggingface-hub>=1.5.0",
   "numpy>=2.4.1",
-  "onnxruntime>=1.31.0",
-  "tokenizers>=0.22.0",
   "psutil>=7.0.0",
   "langchain-openrouter>=0.2.3",
   "firecrawl-anydoc==0.1.2",
@@ -66,6 +63,14 @@ detect_secrets = "uvx detect-secrets scan --all-files"  # pragma: allowlist secr
 
 
 [dependency-groups]
+# What app.embeddings.rerank_process and embed_process import. In an environment of their own, on
+# the newest Python that onnxruntime and py-rust-stemmers are built for.
+local-models = [
+  "fastembed>=0.7; python_version < '3.15'",
+  "numpy>=2.4.1",
+  "onnxruntime>=1.31.0; python_version < '3.15'",
+  "tokenizers>=0.22.0",
+]
 # What python -m app.browser_host imports, and nothing else: the Dockerfile's browser-host image
 # installs only this. Unpinned: the lock resolves each beside the backend group's own bounds.
 browser-host = [
@@ -87,6 +92,8 @@ browser-host = [
   "websockets",
 ]
 dev = [
+  # The evals' scorers (scripts/evals/core/scorers.py); the app never imports it. Runs on 3.15 from 1.114.
+  "litellm>=1.114",
   # the migration tool's load path is tested against the real schema (tests/contracts/postgres)
   "gaia-db-migration",
   "ruff>=0.4.4",
@@ -140,7 +147,7 @@ dev = [
   "schemathesis>=4.25.0",
   "hypothesis>=6.165.2",
   "mutmut>=3.7.0",
-  "import-linter>=2.6",
+  "import-linter>=2.18",
   # Imported by the tests and scripts themselves, not only through another package.
   "certifi>=2026.10.19",
   "coverage>=7.13.4",
@@ -180,7 +187,6 @@ backend = [
   "opentelemetry-api>=1.45.2",
   "opentelemetry-exporter-otlp-proto-http>=1.45.2",
   "opentelemetry-sdk>=1.45.2",
-  "pamqp>=3.3.0",
   "psycopg-pool>=3.3.0",
   "pydantic-core>=2.41.5",
   "pydantic-settings>=2.14.2",
@@ -234,7 +240,6 @@ backend = [
   "mcp-use>=1.5.1",
   "arq>=0.26.0",
   "tenacity>=9.1.2",
-  "aio-pika>=9.5.5",
   "jinja2==3.1.6",
   "markupsafe==3.0.4",
   "hf-xet>=1.0.3",
@@ -251,10 +256,6 @@ backend = [
   "posthog>=7.44.2",
   "sentry-sdk[langgraph]>=2.44.0",
   "langfuse>=3.7.0",
-  # Capped at 1.103: litellm >=1.104 requires filelock<4, which conflicts with
-  # the filelock>=4.2.1 floor above. 1.103.1 carries the CVE-2026-114612 and
-  # GHSA-g5ff-637f-6q2m fixes.
-  "litellm>=1.103.1,<1.104",
   "prometheus-fastapi-instrumentator>=7.0.0",
   "prometheus-client>=0.20.0",
   "slack-sdk>=3.36.0",

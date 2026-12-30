@@ -35,8 +35,14 @@ jobs:
       E2E_OUT: ${{ github.workspace }}/selfhost-e2e
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &selfhost-e2e-checkout
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome == 'failure'
+        with: *selfhost-e2e-checkout
 
       - name: Prepare the runner and record this checkout as the install
         id: prepare

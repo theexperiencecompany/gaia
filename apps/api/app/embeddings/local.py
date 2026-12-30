@@ -5,7 +5,6 @@ A call blocks until the model answers, so callers run these in a thread.
 """
 
 from pathlib import Path
-import sys
 from typing import cast
 
 from huggingface_hub import snapshot_download
@@ -14,6 +13,8 @@ from app.constants.memory import (
     BAKED_MODELS_DIR,
     LOCAL_EMBEDDING_MODEL,
     MODEL_CACHE_DIR,
+    MODEL_PROCESS_IDLE_TIMEOUT_S,
+    MODEL_PYTHON,
     RERANK_MAX_CHARS,
     RERANKER_MODEL_NAME,
     RERANKER_MODEL_REVISION,
@@ -31,7 +32,7 @@ def _baked_model_path(model_name: str) -> str | None:
 
 def _embed_command() -> list[str]:
     baked = _baked_model_path(LOCAL_EMBEDDING_MODEL.name)
-    return [sys.executable, "-m", "app.embeddings.embed_process", *([baked] if baked else [])]
+    return [MODEL_PYTHON, "-m", "app.embeddings.embed_process", *([baked] if baked else [])]
 
 
 def _rerank_command() -> list[str]:
@@ -41,11 +42,11 @@ def _rerank_command() -> list[str]:
         cache_dir=MODEL_CACHE_DIR,
         allow_patterns=["*.json", "onnx/model.onnx"],
     )
-    return [sys.executable, "-m", "app.embeddings.rerank_process", model_dir]
+    return [MODEL_PYTHON, "-m", "app.embeddings.rerank_process", model_dir]
 
 
-_embedder = ModelProcess("embedding", _embed_command)
-_reranker = ModelProcess("reranker", _rerank_command)
+_embedder = ModelProcess("embedding", _embed_command, idle_timeout_s=MODEL_PROCESS_IDLE_TIMEOUT_S)
+_reranker = ModelProcess("reranker", _rerank_command, idle_timeout_s=MODEL_PROCESS_IDLE_TIMEOUT_S)
 
 
 def rerank_local_sync(query: str, documents: list[str]) -> list[float]:

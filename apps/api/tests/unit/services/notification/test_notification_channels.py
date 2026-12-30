@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from app.agents.core.background.platform_chat import ChatPost
 from app.constants.notifications import (
     NotificationChannel,
     NotificationKind,
@@ -38,7 +39,6 @@ from app.services.notification.channels.imessage import ImessageChannelAdapter
 from app.services.notification.channels.slack import SlackChannelAdapter
 from app.services.notification.channels.telegram import TelegramChannelAdapter
 from app.services.notification.channels.whatsapp import WhatsAppChannelAdapter
-from app.services.outbound_delivery import OutboundResult
 from tests.helpers import last_await
 
 _SENTINEL = object()
@@ -218,7 +218,7 @@ class TestExternalPlatformDeliver:
             patch(
                 f"{EXTERNAL}.post_to_platform_chat",
                 new_callable=AsyncMock,
-                return_value=OutboundResult.PUBLISHED,
+                return_value=ChatPost.PUBLISHED,
             ) as post,
         ):
             status = await DiscordChannelAdapter().deliver(
@@ -254,7 +254,7 @@ class TestExternalPlatformDeliver:
             patch(
                 f"{EXTERNAL}.post_to_platform_chat",
                 new_callable=AsyncMock,
-                return_value=OutboundResult.PUBLISHED,
+                return_value=ChatPost.PUBLISHED,
             ) as post,
         ):
             await DiscordChannelAdapter().deliver(payload, "c6c289e49e9c05b214586038")
@@ -300,7 +300,7 @@ class TestExternalPlatformDeliver:
             patch(
                 f"{EXTERNAL}.post_to_platform_chat",
                 new_callable=AsyncMock,
-                return_value=OutboundResult.DEFERRED,
+                return_value=ChatPost.DEFERRED,
             ),
         ):
             status = await DiscordChannelAdapter().deliver(
@@ -317,7 +317,7 @@ class TestExternalPlatformDeliver:
             patch(
                 f"{EXTERNAL}.post_to_platform_chat",
                 new_callable=AsyncMock,
-                return_value=OutboundResult.SKIPPED,
+                return_value=ChatPost.SKIPPED,
             ),
         ):
             status = await DiscordChannelAdapter().deliver(
@@ -326,24 +326,6 @@ class TestExternalPlatformDeliver:
         assert status.status == NotificationStatus.FAILED
         assert status.skipped is True
         assert status.error_message == "discord: not linked or nothing to send"
-
-    async def test_deliver_maps_failed_to_error_not_skipped(self) -> None:
-        # A post that failed is a real failure, NOT a skip, so retries and
-        # alerting that key off non-skipped FAILED still fire in an outage.
-        with (
-            patch(f"{EXTERNAL}.user_repository.get", AsyncMock(return_value=LINKED_USER)),
-            patch(
-                f"{EXTERNAL}.post_to_platform_chat",
-                new_callable=AsyncMock,
-                return_value=OutboundResult.FAILED,
-            ),
-        ):
-            status = await DiscordChannelAdapter().deliver(
-                _payload("hello"), "c6c289e49e9c05b214586038"
-            )
-        assert status.status == NotificationStatus.FAILED
-        assert status.skipped is False
-        assert status.error_message == "discord: outbound post failed"
 
 
 class TestExternalAdapterIdentity:

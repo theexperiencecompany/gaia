@@ -2,22 +2,21 @@ name: Setup Python test environment
 description: >
   Prepare the runner to execute the API pytest suite against live services:
   sync Python deps with uv, install headless Chromium when requested, and start
-  PostgreSQL/Redis/RabbitMQ containers on the local Docker daemon. A job that also
+  PostgreSQL/Redis containers on the local Docker daemon. A job that also
   needs Node runs setup-node-pnpm beside it.
 
 inputs:
   services:
     description: >
-      Start the Postgres/Redis/RabbitMQ containers. tests/unit + tests/meta pass without any of them
+      Start the Postgres/Redis containers. tests/unit + tests/meta pass without any of them
       (verified: 10,542 passed, 0 errors, no containers), so the unit lane
       passes "false" and skips ~30-40s of boot plus four containers' RAM.
     required: false
     default: "true"
   services-only:
     description: >
-      Optional comma-separated subset of postgres,redis,rabbitmq to boot when
-      services is "true" (e.g. "postgres,redis" skips RabbitMQ boot and vhosts).
-      Empty boots all three.
+      Optional comma-separated subset of postgres,redis to boot when
+      services is "true". Empty boots both.
     required: false
     default: ""
   models:
@@ -62,6 +61,11 @@ runs:
       # release. Versions are hash-pinned via --frozen, so sdist builds run
       # the same audited code as every other install path.
       run: uv sync --frozen --package gaia --group backend --group dev --group contracts # NOSONAR githubactions:S8541
+
+    # The local models' processes, on a Python of their own: the memory tests and the bake test start them.
+    - name: Sync the local models' environment
+      shell: bash
+      run: bash scripts/dev/sync-models.sh
 
     # The browser build is keyed by the installed Playwright, which --frozen holds to uv.lock.
     - name: Read the Playwright version

@@ -37,8 +37,10 @@ from starlette.types import Receive, Scope, Send
 
 from tests._harness.waits import never
 from tests.hypothesis_profiles import load_profile as load_hypothesis_profile
+from tests.model_libraries import stand_in_for_missing_libraries
 
 load_hypothesis_profile()
+stand_in_for_missing_libraries()
 
 # ---------------------------------------------------------------------------
 # Environment setup — runs at import time, before any app module is loaded.
@@ -59,6 +61,7 @@ import app.db.redis as redis_module
 from app.db.redis import AsyncRedisCommands, redis_cache
 from app.db.repositories.llm_calls import llm_calls_repository
 from app.embeddings import engine as embeddings_engine
+from app.load_on_use import interpreter
 from app.models.payment_models import (
     PlanType,
     SubscriptionStatus,
@@ -368,6 +371,14 @@ def fence_credentials(environ: MutableMapping[str, str], allowed: frozenset[str]
     for key, fake in _HERMETIC_FAKE_KEYS.items():
         if key not in allowed or not environ.get(key):
             environ[key] = fake
+
+
+@pytest.fixture(autouse=True)
+def imports_load_up_front() -> Iterator[None]:
+    """Undo what importing app.main, or every module of the app, does to this process: later imports would wait."""
+    yield
+    interpreter.set_lazy_imports("normal")
+    interpreter.set_lazy_imports_filter(None)
 
 
 @pytest.fixture(autouse=True)

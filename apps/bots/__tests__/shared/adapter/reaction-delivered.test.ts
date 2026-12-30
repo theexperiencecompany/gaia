@@ -57,7 +57,7 @@ class ReactingAdapter extends BaseBotAdapter {
     /* no file delivery under test */
   }
   protected async deliverOutbound(): Promise<void> {
-    /* no outbound queue under test */
+    /* nothing is sent outside a followed chat */
   }
   protected async resumeSurface(): Promise<ConversationSurface> {
     return {
@@ -69,7 +69,10 @@ class ReactingAdapter extends BaseBotAdapter {
   }
 
   resume(): Promise<void> {
-    return this.resumeFollows();
+    return new Promise((resolve) => {
+      this.caughtUp = resolve;
+      void this.followOwed();
+    });
   }
 }
 
@@ -89,7 +92,10 @@ async function followReaction(outcome: ReactionOutcome) {
   Object.assign(adapter, {
     analytics: { capture, alias: vi.fn() },
     gaia: {
-      listActiveConversations: async () => [target],
+      conversationsToFollow: async function* () {
+        yield { conversations: [target] };
+        await new Promise(() => undefined);
+      },
       checkAuthStatus: async () => ({ user_id: null }),
       conversationEvents: () => replay(),
     },

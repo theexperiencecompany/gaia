@@ -268,7 +268,7 @@ describe("stopServices never reports a stop that did not happen", () => {
 
   it("says which service the stop is still waiting on", async () => {
     readConfig.mockReturnValue({});
-    const label = "Stopping GAIA: waiting on RabbitMQ (5 of 6 stopped)";
+    const label = "Stopping GAIA: waiting on Redis (5 of 6 stopped)";
     runCompose.mockImplementation(
       async (_args: string[], options: ComposeRunOptions) => {
         options.onProgress?.({ stage: "stopping", label, percent: 83 }, []);

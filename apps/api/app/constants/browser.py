@@ -163,6 +163,8 @@ BROWSER_LIVE_CODE_ENTROPY_BYTES = 9
 BROWSER_SHOT_CODE_KEY_PREFIX = "browser:shotcode:"
 BROWSER_SHOT_SESSION_KEY_PREFIX = "browser:shotsess:"
 BROWSER_SHOT_FRAME_KEY_PREFIX = "browser:shot:"
+#: Where the object store keeps every step frame; its lifecycle rule expires this prefix.
+BROWSER_SHOT_OBJECT_PREFIX = "browser_steps/"
 
 # Session-import handoff: a short-lived, single-use code minted for a signed-in
 # web user that the local gaia connect CLI presents to upload the extracted

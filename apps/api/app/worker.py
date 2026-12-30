@@ -99,6 +99,7 @@ from app.workers.tasks.inbox_desk_tasks import (
 from app.workers.tasks.maintenance_sweep_tasks import maintenance_sweep_tracked_todos
 from app.workers.tasks.marketplace_tasks import review_published_integration
 from app.workers.tasks.mcp_grant_tasks import renew_mcp_grant, renew_mcp_grants
+from app.workers.tasks.memory_trim_tasks import memory_trim_cron
 from app.workers.tasks.outbox_tasks import outbox_drain_cron
 from app.workers.tasks.paused_work_tasks import resume_paused_work_task
 from app.workers.tasks.proactive_delivery_tasks import (
@@ -505,6 +506,9 @@ WorkerSettings.cron_jobs = [
         minute=30,
         second=0,
     ),
+    # Return freed interior glibc heap pages to the OS after bursts so cold memory does not
+    # compress or swap dead freed blocks.
+    memory_trim_cron(),
 ]
 
 
