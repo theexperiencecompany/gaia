@@ -49,7 +49,7 @@ def _protect(headers: MutableHeaders) -> None:
     headers.setdefault(CONTENT_TYPE_OPTIONS_HEADER, "nosniff")
     # CORS names a reader only to a request with an Origin, so a picture cached from a plain
     # request is otherwise refused to the page that reads its pixels.
-    if _ORIGIN.lower() not in headers.get(VARY_HEADER, "").lower():
+    if not any(_ORIGIN.lower() in vary.lower() for vary in headers.getlist(VARY_HEADER)):
         headers.add_vary_header(_ORIGIN)
     if settings.deployment.https_only:
         headers.setdefault(STRICT_TRANSPORT_SECURITY_HEADER, _HSTS)
