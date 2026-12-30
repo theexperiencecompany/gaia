@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import subprocess
 
 import check_web_perf_config
+from lib import web_perf_budgets
 
 
 def _seed_valid_repo(root: Path) -> None:
@@ -18,8 +20,8 @@ def _seed_valid_repo(root: Path) -> None:
         ),
         "libs/shared/ts/src/index.ts": 'export { foo } from "./chat";\n',
         "libs/shared/ts/src/chat/index.ts": 'export type { ToolFixture } from "./fixtures";\n',
-        "apps/web/scripts/verify-page-bundles.mjs": 'const BUDGETS = "scripts/ci/lib/web_perf_budgets.py";\n',
-        "tools/web-review/perf-invariants.mjs": 'const BUDGETS = "scripts/ci/lib/web_perf_budgets.py";\n',
+        "apps/web/scripts/verify-page-bundles.mjs": 'import { loadWebPerfBudgets } from "../../../scripts/ci/load-web-perf-budgets.mjs";\n',
+        "tools/web-review/perf-invariants.mjs": 'import { loadWebPerfBudgets } from "../../scripts/ci/load-web-perf-budgets.mjs";\n',
     }
     for rel, content in files.items():
         path = root / rel
@@ -29,6 +31,17 @@ def _seed_valid_repo(root: Path) -> None:
 
 def test_real_repo_passes() -> None:
     assert check_web_perf_config.check_repo() == []
+
+
+def test_node_budget_loader_matches_python_source_of_truth() -> None:
+    loader = check_web_perf_config.REPO_ROOT / "scripts/ci/load-web-perf-budgets.mjs"
+    result = subprocess.run(
+        ["node", str(loader)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert json.loads(result.stdout) == json.loads(web_perf_budgets.dump_json())
 
 
 def test_detects_raised_dev_heap_cap(tmp_path: Path) -> None:

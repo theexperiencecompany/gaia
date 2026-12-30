@@ -56,16 +56,31 @@ function getSearchableTools(tools: ToolInfo[]): SearchableTool[] {
   return prepared;
 }
 
-function scoreField(haystack: string, needle: string): number {
-  if (!haystack) return 0;
-  if (haystack === needle) return 100;
-  if (haystack.startsWith(needle)) return 80;
-  const idx = haystack.indexOf(needle);
-  if (idx !== -1) {
-    const prev = haystack[idx - 1];
-    return prev === " " || prev === "_" || prev === "-" ? 65 : 50;
+function withinOneEdit(a: string, b: string): boolean {
+  const diff = Math.abs(a.length - b.length);
+  if (diff > 1) return false;
+  let i = 0;
+  let j = 0;
+  let edits = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      i += 1;
+      j += 1;
+      continue;
+    }
+    edits += 1;
+    if (edits > 1) return false;
+    if (a.length > b.length) i += 1;
+    else if (b.length > a.length) j += 1;
+    else {
+      i += 1;
+      j += 1;
+    }
   }
-  // Ordered character subsequence match (e.g. "sndml" -> "send mail")
+  return edits + (a.length - i) + (b.length - j) <= 1;
+}
+
+function scoreSubsequence(haystack: string, needle: string): number {
   let qi = 0;
   let gaps = 0;
   for (let i = 0; i < haystack.length && qi < needle.length; i += 1) {
@@ -78,7 +93,55 @@ function scoreField(haystack: string, needle: string): number {
   return 0;
 }
 
-function searchSlashTools(
+function scoreField(haystack: string, needle: string): number {
+  if (!haystack) return 0;
+  if (haystack === needle) return 100;
+  if (haystack.startsWith(needle)) return 80;
+  const idx = haystack.indexOf(needle);
+  if (idx !== -1) {
+    const prev = haystack[idx - 1];
+    return prev === " " || prev === "_" || prev === "-" ? 65 : 50;
+  }
+  const subseq = scoreSubsequence(haystack, needle);
+  if (subseq > 0) return subseq;
+  if (needle.length >= 4) {
+    const words = haystack.split(/[\s_-]+/);
+    if (words.some((word) => word.length >= 3 && withinOneEdit(word, needle))) {
+      return 20;
+    }
+  }
+  return 0;
+}
+
+function scoreEntry(entry: SearchableTool, needle: string): number {
+  return (
+    scoreField(entry.nameSpaced, needle) * 4 +
+    scoreField(entry.toolName, needle) * 2 +
+    scoreField(entry.categoryDisplayName, needle) * 1.5 +
+    scoreField(entry.category, needle)
+  );
+}
+
+function scoreTokenBest(entry: SearchableTool, token: string): number {
+  return Math.max(
+    scoreField(entry.nameSpaced, token) * 4,
+    scoreField(entry.toolName, token) * 2,
+    scoreField(entry.categoryDisplayName, token) * 1.5,
+    scoreField(entry.category, token),
+  );
+}
+
+function scoreAllTokens(entry: SearchableTool, tokens: string[]): number {
+  let sum = 0;
+  for (const token of tokens) {
+    const score = scoreTokenBest(entry, token);
+    if (score === 0) return 0;
+    sum += score;
+  }
+  return sum / tokens.length;
+}
+
+export function searchSlashTools(
   tools: ToolInfo[],
   query: string,
 ): SlashCommandMatch[] {
@@ -87,31 +150,9 @@ function searchSlashTools(
   const scored: { tool: ToolInfo; score: number }[] = [];
 
   for (const entry of getSearchableTools(tools)) {
-    let best =
-      scoreField(entry.nameSpaced, needle) * 4 +
-      scoreField(entry.toolName, needle) * 2 +
-      scoreField(entry.categoryDisplayName, needle) * 1.5 +
-      scoreField(entry.category, needle);
-
-    if (best === 0 && tokens.length > 1) {
-      let tokenSum = 0;
-      let allMatched = true;
-      for (const token of tokens) {
-        const s = Math.max(
-          scoreField(entry.nameSpaced, token) * 4,
-          scoreField(entry.toolName, token) * 2,
-          scoreField(entry.categoryDisplayName, token) * 1.5,
-          scoreField(entry.category, token),
-        );
-        if (s === 0) {
-          allMatched = false;
-          break;
-        }
-        tokenSum += s;
-      }
-      if (allMatched) best = tokenSum / tokens.length;
-    }
-
+    const direct = scoreEntry(entry, needle);
+    const best =
+      direct > 0 || tokens.length <= 1 ? direct : scoreAllTokens(entry, tokens);
     if (best > 0) scored.push({ tool: entry.tool, score: best });
   }
 

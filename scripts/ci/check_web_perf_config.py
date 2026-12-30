@@ -79,9 +79,9 @@ def check_repo(root: Path = REPO_ROOT) -> list[str]:
         "tools/web-review/perf-invariants.mjs",
     ):
         text = (root / rel).read_text(encoding="utf-8")
-        if "web_perf_budgets.py" not in text:
+        if "load-web-perf-budgets.mjs" not in text:
             errors.append(
-                f"{rel}: must load its budgets from scripts/ci/lib/web_perf_budgets.py "
+                f"{rel}: must load its budgets via scripts/ci/load-web-perf-budgets.mjs "
                 "so baseline-growth ratchets every threshold"
             )
 

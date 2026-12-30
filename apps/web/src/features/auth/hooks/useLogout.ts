@@ -8,11 +8,28 @@ import { resetUser } from "@/lib/analytics";
 import { authApi } from "../api/authApi";
 import { loginHref } from "../utils/loginHref";
 
-const loadLogoutChatDeps = () =>
-  Promise.all([
+const loadLogoutChatDeps = async () => {
+  const [tempResult, dbResult] = await Promise.allSettled([
     import("@/features/chat/live/temporaryChat"),
     import("@/lib/db/chatDb"),
   ]);
+  if (tempResult.status === "rejected") {
+    console.error(
+      "Error loading temporaryChat during logout:",
+      tempResult.reason,
+    );
+  }
+  if (dbResult.status === "rejected") {
+    console.error("Error loading chatDb during logout:", dbResult.reason);
+  }
+  return {
+    temporaryChats:
+      tempResult.status === "fulfilled"
+        ? tempResult.value.temporaryChats
+        : null,
+    db: dbResult.status === "fulfilled" ? dbResult.value.db : null,
+  };
+};
 
 export const useLogout = () => {
   const queryClient = useQueryClient();
@@ -20,13 +37,15 @@ export const useLogout = () => {
   const { isElectron } = useElectron();
 
   const clearAllStorage = useCallback(async () => {
-    const [{ temporaryChats }, { db }] = await loadLogoutChatDeps();
-    temporaryChats.end();
+    const { temporaryChats, db } = await loadLogoutChatDeps();
+    temporaryChats?.end();
     // 1. Close all database connections first
-    try {
-      db.close(); // If your db has a close method
-    } catch (error) {
-      console.error("Error closing db:", error);
+    if (db) {
+      try {
+        db.close();
+      } catch (error) {
+        console.error("Error closing db:", error);
+      }
     }
 
     // 2. Clear React Query (returns promises)
@@ -37,10 +56,12 @@ export const useLogout = () => {
     ]);
 
     // 3. Clear chat database
-    try {
-      await db.clearAll();
-    } catch (error) {
-      console.error("Error clearing chat db:", error);
+    if (db) {
+      try {
+        await db.clearAll();
+      } catch (error) {
+        console.error("Error clearing chat db:", error);
+      }
     }
 
     // 4. Clear synchronous storage

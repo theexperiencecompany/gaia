@@ -6,16 +6,19 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 const AvatarStatusContext = React.createContext<{
-  loaded: boolean;
-  setLoaded: (loaded: boolean) => void;
+  loadedSrc: string | null;
+  setLoadedSrc: (src: string | null) => void;
 }>({
-  loaded: false,
-  setLoaded: () => undefined,
+  loadedSrc: null,
+  setLoadedSrc: () => undefined,
 });
 
-function Avatar({ className, ...props }: React.ComponentProps<"span">) {
-  const [loaded, setLoaded] = React.useState(false);
-  const value = React.useMemo(() => ({ loaded, setLoaded }), [loaded]);
+function Avatar({
+  className,
+  ...props
+}: Readonly<React.ComponentProps<"span">>) {
+  const [loadedSrc, setLoadedSrc] = React.useState<string | null>(null);
+  const value = React.useMemo(() => ({ loadedSrc, setLoadedSrc }), [loadedSrc]);
   return (
     <AvatarStatusContext.Provider value={value}>
       <span
@@ -31,11 +34,11 @@ function Avatar({ className, ...props }: React.ComponentProps<"span">) {
 }
 
 interface AvatarImageProps {
-  src?: string | undefined;
-  alt?: string | undefined;
-  className?: string | undefined;
-  onLoad?: React.ReactEventHandler<HTMLImageElement> | undefined;
-  onError?: React.ReactEventHandler<HTMLImageElement> | undefined;
+  src?: string;
+  alt?: string;
+  className?: string;
+  onLoad?: React.ReactEventHandler<HTMLImageElement>;
+  onError?: React.ReactEventHandler<HTMLImageElement>;
 }
 
 function AvatarImage({
@@ -44,11 +47,19 @@ function AvatarImage({
   alt = "",
   onLoad,
   onError,
-}: AvatarImageProps) {
-  const { setLoaded } = React.useContext(AvatarStatusContext);
+}: Readonly<AvatarImageProps>) {
+  const { loadedSrc, setLoadedSrc } = React.useContext(AvatarStatusContext);
   const [erroredSrc, setErroredSrc] = React.useState<string | null>(null);
 
+  React.useEffect(() => {
+    return () => {
+      setLoadedSrc(null);
+    };
+  }, [src, setLoadedSrc]);
+
   if (!src || erroredSrc === src) return null;
+
+  const isLoaded = loadedSrc === src;
 
   return (
     <Image
@@ -59,22 +70,29 @@ function AvatarImage({
       unoptimized
       sizes="40px"
       onLoad={(e) => {
-        setLoaded(true);
+        setLoadedSrc(src);
         onLoad?.(e);
       }}
       onError={(e) => {
-        setLoaded(false);
+        setLoadedSrc(null);
         setErroredSrc(src);
         onError?.(e);
       }}
-      className={cn("aspect-square size-full object-cover", className)}
+      className={cn(
+        "aspect-square size-full object-cover",
+        !isLoaded && "opacity-0",
+        className,
+      )}
     />
   );
 }
 
-function AvatarFallback({ className, ...props }: React.ComponentProps<"span">) {
-  const { loaded } = React.useContext(AvatarStatusContext);
-  if (loaded) return null;
+function AvatarFallback({
+  className,
+  ...props
+}: Readonly<React.ComponentProps<"span">>) {
+  const { loadedSrc } = React.useContext(AvatarStatusContext);
+  if (loadedSrc) return null;
   return (
     <span
       data-slot="avatar-fallback"

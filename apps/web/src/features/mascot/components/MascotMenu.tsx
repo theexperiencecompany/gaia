@@ -2,10 +2,12 @@
 
 import {
   createContext,
+  type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
   useCallback,
   useContext,
+  useRef,
   useState,
 } from "react";
 import { useMascot } from "@/features/mascot/hooks/useMascot";
@@ -45,12 +47,40 @@ export function MascotMenuProvider({
 const GAP_PX = 8;
 /** Wider than this there is room beside it; a small one stands next to its words. */
 const LARGE_PX = 80;
+const ESTIMATED_MENU_WIDTH_PX = 192;
+const ESTIMATED_MENU_HEIGHT_PX = 96;
+
+function computeMenuPosition(rect: DOMRect): { x: number; y: number } {
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  const isLarge = rect.width > LARGE_PX;
+
+  let x = isLarge ? rect.right + GAP_PX : rect.left;
+  if (x + ESTIMATED_MENU_WIDTH_PX > viewportWidth - GAP_PX) {
+    x = isLarge
+      ? rect.left - ESTIMATED_MENU_WIDTH_PX - GAP_PX
+      : viewportWidth - ESTIMATED_MENU_WIDTH_PX - GAP_PX;
+  }
+  x = Math.max(GAP_PX, x);
+
+  let y = isLarge ? rect.top + rect.height / 3 : rect.bottom + GAP_PX;
+  if (y + ESTIMATED_MENU_HEIGHT_PX > viewportHeight - GAP_PX) {
+    y = isLarge
+      ? viewportHeight - ESTIMATED_MENU_HEIGHT_PX - GAP_PX
+      : rect.top - ESTIMATED_MENU_HEIGHT_PX - GAP_PX;
+  }
+  y = Math.max(GAP_PX, y);
+
+  return { x, y };
+}
 
 interface MascotMenuProps {
   /** Something it has with it that can be put away. */
-  held?:
-    | { label: string; isHeld: boolean; onChange: (isHeld: boolean) => void }
-    | undefined;
+  held?: {
+    label: string;
+    isHeld: boolean;
+    onChange: (isHeld: boolean) => void;
+  };
   children: ReactNode;
 }
 
@@ -58,30 +88,58 @@ interface MascotMenuProps {
 export function MascotMenu({ held, children }: Readonly<MascotMenuProps>) {
   const customise = useContext(CustomiseContext);
   const { name } = useMascot();
+  const previousFocusRef = useRef<HTMLElement | null>(null);
   const [menuPosition, setMenuPosition] = useState<{
     x: number;
     y: number;
   } | null>(null);
 
-  const handleContextMenu = useCallback((event: MouseEvent<HTMLElement>) => {
-    event.preventDefault();
-    event.stopPropagation();
+  const openMenuFromElement = useCallback((element: HTMLElement) => {
     preloadCustomiser();
-    const { left, right, top, bottom, width, height } =
-      event.currentTarget.getBoundingClientRect();
-    const isLarge = width > LARGE_PX;
-    setMenuPosition({
-      x: isLarge ? right + GAP_PX : left,
-      y: isLarge ? top + height / 3 : bottom + GAP_PX,
-    });
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    setMenuPosition(computeMenuPosition(element.getBoundingClientRect()));
   }, []);
 
-  const closeMenu = useCallback(() => setMenuPosition(null), []);
+  const handleContextMenu = useCallback(
+    (event: MouseEvent<HTMLDivElement>) => {
+      event.preventDefault();
+      event.stopPropagation();
+      openMenuFromElement(event.currentTarget);
+    },
+    [openMenuFromElement],
+  );
+
+  const handleKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>) => {
+      if (
+        event.key === "ContextMenu" ||
+        (event.shiftKey && event.key === "F10")
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        openMenuFromElement(event.currentTarget);
+      }
+    },
+    [openMenuFromElement],
+  );
+
+  const closeMenu = useCallback(() => {
+    setMenuPosition(null);
+    previousFocusRef.current?.focus();
+    previousFocusRef.current = null;
+  }, []);
 
   if (!customise) return children;
   return (
     <>
-      <div className="size-fit" onContextMenu={handleContextMenu}>
+      <div
+        className="size-fit"
+        onContextMenu={handleContextMenu}
+        onKeyDown={handleKeyDown}
+      >
         {children}
       </div>
       {menuPosition && (

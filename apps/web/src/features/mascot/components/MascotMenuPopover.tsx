@@ -9,10 +9,23 @@ interface MascotMenuPopoverProps {
   readonly y: number;
   readonly name: string;
   readonly onCustomise: () => void;
-  readonly held?:
-    | { label: string; isHeld: boolean; onChange: (isHeld: boolean) => void }
-    | undefined;
+  readonly held?: {
+    label: string;
+    isHeld: boolean;
+    onChange: (isHeld: boolean) => void;
+  };
   readonly onClose: () => void;
+}
+
+function focusMenuItem(menu: HTMLDivElement, index: number) {
+  const items = Array.from(
+    menu.querySelectorAll<HTMLElement>(
+      '[role="menuitem"], [role="menuitemcheckbox"]',
+    ),
+  );
+  if (items.length === 0) return;
+  const target = items[(index + items.length) % items.length];
+  target?.focus();
 }
 
 export default function MascotMenuPopover({
@@ -26,13 +39,45 @@ export default function MascotMenuPopover({
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    const menu = menuRef.current;
+    if (menu) focusMenuItem(menu, 0);
+
     const onPointerDown = (event: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
         onClose();
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      const currentMenu = menuRef.current;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      if (!currentMenu) return;
+      const items = Array.from(
+        currentMenu.querySelectorAll<HTMLElement>(
+          '[role="menuitem"], [role="menuitemcheckbox"]',
+        ),
+      );
+      if (items.length === 0) return;
+      const activeIdx = items.indexOf(document.activeElement as HTMLElement);
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        focusMenuItem(currentMenu, activeIdx + 1);
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        focusMenuItem(
+          currentMenu,
+          activeIdx <= 0 ? items.length - 1 : activeIdx - 1,
+        );
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        focusMenuItem(currentMenu, 0);
+      } else if (event.key === "End") {
+        event.preventDefault();
+        focusMenuItem(currentMenu, items.length - 1);
+      }
     };
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -43,7 +88,7 @@ export default function MascotMenuPopover({
   }, [onClose]);
 
   const itemClassName =
-    "relative flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-ink-muted outline-hidden select-none hover:bg-tint! hover:text-ink-strong";
+    "relative flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-ink-muted outline-hidden select-none hover:bg-tint! hover:text-ink-strong focus-visible:bg-tint! focus-visible:text-ink-strong";
 
   return (
     <div

@@ -8,11 +8,9 @@ import { useLogout } from "@/features/auth/hooks/useLogout";
 import { chatApi } from "@/features/chat/api/chatApi";
 
 async function clearDeviceChatStorage() {
-  const [{ db }, { batchSyncConversations }] = await Promise.all([
-    import("@/lib/db/chatDb"),
-    import("@/services/syncService"),
-  ]);
+  const { db } = await import("@/lib/db/chatDb");
   await db.clearAll();
+  const { batchSyncConversations } = await import("@/services/syncService");
   await batchSyncConversations();
 }
 

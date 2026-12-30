@@ -17,19 +17,17 @@
  * Run after `next build` (needs productionBrowserSourceMaps):
  *   node scripts/verify-page-bundles.mjs
  */
-import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
+import { loadWebPerfBudgets } from "../../../scripts/ci/load-web-perf-budgets.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const repoRoot = join(root, "..", "..");
 const NEXT_DIR = join(root, ".next");
 const PRERENDER_DIR = join(NEXT_DIR, "server", "app");
-const BUDGETS_FILE = join(repoRoot, "scripts", "ci", "lib", "web_perf_budgets.py");
 
-const budgets = JSON.parse(execFileSync("python3", [BUDGETS_FILE], { encoding: "utf8" }));
+const budgets = loadWebPerfBudgets();
 
 const APP_PAGES = new Set([
   "en/c",
@@ -81,6 +79,13 @@ function chunkSources(chunkPath) {
   return sections.flatMap((section) => section.sources ?? []);
 }
 
+function forbiddenForPage(app, strictApp) {
+  if (!app) return FORBIDDEN_SOURCES;
+  return strictApp
+    ? [...APP_FORBIDDEN_SOURCES, ...CHAT_FORBIDDEN_SOURCES]
+    : APP_FORBIDDEN_SOURCES;
+}
+
 /** One line per page and offender, naming the first chunk that carries it. */
 const failures = new Map();
 function fail(page, label, detail) {
@@ -120,11 +125,7 @@ for (const { page, maxScriptKB, maxCssKB, app, strictApp } of PAGES) {
     fail(page, "too much CSS", `${cssKB} KB, limit ${maxCssKB} KB`);
   }
 
-  const forbidden = app
-    ? strictApp
-      ? [...APP_FORBIDDEN_SOURCES, ...CHAT_FORBIDDEN_SOURCES]
-      : APP_FORBIDDEN_SOURCES
-    : FORBIDDEN_SOURCES;
+  const forbidden = forbiddenForPage(app, strictApp);
   for (const script of scripts) {
     for (const source of chunkSources(staticFile(script))) {
       for (const { label, pattern } of forbidden) {

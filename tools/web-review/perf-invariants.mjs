@@ -13,25 +13,14 @@
  * Usage:
  *   node tools/web-review/perf-invariants.mjs --base http://localhost:3212 --api http://localhost:18400
  */
-import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
+import { loadWebPerfBudgets } from "../../scripts/ci/load-web-perf-budgets.mjs";
 
 const require = createRequire(resolve(import.meta.dirname, "browser.mjs"));
 const { chromium } = require("playwright");
 
-const BUDGETS_FILE = resolve(
-  import.meta.dirname,
-  "..",
-  "..",
-  "scripts",
-  "ci",
-  "lib",
-  "web_perf_budgets.py",
-);
-const { runtimeBudgets: BUDGETS } = JSON.parse(
-  execFileSync("python3", [BUDGETS_FILE], { encoding: "utf8" }),
-);
+const { runtimeBudgets: BUDGETS } = loadWebPerfBudgets();
 
 const argv = process.argv.slice(2);
 const arg = (name, fallback) =>

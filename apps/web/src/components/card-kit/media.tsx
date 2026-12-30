@@ -30,7 +30,9 @@ interface AvatarProps {
 /** A person's photo, or their initial until it loads. */
 export function Avatar({ src, name, className }: Readonly<AvatarProps>) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const showImage = Boolean(src) && failedSrc !== src;
+  const isLoaded = showImage && loadedSrc === src;
 
   return (
     <span
@@ -39,20 +41,22 @@ export function Avatar({ src, name, className }: Readonly<AvatarProps>) {
         className,
       )}
     >
-      {showImage && src ? (
+      {!isLoaded && (
+        <span className="flex h-full w-full items-center justify-center bg-accent-soft font-semibold text-accent">
+          {name[0]?.toUpperCase() || "?"}
+        </span>
+      )}
+      {showImage && src && (
         <Image
           src={src}
           alt={name}
           fill
           unoptimized
           sizes="40px"
+          onLoad={() => setLoadedSrc(src)}
           onError={() => setFailedSrc(src)}
-          className="object-cover"
+          className={cn("object-cover", !isLoaded && "opacity-0")}
         />
-      ) : (
-        <span className="flex h-full w-full items-center justify-center bg-accent-soft font-semibold text-accent">
-          {name[0]?.toUpperCase() || "?"}
-        </span>
       )}
     </span>
   );

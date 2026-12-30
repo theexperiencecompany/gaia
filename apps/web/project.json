@@ -146,6 +146,7 @@
         "simStack",
         "{workspaceRoot}/tools/web-review/**",
         "{workspaceRoot}/scripts/ci/lib/web_perf_budgets.py",
+        "{workspaceRoot}/scripts/ci/load-web-perf-budgets.mjs",
         {
           "externalDependencies": []
         }
