@@ -202,6 +202,15 @@ def test_per_job_up_starts_every_container_without_a_restart_policy(tmp_path: Pa
 # --- up reconciles a running container against changed flags ----------------
 
 
+def test_the_write_log_of_postgres_takes_a_small_part_of_its_disk(tmp_path: Path) -> None:
+    assert run(tmp_path, "up").returncode == 0
+
+    (started,) = [line for line in docker_log(tmp_path).splitlines() if "max_connections=" in line]
+    (disk_gb,) = re.findall(r"tmpfs \S*size=(\d+)g", started)
+    (log_mb,) = re.findall(r"max_wal_size=(\d+)MB", started)
+    assert int(log_mb) * 4 <= int(disk_gb) * 1024
+
+
 def test_up_is_a_noop_when_the_config_fingerprint_matches(tmp_path: Path) -> None:
     first = run(tmp_path, "up")
     assert first.returncode == 0
