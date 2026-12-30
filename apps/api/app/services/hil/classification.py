@@ -6,7 +6,8 @@ Resolution order (first match wins), each verdict naming its HilGuardSource:
    server may flag danger but never clear it; a true hint gates even a reviewed-safe flag.
 3. The reviewed list, then an internal tool's registry flag; never read for an MCP tool,
    so a same-named registry tool cannot lend it its verdict.
-4. A stored verdict, keyed by hil_tool_key so two MCP servers never share one.
+4. A stored verdict, keyed by hil_tool_key so two MCP servers never share one, and by the
+   server's own description, so a renamed MCP tool and its settings row read one verdict.
 Steps 1-4 are known_source, which settings, chat rules and discovery read: it never calls
 the model, and a tool it cannot place asks. Only the gate (destructive_source) then runs
 5. a one-shot model classification, stored in Postgres so the registry flag stays reviewed.
@@ -38,6 +39,7 @@ from app.models.hil_models import HILToolRiskRecord
 from app.services.hil.prompts import TOOL_CLASSIFY_PROMPT
 from app.services.hil.tool_key import MCPToolIdentity, mcp_tool_identity, mcp_tool_key
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
+from app.services.mcp.tool_naming import server_identity
 from shared.py.approvals import HilGuardSource
 from shared.py.wide_events import log
 
@@ -121,7 +123,7 @@ async def tool_guard(tool_name: str, tool: BaseTool | None) -> HilGuardSource | 
     """Return why the gate guards a call to tool, read from the live tool; None when it runs."""
     return await destructive_source(
         tool_name,
-        getattr(tool, "description", "") or "",
+        classified_description(tool),
         destructive_hint=mcp_destructive_hint(tool),
         mcp_tool=mcp_tool_identity(tool),
     )
@@ -134,11 +136,20 @@ async def asks_by_default(tool_name: str, tool: BaseTool | None) -> bool:
     """
     known = await known_source(
         tool_name,
-        getattr(tool, "description", "") or "",
+        classified_description(tool),
         destructive_hint=mcp_destructive_hint(tool),
         mcp_tool=mcp_tool_identity(tool),
     )
     return known is not None
+
+
+def classified_description(tool: BaseTool | None) -> str:
+    """Return the description a tool is classified by: an MCP tool's server's own, before any rename note."""
+    if tool is None:
+        return ""
+    if mcp_tool_identity(tool) is not None:
+        return server_identity(tool)[1]
+    return tool.description
 
 
 def curated_flag(tool_name: str) -> bool | None:
@@ -166,10 +177,15 @@ def mcp_destructive_hint(tool: BaseTool | None) -> bool | None:
 
 
 async def _classify_now(tool_name: str, key: str, description: str) -> HilGuardSource | None:
-    """Classify a tool no stored verdict covers with the model, and store the verdict under key."""
+    """Classify a tool no stored verdict covers with the model, and store the verdict under key.
+
+    When another process stored its verdict first, that one is the answer, read as CLASSIFIED.
+    """
     result = await _classify_with_llm(tool_name, description)
-    await _persist_classification(key, _description_hash(description), result)
-    return HilGuardSource.CLASSIFIED_NOW if result.is_destructive else None
+    stored = await _persist_classification(key, _description_hash(description), result)
+    if not stored:
+        return None
+    return HilGuardSource.CLASSIFIED_NOW if result.is_destructive else HilGuardSource.CLASSIFIED
 
 
 def _verdict_key(tool_name: str, mcp_tool: MCPToolIdentity | None) -> str:
@@ -217,8 +233,8 @@ async def _classify_with_llm(tool_name: str, description: str) -> _ClassifyResul
     )
 
 
-async def _persist_classification(key: str, description_hash: str, result: _ClassifyResult) -> None:
-    """Cache the classification in Postgres so restarts/refreshes don't re-run the LLM.
+async def _persist_classification(key: str, description_hash: str, result: _ClassifyResult) -> bool:
+    """Store the classification unless one is stored already, and cache and return the stored verdict.
 
     The description_hash key means only a changed description re-classifies.
     """
@@ -228,8 +244,9 @@ async def _persist_classification(key: str, description_hash: str, result: _Clas
         is_destructive=result.is_destructive,
         rationale=result.rationale,
     )
-    await hil_tool_risk_repository.upsert_classification(record)
-    _VERDICTS[key, description_hash] = result.is_destructive
+    stored = await hil_tool_risk_repository.store_first_classification(record)
+    _VERDICTS[key, description_hash] = stored
+    return stored
 
 
 def _description_hash(description: str) -> str:

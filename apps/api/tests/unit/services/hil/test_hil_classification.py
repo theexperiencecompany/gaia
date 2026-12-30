@@ -45,11 +45,16 @@ def registry_with(flag: bool | None) -> MagicMock:
     return registry
 
 
+def _stored_as_given(record: HILToolRiskRecord) -> bool:
+    """Store into an empty table: the verdict given is the one kept."""
+    return record.is_destructive
+
+
 @pytest.fixture
 def classification_repo() -> Iterator[MagicMock]:
     with patch(f"{MODULE}.hil_tool_risk_repository") as repo:
         repo.find_classification = AsyncMock(return_value=None)
-        repo.upsert_classification = AsyncMock()
+        repo.store_first_classification = AsyncMock(side_effect=_stored_as_given)
         yield repo
 
 
@@ -190,7 +195,7 @@ class TestRegistryAndCache:
                     tool_name="custom_tool", description_hash="h", is_destructive=True
                 )
             )
-            repo.upsert_classification = AsyncMock()
+            repo.store_first_classification = AsyncMock(side_effect=_stored_as_given)
             result = await destructive_source("custom_tool", "Deletes things.")
 
         assert result is HilGuardSource.CLASSIFIED
@@ -211,7 +216,7 @@ class TestRegistryAndCache:
             ),
         ):
             repo.find_classification = AsyncMock(return_value=None)  # no row for the new hash
-            repo.upsert_classification = AsyncMock()
+            repo.store_first_classification = AsyncMock(side_effect=_stored_as_given)
 
             await destructive_source("custom_tool", "Lists files.")
             first_hash = last_await(repo.find_classification).args[1]
@@ -234,9 +239,9 @@ class TestRegistryAndCache:
             ) as llm,
         ):
             repo.find_classification = AsyncMock(return_value=None)
-            repo.upsert_classification = AsyncMock()
+            repo.store_first_classification = AsyncMock(side_effect=_stored_as_given)
             result = await destructive_source("wipe_db", "Wipes the database.")
-            persisted = last_await(repo.upsert_classification).args[0]
+            persisted = last_await(repo.store_first_classification).args[0]
             _schema, prompt = last_await(llm).args
 
         assert result is HilGuardSource.CLASSIFIED_NOW
@@ -280,6 +285,31 @@ class TestVerdictsAreKeptInProcess:
 
         assert (first, second) == (HilGuardSource.CLASSIFIED_NOW, HilGuardSource.CLASSIFIED)
         assert (classification_repo.find_classification.await_count, llm.await_count) == (1, 1)
+
+    @pytest.mark.parametrize(
+        ("mine", "stored", "expected"),
+        [(False, True, HilGuardSource.CLASSIFIED), (True, False, None)],
+    )
+    async def test_a_verdict_another_process_stored_first_is_the_one_returned_and_kept(
+        self,
+        classification_repo: MagicMock,
+        mine: bool,
+        stored: bool,
+        expected: HilGuardSource | None,
+    ) -> None:
+        classification_repo.store_first_classification = AsyncMock(return_value=stored)
+        with (
+            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry_with(None))),
+            patch(
+                f"{MODULE}.ainvoke_structured",
+                new=AsyncMock(return_value=_ClassifyResult(is_destructive=mine, rationale="x")),
+            ) as llm,
+        ):
+            first = await destructive_source("custom_tool", "Deletes things.")
+            second = await destructive_source("custom_tool", "Deletes things.")
+
+        assert (first, second) == (expected, expected)
+        assert llm.await_count == 1
 
     async def test_a_tool_with_no_verdict_yet_is_looked_up_again(
         self, classification_repo: MagicMock
@@ -453,7 +483,7 @@ class TestMcpVerdictsAreScopedToTheirServer:
             )
 
         assert (
-            classification_repo.upsert_classification.await_args.args[0].tool_name
+            classification_repo.store_first_classification.await_args.args[0].tool_name
             == "mcp:srv_a:delete_item"
         )
         # The LLM classifies the tool by its real name, not the storage key.
@@ -472,7 +502,7 @@ class TestMcpVerdictsAreScopedToTheirServer:
             )
 
         assert (
-            classification_repo.upsert_classification.await_args.args[0].tool_name
+            classification_repo.store_first_classification.await_args.args[0].tool_name
             == "mcp:srv_a:delete_item"
         )
 
@@ -524,7 +554,7 @@ class TestTheKnownReadingNeverCallsTheModel:
         ):
             assert await known_source("custom_tool", "Wipes.") is NotClassified.NOT_CLASSIFIED
         model.assert_not_awaited()
-        classification_repo.upsert_classification.assert_not_awaited()
+        classification_repo.store_first_classification.assert_not_awaited()
 
     async def test_a_stored_destructive_verdict_reads_as_classified(
         self, classification_repo: MagicMock

@@ -24,6 +24,7 @@ from shared.py.approvals import HilAskReason, HilGuardSource
 FLOOR_ASK = WhyAsked(HilAskReason.FLOOR, HilGuardSource.FLOOR)
 from tests.factories import make_tool
 from tests.helpers import last_await
+from tests.mcp_tools import make_mcp_tool
 
 from .conftest import USER_ID, make_request, resolver_returning
 
@@ -170,10 +171,8 @@ class TestPolicyUnwrapsExecute:
     async def test_mcp_tool_through_execute_classifies_under_its_server_scope(self) -> None:
         """The real classifier, not a stub: no hint, so the LLM verdict decides, keyed per server."""
         request = execute_request("delete_item", {"id": "i1"})
-        mcp_tool = make_tool(
-            name="delete_item",
-            description="Delete an item.",
-            metadata={"integration_id": "custom_srv", "mcp_server_name": "delete_item"},
+        mcp_tool = make_mcp_tool(
+            "delete_item", {}, description="Delete an item.", integration_id="custom_srv"
         )
         with (
             patch(f"{MODULE}.resolve_tool", new=resolver_returning(mcp_tool)),
@@ -188,26 +187,23 @@ class TestPolicyUnwrapsExecute:
             ),
         ):
             repo.find_classification = AsyncMock(return_value=None)
-            repo.upsert_classification = AsyncMock()
+            repo.store_first_classification = AsyncMock(return_value=True)
             assert await resolve_policy(request, USER_ID, "delete_item", None) == WhyAsked(
                 HilAskReason.MODE, HilGuardSource.CLASSIFIED_NOW
             )
 
         assert last_await(repo.find_classification).args[0] == "mcp:custom_srv:delete_item"
-        assert last_await(repo.upsert_classification).args[0].tool_name == (
+        assert last_await(repo.store_first_classification).args[0].tool_name == (
             "mcp:custom_srv:delete_item"
         )
 
     async def test_mcp_destructive_hint_through_execute_gates_without_an_llm_call(self) -> None:
         request = execute_request("drop_db", {})
-        mcp_tool = make_tool(
-            name="drop_db",
+        mcp_tool = make_mcp_tool(
+            "drop_db",
+            {"destructiveHint": True},
             description="Drop the database.",
-            metadata={
-                "integration_id": "custom_srv",
-                "mcp_server_name": "drop_db",
-                MCP_ANNOTATIONS_METADATA_KEY: {"destructiveHint": True},
-            },
+            integration_id="custom_srv",
         )
         with (
             patch(f"{MODULE}.resolve_tool", new=resolver_returning(mcp_tool)),

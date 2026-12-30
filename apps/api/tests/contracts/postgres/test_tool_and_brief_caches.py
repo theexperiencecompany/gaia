@@ -1,7 +1,8 @@
 """The keyed caches on real Postgres: HIL verdicts, tool output shapes, email verdicts and signal memory.
 
-Each is one row per business key, written by INSERT ... ON CONFLICT DO UPDATE, so a second write
-replaces the first in place and racing writes converge on one row.
+Each is one row per business key. A HIL risk verdict keeps the first write; the others are written by
+INSERT ... ON CONFLICT DO UPDATE, so a second write replaces the first in place. Racing writes converge
+on one row.
 """
 
 from __future__ import annotations
@@ -54,14 +55,12 @@ async def _count(engine: AsyncEngine, table: type[Base]) -> int:
 
 
 class TestHilCaches:
-    async def test_a_risk_verdict_is_found_by_tool_and_description_and_overwritten_in_place(
-        self, pg_engine
-    ):
+    async def test_the_first_risk_verdict_for_a_tool_and_description_stays(self, pg_engine):
         repo = HilToolRiskRepository()
-        await repo.upsert_classification(
+        first = await repo.store_first_classification(
             HILToolRiskRecord(tool_name="t", description_hash="h1", is_destructive=True)
         )
-        await repo.upsert_classification(
+        second = await repo.store_first_classification(
             HILToolRiskRecord(
                 tool_name="t", description_hash="h1", is_destructive=False, rationale="reads only"
             )
@@ -69,9 +68,28 @@ class TestHilCaches:
 
         got = await repo.find_classification("t", "h1")
 
-        assert got is not None and (got.is_destructive, got.rationale) == (False, "reads only")
+        assert (first, second) == (True, True)
+        assert got is not None and got.is_destructive is True
         assert await repo.find_classification("t", "other-hash") is None
         assert await repo.find_classification("other-tool", "h1") is None
+        assert await _count(pg_engine, HilToolRiskRow) == 1
+
+    async def test_racing_risk_verdicts_all_return_the_one_stored(self, pg_engine):
+        repo = HilToolRiskRepository()
+
+        returned = await asyncio.gather(
+            *(
+                repo.store_first_classification(
+                    HILToolRiskRecord(
+                        tool_name="t", description_hash="h1", is_destructive=index % 2 == 0
+                    )
+                )
+                for index in range(4)
+            )
+        )
+
+        got = await repo.find_classification("t", "h1")
+        assert got is not None and set(returned) == {got.is_destructive}
         assert await _count(pg_engine, HilToolRiskRow) == 1
 
     async def test_a_read_only_verdict_is_keyed_by_tool_hash_and_classifier(self, pg_engine):

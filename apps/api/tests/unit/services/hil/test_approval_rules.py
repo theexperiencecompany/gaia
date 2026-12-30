@@ -6,12 +6,12 @@ from unittest.mock import AsyncMock, call, patch
 import pytest
 
 from app.constants import hil as hil_constants
-from app.constants.mcp import MCP_INTEGRATION_ID_METADATA_KEY, MCP_SERVER_NAME_METADATA_KEY
 from app.schemas.integrations.responses import IntegrationToolApproval
 from app.services.hil import approval_rules
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 from app.utils.errors import AppError
 from tests.factories import make_tool
+from tests.mcp_tools import make_mcp_tool
 
 pytestmark = pytest.mark.unit
 
@@ -92,7 +92,7 @@ class TestAWholeIntegration:
 class TestOneTool:
     async def test_a_rule_lands_under_the_tools_approval_key(self) -> None:
         meta = SimpleNamespace(
-            name="GMAIL_SEND_EMAIL", tool=SimpleNamespace(metadata={}), destructive=True
+            name="GMAIL_SEND_EMAIL", tool=make_tool("GMAIL_SEND_EMAIL"), destructive=True
         )
         registry = SimpleNamespace(
             get_tool_meta=lambda name: meta if name == "GMAIL_SEND_EMAIL" else None
@@ -108,7 +108,7 @@ class TestOneTool:
 
     async def test_the_reply_names_the_tool_the_rule_was_saved_for(self) -> None:
         meta = SimpleNamespace(
-            name="GMAIL_SEND_EMAIL", tool=SimpleNamespace(metadata={}), destructive=True
+            name="GMAIL_SEND_EMAIL", tool=make_tool("GMAIL_SEND_EMAIL"), destructive=True
         )
         registry = SimpleNamespace(get_tool_meta=lambda name: meta)
         with (
@@ -124,11 +124,8 @@ class TestOneTool:
         """Two servers can expose one tool name; the rule must follow the server, not the name."""
         meta = SimpleNamespace(
             name="posthog_delete_item",
-            tool=SimpleNamespace(
-                metadata={
-                    MCP_INTEGRATION_ID_METADATA_KEY: "posthog",
-                    MCP_SERVER_NAME_METADATA_KEY: "delete_item",
-                }
+            tool=make_mcp_tool(
+                "delete_item", {}, integration_id="posthog", renamed="posthog_delete_item"
             ),
             destructive=True,
         )
@@ -144,7 +141,7 @@ class TestOneTool:
 
     async def test_ask_on_a_tool_that_asks_by_default_still_stores_the_rule(self) -> None:
         meta = SimpleNamespace(
-            name="GMAIL_SEND_EMAIL", tool=SimpleNamespace(metadata={}), destructive=True
+            name="GMAIL_SEND_EMAIL", tool=make_tool("GMAIL_SEND_EMAIL"), destructive=True
         )
         registry = SimpleNamespace(get_tool_meta=lambda name: meta)
         with (
@@ -158,7 +155,7 @@ class TestOneTool:
 
     async def test_dont_ask_on_a_reviewed_safe_tool_stores_nothing(self) -> None:
         """GMAIL_FETCH_EMAILS is on gmail's reviewed list as safe: it already runs without asking."""
-        meta = SimpleNamespace(name="GMAIL_FETCH_EMAILS", tool=SimpleNamespace(metadata={}))
+        meta = SimpleNamespace(name="GMAIL_FETCH_EMAILS", tool=make_tool("GMAIL_FETCH_EMAILS"))
         registry = SimpleNamespace(get_tool_meta=lambda name: meta)
         with (
             patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry)),
@@ -249,7 +246,7 @@ class TestBrowserSubmitKinds:
     @staticmethod
     def _registry() -> SimpleNamespace:
         meta = SimpleNamespace(
-            name="browser_submit", tool=SimpleNamespace(metadata={}), destructive=True
+            name="browser_submit", tool=make_tool("browser_submit"), destructive=True
         )
         return SimpleNamespace(
             get_tool_meta=lambda name: meta if name == "browser_submit" else None

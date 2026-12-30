@@ -1,13 +1,16 @@
 """Repositories for the HIL tool caches: the destructiveness verdict and the read-only verdict per tool.
 
-Each verdict is one row per business key (UNIQUE), upserted with INSERT ... ON CONFLICT DO UPDATE
-so a re-classification overwrites the old verdict in place and racing classifications converge.
+Each verdict is one row per business key (UNIQUE). The first destructiveness verdict stored for a
+tool+description stays, so every process caches the one the database holds; a read-only verdict
+is upserted with INSERT ... ON CONFLICT DO UPDATE, so racing classifications converge.
 """
 
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from app.db.repositories.errors import RepositoryError
 from app.db.repositories.postgres_base import PostgresRepository
 from app.db.tables.automation import HilToolRiskRow, ToolReadOnlyVerdictRow
+from app.db.unit_of_work import unit_of_work
 from app.models.hil_models import (
     HILToolRiskRecord,
     HILToolRiskUpdate,
@@ -34,16 +37,29 @@ class HilToolRiskRepository(PostgresRepository[HILToolRiskRecord, HILToolRiskUpd
             HilToolRiskRow.tool_name == key, HilToolRiskRow.description_hash == description_hash
         )
 
-    async def upsert_classification(self, record: HILToolRiskRecord) -> None:
-        """Store (or refresh) the verdict, keyed by tool+description."""
-        values = record.model_dump(exclude={"id"})
-        statement = pg_insert(HilToolRiskRow).values(id=new_object_id(), **values)
-        await self._rowcount(
-            statement.on_conflict_do_update(
-                index_elements=[HilToolRiskRow.tool_name, HilToolRiskRow.description_hash],
-                set_=values,
+    @unit_of_work
+    async def store_first_classification(self, record: HILToolRiskRecord) -> bool:
+        """Store the verdict unless one is stored for this tool+description; return the stored one."""
+        # pragma: no mutate start — a fresh id leaves tool+description the only key that can conflict
+        statement = (
+            self._insert_statement(record)
+            .on_conflict_do_nothing(
+                index_elements=[HilToolRiskRow.tool_name, HilToolRiskRow.description_hash]
             )
+            .returning(*self._document_columns())
         )
+        # pragma: no mutate end
+        if await self._one(statement) is not None:
+            return record.is_destructive
+        # A second statement: one statement's snapshot cannot see a row a racing insert committed.
+        stored = await self.find_classification(record.tool_name, record.description_hash)
+        # pragma: no mutate start — nothing deletes a verdict, so a conflict always finds the winner
+        if stored is None:
+            raise RepositoryError(
+                f"hil_tool_risk: the verdict for {record.tool_name} conflicted, yet none is stored"
+            )
+        # pragma: no mutate end
+        return stored.is_destructive
 
 
 class ToolReadOnlyVerdictRepository(

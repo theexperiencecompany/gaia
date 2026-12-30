@@ -36,6 +36,7 @@ from app.services.hil.utils import WhyAsked
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 from shared.py.approvals import HilAskReason, HilGuardSource
 from tests.factories import make_tool
+from tests.mcp_tools import make_mcp_tool
 
 from .conftest import USER_ID, make_request, resolver_returning
 
@@ -189,7 +190,7 @@ class TestResolvePolicy:
     async def test_an_mcp_override_is_read_on_the_pending_calls_own_server(self) -> None:
         choice = HILPreferences(mode="auto", tool_overrides={"mcp:srv_a:delete_item": True})
         request = make_request(
-            name="delete_item", tool=_mcp_tool("delete_item", integration_id="srv_a")
+            name="delete_item", tool=make_mcp_tool("delete_item", {}, integration_id="srv_a")
         )
         with (
             patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=choice)),
@@ -275,13 +276,6 @@ async def test_an_explicit_ask_rule_on_a_destructive_tool_asks_in_every_mode(mod
         )
 
 
-def _mcp_tool(name: str, *, integration_id: str, server_name: str | None = None) -> BaseTool:
-    return make_tool(
-        name=name,
-        metadata={"integration_id": integration_id, "mcp_server_name": server_name or name},
-    )
-
-
 class TestScopedOverrides:
     """MCP overrides are keyed per server on the server's own tool name."""
 
@@ -296,10 +290,16 @@ class TestScopedOverrides:
             new=AsyncMock(return_value=HilGuardSource.CLASSIFIED),
         ):
             on_a = await is_gated(
-                overrides, "delete_item", _mcp_tool("delete_item", integration_id="srv_a"), {}
+                overrides,
+                "delete_item",
+                make_mcp_tool("delete_item", {}, integration_id="srv_a"),
+                {},
             )
             on_b = await is_gated(
-                overrides, "delete_item", _mcp_tool("delete_item", integration_id="srv_b"), {}
+                overrides,
+                "delete_item",
+                make_mcp_tool("delete_item", {}, integration_id="srv_b"),
+                {},
             )
         assert on_a is None
         assert on_b is HilGuardSource.CLASSIFIED
@@ -308,8 +308,8 @@ class TestScopedOverrides:
         overrides = HILPreferences(
             mode="always_ask", tool_overrides={"mcp:srv_a:delete_item": False}
         )
-        renamed = _mcp_tool(
-            "posthog_delete_item", integration_id="srv_a", server_name="delete_item"
+        renamed = make_mcp_tool(
+            "delete_item", {}, integration_id="srv_a", renamed="posthog_delete_item"
         )
         with patch(
             f"{CLASSIFICATION}.destructive_source",
@@ -325,7 +325,7 @@ class TestScopedOverrides:
             gated = await is_gated(
                 prefs(delete_item=False),
                 "delete_item",
-                _mcp_tool("delete_item", integration_id="srv_a"),
+                make_mcp_tool("delete_item", {}, integration_id="srv_a"),
                 {},
             )
         assert gated is HilGuardSource.CLASSIFIED
@@ -589,7 +589,9 @@ class TestTheRealToolBehindACall:
     async def test_a_rows_key_is_scoped_to_the_server_of_the_tool_this_user_resolves(
         self,
     ) -> None:
-        real = _mcp_tool("posthog_delete_item", integration_id="srv_a", server_name="delete_item")
+        real = make_mcp_tool(
+            "delete_item", {}, integration_id="srv_a", renamed="posthog_delete_item"
+        )
         with patch(f"{MODULE}.resolve_tool", new=resolver_returning(real)):
             key = await resolved_tool_key(USER_ID, "posthog_delete_item", {})
         assert key == "mcp:srv_a:delete_item"

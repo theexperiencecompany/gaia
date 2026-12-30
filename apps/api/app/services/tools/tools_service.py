@@ -20,7 +20,11 @@ from app.constants.log_tags import LogTag
 from app.decorators.caching import Cacheable
 from app.models.tools_models import ToolInfo, ToolsCategoryResponse, ToolsListResponse
 from app.schemas.integrations.responses import IntegrationToolApproval
-from app.services.hil.classification import known_source, mcp_destructive_hint
+from app.services.hil.classification import (
+    classified_description,
+    known_source,
+    mcp_destructive_hint,
+)
 from app.services.hil.tool_key import MCPToolIdentity, RuleKey, mcp_tool_identity, rule_keys
 from app.services.integrations.user_integrations import get_user_integration_records
 from app.services.mcp.mcp_tools_service import get_all_mcp_tools, get_integration_tools
@@ -261,7 +265,7 @@ async def list_integration_tools(integration_id: str) -> list[ListedTool]:
         return [
             ListedTool(
                 name=tool.name,
-                description=tool.tool.description,
+                description=classified_description(tool.tool),
                 rules=rule_keys(tool.name, mcp_tool_identity(tool.tool)),
                 destructive_hint=mcp_destructive_hint(tool.tool),
                 mcp_tool=mcp_tool_identity(tool.tool),
