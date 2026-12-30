@@ -1,0 +1,117 @@
+{
+  "$comment": "Dashboards the repo owns. Each insight is a HogQL table over catalog events and properties; scripts/ci/analytics.py wraps it in the query PostHog stores. `mise analytics:check` fails when a live dashboard here is missing, or one of its insights is missing or differs; `python3 scripts/ci/analytics.py sync-dashboards --apply` makes them match, and a push to master runs it. A dashboard is found by its name, an insight by its name on that dashboard. Every query counts only events that carry the reason properties, so a tile counts from the release that added them.",
+  "dashboards": [
+    {
+      "name": "HIL: what asks and why",
+      "description": "Why GAIA asked for approval, what the judge said, and why each tool is guarded at all: the numbers for deciding which tools stop being guarded. Counts from the release that added asked_because, guarded_by and ran_because.",
+      "insights": [
+        {
+          "name": "HIL: cards per tool, by why they asked (30 days)",
+          "description": "Approval cards shown per tool over the last 30 days, split by asked_because.",
+          "hogql": [
+            "SELECT",
+            "    properties.tool_name AS tool,",
+            "    properties.asked_because AS asked_because,",
+            "    count() AS cards",
+            "FROM events",
+            "WHERE event = 'hil:card_shown'",
+            "    AND properties.asked_because IS NOT NULL",
+            "    AND timestamp >= now() - INTERVAL 30 DAY",
+            "    AND {filters}",
+            "GROUP BY tool, asked_because",
+            "ORDER BY cards DESC",
+            "LIMIT 500"
+          ]
+        },
+        {
+          "name": "HIL: approval rate per tool (30 days, 20+ cards)",
+          "description": "Of each tool's cards in the last 30 days, how many the user approved out of those they decided, joined on approval_id. Tools with fewer than 20 cards are left out.",
+          "hogql": [
+            "SELECT",
+            "    cards.tool AS tool,",
+            "    count() AS shown,",
+            "    countIf(decided.decision = 'approved') AS approved,",
+            "    countIf(decided.decision IN ('approved', 'denied')) AS answered,",
+            "    round(approved / nullIf(answered, 0), 3) AS approval_rate",
+            "FROM (",
+            "    SELECT properties.approval_id AS approval_id, any(properties.tool_name) AS tool",
+            "    FROM events",
+            "    WHERE event = 'hil:card_shown'",
+            "        AND properties.asked_because IS NOT NULL",
+            "        AND timestamp >= now() - INTERVAL 30 DAY",
+            "        AND {filters}",
+            "    GROUP BY approval_id",
+            ") AS cards",
+            "LEFT JOIN (",
+            "    SELECT properties.approval_id AS approval_id, argMax(properties.decision, timestamp) AS decision",
+            "    FROM events",
+            "    WHERE event = 'hil:decision_submitted'",
+            "        AND properties.via != 'auto'",
+            "        AND timestamp >= now() - INTERVAL 30 DAY",
+            "    GROUP BY approval_id",
+            ") AS decided ON cards.approval_id = decided.approval_id",
+            "GROUP BY tool",
+            "HAVING shown >= 20",
+            "ORDER BY approval_rate ASC"
+          ]
+        },
+        {
+          "name": "HIL: tools guarded only by a model verdict (30 days)",
+          "description": "Tools whose cards were gated by the classifier's verdict, earlier (classified) or for that call (classified_now), ranked by cards: the candidates to review into a curated list.",
+          "hogql": [
+            "SELECT",
+            "    properties.tool_name AS tool,",
+            "    properties.guarded_by AS guarded_by,",
+            "    count() AS cards",
+            "FROM events",
+            "WHERE event = 'hil:card_shown'",
+            "    AND properties.guarded_by IN ('classified', 'classified_now')",
+            "    AND timestamp >= now() - INTERVAL 30 DAY",
+            "    AND {filters}",
+            "GROUP BY tool, guarded_by",
+            "ORDER BY cards DESC",
+            "LIMIT 500"
+          ]
+        },
+        {
+          "name": "HIL: auto runs per tool, by why they ran (30 days)",
+          "description": "Gated calls auto mode ran with no card over the last 30 days, split by ran_because.",
+          "hogql": [
+            "SELECT",
+            "    properties.tool_name AS tool,",
+            "    properties.ran_because AS ran_because,",
+            "    count() AS runs",
+            "FROM events",
+            "WHERE event = 'hil:decision_submitted'",
+            "    AND properties.via = 'auto'",
+            "    AND properties.ran_because IS NOT NULL",
+            "    AND timestamp >= now() - INTERVAL 30 DAY",
+            "    AND {filters}",
+            "GROUP BY tool, ran_because",
+            "ORDER BY runs DESC",
+            "LIMIT 500"
+          ]
+        },
+        {
+          "name": "HIL: judge confidence on asks, by why they asked (30 days)",
+          "description": "For cards the judge scored before they asked: how sure it was, and how sure nothing objected, per asked_because.",
+          "hogql": [
+            "SELECT",
+            "    properties.asked_because AS asked_because,",
+            "    count() AS cards,",
+            "    round(avg(toFloat(properties.judge_confidence)), 3) AS mean_confidence,",
+            "    round(quantile(0.5)(toFloat(properties.judge_confidence)), 3) AS median_confidence,",
+            "    round(avg(toFloat(properties.judge_objection)), 3) AS mean_objection",
+            "FROM events",
+            "WHERE event = 'hil:card_shown'",
+            "    AND properties.judge_confidence IS NOT NULL",
+            "    AND timestamp >= now() - INTERVAL 30 DAY",
+            "    AND {filters}",
+            "GROUP BY asked_because",
+            "ORDER BY cards DESC"
+          ]
+        }
+      ]
+    }
+  ]
+}

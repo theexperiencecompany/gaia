@@ -863,7 +863,9 @@ def test_the_ci_check_syncs_on_master_and_checks_the_rest_against_master() -> No
     assert sync["run"].splitlines() == [
         "python3 scripts/ci/analytics.py sync-actions --apply",
         "python3 scripts/ci/analytics.py sync-loop-alert --apply",
+        "python3 scripts/ci/analytics.py sync-dashboards --apply",
     ]
+    assert "--live-dashboards" in check["run"]
     assert "'ci:analytics-sync'" in sync["if"]
     assert sync["env"]["POSTHOG_PERSONAL_API_KEY"] == secret
     assert "'ci:analytics-check'" in check["if"]
@@ -892,6 +894,16 @@ class _CheckedProject(_LoopProject):
     def actions(self) -> list[dict[str, Any]]:
         return []
 
+    def dashboards(self) -> list[dict[str, Any]]:
+        return []
+
+    def insights(self) -> list[dict[str, Any]]:
+        return []
+
+
+# Each check test holds the others clean, so only the one under test can fail.
+_DASHBOARD_CHECKS = ("dashboard_diff", "dashboard_ref_failures")
+
 
 @pytest.mark.parametrize(("held_to_live", "code"), [(True, 0), (False, 1)])
 def test_the_loop_alert_is_held_to_the_catalog_passed_as_live(
@@ -908,7 +920,13 @@ def test_the_loop_alert_is_held_to_the_catalog_passed_as_live(
     (tmp_path / "branch-catalog.json").write_text(json.dumps(CATALOG_DOC))
     project = _CheckedProject(*_live_loop(analytics.Catalog.from_doc(live_doc)))
     monkeypatch.setattr(analytics, "client_from_env", lambda scopes: project)
-    for clean in ("_insight_failures", "settings_diff", "action_diff", "coverage_gaps"):
+    for clean in (
+        "_insight_failures",
+        "settings_diff",
+        "action_diff",
+        "coverage_gaps",
+        *_DASHBOARD_CHECKS,
+    ):
         monkeypatch.setattr(analytics, clean, lambda *a: [])
 
     args = ["--live-catalog", str(live_catalog)] if held_to_live else []
@@ -949,7 +967,7 @@ def test_the_actions_are_held_to_the_files_passed_as_live(
 
     project = _Live(*_live_loop(analytics.Catalog.from_doc(CATALOG_DOC)))
     monkeypatch.setattr(analytics, "client_from_env", lambda scopes: project)
-    for clean in ("_insight_failures", "settings_diff", "loop_alert_diff"):
+    for clean in ("_insight_failures", "settings_diff", "loop_alert_diff", *_DASHBOARD_CHECKS):
         monkeypatch.setattr(analytics, clean, lambda *a: [])
 
     args = ["--live-actions", str(live_actions)] if held_to_live else []
@@ -978,7 +996,13 @@ def test_a_rename_is_held_to_the_branchs_own_files(
     monkeypatch.setattr(analytics, "ACTIONS_JSON", paths["branch"])
     project = _CheckedProject(*_live_loop(analytics.Catalog.from_doc(CATALOG_DOC)))
     monkeypatch.setattr(analytics, "client_from_env", lambda scopes: project)
-    for clean in ("_insight_failures", "settings_diff", "action_diff", "loop_alert_diff"):
+    for clean in (
+        "_insight_failures",
+        "settings_diff",
+        "action_diff",
+        "loop_alert_diff",
+        *_DASHBOARD_CHECKS,
+    ):
         monkeypatch.setattr(analytics, clean, lambda *a: [])
 
     held_to_master = ["--live-catalog", paths["catalog"], "--live-actions", paths["master"]]
@@ -1057,3 +1081,220 @@ def test_a_read_that_keeps_failing_raises_after_every_attempt(
     with pytest.raises(analytics.PostHogError, match=r"after 4 attempt"):
         client.project()
     assert len(transport.calls) == analytics.HTTP_ATTEMPTS
+
+
+# ---------------------------------------------------------------------------
+# (f) the dashboards the repo owns
+
+REPO_CATALOG = CI.parent.parent / "libs" / "shared" / "ts" / "src" / "analytics" / "generated"
+DASHBOARD = {
+    "name": "HIL: what asks and why",
+    "description": "d",
+    "insights": [
+        {
+            "name": "Cards per tool",
+            "description": "c",
+            "hogql": [
+                "SELECT properties.approval_id AS id, count() AS n",
+                "FROM events WHERE event = 'hil:decision_submitted' AND {filters}",
+                "GROUP BY id",
+            ],
+        }
+    ],
+}
+
+
+def _live_dashboard(dashboard_id: int = 7) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Return the live dashboard and its one insight exactly as sync-dashboards writes them."""
+    insight = {
+        **analytics.dashboard_insight(DASHBOARD["insights"][0]),
+        "id": 70,
+        "dashboards": [dashboard_id],
+        "saved": True,
+    }
+    return {"id": dashboard_id, "name": DASHBOARD["name"]}, insight
+
+
+def test_the_repos_dashboards_read_only_what_the_catalog_has() -> None:
+    """The dashboards.json this branch ships, against the catalog this branch generates."""
+    catalog = analytics.Catalog.load(REPO_CATALOG / "analytics-catalog.json")
+    dashboards = analytics._read_dashboards(analytics.DASHBOARDS_JSON)
+
+    assert dashboards, "config/posthog/dashboards.json lists no dashboard"
+    assert analytics.dashboard_ref_failures(dashboards, catalog) == []
+
+
+def test_a_dashboard_query_on_a_property_its_event_lacks_is_named(catalog: Any) -> None:
+    wrong = json.loads(json.dumps(DASHBOARD))
+    wrong["insights"][0]["hogql"][0] = "SELECT properties.asked_because AS why, count() AS n"
+
+    (failure,) = analytics.dashboard_ref_failures([wrong], catalog)
+
+    assert failure.startswith("HIL: what asks and why › Cards per tool › ")
+    assert "asked_because" in failure
+
+
+def test_a_dashboard_that_matches_the_file_passes() -> None:
+    dashboard, insight = _live_dashboard()
+    assert analytics.dashboard_diff([DASHBOARD], [dashboard], [insight]) == []
+
+
+def test_a_missing_dashboard_and_a_missing_or_changed_insight_each_fail() -> None:
+    dashboard, insight = _live_dashboard()
+    (missing,) = analytics.dashboard_diff([DASHBOARD], [], [insight])
+    assert missing.startswith("HIL: what asks and why: missing from the project")
+
+    elsewhere = {**insight, "dashboards": [8]}
+    (unplaced,) = analytics.dashboard_diff([DASHBOARD], [dashboard], [elsewhere])
+    assert "Cards per tool: missing from the dashboard" in unplaced
+
+    edited = json.loads(json.dumps(insight))
+    edited["query"]["source"]["query"] = "SELECT 1"
+    (changed,) = analytics.dashboard_diff([DASHBOARD], [dashboard], [edited])
+    assert "(insight 70): query differs" in changed
+    assert "sync-dashboards --apply" in changed
+
+
+class _DashboardsProject:
+    """The dashboard and insight reads and writes sync-dashboards makes, recorded instead of sent."""
+
+    def __init__(self, dashboards: list[dict[str, Any]], insights: list[dict[str, Any]]) -> None:
+        self.live_dashboards, self.live_insights = dashboards, insights
+        self.writes: list[tuple[str, int | None, dict[str, Any]]] = []
+
+    def dashboards(self) -> list[dict[str, Any]]:
+        return self.live_dashboards
+
+    def insights(self) -> list[dict[str, Any]]:
+        return self.live_insights
+
+    def create_dashboard(self, fields: dict[str, Any]) -> dict[str, Any]:
+        self.writes.append(("dashboard", None, fields))
+        return {"id": 9, **fields}
+
+    def create_insight(self, fields: dict[str, Any]) -> None:
+        self.writes.append(("insight", None, fields))
+
+    def update_insight(self, insight_id: int, fields: dict[str, Any]) -> None:
+        self.writes.append(("update", insight_id, fields))
+
+
+def _sync_dashboards(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, project: _DashboardsProject, args: list[str]
+) -> tuple[int, list[tuple[str, ...]]]:
+    spec = tmp_path / "dashboards.json"
+    spec.write_text(json.dumps({"dashboards": [DASHBOARD]}))
+    monkeypatch.setattr(analytics, "DASHBOARDS_JSON", spec)
+    scopes_asked: list[tuple[str, ...]] = []
+
+    def client(scopes: tuple[str, ...]) -> _DashboardsProject:
+        scopes_asked.append(tuple(scopes))
+        return project
+
+    monkeypatch.setattr(analytics, "client_from_env", client)
+    return analytics.main(["sync-dashboards", *args]), scopes_asked
+
+
+def test_a_dry_run_plans_the_dashboard_and_its_insights_and_writes_nothing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project = _DashboardsProject([], [])
+
+    code, scopes = _sync_dashboards(monkeypatch, tmp_path, project, [])
+
+    assert (code, project.writes) == (0, [])
+    assert scopes == [analytics.READ_SCOPES]
+    assert "2 change(s) planned" in capsys.readouterr().out
+
+
+def test_apply_creates_the_dashboard_then_its_insights_on_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    project = _DashboardsProject([], [])
+
+    code, scopes = _sync_dashboards(monkeypatch, tmp_path, project, ["--apply"])
+
+    assert code == 0
+    assert scopes == [(*analytics.READ_SCOPES, *analytics.DASHBOARD_WRITE_SCOPES)]
+    assert project.writes == [
+        ("dashboard", None, {"name": DASHBOARD["name"], "description": "d"}),
+        (
+            "insight",
+            None,
+            {
+                **analytics.dashboard_insight(DASHBOARD["insights"][0]),
+                "dashboards": [9],
+                "saved": True,
+            },
+        ),
+    ]
+
+
+def test_apply_rewrites_only_an_insight_that_drifted(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    dashboard, insight = _live_dashboard()
+    edited = json.loads(json.dumps(insight))
+    edited["description"] = "edited in the UI"
+    in_sync = _DashboardsProject([dashboard], [insight])
+    drifted = _DashboardsProject([dashboard], [edited])
+
+    _sync_dashboards(monkeypatch, tmp_path, in_sync, ["--apply"])
+    _sync_dashboards(monkeypatch, tmp_path, drifted, ["--apply"])
+
+    assert in_sync.writes == []
+    assert drifted.writes == [("update", 70, analytics.dashboard_insight(DASHBOARD["insights"][0]))]
+
+
+@pytest.mark.parametrize(("held_to_live", "code"), [(True, 0), (False, 1)])
+def test_the_dashboards_are_held_to_the_file_passed_as_live(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, held_to_live: bool, code: int
+) -> None:
+    """A PR that adds a dashboard passes while the project still matches master's file."""
+    branch = tmp_path / "branch-dashboards.json"
+    branch.write_text(json.dumps({"dashboards": [DASHBOARD]}))
+    live = tmp_path / "live-dashboards.json"
+    live.write_text(json.dumps({"dashboards": []}))
+    monkeypatch.setattr(analytics, "DASHBOARDS_JSON", branch)
+    monkeypatch.setattr(analytics, "CATALOG_JSON", tmp_path / "catalog.json")
+    (tmp_path / "catalog.json").write_text(json.dumps(CATALOG_DOC))
+    project = _CheckedProject(*_live_loop(analytics.Catalog.from_doc(CATALOG_DOC)))
+    monkeypatch.setattr(analytics, "client_from_env", lambda scopes: project)
+    for clean in (
+        "_insight_failures",
+        "settings_diff",
+        "action_diff",
+        "coverage_gaps",
+        "loop_alert_diff",
+    ):
+        monkeypatch.setattr(analytics, clean, lambda *a: [])
+
+    args = ["--live-dashboards", str(live)] if held_to_live else []
+    assert analytics.main(["check", *args]) == code
+
+
+def test_check_fails_a_branch_whose_dashboard_reads_a_property_the_catalog_lacks(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Held to master's file, the live dashboards pass; the branch's own query still fails the PR."""
+    wrong = json.loads(json.dumps(DASHBOARD))
+    wrong["insights"][0]["hogql"][0] = "SELECT properties.asked_because AS why, count() AS n"
+    branch = tmp_path / "branch-dashboards.json"
+    branch.write_text(json.dumps({"dashboards": [wrong]}))
+    live = tmp_path / "live-dashboards.json"
+    live.write_text(json.dumps({"dashboards": []}))
+    monkeypatch.setattr(analytics, "DASHBOARDS_JSON", branch)
+    monkeypatch.setattr(analytics, "CATALOG_JSON", tmp_path / "catalog.json")
+    (tmp_path / "catalog.json").write_text(json.dumps(CATALOG_DOC))
+    project = _CheckedProject(*_live_loop(analytics.Catalog.from_doc(CATALOG_DOC)))
+    monkeypatch.setattr(analytics, "client_from_env", lambda scopes: project)
+    for clean in (
+        "_insight_failures",
+        "settings_diff",
+        "action_diff",
+        "coverage_gaps",
+        "loop_alert_diff",
+    ):
+        monkeypatch.setattr(analytics, clean, lambda *a: [])
+
+    assert analytics.main(["check", "--live-dashboards", str(live)]) == 1

@@ -2,7 +2,7 @@
 """analytics.py — the PostHog side of the event catalog contract.
 
 Subcommands:
-  check [--live-catalog P] [--live-actions P]
+  check [--live-catalog P] [--live-actions P] [--live-dashboards P]
                           Fail when the PostHog project drifts from the repo:
                           (a) a saved insight on a live dashboard references an
                               event or property the catalog does not have;
@@ -15,8 +15,12 @@ Subcommands:
                               previous_names is not stitched to it by one;
                           (e) the loop insight or alert in
                               config/posthog/loop-alert.json differs from what
-                              the catalog's budget_per_user_day generates.
-                          (d) and (e) read what the project is SYNCED to: a
+                              the catalog's budget_per_user_day generates;
+                          (f) a dashboard in config/posthog/dashboards.json is
+                              missing, or one of its insights is missing or
+                              differs, or the branch's file queries an event
+                              or property the catalog does not have.
+                          (d), (e) and (f) read what the project is SYNCED to: a
                           push to master syncs it from the merged files, so a
                           PR passes master's catalog and actions.json as the
                           live ones — its own copies cannot be live until it
@@ -28,6 +32,10 @@ Subcommands:
                           Update the loop insight's query and its alert's
                           threshold to what the catalog generates. A dry run
                           unless --apply is given.
+  sync-dashboards [--apply]
+                          Create or update the dashboards and insights in
+                          config/posthog/dashboards.json. A dry run unless
+                          --apply is given.
   csp-soak                Post the weekly CSP soak report to Slack: the live
                           site's CSP headers, then the report-only
                           $csp_violation events of the last 7 days (lib/csp_soak.py).
@@ -44,6 +52,7 @@ Env contract:
   POSTHOG_PERSONAL_API_KEY  A personal API key. `check` needs the READ_SCOPES
                             below; `sync-actions --apply` also needs action:write,
                             `sync-loop-alert --apply` insight:write and alert:write,
+                            `sync-dashboards --apply` dashboard:write and insight:write,
                             `csp-soak`, `page-speed` and `why-left` query:read.
                             Missing, the subcommands fail and say how to make one.
   GITHUB_ACTIONS            On a runner, each failure is also an ::error annotation.
@@ -98,6 +107,7 @@ CATALOG_JSON = (
 PROJECT_JSON = REPO_ROOT / "config" / "posthog" / "project.json"
 ACTIONS_JSON = REPO_ROOT / "config" / "posthog" / "actions.json"
 LOOP_ALERT_JSON = REPO_ROOT / "config" / "posthog" / "loop-alert.json"
+DASHBOARDS_JSON = REPO_ROOT / "config" / "posthog" / "dashboards.json"
 
 KEY_ENV = "POSTHOG_PERSONAL_API_KEY"
 # The /query/ refresh mode that always recomputes; the default serves a cached result.
@@ -112,6 +122,9 @@ READ_SCOPES = (
 )
 WRITE_SCOPE = "action:write"
 LOOP_WRITE_SCOPES = ("insight:write", "alert:write")
+DASHBOARD_WRITE_SCOPES = ("dashboard:write", "insight:write")
+# The insight fields a dashboards.json entry owns; sync writes them and check compares them.
+DASHBOARD_INSIGHT_FIELDS = ("name", "description", "query")
 
 # The loop detector: one row per (event, distinct_id, IST day); budget_used = events / budget.
 LOOP_COLUMN = "budget_used"
@@ -773,6 +786,88 @@ def loop_alert_diff(
 
 
 # ---------------------------------------------------------------------------
+# (f) the dashboards in config/posthog/dashboards.json
+
+
+def dashboard_insight(spec: Mapping[str, JsonValue]) -> JsonObject:
+    """Build the insight a dashboards.json entry stands for: its HogQL as a table over test-filtered events."""
+    lines = [
+        _str(line, "dashboards.json insight hogql line") for line in _list(spec["hogql"], "hogql")
+    ]
+    return {
+        "name": spec["name"],
+        "description": spec["description"],
+        "query": {
+            "kind": "DataVisualizationNode",
+            "source": {
+                "kind": "HogQLQuery",
+                "query": "\n".join(lines),
+                "filters": {"filterTestAccounts": True},
+            },
+            "display": "ActionsTable",
+        },
+    }
+
+
+def _spec_insights(dashboard: Mapping[str, JsonValue]) -> list[JsonObject]:
+    return [
+        dashboard_insight(entry)
+        for entry in _objs(dashboard["insights"], f"{dashboard['name']} insights")
+    ]
+
+
+def _on_dashboard(
+    insights: Sequence[Mapping[str, JsonValue]], dashboard_id: int
+) -> dict[str, Mapping[str, JsonValue]]:
+    """Index the saved insights on one dashboard by name."""
+    return {
+        _str(insight["name"], "insight name"): insight
+        for insight in insights
+        if dashboard_id in _dashboard_ids(insight) and insight.get("name")
+    }
+
+
+def dashboard_diff(
+    expected: Sequence[Mapping[str, JsonValue]],
+    live_dashboards: Sequence[Mapping[str, JsonValue]],
+    live_insights: Sequence[Mapping[str, JsonValue]],
+) -> list[str]:
+    """One line per dashboards.json dashboard or insight the project lacks, or holds differently."""
+    fix = "run `python3 scripts/ci/analytics.py sync-dashboards --apply`"
+    by_name = {_str(d["name"], "dashboard name"): d for d in live_dashboards}
+    diffs: list[str] = []
+    for dashboard in expected:
+        name = _str(dashboard["name"], "dashboards.json name")
+        live = by_name.get(name)
+        if live is None:
+            diffs.append(f"{name}: missing from the project — {fix}")
+            continue
+        on_it = _on_dashboard(live_insights, _int(live["id"], "dashboard id"))
+        for insight in _spec_insights(dashboard):
+            have = on_it.get(_str(insight["name"], "insight name"))
+            if have is None:
+                diffs.append(f"{name} › {insight['name']}: missing from the dashboard — {fix}")
+                continue
+            diffs.extend(
+                f"{name} › {insight['name']} (insight {have['id']}): {key} differs — {fix}"
+                for key in _drifted(insight, have)
+            )
+    return diffs
+
+
+def dashboard_ref_failures(
+    expected: Sequence[Mapping[str, JsonValue]], catalog: Catalog
+) -> list[str]:
+    """One line per event or property a dashboards.json query reads that the catalog cannot back."""
+    return [
+        f"{dashboard['name']} › {insight['name']} › {describe(bad, catalog)}"
+        for dashboard in expected
+        for insight in _spec_insights(dashboard)
+        for bad in bad_refs(insight["query"], catalog, {})
+    ]
+
+
+# ---------------------------------------------------------------------------
 # The PostHog REST API
 
 
@@ -919,6 +1014,14 @@ class PostHog:
         """Overwrite the given fields of an insight."""
         self._request("PATCH", f"{self.base}/insights/{insight_id}/", fields)
 
+    def create_dashboard(self, fields: Mapping[str, JsonValue]) -> JsonObject:
+        """Create a dashboard and return it, its new id included."""
+        return self._request("POST", f"{self.base}/dashboards/", fields)
+
+    def create_insight(self, fields: Mapping[str, JsonValue]) -> None:
+        """Create a saved insight."""
+        self._request("POST", f"{self.base}/insights/", fields)
+
     def alert(self, alert_id: str) -> JsonObject:
         """Fetch one alert by id, its insight and threshold included."""
         return self._request("GET", f"{self.base}/alerts/{alert_id}/")
@@ -978,6 +1081,11 @@ def _read_actions(path: Path) -> tuple[str, list[JsonObject]]:
     return _str(doc["tag"], f"{path} tag"), _objs(doc["actions"], f"{path} actions")
 
 
+def _read_dashboards(path: Path) -> list[JsonObject]:
+    """Return a dashboards.json file's dashboards."""
+    return _objs(_read_json(path)["dashboards"], f"{path} dashboards")
+
+
 def _loop_ids(spec: Mapping[str, JsonValue]) -> tuple[int, str]:
     """Return the ids of the loop insight and of its alert from loop-alert.json."""
     insight = _obj(spec["insight"], "loop-alert.json insight")
@@ -1019,7 +1127,7 @@ def _insight_failures(client: PostHog, catalog: Catalog) -> list[str]:
 
 
 def cmd_check(args: list[str]) -> int:
-    """Run the five checks and exit non-zero on any failure."""
+    """Run the six checks and exit non-zero on any failure."""
     parser = argparse.ArgumentParser(prog="analytics.py check")
     parser.add_argument(
         "--live-catalog",
@@ -1032,6 +1140,12 @@ def cmd_check(args: list[str]) -> int:
         type=Path,
         default=None,
         help="actions.json the live canonical actions are held to; a PR passes master's",
+    )
+    parser.add_argument(
+        "--live-dashboards",
+        type=Path,
+        default=None,
+        help="dashboards.json the live dashboards are held to; a PR passes master's",
     )
     opts = parser.parse_args(args)
     client = client_from_env(READ_SCOPES)
@@ -1073,8 +1187,25 @@ def cmd_check(args: list[str]) -> int:
     )
     _report("the loop alert divides by the catalog's budgets", loop_failures)
 
+    dashboard_failures = dashboard_diff(
+        _read_dashboards(opts.live_dashboards or DASHBOARDS_JSON),
+        client.dashboards(),
+        client.insights(),
+    )
+    # The branch's own queries: a PR that queries a property its catalog lacks fails before it syncs.
+    dashboard_failures += dashboard_ref_failures(_read_dashboards(DASHBOARDS_JSON), catalog)
+    _report(
+        "dashboards match config/posthog/dashboards.json and read only catalog properties",
+        dashboard_failures,
+    )
+
     failed = (
-        insight_failures or settings_failures or probe_failures or action_failures or loop_failures
+        insight_failures
+        or settings_failures
+        or probe_failures
+        or action_failures
+        or loop_failures
+        or dashboard_failures
     )
     return 1 if failed else 0
 
@@ -1139,6 +1270,51 @@ def cmd_sync_loop_alert(args: list[str]) -> int:
         if opts.apply:
             client.update_alert(alert_id, alert)
         planned += 1
+    verb = "applied" if opts.apply else "planned (dry run; re-run with --apply to perform)"
+    print(f"{planned} change(s) {verb}")
+    return 0
+
+
+def cmd_sync_dashboards(args: list[str]) -> int:
+    """Print, or with --apply perform, the creates and updates that make the dashboards match the file."""
+    parser = argparse.ArgumentParser(prog="analytics.py sync-dashboards")
+    parser.add_argument(
+        "--apply", action="store_true", help="perform the plan instead of printing it"
+    )
+    opts = parser.parse_args(args)
+    client = client_from_env((*READ_SCOPES, *DASHBOARD_WRITE_SCOPES) if opts.apply else READ_SCOPES)
+    if client is None:
+        return 1
+    live = {_str(d["name"], "dashboard name"): d for d in client.dashboards()}
+    insights = client.insights()
+    planned = 0
+    for dashboard in _read_dashboards(DASHBOARDS_JSON):
+        name = _str(dashboard["name"], "dashboards.json name")
+        current = live.get(name)
+        if current is None:
+            print(f"create  dashboard {name}")
+            planned += 1
+            if not opts.apply:
+                planned += len(_spec_insights(dashboard))
+                continue
+            current = client.create_dashboard(
+                {"name": name, "description": dashboard["description"]}
+            )
+        dashboard_id = _int(current["id"], "dashboard id")
+        on_it = _on_dashboard(insights, dashboard_id)
+        for insight in _spec_insights(dashboard):
+            have = on_it.get(_str(insight["name"], "insight name"))
+            if have is None:
+                print(f"create  insight {insight['name']} on {name}")
+                if opts.apply:
+                    client.create_insight({**insight, "dashboards": [dashboard_id], "saved": True})
+            elif drifted := _drifted(insight, have):
+                print(f"update  insight {have['id']} ({insight['name']}): {', '.join(drifted)}")
+                if opts.apply:
+                    client.update_insight(_int(have["id"], "insight id"), insight)
+            else:
+                continue
+            planned += 1
     verb = "applied" if opts.apply else "planned (dry run; re-run with --apply to perform)"
     print(f"{planned} change(s) {verb}")
     return 0
@@ -1240,6 +1416,7 @@ COMMANDS = {
     "check": cmd_check,
     "sync-actions": cmd_sync_actions,
     "sync-loop-alert": cmd_sync_loop_alert,
+    "sync-dashboards": cmd_sync_dashboards,
     "csp-soak": cmd_csp_soak,
     "page-speed": cmd_page_speed,
     "why-left": cmd_why_left,
