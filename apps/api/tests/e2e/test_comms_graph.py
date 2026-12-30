@@ -140,7 +140,17 @@ class TestCommsToolSurface:
         ), "the model never saw the correction"
         assert "task_id" in str(results["c2"].content), results["c2"].content
 
-    @pytest.mark.parametrize("tool", ["plan_tasks", "handoff", "read", "bash", "deep_research"])
+    @pytest.mark.parametrize(
+        "tool",
+        [
+            "plan_tasks",
+            "handoff",
+            "bash",
+            "deep_research",
+            "browser_open",
+            "update_user_instructions",
+        ],
+    )
     async def test_an_executor_tool_is_not_reachable_from_comms(self, tool: str):
         async with comms_graph([call(tool, {}, call_id="c1"), "ok"]) as graph:
             run = await run_graph(graph, "do the thing")
@@ -150,12 +160,20 @@ class TestCommsToolSurface:
         assert not run.ran(tool)
 
     async def test_comms_cannot_retrieve_its_way_to_more_tools(self):
-        """retrieve_tools is disabled on comms — reachable, it could bind the whole registry."""
+        """Worker-only tools stay excluded even when comms calls retrieve_tools by exact name."""
         async with comms_graph(
             [
                 call(
                     "retrieve_tools",
-                    {"query": "todo", "exact_tool_names": ["plan_tasks"]},
+                    {
+                        "query": "todo",
+                        "exact_tool_names": [
+                            "plan_tasks",
+                            "bash",
+                            "deep_research",
+                            "update_user_instructions",
+                        ],
+                    },
                     call_id="r1",
                 ),
                 "ok",
@@ -163,9 +181,8 @@ class TestCommsToolSurface:
         ) as graph:
             run = await run_graph(graph, "get me a tool")
 
-        assert SELECT_NODE not in run.nodes()
+        assert SELECT_NODE in run.nodes()
         assert run.bound_tools() == []
-        assert REJECT_NODE in run.nodes()
 
     async def test_a_rejected_tool_still_lets_the_turn_finish(self):
         # Reply avoids AI-isms like "Let me ...": the style guard would send it

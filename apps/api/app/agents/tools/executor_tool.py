@@ -117,44 +117,17 @@ def _resolve_for_messages(config: RunnableConfig, for_messages: list[int] | None
 async def call_executor(
     config: RunnableConfig,
     tool_call_id: Annotated[str, InjectedToolCallId],
-    ack: Annotated[
-        str,
-        "2-5w plain ack ('On it.'); ONLY here (no text outside tool call); no outcomes/Qs; '' on banners or with react.",
-    ],
-    task: Annotated[
-        str,
-        "3-8w tag + any resolved ID/email/URL (verbatim msg rides auto; NEVER restate it).",
-    ],
-    integration_ids: Annotated[
-        list[str] | None,
-        "1-2 app ids to preload (e.g. ['gmail'], ['todos'], ['reminders']); omit if none.",
-    ] = None,
-    for_messages: Annotated[
-        list[int] | None,
-        "[#n] handles (omit when 1 msg open; required when 2+ open).",
-    ] = None,
-    time_horizon: Annotated[
-        TimeHorizon,
-        "one_shot (default; reminders), deadline, or ongoing (tracked todo).",
-    ] = TimeHorizon.ONE_SHOT,
-    answer_words: Annotated[
-        str | None,
-        "Exact words answering a waiting Q.",
-    ] = None,
-    choice: Annotated[
-        str | None,
-        "Picked option text verbatim.",
-    ] = None,
-    requests: Annotated[
-        list[str] | None,
-        "ONLY with answer_words (omit otherwise): extra new requests in that same msg.",
-    ] = None,
-    active_todo_id: Annotated[
-        str | None,
-        "Existing tracked-todo ID to bind to.",
-    ] = None,
+    ack: Annotated[str, "2-5w ack ('On it.'); '' on banners/react."],
+    task: Annotated[str, "1-clause delta (verbatim msg rides auto)."],
+    integration_ids: Annotated[list[str] | None, "App ids to preload."] = None,
+    for_messages: Annotated[list[int] | None, "[#n] handles (2+ open)."] = None,
+    time_horizon: Annotated[TimeHorizon, "one_shot|deadline|ongoing."] = TimeHorizon.ONE_SHOT,
+    answer_words: Annotated[str | None, "Waiting-Q answer."] = None,
+    choice: Annotated[str | None, "Picked option."] = None,
+    requests: Annotated[list[str] | None, "Extra asks (only with answer_words)."] = None,
+    active_todo_id: Annotated[str | None, "Tracked-todo ID."] = None,
 ) -> str:
-    """Delegate account/app/workflow/todo/reminder/file/browser work to background executor (ends turn, shows ack). NEVER call for: (1) pure chat/math/general opinions ('is inbox zero worth chasing?') or thread-only follow-ups (no account lookup, archive file read, or write); (2) L2 ambiguity/contradictions (missing core target or unstated pref like 'send the email'/'cancel it'/'my usual slot'/'email him'/'in 15'/'03/04', 2+ matching people/meetings/reminders/items ALREADY in chat (never pick by recency!), or impossible dates like Feb 30); (3) truly impossible capability gaps (physical errands, defunct apps like MySpace, desktop control off-desktop, private info GAIA cannot know like a neighbour's phone number). DO call for specific account questions ('should I worry about that bank login?', 'are the acme people annoyed?', 'can I skip the design review?', 'did my parcel arrive?'), undated tasks (todos), built-in projects, external app/inbox checks, reading archived earlier conversation files (pre_summary_*.json after a summary/fold), and mid-sentence corrections ('no wait, do Y instead')."""
+    """Delegate heavy/isolated work to the steerable background worker (ends turn, shows ack): browser, deep_research, bash, tracked todos, docgen/artifacts, devices, standing-instruction writes, workflow fires, huge sweeps, or steering it."""
     del ack
     base_configurable: AgentConfigurable = agent_configurable(config)
     # Shallow-copy so the executor's overrides (todo binding) never mutate the
@@ -442,7 +415,7 @@ async def cancel_executor(
         "Replacement ask on redirect ('stop that, do X').",
     ] = None,
 ) -> str:
-    """Cancel background work on explicit stop/cancel/abort (never topic changes). Empty task_ids stops all here; pass message for redirects."""
+    """Cancel running background work on explicit stop/cancel/abort. Empty task_ids stops all here; message redirects."""
     configurable: AgentConfigurable = agent_configurable(config)
     conversation_id = configurable.get("thread_id", "")
 

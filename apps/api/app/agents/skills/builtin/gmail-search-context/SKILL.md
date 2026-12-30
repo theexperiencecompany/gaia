@@ -27,9 +27,9 @@ Group by thread with sender, date, subject, verbatim amounts/deadlines/IDs/conse
 
 ## Output Contract B: Inbox Summary / Triage (Fixed 4 Sections)
 Sort every message into ONE section in this exact order; **skip empty sections** (never print "None"). One scannable line per item (sender, point, date/amount):
-1. **📌 What matters today** — actionable inbox mail, replies owed, deadlines, finance/security, calendar changes, key contacts.
-2. **✅ Action queue** — numbered concrete user actions ("Reply to…", "Pay…", "Review…"), each tied to an email.
-3. **🗂️ Low-priority digest** — grouped counts by source/type (promotions, newsletters, notifications, circulars).
-4. **⚠️ Worth a closer look** — login/security/bank alerts, shifted deadlines, large invoices/cancellations, suspicious/phishing mail.
+1. **What matters today** — actionable inbox mail, replies owed, deadlines, finance/security, calendar changes, key contacts.
+2. **Action queue** — numbered concrete user actions ("Reply to…", "Pay…", "Review…"), each tied to an email.
+3. **Low-priority digest** — grouped counts by source/type (promotions, newsletters, notifications, circulars).
+4. **Worth a closer look** — login/security/bank alerts, shifted deadlines, large invoices/cancellations, suspicious/phishing mail.
 
-Return this triage report verbatim to the executor (headings, order, emoji, line breaks intact) so comms relays it unchanged.
+Keep headings clean plain text (no uninvited emojis unless the user used emojis first).

@@ -102,7 +102,7 @@ When a reaction is more appropriate than a text reply:
 SLACK_ADD_REACTION_TO_AN_ITEM(channel=channel_id, timestamp=message_ts, name="thumbsup")
 ```
 
-Use reactions for: acknowledgments, approvals, celebrations (🎉), simple yes/no.
+Use reactions for: acknowledgments, approvals, celebrations (tada), simple yes/no.
 
 ## Important Rules
 1. **Never assume IDs**: Always discover channels and users first

@@ -107,6 +107,8 @@ class ToolExecutionResult(BaseModel):
     account: str | None = None
     # An outside app's call waiting on the user's approval in GAIA (error kind approval_pending).
     approval: ApprovalLink | None = None
+    # True when the resolved tool came from an external integration (Composio/MCP), never for tickets/internals.
+    is_integration: bool = False
 
 
 async def dispatch_config_for(
@@ -163,6 +165,8 @@ class ToolSpace:
     exposure: Exposure
     integration_only: bool = False
     tool_names: Container[str] | None = None
+    # Worker-only tools blocked from this surface while still allowing on-demand Composio/MCP tools.
+    excluded_tool_names: frozenset[str] = frozenset()
     app: ConnectedApp | None = None
     # Enforces the user's HIL approval policy on script/runtime surfaces (sandbox_execute,
     # batch_read, run_read_script) so approval-requiring calls can never run silently.
@@ -210,6 +214,19 @@ async def _refusal(
             hint=(
                 "Sandbox scripts can only call integration tools (Gmail, GitHub, "
                 "Notion, MCP, ...). Use internal tools from the conversation instead."
+            ),
+        )
+    if resolved.name in space.excluded_tool_names:
+        log.warning(
+            f"{LogTag.TOOL} execute: worker-only tool refused on restricted surface",
+            tool_name=resolved.name,
+        )
+        return DispatchError(
+            kind=DispatchErrorKind.OUT_OF_SCOPE,
+            detail=f"'{resolved.name}' is not available on this surface.",
+            hint=(
+                "This tool runs only on the background worker. Do not retry it via execute; "
+                "delegate this task with call_executor instead."
             ),
         )
     if space.tool_names is not None and resolved.name not in space.tool_names:
@@ -300,6 +317,8 @@ async def _doc_create_guard(
     validated: dict[str, object],
     config: RunnableConfig,
     account_id: str = "",
+    *,
+    is_integration: bool = False,
 ) -> tuple[str | None, ToolExecutionResult | None]:
     """Return (create key, earlier result): a re-fired workflow reuses its document.
 
@@ -316,7 +335,11 @@ async def _doc_create_guard(
         return doc_key, None
     log.set_ns("execute", tool=resolved_name, outcome="doc_create_reused")
     result = ToolExecutionResult(
-        ok=True, resolved_name=resolved_name, output=prior.output, account=prior.account
+        ok=True,
+        resolved_name=resolved_name,
+        output=prior.output,
+        account=prior.account,
+        is_integration=is_integration,
     )
     return doc_key, result
 
@@ -402,7 +425,12 @@ async def _run(call: _Call) -> ToolExecutionResult:
     # Logical create-once: a re-fired workflow re-asks for the same document
     # under a fresh call id, which the per-call claim cannot see.
     doc_key, prior_result = await _doc_create_guard(
-        user_id, resolved_name, call.data, call.config, _doc_account_segment(choice)
+        user_id,
+        resolved_name,
+        call.data,
+        call.config,
+        _doc_account_segment(choice),
+        is_integration=call.resolved.is_integration,
     )
     if prior_result is not None:
         return prior_result
@@ -464,7 +492,13 @@ async def _run(call: _Call) -> ToolExecutionResult:
         await _keep_completed_create(
             doc_key, StoredEffect.of(resolved_name, output, account), output
         )
-    return ToolExecutionResult(ok=True, resolved_name=resolved_name, output=output, account=account)
+    return ToolExecutionResult(
+        ok=True,
+        resolved_name=resolved_name,
+        output=output,
+        account=account,
+        is_integration=call.resolved.is_integration,
+    )
 
 
 async def _keep_completed_create(doc_key: str, effect: StoredEffect, output: object) -> None:
@@ -530,6 +564,7 @@ async def _earlier_run(claim: EffectClaim, call: _Call) -> ToolExecutionResult |
         resolved_name=earlier.resolved_name,
         output=earlier.output,
         account=earlier.account,
+        is_integration=call.resolved.is_integration,
     )
 
 

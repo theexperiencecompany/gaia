@@ -50,7 +50,8 @@ class TestPromptContract:
         assert run.prompts, "the model was never called"
         assert len(model.chat_messages_log) == len(run.prompts) == 1
         assert model.last_chat_messages == run.last_prompt()
-        assert run.last_prompt() == messages
+        expected = [m for m in messages if m.additional_kwargs.get("section_digest") != ""]
+        assert run.last_prompt() == expected
         assert run.last_prompt() == model.chat_messages_log[0]
 
     async def test_the_system_prompt_is_the_static_comms_prompt(self):

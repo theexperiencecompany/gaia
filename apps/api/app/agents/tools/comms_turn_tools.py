@@ -36,8 +36,8 @@ from app.constants.reactions import (
 from app.models.agent_config import read_agent_configurable
 from shared.py.analytics.catalog.properties import Emoji
 
-_HANDLES = "[#n] message handles as ints."
-_ATTACH = "Output file paths to send (empty sends none)."
+_HANDLES = "[#n] handles."
+_ATTACH = "Output file paths to attach."
 
 
 class AnsweredArgs(BaseModel):

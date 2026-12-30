@@ -117,7 +117,7 @@ class TestChatLlmWiring:
         compactor = next(mw for mw in stack if isinstance(mw, WorkspaceCompactionMiddleware))
         assert compactor.summary_llm is llm
 
-    def test_comms_gets_summarization_on_the_chat_llm_and_never_compaction(self) -> None:
+    def test_comms_gets_summarization_on_the_chat_llm_and_compaction(self) -> None:
         llm = _fake_llm()
         stack = create_comms_middleware(lookup_tools=frozenset(), chat_llm=llm)
 
@@ -125,10 +125,10 @@ class TestChatLlmWiring:
             mw for mw in stack if isinstance(mw, WorkspaceArchivingSummarizationMiddleware)
         )
         assert _summary_llm(summarizer) is llm
-        assert not any(isinstance(mw, WorkspaceCompactionMiddleware) for mw in stack)
-        # Comms has no read tool, so its archive pointer routes recovery through
-        # the executor instead of naming a tool it cannot call.
-        assert summarizer.archive == "executor"
+        compactor = next(mw for mw in stack if isinstance(mw, WorkspaceCompactionMiddleware))
+        assert compactor.summary_llm is llm
+        # Unified comms runs everyday tools directly and reads archived details via read_tool.
+        assert summarizer.archive == "read_tool"
         # Settled turns fold in the background at the budget; the in-graph fold is the
         # safety valve past it. Past 272K input tokens OpenAI bills the whole request
         # at 2x, so even the valve stays under it.
@@ -558,7 +558,9 @@ class TestExecutorStackComposition:
 
 class TestCommsAndSubagentDelegation:
     def test_comms_delegates_the_exact_options(self, monkeypatch) -> None:
-        """Comms never spawns and never compacts, both off by explicit value, not by accident of a default."""
+        """Unified comms never spawns, compacts direct tool outputs, and excludes discovery tools."""
+        from app.agents.middleware.factory import TOOL_DISCOVERY_TOOL_NAMES
+
         captured = _spy_on_stack(monkeypatch)
         llm = _fake_llm()
 
@@ -569,8 +571,9 @@ class TestCommsAndSubagentDelegation:
             "chat_llm": llm,
             "subagent": SubagentStackOptions(enabled=False),
             "context": ContextOptions(
-                compact=False,
-                archive="executor",
+                compact=True,
+                archive="read_tool",
+                compaction_excluded_tools=set(TOOL_DISCOVERY_TOOL_NAMES),
                 summarization_trigger=("tokens", COMMS_SUMMARIZATION_CEILING_TOKENS),
                 summarization_keep=("tokens", COMMS_SUMMARIZATION_KEEP_TOKENS),
                 summarization_prepare_at=None,
@@ -579,13 +582,17 @@ class TestCommsAndSubagentDelegation:
         }
 
     def test_the_comms_stack_is_this_exact_sequence(self) -> None:
+        from app.agents.middleware.tool_dedupe import ToolDedupeMiddleware
+
         assert _types(create_comms_middleware(lookup_tools=frozenset(), chat_llm=_fake_llm())) == [
             LLMAccountingMiddleware,
             HILApprovalMiddleware,
             WorkspaceArchivingSummarizationMiddleware,
+            WorkspaceCompactionMiddleware,
             MediaDescriptionMiddleware,
             LoopGuardMiddleware,
             InterruptedLookupsMiddleware,
+            ToolDedupeMiddleware,
             # Innermost: the empty-completion retry runs closest to the model,
             # so the turn delivers the reply the user will actually get.
             EmptyCompletionRetryMiddleware,

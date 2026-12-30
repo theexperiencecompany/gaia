@@ -420,7 +420,9 @@ class TestActivateTools:
         async with captured_wide_event() as event:
             result = await _activate_tools(subagent, "u1")
 
-        assert result == ActivatedTools(0, ["query_json"], ["GMAIL_FETCH_MESSAGES"], "DOCS")
+        assert result == ActivatedTools(
+            0, ["query_json", "execute"], ["GMAIL_FETCH_MESSAGES"], "DOCS"
+        )
         split.assert_awaited_once_with("u1", ["GMAIL_FETCH_MESSAGES", "query_json"])
         render.assert_awaited_once_with("u1", ["GMAIL_FETCH_MESSAGES"])
         assert "warnings" not in event
@@ -489,7 +491,7 @@ class TestAutoBind:
 
         activated = await _activate_tools(subagent)
         assert activated.total == 40
-        assert activated.bind == ["query_json", "grep"]
+        assert activated.bind == ["query_json", "grep", "execute"]
         assert activated.preload == ["GMAIL_FETCH_MESSAGES", "GMAIL_FETCH_THREAD"]
         assert "## GMAIL_FETCH_MESSAGES" in activated.docs
         assert "## GMAIL_FETCH_THREAD" in activated.docs
@@ -515,7 +517,7 @@ class TestAutoBind:
         async with captured_wide_event() as event:
             activated = await _activate_tools(subagent)
 
-        assert activated.bind == []
+        assert activated.bind == ["execute"]
         assert activated.preload == ["GMAIL_FETCH_MESSAGES"]
         assert event["warnings"] == [
             {
@@ -546,7 +548,7 @@ class TestAutoBind:
 
         assert (activated.total, activated.bind, activated.preload, activated.docs) == (
             40,
-            [],
+            ["execute"],
             ["GMAIL_FETCH_MESSAGES"],
             "",
         )
@@ -1080,16 +1082,19 @@ class TestActivateIntegrationTool:
         mark.assert_awaited_once_with("c9", "perplexity")
         assert self._text(result) == (
             _activation_header(
-                "perplexity", ActivatedTools(2, [], ["search", "fetch"], "DOCS"), True, guided=False
+                "perplexity",
+                ActivatedTools(2, ["execute"], ["search", "fetch"], "DOCS"),
+                True,
+                guided=False,
             )
             + "CTX\n\nDOCS"
         )
-        # MCP tools close over the user's session, so they are never bound — execute runs them.
-        assert "selected_tool_ids" not in result.update
+        # MCP tools close over the user's session, so they are never bound — only execute is bound.
+        assert result.update["selected_tool_ids"] == ["execute"]
         assert event["activation"] == {
             "integration": "perplexity",
             "tool_count": 2,
-            "bound_now": 0,
+            "bound_now": 1,
             "preloaded": 2,
             "context_length": len("CTX"),
             "guided": False,
@@ -1124,7 +1129,7 @@ class TestActivateIntegrationTool:
                 "abc123",
                 ActivatedTools(
                     MCP_PRELOAD_ALL_MAX + 2,
-                    [],
+                    ["execute"],
                     [],
                     "",
                     preload_capped=True,
@@ -1142,7 +1147,7 @@ class TestActivateIntegrationTool:
         assert f"more than {MCP_PRELOAD_ALL_MAX} tools, so none are preloaded" in (
             self._text(result)
         )
-        assert "selected_tool_ids" not in result.update
+        assert result.update["selected_tool_ids"] == ["execute"]
 
     async def test_a_connect_failure_surfaces_its_reason(self) -> None:
         client = _mcp_client([])

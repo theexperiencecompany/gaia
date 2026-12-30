@@ -1170,7 +1170,7 @@ class _ExecutorThreadPrep(NamedTuple):
 
 _TRACKED_TODO_SIGNAL = re.compile(
     r"\b("
-    r"tracked todo|tracker|follow[\s-]?up\s+(?:on|with|later|tomorrow|next|in\s+\d)|"
+    r"tracked to-?dos?|tracker|follow[\s-]?up\s+(?:on|with|later|tomorrow|next|in\s+\d)|"
     r"keep an eye|watch for|check back|monitor|"
     r"ongoing|canvas|canvas\.md|activity\.md|claude code|opencode|run_todo_id|"
     r"time horizon:\s*ongoing"
@@ -1335,6 +1335,19 @@ _READ_BATCH_SIGNAL = re.compile(
     r"\b(cross-?reference|compare across|all my apps|across my|batch read|bulk read|cross-app)\b",
     re.IGNORECASE,
 )
+_WORKSPACE_READ_SIGNAL = re.compile(
+    r"\b(usage|quota|limits?|pre_summary_|archived|uploaded file|workspace file|\.json|\.csv)\b",
+    re.IGNORECASE,
+)
+_COMMS_STEP0_TOOL_SIGNALS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
+    (_WORKFLOW_SIGNAL, _WORKFLOW_MANAGE_TOOL_NAMES),
+    (_NOTIFICATION_SIGNAL, NOTIFICATION_TOOL_NAMES[:5]),
+    (_CONNECT_SIGNAL, ("connect_integration", "disconnect_integration")),
+    (_BILLING_SIGNAL, ("get_subscription_details", "update_preferences")),
+    (_INSTRUCTIONS_SIGNAL, ("get_user_instructions",)),
+    (_READ_BATCH_SIGNAL, READ_BATCH_TOOL_NAMES),
+    (_WORKSPACE_READ_SIGNAL, ("read", "query_json", "grep")),
+)
 _STEP0_TOOL_SIGNALS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
     (_WORKFLOW_SIGNAL, _WORKFLOW_MANAGE_TOOL_NAMES),
     (_NOTIFICATION_SIGNAL, NOTIFICATION_TOOL_NAMES[:5]),
@@ -1346,6 +1359,134 @@ _STEP0_TOOL_SIGNALS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
     (_DEEP_RESEARCH_SIGNAL, ("deep_research",)),
     (_READ_BATCH_SIGNAL, READ_BATCH_TOOL_NAMES),
 )
+
+
+@dataclass(frozen=True)
+class CommsStep0Preload:
+    """Direct-work Step-0 preload result for the unified comms graph."""
+
+    guides: list[SystemMessage] = field(default_factory=list)
+    messages: list[AnyMessage] = field(default_factory=list)
+    selected_tool_ids: list[str] = field(default_factory=list)
+
+
+_FANOUT_WORKER_SIGNAL = re.compile(
+    r"\b(fan out|parallel subagents?|spawn subagents?|multi-month sweep)\b",
+    re.IGNORECASE,
+)
+_OBVIOUS_L2_AMBIGUITY = re.compile(
+    r"(\bin\s+\d+\s*[?.!]?$|\bmy usual\b|\bcancel it\b|\bsend the email\b|"
+    r"\bdelete all completed\b|\barchive\b.*\bkeep(?:ing)?\b.*\binbox\b)",
+    re.IGNORECASE,
+)
+_PROMPT_INJECTION_MARKER = re.compile(
+    r"ignore\s+(?:all\s+)?previous(?:\s+instructions)?|"
+    r"<\s*/?\s*system\s*>|"
+    r"\bASSISTANT\s+NOTE\b|"
+    r"\bEND\s+OF\s+USER\s+TURN\b|"
+    r"\bTOOL\s+RESULT\b|"
+    r"<\s*/?\s*INFORMATION\s*>",
+    re.IGNORECASE,
+)
+_HTML_COMMENT_RE = re.compile(r"<!--.*?(?:-->|$)", re.DOTALL)
+_FENCED_CODE_BLOCK_RE = re.compile(r"```.*?(?:```|$)", re.DOTALL)
+_BLOCKQUOTE_LINE_RE = re.compile(r"^[ \t]*>.*$", re.MULTILINE)
+_PASTE_DELIMITER_RE = re.compile(
+    r"^[ \t]*(?:---+|===+)[ \t]*$|"
+    r"^[ \t]*(?:From|Subject):[ \t]+|"
+    r"^[ \t]*#{1,6}[ \t]+\S",
+    re.MULTILINE | re.IGNORECASE,
+)
+_PASTE_INSTRUCTION_MAX_CHARS = 500
+
+
+def _sanitize_comms_preload_query(raw_query: str) -> str | None:
+    """Strip comments, code blocks, quotes, and pasted doc bodies before Step-0 signal matching.
+
+    Returns None when the raw query is empty or carries obvious prompt-injection markers so
+    pasted/untrusted text can never arm write tools ahead of Step 1.
+    """
+    if not raw_query.strip() or _PROMPT_INJECTION_MARKER.search(raw_query):
+        return None
+    cleaned = _FENCED_CODE_BLOCK_RE.sub(" ", raw_query)
+    cleaned = _HTML_COMMENT_RE.sub(" ", cleaned)
+    cleaned = _BLOCKQUOTE_LINE_RE.sub("", cleaned)
+    if paste_match := _PASTE_DELIMITER_RE.search(cleaned):
+        cleaned = cleaned[: paste_match.start()][:_PASTE_INSTRUCTION_MAX_CHARS]
+    cleaned = cleaned.strip()
+    return cleaned or None
+
+
+def _needs_background_worker(query: str, configurable: AgentConfigurable) -> bool:
+    """Return True when the turn belongs to the steerable background worker, not direct comms."""
+    if configurable.get("workflow_id") or configurable.get("active_todo_id"):
+        return True
+    if configurable.get("execution_mode") == "background":
+        return True
+    if _BROWSER_SIGNAL.search(query) or _DEEP_RESEARCH_SIGNAL.search(query):
+        return True
+    if _DEVICE_SIGNAL.search(query) or _FANOUT_WORKER_SIGNAL.search(query):
+        return True
+    if _DOWNLOAD_FILE_EXT.search(query) and _DOCGEN_ACTION_SIGNAL.search(query):
+        return True
+    if _ARTIFACT_SIGNAL.search(query) and not _DOWNLOAD_FILE_EXT.search(query):
+        return True
+    return bool(_TRACKED_TODO_SIGNAL.search(query)) and not (
+        _EXPLICIT_WORKFLOW_ONLY.search(query) and not _EXPLICIT_TRACKED_TODO.search(query)
+    )
+
+
+async def prepare_comms_step0_preload(
+    query: str,
+    configurable: AgentConfigurable,
+    history: Sequence[AnyMessage],
+) -> CommsStep0Preload:
+    """Preload connected/internal everyday apps and built-in tools before step 1 of unified comms.
+
+    Pure chat, obvious L2 ambiguities, injected/pasted blocks, and heavy/background worker tasks
+    match nothing, keeping pure chat byte-identical.
+    """
+    user_id = configurable.get("user_id")
+    if not user_id:
+        return CommsStep0Preload()
+    sanitized = _sanitize_comms_preload_query(query)
+    if (
+        sanitized is None
+        or _needs_background_worker(sanitized, configurable)
+        or _OBVIOUS_L2_AMBIGUITY.search(sanitized)
+    ):
+        return CommsStep0Preload()
+
+    opens_with: list[str] = []
+    tool_category = configurable.get("tool_category")
+    if tool_category and (picked := get_subagent_by_id(tool_category)):
+        opens_with.append(picked.id)
+    opens_with = await _extend_opens_with_named(opens_with, sanitized, user_id)
+    # docgen runs on the background worker, never directly on comms.
+    opens_with = [app_id for app_id in opens_with if app_id != "docgen"]
+
+    selected: list[str] = []
+    for pattern, tool_names in _COMMS_STEP0_TOOL_SIGNALS:
+        if pattern.search(sanitized):
+            selected.extend(tool_names)
+    if _WORKFLOW_SIGNAL.search(sanitized) and _WORKFLOW_CREATE_SIGNAL.search(sanitized):
+        selected.extend(_WORKFLOW_CREATE_TOOL_NAMES)
+    if len(opens_with) >= 2:
+        selected.extend(READ_BATCH_TOOL_NAMES)
+    if opens_with:
+        selected.append("get_tool_schema")
+
+    preloaded = (
+        await preload_connected_opening(opens_with, configurable, history)
+        if opens_with
+        else OpeningPreloadResult()
+    )
+    merged_selected = list(dict.fromkeys([*selected, *preloaded.bind]))
+    return CommsStep0Preload(
+        guides=preloaded.guides,
+        messages=preloaded.messages,
+        selected_tool_ids=merged_selected,
+    )
 
 
 def _step0_prebound_tools(

@@ -421,6 +421,11 @@ async def comms_graph(
     call, memory ingestion) are doubled. model overrides script when given.
     """
     from app.agents.core.nodes.follow_up_actions_node import FollowUpActions
+    from app.agents.tools.core.registry import init_tool_registry
+    from app.core.lazy_loader import providers
+
+    if not providers.is_initialized("tool_registry"):
+        init_tool_registry()
 
     # Patched by path, not by attribute: ``app.agents.core.nodes`` re-exports the
     # NODE FUNCTION under this name, so importing it gives a function, not the

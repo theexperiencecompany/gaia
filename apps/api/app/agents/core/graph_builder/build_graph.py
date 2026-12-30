@@ -30,6 +30,13 @@ from app.agents.middleware.comms_continuity import CommsContinuityMiddleware
 from app.agents.middleware.comms_narrator import CommsNarratorMiddleware
 from app.agents.middleware.subagent import SubagentMiddleware
 from app.agents.prompts.openui_prompts import get_openui_spec
+from app.agents.prompts.tools_by_name import (
+    ARTIFACT_TOOL_NAMES,
+    BROWSER_ENTRY_TOOL_NAMES,
+    DEVICE_TOOL_NAMES,
+    TASK_PLAN_TOOL_NAMES,
+    TRACKED_TODO_TOOL_NAMES,
+)
 from app.agents.tools import memory_tools
 from app.agents.tools.ask_user_tool import ask_user, asks_user
 from app.agents.tools.comms_turn_tools import answered, react, stay_silent, turn_ending
@@ -39,6 +46,7 @@ from app.agents.tools.core.tool_runtime_config import (
     build_executor_child_tool_runtime_config,
 )
 from app.agents.tools.discovery_tools import search_public_workflows
+from app.agents.tools.execute.execute_tool import build_execute_tool
 from app.agents.tools.executor_tool import call_executor, cancel_executor
 from app.agents.tools.finish_task_tool import finish_task
 from app.agents.tools.integration_tool import find_integrations
@@ -51,7 +59,12 @@ from app.agents.tools.subagent_control_tool import (
 from app.agents.tools.todo_tools import create_todo_tools
 from app.agents.tools.weather_tool import get_weather
 from app.agents.tools.webpage_tool import fetch_webpages, web_search_tool
-from app.constants.agents import EXECUTOR_SPAWN_EXCLUDED_TOOLS
+from app.constants.agents import (
+    EXECUTOR_SPAWN_EXCLUDED_TOOLS,
+    PLAYBOOK_TOOL_NAMES,
+    SUBAGENT_STEERING_TOOL_NAMES,
+)
+from app.constants.browser import BROWSER_TOOLS
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
 from app.constants.general import ASK_USER_TOOL_NAME, COMMS_AGENT_NAME, FINISH_TASK_NAME
 from app.constants.graphs import GraphName
@@ -221,18 +234,68 @@ async def build_executor_agent() -> CompiledAgentGraph:
 #: The outside-world lookups comms runs itself; they close once the user interrupts the run.
 COMMS_LOOKUPS: tuple[BaseTool, ...] = (web_search_tool, fetch_webpages, get_weather)
 
+#: Heavy/long-horizon/worker-only tools kept strictly on the steerable background executor.
+COMMS_EXCLUDED_TOOL_NAMES: frozenset[str] = frozenset(
+    {
+        *BROWSER_TOOLS,
+        *BROWSER_ENTRY_TOOL_NAMES,
+        "deep_research",
+        "bash",
+        "spawn_subagent",
+        *SUBAGENT_STEERING_TOOL_NAMES,
+        *TASK_PLAN_TOOL_NAMES,
+        *TRACKED_TODO_TOOL_NAMES,
+        *ARTIFACT_TOOL_NAMES,
+        *DEVICE_TOOL_NAMES,
+        *PLAYBOOK_TOOL_NAMES,
+        "add_device",
+        "approve_device_pairing",
+        "list_trigger_fields",
+        "subscribe_todo_to_trigger",
+        "unsubscribe_todo_from_trigger",
+        "gather_context",
+        "check_access",
+        # Keep standing-instruction writes on the executor so untrusted external data
+        # read directly by Comms can never mutate global user instructions.
+        "update_user_instructions",
+        FINISH_TASK_NAME,
+        ASK_USER_TOOL_NAME,
+        "handoff",
+    }
+)
+
+
+def comms_tool_dict(tool_registry: ToolRegistry) -> DynamicToolDict:
+    """Return comms's direct-work tool space: everyday registry tools minus worker-only tools."""
+    tool_dict = DynamicToolDict(tool_registry, excluded=COMMS_EXCLUDED_TOOL_NAMES)
+    tool_dict.update(comms_tools())
+    tool_dict.update(
+        {
+            ACTIVATE_INTEGRATION_TOOL_NAME: activate_integration,
+            "execute": build_execute_tool(excluded_tools=COMMS_EXCLUDED_TOOL_NAMES),
+        }
+    )
+    return tool_dict
+
 
 @asynccontextmanager
 async def build_comms_graph(
     chat_llm: LanguageModelLike | None = None,
     in_memory_checkpointer: bool = False,
 ) -> AsyncGenerator[CompiledAgentGraph]:
-    """Build the comms agent graph with only the executor tool."""
+    """Build the unified comms graph: direct everyday tools + steerable background executor."""
     if chat_llm is None:
         chat_llm = init_llm()
 
-    tool_registry = comms_tools()
-    store = await get_catalog_store()
+    tool_registry, store = await asyncio.gather(
+        get_tool_registry(),
+        get_catalog_store(),
+    )
+    tool_dict = comms_tool_dict(tool_registry)
+    initial_tool_ids = [
+        *comms_tools(),
+        ACTIVATE_INTEGRATION_TOOL_NAME,
+    ]
 
     middleware = create_comms_middleware(
         lookup_tools=frozenset(lookup.name for lookup in COMMS_LOOKUPS), chat_llm=chat_llm
@@ -247,10 +310,12 @@ async def build_comms_graph(
 
     builder = create_agent(
         chat_llm,
-        tool_registry,
+        tool_dict,
         tools_config=ToolRetrievalConfig(
-            disable_retrieve_tools=True,
-            initial_tool_ids=list(tool_registry),
+            retrieve_tools_coroutine=get_retrieve_tools_function(
+                bindable_tool_names=tool_dict.keys()
+            ),
+            initial_tool_ids=initial_tool_ids,
         ),
         hooks_config=HookConfig(
             pre_model_hooks=pre_model_hooks,

@@ -102,6 +102,11 @@ class CommsEventMapper:
         # pragma: no mutate end
         self._final_reported = False  # pragma: no mutate — only read as truthiness
 
+    @property
+    def answer_text(self) -> str:
+        """Return the model's current final answer text for parking approval work."""
+        return self._answer
+
     async def map(self, event: GraphEvent) -> list[RunEvent]:
         """Return the step events one graph stream event produces, in the order the step must see them."""
         namespace, mode, payload = event

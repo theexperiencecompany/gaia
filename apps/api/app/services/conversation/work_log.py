@@ -213,6 +213,26 @@ async def work_of_run(conversation_id: str, user_id: str, stream_id: str) -> str
     return task_id
 
 
+async def ensure_work_of_run(
+    conversation_id: str,
+    user_id: str,
+    stream_id: str,
+    step: StepTurnRef | None,
+) -> str:
+    """Return the live work id for this run, lazily opening a fenced WorkStarted for direct comms approvals."""
+    try:
+        return await work_of_run(conversation_id, user_id, stream_id)
+    except LookupError:
+        if step is None:
+            raise
+    started = await record_work_started(step, conversation_id, user_id, stream_id)
+    if not started:
+        raise LookupError(
+            f"direct comms run {stream_id} could not open WorkStarted in {conversation_id}"
+        )
+    return stream_id
+
+
 @dataclass(frozen=True)
 class DecisionTaken:
     """The decision that stands for an approval, and whether it is the one just appended."""

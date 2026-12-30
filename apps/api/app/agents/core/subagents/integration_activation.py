@@ -170,6 +170,8 @@ async def _activate_tools(subagent: Subagent, user_id: str | None = None) -> Act
         f"{LogTag.AGENT} Activation dropped unregistered startup tools",
     )
     bind, preload = await split_startup_tools(user_id, known)
+    if preload and "execute" not in bind:
+        bind.append("execute")
     docs = await _render_preload(subagent.id, user_id, preload)
     return ActivatedTools(total=total, bind=bind, preload=preload, docs=docs, tools=tools)
 
@@ -209,7 +211,7 @@ async def _activate_mcp_tools(user_id: str, target: Subagent | CustomMcpSubagent
     over_cap = len(tools) > MCP_PRELOAD_ALL_MAX  # pragma: no mutate
     return ActivatedTools(
         total=len(tools),
-        bind=[],
+        bind=["execute"],
         preload=preload,
         docs=docs,
         preload_capped=over_cap and not preload,
@@ -401,7 +403,7 @@ def _activation_header(
             'with execute(task_description="...", tool_name="<NAME>", data={...}) '
             f"built from those schemas. {search_guidance}"
         )
-    elif not bind:
+    elif not [name for name in bind if name != "execute"]:
         # Nothing registered (total == 0): pointing at retrieve_tools would chase
         # tools that do not exist, and the namespace is not query-searchable
         # without a stamp — say which retrieve path works instead.
@@ -641,19 +643,12 @@ async def load_integration(
 
 @tool
 async def activate_integration(
-    integration_id: Annotated[str, "The ID of the integration to activate (e.g., 'gmail')."],
+    integration_id: Annotated[str, "Integration ID (e.g. 'gmail')."],
     config: RunnableConfig,
     tool_call_id: Annotated[str, InjectedToolCallId],
     messages: Annotated[list[AnyMessage], InjectedState("messages")],
 ) -> Command[str]:
-    """Load an integration's tools and expertise into this conversation.
-
-    Preloads its most-used integration tools as schema docs (run them via
-    ``execute`` — no retrieve_tools needed for those), binds its most-used
-    helper tools immediately, and returns how it works, which account you are
-    acting as, the user's standing preferences, and its skills. Act on it
-    yourself, or pass its id to spawn_subagent's integration_ids.
-    """
+    """Load an integration's schemas, bound helpers, account context, preferences, and skills (run preloaded tools via ``execute``; helpers directly)."""
     loaded = await load_integration(integration_id, agent_configurable(config), messages)
     return _reply(tool_call_id, loaded)
 

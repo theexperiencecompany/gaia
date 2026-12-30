@@ -444,13 +444,15 @@ class TestBuildCommsGraph:
             mock_ca.assert_called_once()
             kwargs = mock_ca.call_args.kwargs
             assert kwargs["agent_config"].agent_name == "comms_agent"
-            assert kwargs["tools_config"].disable_retrieve_tools is True
+            assert kwargs["tools_config"].disable_retrieve_tools is False
+            assert kwargs["tools_config"].retrieve_tools_coroutine is not None
             from app.agents.tools import memory_tools
             from app.agents.tools.weather_tool import get_weather
             from app.agents.tools.webpage_tool import fetch_webpages, web_search_tool
+            from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
 
-            # Comms binds these statically: retrieval is off, so a tool absent
-            # from initial_tool_ids is unreachable no matter what it's registered as.
+            # Comms binds these initially and can retrieve everyday registry tools
+            # (minus COMMS_EXCLUDED_TOOL_NAMES) on demand.
             assert kwargs["tools_config"].initial_tool_ids == [
                 "call_executor",
                 "cancel_executor",
@@ -465,6 +467,7 @@ class TestBuildCommsGraph:
                 "stay_silent",
                 "get_openui_spec",
                 *[memory_tool.name for memory_tool in memory_tools.comms_tools_list],
+                ACTIVATE_INTEGRATION_TOOL_NAME,
             ]
 
     async def test_comms_graph_has_end_graph_hooks(self):

@@ -52,12 +52,15 @@ class DynamicToolDict(Mapping[str, BaseTool]):
     to be accessible to the agent.
     """
 
-    def __init__(self, registry: "ToolRegistry") -> None:
+    def __init__(self, registry: "ToolRegistry", *, excluded: frozenset[str] = frozenset()) -> None:
         self._registry = registry
+        self._excluded = excluded
         self._extra_tools: dict[str, BaseTool] = {}
 
     @override
     def __getitem__(self, key: str) -> BaseTool:
+        if key in self._excluded:
+            raise KeyError(key)
         # Check extra tools first (like activate_integration)
         if key in self._extra_tools:
             return self._extra_tools[key]
@@ -71,41 +74,47 @@ class DynamicToolDict(Mapping[str, BaseTool]):
     def __iter__(self) -> Iterator[str]:
         seen = set()
         for key in self._extra_tools:
-            if key not in seen:
+            if key not in seen and key not in self._excluded:
                 seen.add(key)
                 yield key
         for key in self._registry._get_tool_dict_internal():
-            if key not in seen:
+            if key not in seen and key not in self._excluded:
                 seen.add(key)
                 yield key
 
     @override
     def __len__(self) -> int:
-        return len(
-            set(self._extra_tools.keys()) | set(self._registry._get_tool_dict_internal().keys())
-        )
+        keys = set(self._extra_tools.keys()) | set(self._registry._get_tool_dict_internal().keys())
+        return len(keys - self._excluded)
 
     @override
     def __contains__(self, key: object) -> bool:
+        if key in self._excluded:
+            return False
         return key in self._extra_tools or key in self._registry._get_tool_dict_internal()
 
     def update(self, other: dict[str, BaseTool]) -> None:
         """Add extra tools (like activate_integration) that aren't in the registry."""
         self._extra_tools.update(other)
 
+    def _merged(self) -> dict[str, BaseTool]:
+        all_tools = {
+            k: v
+            for k, v in self._registry._get_tool_dict_internal().items()
+            if k not in self._excluded
+        }
+        all_tools.update({k: v for k, v in self._extra_tools.items() if k not in self._excluded})
+        return all_tools
+
     @override
     def values(self) -> ValuesView[BaseTool]:
         """Return all tool values for ToolNode initialization."""
-        all_tools = dict(self._registry._get_tool_dict_internal())
-        all_tools.update(self._extra_tools)
-        return all_tools.values()
+        return self._merged().values()
 
     @override
     def items(self) -> ItemsView[str, BaseTool]:
         """Return all (name, tool) pairs from the registry plus extras."""
-        all_tools = dict(self._registry._get_tool_dict_internal())
-        all_tools.update(self._extra_tools)
-        return all_tools.items()
+        return self._merged().items()
 
 
 class _CatalogToolMeta:

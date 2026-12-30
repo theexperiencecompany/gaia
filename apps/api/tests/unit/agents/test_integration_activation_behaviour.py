@@ -56,7 +56,7 @@ class TestActivateMcpTools:
         render.assert_awaited_once_with("abc123", "user1", ["tool_0", "tool_1"])
         assert activated == ActivatedTools(
             total=2,
-            bind=[],
+            bind=["execute"],
             preload=["tool_0", "tool_1"],
             docs="DOCS",
             preload_capped=False,

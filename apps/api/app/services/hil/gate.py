@@ -30,6 +30,7 @@ from app.agents.tools.execute.resolver import resolve_tool
 from app.agents.tools.tool_integration import tool_integration_id
 from app.config.oauth_config import get_integration_by_tool_slug
 from app.constants.browser import BROWSER_TOOLS
+from app.constants.general import COMMS_AGENT_NAME
 from app.constants.hil import (
     ASK_DRAFT_UNREADABLE,
     ASK_INSTRUCTIONS_UNREADABLE,
@@ -59,6 +60,7 @@ from app.models.typed_answer import TypedAnswer
 from app.models.user_instructions_models import GLOBAL_INSTRUCTIONS_SCOPE
 from app.services.analytics_service import capture
 from app.services.conversation.work_log import (
+    ensure_work_of_run,
     record_approval_decided,
     record_approval_requested,
     work_of_run,
@@ -301,6 +303,7 @@ async def _decide_ledger(
         # "<integration>_<conversation>", the executor "executor_<...>", so a
         # later turn of the same worker can revoke what it proposed.
         configurable: AgentConfigurable = configurable_of(request)
+        is_comms = configurable.get("agent_name") == COMMS_AGENT_NAME
         answer = await ask_once(
             LedgerCall(
                 user_id=context.user_id,
@@ -318,14 +321,21 @@ async def _decide_ledger(
                 auto_reason=(auto.user_reason or AUTO_ASK_NOTE) if auto.asked else None,
             ),
             refuses=lambda denied: denied.proposing_run_id == context.stream_id,
-            work=lambda _headline: work_of_run(
-                context.conversation_id, context.user_id, context.stream_id
+            work=lambda _headline: (
+                ensure_work_of_run(
+                    context.conversation_id,
+                    context.user_id,
+                    context.stream_id,
+                    configurable.get("conversation_step"),
+                )
+                if is_comms
+                else work_of_run(context.conversation_id, context.user_id, context.stream_id)
             ),
         )
         if isinstance(answer, Collapsed | Twinned):
-            return _live_envelope_message(call, context, answer.row)
+            return _live_envelope_message(call, context, answer.row, is_comms=is_comms)
         if isinstance(answer, Refused):
-            return _same_run_refusal_message(call, answer.row)
+            return _same_run_refusal_message(call, answer.row, is_comms=is_comms)
         # "allow" returned before this branch, so the only policies left are
         # the two that explain WHY this call is gated — the model deserves
         # that reason instead of a bare "do not retry".
@@ -338,7 +348,7 @@ async def _decide_ledger(
         return _tool_message(
             call,
             f"PENDING {ap_id}: {answer.summary} queued — {why}. "
-            f"{_pending_guidance(ap_id, background=context.background)}"
+            f"{_pending_guidance(ap_id, background=context.background, is_comms=is_comms)}"
             f"{prior_denial_note(answer.prior)}{auto.note}",
             "pending",
         )
@@ -671,7 +681,11 @@ async def _auto_ledger_verdict(
 
 
 def _live_envelope_message(
-    call: GatedCall, context: GateContext, live: ApprovalLedgerDocument
+    call: GatedCall,
+    context: GateContext,
+    live: ApprovalLedgerDocument,
+    *,
+    is_comms: bool = False,
 ) -> ToolMessage:
     """Point the model at the live envelope this call collapsed into."""
     if live.outcome is ApprovalOutcome.APPROVED:
@@ -686,20 +700,27 @@ def _live_envelope_message(
         call,
         f"PENDING {live.approval_id}: {live.summary} already requested and "
         f"awaiting the user's decision. "
-        f"{_pending_guidance(live.approval_id, background=context.background)}",
+        f"{_pending_guidance(live.approval_id, background=context.background, is_comms=is_comms)}",
         "pending",
     )
 
 
-def _same_run_refusal_message(call: GatedCall, denied: ApprovalLedgerDocument) -> ToolMessage:
+def _same_run_refusal_message(
+    call: GatedCall, denied: ApprovalLedgerDocument, *, is_comms: bool = False
+) -> ToolMessage:
     """Refuse a re-issue of a call the user already denied inside this run."""
     denied_why = f" The user said: {denied.feedback!r}." if denied.feedback else ""
+    ending = (
+        "tell the user plainly what you skipped and finish your reply."
+        if is_comms
+        else 'end now with finish_task(result=..., outcome="done") and never call ask_user.'
+    )
     return _tool_message(
         call,
         f"REFUSED {denied.approval_id}: the user denied {denied.summary} "
         f"in this run.{denied_why} "
-        "DO NOT re-request it. State what you skipped and continue without it; if nothing "
-        'else remains, end now with finish_task(result=..., outcome="done") and never call ask_user.',
+        f"DO NOT re-request it. State what you skipped and continue without it; if nothing "
+        f"else remains, {ending}",
         "denied",
     )
 
@@ -775,7 +796,7 @@ def _approval_destination(*, background: bool) -> ApprovalDestination:
     return ApprovalDestination.CONVERSATION if background else ApprovalDestination.CHAT
 
 
-def _pending_guidance(approval_id: str, *, background: bool = False) -> str:
+def _pending_guidance(approval_id: str, *, background: bool = False, is_comms: bool = False) -> str:
     """Describe what the model can and cannot do about a pending approval.
 
     Shared by the fresh-register and live-dedup branches so the two never
@@ -784,6 +805,16 @@ def _pending_guidance(approval_id: str, *, background: bool = False) -> str:
     the card waits in its conversation and durable work resumes off it.
     """
     where = _DESTINATION_WORDING[_approval_destination(background=background)]
+    if is_comms:
+        return (
+            f"The approval request appears to the user in {where}, and they decide there; "
+            "you cannot approve it yourself. "
+            f'If this step is not needed, withdraw it with execute(tool_name="revoke", '
+            f'data={{"id": "{approval_id}"}}) before replying. '
+            "Otherwise finish any independent work and state plainly in 1 short line what "
+            "awaits their approval (never claim it already ran, never re-call the tool, and "
+            "never ask them to type a confirmation in chat)."
+        )
     return (
         f"The approval request appears to the user in {where}, and they decide there; "
         "you cannot approve it yourself. "

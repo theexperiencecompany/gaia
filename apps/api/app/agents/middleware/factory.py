@@ -282,19 +282,20 @@ def create_executor_middleware(
 def create_comms_middleware(
     lookup_tools: frozenset[str], chat_llm: LanguageModelLike
 ) -> AgentMiddlewareStack:
-    """Create the middleware stack for the comms agent.
+    """Create the middleware stack for the unified comms agent.
 
-    It delegates all work to the executor, so it gets summarization but not
-    compaction; its archive pointer asks the executor to read missed details.
-    lookup_tools close once the user interrupts the run, so the new message is answered now.
+    Direct everyday tool calls pass through HIL approval, workspace compaction, and
+    in-run read deduplication; lookup_tools close once the user interrupts the run,
+    so the new message is answered now.
     """
     stack = create_middleware_stack(
         agent_name=COMMS_AGENT_NAME,
         chat_llm=chat_llm,
         subagent=SubagentStackOptions(enabled=False),
         context=ContextOptions(
-            compact=False,
-            archive="executor",
+            compact=True,
+            archive="read_tool",
+            compaction_excluded_tools=set(TOOL_DISCOVERY_TOOL_NAMES),
             # Settled turns fold in the background at the trigger; inline only past the ceiling.
             summarization_trigger=("tokens", COMMS_SUMMARIZATION_CEILING_TOKENS),
             summarization_keep=("tokens", COMMS_SUMMARIZATION_KEEP_TOKENS),
@@ -303,9 +304,13 @@ def create_comms_middleware(
         ),
     )
     stack.append(InterruptedLookupsMiddleware(lookup_tools))
-    # Innermost of all: the retry has to happen before anything reads the
-    # completion, so what the turn delivers is the model's real reply rather
-    # than the silence that preceded it.
+    # Innermost tool-call wrapper: deduplicates exact repeated read-only lookups
+    # within one direct-execution run while keeping EmptyCompletionRetryMiddleware
+    # at the end of create_comms_middleware (before narrator/continuity).
+    stack.append(ToolDedupeMiddleware())
+    # Innermost of all model-call wrappers here: the retry has to happen before
+    # anything reads the completion, so what the turn delivers is the model's
+    # real reply rather than the silence that preceded it.
     stack.append(EmptyCompletionRetryMiddleware())
     log.debug(f"{LogTag.AGENT} EmptyCompletionRetryMiddleware enabled", agent_name=COMMS_AGENT_NAME)
     return stack

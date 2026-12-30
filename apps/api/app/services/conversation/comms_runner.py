@@ -11,7 +11,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import TypedDict, cast
 
-from langchain_core.messages import AnyMessage, HumanMessage
+from langchain_core.messages import AnyMessage, HumanMessage, SystemMessage
 from langchain_core.runnables.config import set_config_context
 from langgraph.constants import CONF
 from langgraph.errors import GraphRecursionError
@@ -22,6 +22,7 @@ from app.agents.core.interruption import record_interruption
 from app.agents.core.messages import MessageAttachments, MessageScope, human_content
 from app.agents.core.nodes.drain_conversation_log import close_feed, feed, open_feed
 from app.agents.core.nodes.manage_system_prompts import build_request
+from app.agents.core.subagents.subagent_runner import prepare_comms_step0_preload
 from app.agents.middleware.runtime_adapter import GaiaAgentState
 from app.agents.middleware.summarization import (
     SummaryUpdate,
@@ -45,6 +46,7 @@ from app.models.conversation_log_models import (
     UserMessage,
     WaitMet,
     WorkflowFired,
+    WorkOutcome,
 )
 from app.services.analytics_service import agent_run_lifecycle
 from app.services.conversation.comms_events import CommsEventMapper, GraphEvent
@@ -56,6 +58,7 @@ from app.services.conversation.comms_input import (
 )
 from app.services.conversation.ports import (
     NOTHING_KEPT,
+    Answered,
     CancelReason,
     Finished,
     FoldPlan,
@@ -65,6 +68,8 @@ from app.services.conversation.ports import (
     StepLimitReached,
 )
 from app.services.conversation.quiet_thread import cache_expired, spent_notes
+from app.services.conversation.runtime import runtime_ports
+from app.services.conversation.work_log import WorkReport, record_work_finished
 from shared.py.analytics.catalog.agents import AgentRunStarted
 from shared.py.analytics.context import AnalyticsContext, analytics_context
 
@@ -116,6 +121,8 @@ class CommsGraphRun:
         self._turn = turn
         configurable: AgentConfigurable = agent_configurable(config)
         self._run_id = configurable["comms_run"]
+        self._stream_id = configurable.get("stream_id")
+        self._approval_work_closed = False
         self._mapper = CommsEventMapper(claim.user_id, config)
         self._confirm = cancel_confirm_seconds
         self._out: asyncio.Queue[RunEvent | Exception] = asyncio.Queue()
@@ -187,9 +194,37 @@ class CommsGraphRun:
                     return
                 raise
             *tail, finished = self._mapper.finish()
+            await self._close_comms_approval_work()
             for event in tail:
                 await self._emit(event)
             self._out.put_nowait(finished)
+
+    async def _close_comms_approval_work(self) -> None:
+        """Park or clean up any lazy WorkStarted opened by direct comms HIL approvals."""
+        if self._approval_work_closed or not self._stream_id:
+            return
+        self._approval_work_closed = True
+        state = await runtime_ports().log.state(self._claim.conversation_id, self._claim.user_id)
+        live = next((w for w in state.work if w.task_id == self._stream_id and not w.ended), None)
+        if live is None:
+            return
+        if live.pending_approvals or live.taken_over or live.decided_approvals:
+            await record_work_finished(
+                self._claim.conversation_id,
+                self._claim.user_id,
+                self._stream_id,
+                WorkOutcome.DONE,
+                WorkReport(text=self._mapper.answer_text, reconcile_workspace_artifacts=False),
+                continued_by_decision=True,
+            )
+            return
+        await record_work_finished(
+            self._claim.conversation_id,
+            self._claim.user_id,
+            self._stream_id,
+            WorkOutcome.CANCELLED,
+            WorkReport(text="", reconcile_workspace_artifacts=False),
+        )
 
     async def _stream(self, state: dict[str, object]) -> None:
         # With subgraphs=True every event is a (namespace, mode, payload) triple, and astream is a
@@ -203,6 +238,8 @@ class CommsGraphRun:
         try:
             async for raw in stream:
                 for event in await self._mapper.map(raw):
+                    if isinstance(event, Answered):
+                        await self._close_comms_approval_work()
                     await self._emit(event)
         finally:
             await stream.aclose()
@@ -254,11 +291,29 @@ class CommsGraphRunner:
         config = cast(AgentRunnableConfig, {**turn.config, CONF: configurable})
         values: _ThreadValues = cast(_ThreadValues, snapshot.values or {})
         thread = values.get("messages", [])
+        is_user_turn = note is None and any(
+            isinstance(logged.entry, UserMessage) for logged in batch.waking
+        )
+        query = str(turn.state.get("query") or "")
+        preload = (
+            await prepare_comms_step0_preload(query, configurable, thread) if is_user_turn else None
+        )
+        opening = list(turn.opening)
+        if preload and preload.guides:
+            insert_at = 1 if opening and isinstance(opening[0], SystemMessage) else 0
+            for offset, guide in enumerate(preload.guides):
+                opening.insert(insert_at + offset, guide)
+        preload_msgs = (
+            _turn_context(preload.messages, batch, len(opening) + len(turn.closing))
+            if preload and preload.messages
+            else []
+        )
         messages = [
-            *_turn_context(turn.opening, batch, 0),
+            *_turn_context(opening, batch, 0),
             *attempt_messages(batch, context, thread, said),
             *([] if batch.decided is None else [_decided_message(batch, batch.decided)]),
-            *_turn_context(turn.closing, batch, len(turn.opening)),
+            *_turn_context(turn.closing, batch, len(opening)),
+            *preload_msgs,
             *([] if note is None else [_still_open_message(batch, note)]),
         ]
         # Inputs still owed an answer, and what the user pinned, outlive summarization word for word.
@@ -266,7 +321,16 @@ class CommsGraphRunner:
         verbatim = verbatim_message_ids(thread, inputs, kept.pinned)
         if cache_expired(snapshot.created_at, datetime.now(UTC)):
             messages = [*spent_notes(thread, messages), *messages]
-        state = {**turn.state, "messages": messages, "verbatim_message_ids": verbatim}
+        state: dict[str, object] = {
+            **turn.state,
+            "messages": messages,
+            "verbatim_message_ids": verbatim,
+            **(
+                {"selected_tool_ids": preload.selected_tool_ids}
+                if preload and preload.selected_tool_ids
+                else {}
+            ),
+        }
         return CommsGraphRun(claim, graph, config, turn, state, self._confirm)
 
     async def plan_fold(
