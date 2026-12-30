@@ -1834,8 +1834,14 @@ jobs:
         if: steps.checkout.outcome == 'failure'
         with: *web-perf-checkout
       - parallel:
-          - name: Mount tmpfs for Next.js build output
+          # The bundler needs the RAM the in-memory build output, node_modules and services hold:
+          # without swap the runner dies mid-build (run 52864257286).
+          - name: Add swap and mount tmpfs for Next.js build output
             run: |
+              sudo fallocate -l 8G /web-build.swap
+              sudo chmod 600 /web-build.swap
+              sudo mkswap /web-build.swap >/dev/null
+              sudo swapon /web-build.swap
               mkdir -p apps/web/.next
               sudo mount -t tmpfs -o size=6G,mode=0755,uid=$(id -u),gid=$(id -g) tmpfs apps/web/.next
           - name: Install web and review harness packages
