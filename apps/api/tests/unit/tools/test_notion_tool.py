@@ -214,10 +214,14 @@ def test_move_page_into_a_database_without_exactly_one_table_moves_nothing(
 
     with (
         patch(f"{MODULE}.proxy_request_sync", proxy),
-        pytest.raises(ValueError, match=f"holds {len(tables)} tables"),
+        pytest.raises(ValueError) as refused,
     ):
         _move_page(request, "user_test_123")
 
+    assert str(refused.value) == (
+        f"This database holds {len(tables)} tables; "
+        "a page can only be moved into a database with one."
+    )
     assert proxy.call_count == 1
 
 
