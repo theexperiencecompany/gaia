@@ -1,0 +1,4 @@
+{
+  "$comment": "Dashboards the repo owns. Empty until #3125 adds the first one and the sync that keeps PostHog matching this file; PRs check their dashboards against master's copy, so the file has to exist on master first.",
+  "dashboards": []
+}
