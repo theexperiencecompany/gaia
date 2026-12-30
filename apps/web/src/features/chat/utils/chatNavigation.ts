@@ -1,53 +1,24 @@
 "use client";
 
-import { useParams } from "next/navigation";
-import { type MouseEvent, useSyncExternalStore } from "react";
+import { useParams, usePathname } from "next/navigation";
+import type { MouseEvent } from "react";
 import {
   buildChatPathname,
   extractConversationIdFromPath,
   isChatPathname,
 } from "./currentConversationId";
 
-const listeners = new Set<() => void>();
-
-function notifyChatRouteChange(): void {
-  for (const listener of listeners) listener();
-}
-
-function subscribeChatRoute(listener: () => void): () => void {
-  listeners.add(listener);
-  if (typeof window !== "undefined") {
-    window.addEventListener("popstate", listener);
-  }
-  return () => {
-    listeners.delete(listener);
-    if (typeof window !== "undefined") {
-      window.removeEventListener("popstate", listener);
-    }
-  };
-}
-
-function getClientChatPathname(): string | null {
-  return typeof window === "undefined" ? null : window.location.pathname;
-}
-
-function getServerChatPathname(): string | null {
-  return null;
-}
-
 /**
- * Active chat id from the URL, synced with both App Router navigations and
- * client-side `history.pushState`/`replaceState` switches on `/c`.
+ * Active chat id from the URL, synced with App Router navigations
+ * (`router.push` / `<Link>`), client-side `history.pushState`/`replaceState`
+ * switches on `/c`, and browser back/forward (`popstate`) via Next.js's
+ * built-in `usePathname()` integration.
  */
 export function useActiveChatRouteId(): string | undefined {
+  const pathname = usePathname();
   const params = useParams<{ id?: string }>();
-  const clientPathname = useSyncExternalStore(
-    subscribeChatRoute,
-    getClientChatPathname,
-    getServerChatPathname,
-  );
-  if (isChatPathname(clientPathname)) {
-    return extractConversationIdFromPath(clientPathname);
+  if (isChatPathname(pathname)) {
+    return extractConversationIdFromPath(pathname);
   }
   return params?.id;
 }
@@ -81,7 +52,6 @@ export function handleClientChatLinkClick(
   const nextPath = buildChatPathname(currentPathname, conversationId);
   if (currentPathname !== nextPath || window.location.search) {
     window.history.pushState(null, "", nextPath);
-    notifyChatRouteChange();
   }
   return true;
 }
