@@ -1,5 +1,6 @@
 [
   "desktop",
+  "harness-transparency",
   "how-tool-calling-works",
   "mongodb-to-postgres",
   "monorepo",
