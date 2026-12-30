@@ -293,7 +293,7 @@
       {
         "feature": "Creación de tareas",
         "gaia": "Creación automática de tareas impulsada por IA a partir de correos y conversaciones — sin entrada manual; las tareas aparecen ya con prioridad, fecha límite y contexto de proyecto establecidos.",
-        "competitor": "Convierte correos en tareas con un clic o reenviándolos a Aki, importa de herramientas como Asana, Jira y Linear, y Aki añade tareas por chat o voz"
+        "competitor": "Convierte correos en tareas con un clic o reenviándolos a Aki, importa de herramientas como Asana, Jira y Linear, y Aki también las añade por chat o voz"
       },
       {
         "feature": "Gestión de correos electrónicos",
@@ -367,7 +367,7 @@
   "anydo": {
     "name": "Any.do",
     "tagline": "Lista de tareas simple para ti y tu equipo",
-    "description": "Any.do es un gestor de tareas y listas muy pulido, con sincronización de calendario, recordatorios por WhatsApp y un conector para agentes de IA. GAIA va mucho más allá de la gestión de listas, ya que orquesta proactivamente todo tu flujo digital de trabajo con un agente de IA profundamente contextual.",
+    "description": "Any.do es un gestor de listas y pendientes muy pulido, con sincronización de calendario, recordatorios por WhatsApp y un conector para agentes de IA. GAIA va mucho más allá de la gestión de listas, ya que orquesta proactivamente todo tu flujo digital de trabajo con un agente de IA profundamente contextual.",
     "metaTitle": "Any.do con MCP e IA: comparativa entre Any.do y GAIA",
     "metaDescription": "GAIA se conecta a Any.do mediante MCP: conservas tus listas mientras la IA crea tareas desde el correo y las agenda. Compara las funciones de IA y los precios.",
     "keywords": [
@@ -466,7 +466,7 @@
   "apple-reminders": {
     "name": "Apple Recordatorios",
     "tagline": "La app nativa de tareas y recordatorios de Apple para iPhone, iPad y Mac",
-    "description": "Apple Recordatorios es la aplicación de gestión de tareas integrada, completamente gratuita, para iPhone, iPad y Mac — con listas inteligentes, recordatorios por ubicación, entrada por lenguaje natural e integración con Siri dentro de todo el ecosistema Apple. GAIA es un asistente de IA proactivo y multiplataforma que gestiona tareas, correos y calendario de manera inteligente en numerosas integraciones, y va mucho más allá de lo que puede ofrecer cualquier app de recordatorios limitada a un solo ecosistema.",
+    "description": "Apple Recordatorios es la aplicación integrada, completamente gratuita, para iPhone, iPad y Mac — con listas inteligentes, recordatorios por ubicación, entrada por lenguaje natural e integración con Siri dentro de todo el ecosistema Apple. GAIA es un asistente de IA proactivo y multiplataforma que gestiona tareas, correos y calendario de manera inteligente en numerosas integraciones, y va mucho más allá de lo que puede ofrecer cualquier app de recordatorios limitada a un solo ecosistema.",
     "metaTitle": "Alternativa a Apple Recordatorios: GAIA vs Recordatorios",
     "metaDescription": "Apple Recordatorios es genial para usuarios de Apple. GAIA suma IA proactiva a correo, calendario y tareas, en Windows, Linux, macOS y cualquier navegador.",
     "keywords": [
@@ -483,7 +483,7 @@
       "app de recordatorios con IA multiplataforma",
       "gestor de tareas inteligente más allá del ecosistema Apple"
     ],
-    "intro": "Apple Recordatorios es una de las herramientas de productividad más subestimadas, porque no cuesta nada. Para cualquiera que tenga un iPhone, iPad o Mac, ya está disponible: un gestor de tareas limpio y eficiente con entrada por lenguaje natural, recordatorios basados en ubicación, integración con Siri, listas inteligentes, etiquetas, subtareas y, desde iOS 18, visibilidad directa del calendario junto a tus eventos. iOS 26.2 añadió recordatorios urgentes con alarma para tareas sensibles al tiempo. Si trabajas únicamente dentro del ecosistema de Apple y buscas un lugar sencillo y confiable para gestionar tus tareas y recordatorios personales, Apple Recordatorios realmente cumple esa función.\n\nLas limitaciones se hacen evidentes si intentas usar Apple Recordatorios para algo más que las tareas personales y del hogar. Puedes compartir listas y asignar recordatorios, pero no anuncia hilos de comentarios ni seguimiento de proyectos en equipo. No hay app nativa para Android ni para Windows, solo iCloud.com en el navegador. Sus integraciones giran en torno a las apps de Apple, y no anuncia conexiones directas con Slack, GitHub, Jira o Notion.\n\nQuizá lo más relevante es que Apple Recordatorios actúa cuando tú se lo pides. Apple Intelligence, en dispositivos compatibles, puede sugerir recordatorios a partir de un correo que compartes, y Siri AI puede hacer acciones por ti, pero Apple no anuncia que Recordatorios vigile tu bandeja de entrada por su cuenta. Un cliente envía un seguimiento que requiere acción y aun así tienes que compartirlo o crear la tarea tú mismo. Para gestión personal de tareas esto está bien. Para profesionales cuyo trabajo transcurre a través de correo, calendario y múltiples herramientas, la carga de capturar todo se acumula con el tiempo.\n\nGAIA resuelve directamente esta carencia. Supervisa continuamente tu bandeja de Gmail y puede crear tareas automáticamente desde el contenido de los correos, sin captura manual. Se integra con Google Calendar para preparar resúmenes proactivos antes de reuniones y detectar tareas a partir del contexto del calendario. Conecta con tus herramientas mediante MCP y coordina la creación de tareas, seguimiento y automatización de flujos de trabajo en todo tu ecosistema utilizando lenguaje natural. Y funciona en todas partes: en Windows, macOS y Linux, y en cualquier teléfono a través del navegador y las apps de chat, sin depender de un solo ecosistema.\n\nPara quienes adoran Apple Recordatorios para tareas personales y desean seguir usándolo, GAIA puede ser el complemento perfecto en vez de reemplazarlo. GAIA gestiona la captura inteligente, creando tareas a partir de correos, eventos del calendario y contenido cruzado de herramientas, mientras que Apple Recordatorios (o el sistema nativo de tareas de GAIA) se encarga de la lista personal de quehaceres. El objetivo es eliminar la sobrecarga manual de capturar tareas para que puedas centrarte en ejecutar, no en mantener una lista.",
+    "intro": "Apple Recordatorios es una de las herramientas de productividad más subestimadas, porque no cuesta nada. Para cualquiera que tenga un iPhone, iPad o Mac, ya está disponible: un gestor de tareas limpio y eficiente con entrada por lenguaje natural, recordatorios basados en ubicación, integración con Siri, listas inteligentes, etiquetas, subtareas y, desde iOS 18, visibilidad directa del calendario junto a tus eventos. iOS 26.2 añadió recordatorios urgentes con alarma para tareas sensibles al tiempo. Si trabajas únicamente dentro del ecosistema de Apple y buscas un lugar sencillo y confiable para gestionar tus tareas y recordatorios personales, Recordatorios realmente cumple esa función.\n\nLas limitaciones se hacen evidentes si intentas usarlo para algo más que las tareas personales y del hogar. Puedes compartir listas y asignar recordatorios, pero no anuncia hilos de comentarios ni seguimiento de proyectos en equipo. No hay app nativa para Android ni para Windows, solo iCloud.com en el navegador. Sus integraciones giran en torno a las apps de Apple, y no anuncia conexiones directas con Slack, GitHub, Jira o Notion.\n\nQuizá lo más relevante es que Apple Recordatorios actúa cuando tú se lo pides. Apple Intelligence, en dispositivos compatibles, puede sugerir recordatorios a partir de un correo que compartes, y Siri AI puede hacer acciones por ti, pero Apple no anuncia que Recordatorios vigile tu bandeja de entrada por su cuenta. Un cliente envía un seguimiento que requiere acción y aun así tienes que compartirlo o crear la tarea tú mismo. Para gestión personal de tareas esto está bien. Para profesionales cuyo trabajo transcurre a través de correo, calendario y múltiples herramientas, la carga de capturar todo se acumula con el tiempo.\n\nGAIA resuelve directamente esta carencia. Supervisa continuamente tu bandeja de Gmail y puede crear tareas automáticamente desde el contenido de los correos, sin captura manual. Se integra con Google Calendar para preparar resúmenes proactivos antes de reuniones y detectar tareas a partir del contexto del calendario. Conecta con tus herramientas mediante MCP y coordina la creación de tareas, seguimiento y automatización de flujos de trabajo en todo tu ecosistema utilizando lenguaje natural. Y funciona en todas partes: en Windows, macOS y Linux, y en cualquier teléfono a través del navegador y las apps de chat, sin depender de un solo ecosistema.\n\nPara quienes adoran Recordatorios para tareas personales y desean seguir usándolo, GAIA puede ser el complemento perfecto en vez de reemplazarlo. GAIA gestiona la captura inteligente, creando tareas a partir de correos, eventos del calendario y contenido cruzado de herramientas, mientras que Recordatorios (o el sistema nativo de tareas de GAIA) se encarga de la lista personal de quehaceres. El objetivo es eliminar la sobrecarga manual de capturar tareas para que puedas centrarte en ejecutar, no en mantener una lista.",
     "rows": [
       {
         "feature": "Enfoque principal",
@@ -545,10 +545,10 @@
     ],
     "competitorAdvantages": [
       "Completamente gratis, sin necesidad de suscripción — ya está instalada en cada iPhone, iPad y Mac, sin configuración adicional",
-      "Integración excepcional con el ecosistema de Apple: comandos de voz con Siri, búsqueda con Spotlight, automatización con Atajos, complicaciones para Apple Watch y sincronización impecable por iCloud entre dispositivos Apple.",
+      "Integración excepcional con el ecosistema de Apple: comandos de voz con Siri, búsqueda con Spotlight, automatización con Atajos, complicaciones para Apple Watch y sincronización impecable por iCloud entre dispositivos.",
       "Sencillo, rápido y respetuoso de la privacidad para las tareas personales: sin crear otra cuenta y sin servicios de terceros detrás de los recordatorios básicos"
     ],
-    "verdict": "Apple Recordatorios es la opción indicada para usuarios de Apple que buscan un gestor de tareas personal confiable, gratuito y totalmente integrado en el ecosistema de Apple: es uno de los mejores servicios sin coste para organizar tareas simples en iPhone y Mac. Elige GAIA si necesitas un gestor proactivo que abarque toda tu vida digital: crea tareas automáticamente a partir del correo electrónico, conecta el contexto de tu calendario a tu lista de tareas, funciona en todas las plataformas (incluyendo Windows y Android) y orquesta tu trabajo en numerosas herramientas profesionales. Para muchos usuarios de Apple, la mejor configuración es usar ambos: Apple Recordatorios para capturar recordatorios personales rápidos mediante Siri, y GAIA para una gestión inteligente y multiplataforma que capta lo importante del correo y el calendario de forma automática.",
+    "verdict": "Apple Recordatorios es la opción indicada para usuarios de Apple que buscan un gestor de tareas personal confiable, gratuito y totalmente integrado en el ecosistema: es uno de los mejores servicios sin coste para organizar tareas simples en iPhone y Mac. Elige GAIA si necesitas un gestor proactivo que abarque toda tu vida digital: crea tareas automáticamente a partir del correo electrónico, conecta el contexto de tu calendario a tu lista de tareas, funciona en todas las plataformas (incluyendo Windows y Android) y orquesta tu trabajo en numerosas herramientas profesionales. Para muchos usuarios de Apple, la mejor configuración es usar ambos: Recordatorios para capturar recordatorios personales rápidos mediante Siri, y GAIA para una gestión inteligente y multiplataforma que capta lo importante del correo y el calendario de forma automática.",
     "faqs": [
       {
         "question": "¿GAIA puede funcionar junto con Apple Recordatorios?",
@@ -556,11 +556,11 @@
       },
       {
         "question": "¿GAIA funciona en iPhone y Android a diferencia de Apple Recordatorios?",
-        "answer": "GAIA es una aplicación web accesible desde cualquier navegador, lo que significa que funciona en iPhone, Android, Windows, macOS, Linux y cualquier otro dispositivo con un navegador moderno. Apple Recordatorios está hecho para dispositivos Apple: no hay app nativa para Android ni para Windows, solo iCloud.com en el navegador. Para profesionales o familias con dispositivos mixtos, la naturaleza multiplataforma de GAIA supone una ventaja práctica importante."
+        "answer": "GAIA es una aplicación web accesible desde cualquier navegador, lo que significa que funciona en iPhone, Android, Windows, macOS, Linux y cualquier otro dispositivo con un navegador moderno. Recordatorios está hecho para dispositivos Apple: no hay app nativa para Android ni para Windows, solo iCloud.com en el navegador. Para profesionales o familias con dispositivos mixtos, la naturaleza multiplataforma de GAIA supone una ventaja práctica importante."
       },
       {
         "question": "¿Vale la pena cambiar a GAIA desde Apple Recordatorios?",
-        "answer": "La comparación depende de lo que necesites. Si Apple Recordatorios cubre tus necesidades —gestión personal de tareas en dispositivos Apple con integración de Siri—, hay pocas razones para cambiar, ya que es gratuito y está profundamente integrado en el hardware que ya tienes. GAIA resulta atractivo cuando tus necesidades de gestión de tareas van más allá de recordatorios personales: cuando las tareas surgen de hilos de correo electrónico, cuando tu calendario marca tus prioridades, cuando colaboras usando herramientas que no son de Apple, o cuando necesitas automatización inteligente entre diferentes herramientas profesionales. Muchos usuarios encuentran que GAIA complementa Apple Recordatorios, en lugar de reemplazarlo."
+        "answer": "La comparación depende de lo que necesites. Si Apple Recordatorios cubre tus necesidades —gestión personal de tareas en dispositivos Apple con integración de Siri—, hay pocas razones para cambiar, ya que es gratuito y está profundamente integrado en el hardware que ya tienes. GAIA resulta atractivo cuando tus necesidades de gestión de tareas van más allá de recordatorios personales: cuando las tareas surgen de hilos de correo electrónico, cuando tu calendario marca tus prioridades, cuando colaboras usando herramientas que no son de Apple, o cuando necesitas automatización inteligente entre diferentes herramientas profesionales. Muchos usuarios encuentran que GAIA complementa Recordatorios, en lugar de reemplazarlo."
       }
     ]
   },
@@ -770,7 +770,7 @@
   "basecamp": {
     "name": "Basecamp",
     "tagline": "Gestión de proyectos y comunicación en equipo todo en uno",
-    "description": "Basecamp es una plataforma completa y dirigida para la gestión de proyectos en equipo, que combina listas de tareas, foros de mensajes, chats grupales, almacenamiento de archivos y agendas en un solo espacio de trabajo tranquilo. GAIA es un asistente de IA proactivo que gestiona tu correo electrónico, calendario y tareas en numerosas integraciones, aportando automatización inteligente a la coordinación que Basecamp maneja manualmente.",
+    "description": "Basecamp es una plataforma completa y dirigida para equipos, que combina listas de tareas, foros de mensajes, chats grupales, almacenamiento de archivos y agendas en un solo espacio de trabajo tranquilo. GAIA es un asistente de IA proactivo que gestiona tu correo electrónico, calendario y tareas en numerosas integraciones, aportando automatización inteligente a la coordinación que Basecamp maneja manualmente.",
     "metaTitle": "GAIA vs Basecamp: IA proactiva o plataforma de equipos",
     "metaDescription": "Basecamp organiza proyectos de equipo y funciona con tus agentes de IA; GAIA hace triaje del correo, gestiona tareas y ejecuta flujos.",
     "keywords": [
@@ -1736,7 +1736,7 @@
   "clickup": {
     "name": "ClickUp",
     "tagline": "Plataforma de gestión de proyectos todo en uno",
-    "description": "ClickUp es una herramienta de gestión de proyectos rica en funciones con sus propios agentes de IA. GAIA es un asistente personal que trabaja con tu correo, calendario y herramientas.",
+    "description": "ClickUp es una herramienta de proyectos rica en funciones con sus propios agentes de IA. GAIA es un asistente personal que trabaja con tu correo, calendario y herramientas.",
     "metaTitle": "Alternativa a ClickUp con IA proactiva",
     "metaDescription": "ClickUp gestiona proyectos de equipo con sus agentes de IA; GAIA es un asistente personal que hace triaje de correo, tareas y flujos de trabajo.",
     "keywords": [
@@ -1933,7 +1933,7 @@
   "clockwise": {
     "name": "Clockwise",
     "tagline": "Optimizador de calendarios para equipos, cerrado en marzo de 2026",
-    "description": "Clockwise optimizaba calendarios de equipo y cerró el 27 de marzo de 2026. GAIA es un asistente proactivo para tu correo, calendario, tareas y flujos de trabajo, no un optimizador de calendarios de equipo.",
+    "description": "Clockwise optimizaba calendarios de equipo y cerró el 27 de marzo de 2026. GAIA es un asistente proactivo para tu correo, calendario, tareas y flujos de trabajo, no un optimizador de ese tipo.",
     "metaTitle": "Clockwise cerró: GAIA como alternativa",
     "metaDescription": "Clockwise cerró el 27 de marzo de 2026. Mira qué puede cubrir GAIA: calendario, triaje de Gmail, tareas y flujos desde tus apps de chat, y qué no.",
     "keywords": [
@@ -2363,7 +2363,7 @@
   "craft": {
     "name": "Craft",
     "tagline": "Documentos, notas y tareas preciosos en los principales dispositivos",
-    "description": "Craft es una app de documentos y notas con un diseño precioso, formato enriquecido, tareas y un asistente de IA, en Apple, Windows, Android y web. GAIA es un asistente de IA proactivo que trabaja con tu correo, calendario y tareas desde tus apps de chat, más allá de cualquier app de notas.",
+    "description": "Craft es una app de documentos y notas con un diseño precioso, formato enriquecido, tareas y un asistente de IA, en Apple, Windows, Android y web. GAIA es un asistente de IA proactivo que trabaja con tu correo, calendario y tareas desde tus apps de chat, más allá de cualquier app de este tipo.",
     "metaTitle": "Alternativa a Craft con IA proactiva: GAIA vs Craft",
     "metaDescription": "Craft es una app de documentos pulida con su propio asistente de IA; GAIA trabaja con tu correo, calendario y tareas desde tus apps de chat.",
     "keywords": [
@@ -2789,7 +2789,7 @@
   "evernote": {
     "name": "Evernote",
     "tagline": "Herramienta clásica de notas y organización personal con recorte web",
-    "description": "Evernote es una de las plataformas originales de notas digitales: un lugar para capturar notas, recortar páginas web, escanear documentos y organizar información en cuadernos con una búsqueda potente. GAIA es un sistema operativo de productividad con IA proactiva que gestiona de forma autónoma tu correo, calendario, tareas y el resto de tus herramientas, y construye un grafo de conocimiento conectado a partir de tu actividad digital en vivo, no de notas capturadas a mano.",
+    "description": "Evernote es una de las plataformas originales de notas digitales: un lugar para anotar, recortar páginas web, escanear documentos y organizar información en cuadernos con una búsqueda potente. GAIA es un sistema operativo de productividad con IA proactiva que gestiona de forma autónoma tu correo, calendario, tareas y el resto de tus herramientas, y construye un grafo de conocimiento conectado a partir de tu actividad digital en vivo, no de lo que anotas a mano.",
     "metaTitle": "Evernote vs GAIA: notas con IA proactiva",
     "metaDescription": "Evernote es una app de notas con su propio AI Assistant; GAIA trabaja con correo, calendario, tareas y herramientas desde tus apps de chat.",
     "keywords": [
@@ -2829,7 +2829,7 @@
       {
         "feature": "Email management",
         "gaia": "Automatización completa de Gmail: clasifica la bandeja por urgencia, redacta respuestas según el contexto, etiqueta automáticamente y convierte correos en tareas y eventos",
-        "competitor": "Se conecta a Gmail y Outlook e incorpora a las notas el contenido que envías por correo; su sitio no anuncia triaje de la bandeja ni redacción de respuestas"
+        "competitor": "Se conecta a Gmail y Outlook e incorpora el contenido que envías por correo; su sitio no anuncia triaje de la bandeja ni redacción de respuestas"
       },
       {
         "feature": "Calendar integration",
@@ -2849,7 +2849,7 @@
       {
         "feature": "Búsqueda y recuperación",
         "gaia": "Búsqueda semántica en tareas, correos, eventos del calendario y herramientas conectadas; la IA muestra el contexto relevante de forma proactiva mientras trabajas",
-        "competitor": "Punto fuerte: búsqueda de texto completo en contenido escrito, manuscrito y escaneado; la búsqueda fiable y rápida en grandes archivos de notas es una virtud de Evernote desde hace años"
+        "competitor": "Punto fuerte: búsqueda de texto completo en contenido escrito, manuscrito y escaneado; la búsqueda fiable y rápida en grandes archivos es una virtud de Evernote desde hace años"
       },
       {
         "feature": "Código disponible y autoalojamiento",
@@ -2893,7 +2893,7 @@
   "fantastical": {
     "name": "Fantastical",
     "tagline": "App de calendario y tareas con entrada en lenguaje natural",
-    "description": "Fantastical es una app pulida de calendario y tareas para dispositivos Apple y Windows, con eventos en lenguaje natural y enlaces de reserva. GAIA va más allá de la gestión del calendario para trabajar con correo, tareas, integraciones y más.",
+    "description": "Fantastical es una app pulida de calendario y tareas para dispositivos Apple y Windows, con eventos en lenguaje natural y enlaces de reserva. GAIA va más allá de eso para trabajar con correo, tareas, integraciones y más.",
     "metaTitle": "Alternativa a Fantastical con automatización IA: GAIA",
     "metaDescription": "Fantastical es un calendario pulido que crea eventos con IA. GAIA además ordena Gmail, lleva tareas y ejecuta flujos desde tus apps de chat.",
     "keywords": [
@@ -3103,7 +3103,7 @@
   "figma": {
     "name": "Figma",
     "tagline": "Herramienta de diseño colaborativo con Figma AI para generar interfaces",
-    "description": "Figma es la herramienta de diseño colaborativo estándar del sector, con Figma AI para generar interfaces y sugerencias de diseño. GAIA es un asistente de productividad con IA proactiva que gestiona los flujos de proyecto, las tareas y las comunicaciones que rodean el trabajo de diseño.",
+    "description": "Figma es la herramienta de diseño colaborativo estándar del sector, con Figma AI para generar interfaces y sugerencias. GAIA es un asistente de productividad con IA proactiva que gestiona los flujos de proyecto, las tareas y las comunicaciones que rodean ese trabajo.",
     "metaTitle": "Alternativa a Figma para flujos de diseño: GAIA vs Figma",
     "metaDescription": "Figma es donde diseñan los equipos, con su propio agente de IA; GAIA hace triaje del correo, gestiona tareas y ejecuta flujos en tus herramientas.",
     "keywords": [
@@ -3117,7 +3117,7 @@
       "design workflow automation",
       "source-available figma alternative"
     ],
-    "intro": "Figma es la herramienta de diseño colaborativo dominante que usan equipos de producto y diseño de todo el mundo. La incorporación de Figma AI, incluida la generación de componentes de interfaz con IA, las sugerencias de diseño y la posibilidad de describir un layout y verlo renderizado, marca una evolución importante en cómo se hace ese trabajo. En 2026 añadió un agente de Figma que trabaja en el lienzo y en Slack. Para diseñadores que dedican tiempo a crear wireframes, explorar variaciones de layout o generar prototipos de interfaz, Figma AI supone una aceleración significativa del proceso creativo.\n\nLa realidad del trabajo de diseño, sin embargo, va mucho más allá del lienzo. Los proyectos de diseño implican una coordinación compleja entre diseñadores, responsables de producto e ingenieros. Los ciclos de feedback ocurren en hilos de correo, mensajes de Slack y tickets de Linear o Jira. Los traspasos entre diseño e ingeniería requieren una asignación clara de tareas y control de versiones. Las revisiones con stakeholders generan acciones pendientes que hay que registrar en algún sitio. Los sprints de diseño exigen coordinar calendarios. Y, en todo ello, el contexto importante se dispersa entre varias herramientas.\n\nGAIA gestiona esta capa de coordinación, la gestión de proyectos, la comunicación y la automatización de flujos que rodean el trabajo de diseño pero que no son el diseño en sí. Cuando una revisión de diseño genera acciones pendientes, GAIA crea las incidencias de Linear o los tickets de Jira correspondientes. Cuando un stakeholder envía feedback por correo, GAIA hace triaje del mensaje y crea una tarea para el diseñador. Cuando un sprint de diseño requiere programar varias reuniones de revisión, GAIA coordina la disponibilidad de calendarios y envía invitaciones. Cuando una actualización del proyecto tiene que llegar a la página de Notion del equipo, GAIA se encarga.\n\nEstas herramientas cumplen funciones fundamentalmente distintas. Figma AI acelera la creación de artefactos de diseño, layouts, componentes y prototipos. GAIA acelera el trabajo de coordinación que hace que los proyectos de diseño salgan bien: gestiona las tareas, las comunicaciones y los traspasos entre equipos que conectan las decisiones de diseño con los resultados de producto. Para los equipos de diseño que usan Figma en su trabajo creativo y se ven desbordados por la coordinación que lo rodea, GAIA cubre lo que queda fuera del archivo: el agente de Figma puede llegar a herramientas como Jira, Linear y Slack, pero el correo y el calendario no figuran entre sus conectores anunciados.",
+    "intro": "Figma es la herramienta de diseño colaborativo dominante que usan equipos de producto y diseño de todo el mundo. La incorporación de Figma AI, incluida la generación de componentes de interfaz con IA, las sugerencias y la posibilidad de describir un layout y verlo renderizado, marca una evolución importante en cómo se hace ese trabajo. En 2026 añadió un agente de Figma que trabaja en el lienzo y en Slack. Para quienes dedican tiempo a crear wireframes, explorar variaciones de layout o generar prototipos de interfaz, Figma AI supone una aceleración significativa del proceso creativo.\n\nLa realidad de este trabajo, sin embargo, va mucho más allá del lienzo. Los proyectos implican una coordinación compleja entre diseñadores, responsables de producto e ingenieros. Los ciclos de feedback ocurren en hilos de correo, mensajes de Slack y tickets de Linear o Jira. Los traspasos entre diseño e ingeniería requieren una asignación clara de tareas y control de versiones. Las revisiones con stakeholders generan acciones pendientes que hay que registrar en algún sitio. Los sprints exigen coordinar calendarios. Y, en todo ello, el contexto importante se dispersa entre varias herramientas.\n\nGAIA gestiona esta capa de coordinación, la gestión de proyectos, la comunicación y la automatización de flujos que rodean la parte creativa pero no forman parte de ella. Cuando una revisión genera acciones pendientes, GAIA crea las incidencias de Linear o los tickets de Jira correspondientes. Cuando un stakeholder envía feedback por correo, GAIA hace triaje del mensaje y crea la tarea correspondiente. Cuando un sprint requiere programar varias reuniones de revisión, GAIA coordina la disponibilidad de calendarios y envía invitaciones. Cuando una actualización del proyecto tiene que llegar a la página de Notion del equipo, GAIA se encarga.\n\nEstas herramientas cumplen funciones fundamentalmente distintas. Figma AI acelera la creación de artefactos como layouts, componentes y prototipos. GAIA acelera el trabajo de coordinación que hace que los proyectos salgan bien: gestiona las tareas, las comunicaciones y los traspasos entre equipos que conectan las decisiones creativas con los resultados de producto. Para los equipos que usan Figma en su trabajo creativo y se ven desbordados por la coordinación que lo rodea, GAIA cubre lo que queda fuera del archivo: el agente de Figma puede llegar a herramientas como Jira, Linear y Slack, pero el correo y el calendario no figuran entre sus conectores anunciados.",
     "rows": [
       {
         "feature": "Core approach",
@@ -3137,37 +3137,37 @@
       {
         "feature": "Project coordination",
         "gaia": "Crea y actualiza tareas en Linear, Jira, Asana y Todoist; gestiona fechas límite y asignaciones entre equipos",
-        "competitor": "FigJam para planificar y conectores del agente con herramientas de proyectos, centrado en el trabajo de diseño"
+        "competitor": "FigJam para planificar y conectores del agente con herramientas de proyectos, centrado en la parte creativa"
       },
       {
         "feature": "Email management",
-        "gaia": "Integración completa con Gmail: clasifica los correos con comentarios, redacta respuestas y crea tareas a partir de los comentarios de las revisiones de diseño",
+        "gaia": "Integración completa con Gmail: clasifica los correos con comentarios, redacta respuestas y crea tareas a partir de los comentarios de las revisiones",
         "competitor": "Sin gestión de correo"
       },
       {
         "feature": "Calendar integration",
-        "gaia": "Crea reuniones de revisión, encuentra huecos libres, prepara resúmenes y coordina sprints de diseño mediante Google Calendar",
+        "gaia": "Crea reuniones de revisión, encuentra huecos libres, prepara resúmenes y coordina sprints mediante Google Calendar",
         "competitor": "Sin gestión de calendario"
       },
       {
         "feature": "Engineering handoff",
-        "gaia": "Crea tickets de Jira o Linear a partir de los resultados de las revisiones de diseño; hace seguimiento de las tareas de entrega con el contexto adecuado",
+        "gaia": "Crea tickets de Jira o Linear a partir de los resultados de las revisiones; hace seguimiento de las tareas de entrega con el contexto adecuado",
         "competitor": "Dev Mode para inspección y un servidor MCP para agentes de programación, además de enlaces con Jira y Linear"
       },
       {
         "feature": "Workflow automation",
-        "gaia": "Automatizaciones de varios pasos que conectan los resultados de las revisiones de diseño con tareas, notificaciones de Slack y actualizaciones de documentos",
+        "gaia": "Automatizaciones de varios pasos que conectan los resultados de las revisiones con tareas, notificaciones de Slack y actualizaciones de documentos",
         "competitor": "El agente de Figma automatiza tareas repetitivas en archivos y en Slack, con conectores como Zapier; sin creador de flujos para tu bandeja"
       },
       {
         "feature": "Collaboration context",
         "gaia": "Memoria basada en grafos que conecta tareas, correos, personas y proyectos en todas las herramientas integradas",
-        "competitor": "Historial de versiones por archivo, ramas y comentarios sobre recursos de diseño"
+        "competitor": "Historial de versiones por archivo, ramas y comentarios sobre los recursos"
       },
       {
         "feature": "Código disponible / autoalojamiento",
         "gaia": "Source-available (PolyForm Noncommercial) y autoalojable: ejecútalo en tu propio servidor, con el modelo de IA que elijas",
-        "competitor": "SaaS propietario; los archivos de diseño se guardan en los servidores de Figma"
+        "competitor": "SaaS propietario; los archivos se guardan en los servidores de Figma"
       },
       {
         "feature": "Pricing",
@@ -3176,35 +3176,35 @@
       }
     ],
     "gaiaAdvantages": [
-      "Gestiona la carga de coordinación en torno al diseño: tareas, correos con comentarios y programación de revisiones",
-      "Crea automáticamente tickets de Linear y Jira a partir de las tareas pendientes de las revisiones de diseño",
-      "Clasifica de forma proactiva los comentarios de diseño en Gmail y crea las tareas correspondientes",
-      "Las integraciones profundas conectan los flujos de diseño con las herramientas de ingeniería y de gestión de producto",
-      "Source-available y autoalojable para equipos de diseño con propiedad intelectual sensible",
-      "Coordinación del calendario para sprints de diseño, revisiones y reuniones con partes interesadas"
+      "Gestiona la carga de coordinación: tareas, correos con comentarios y programación de revisiones",
+      "Crea automáticamente tickets de Linear y Jira a partir de las tareas pendientes de las revisiones",
+      "Clasifica de forma proactiva los comentarios que llegan a Gmail y crea las tareas correspondientes",
+      "Las integraciones profundas conectan el trabajo creativo con las herramientas de ingeniería y de gestión de producto",
+      "Source-available y autoalojable para equipos con propiedad intelectual sensible",
+      "Coordinación del calendario para sprints, revisiones y reuniones con partes interesadas"
     ],
     "competitorAdvantages": [
       "Herramienta de diseño colaborativo líder en el sector, en la que confían prácticamente todos los equipos de producto y diseño",
-      "Figma AI para generar interfaces y sugerencias de diseño: acelera directamente el proceso creativo",
+      "Figma AI para generar interfaces y sugerencias: acelera directamente el proceso creativo",
       "Dev Mode y funciones de entrega a ingeniería profundamente integradas con el propio diseño"
     ],
-    "verdict": "Figma y GAIA cumplen funciones distintas pero complementarias en los equipos de diseño. Figma AI acelera la creación del diseño; GAIA acelera la coordinación de proyectos, la gestión de tareas y los flujos de comunicación que rodean el proceso de diseño. Juntos cubren tanto el lado creativo como el operativo del trabajo de producto.",
+    "verdict": "Figma y GAIA cumplen funciones distintas pero complementarias en los equipos de diseño. Figma AI acelera la parte creativa; GAIA acelera la coordinación de proyectos, la gestión de tareas y los flujos de comunicación que rodean ese proceso. Juntos cubren tanto ese lado como el operativo del trabajo de producto.",
     "faqs": [
       {
         "question": "¿GAIA puede reemplazar a Figma para el trabajo de diseño?",
-        "answer": "No: GAIA no es una herramienta de diseño y no reemplaza a Figma para el diseño de interfaces ni el prototipado. GAIA gestiona los proyectos, la comunicación y la automatización de flujos que rodean el trabajo de diseño: creación de tareas, triaje de correo, coordinación del calendario y automatización entre herramientas para los equipos de Figma y sus colegas de ingeniería y producto."
+        "answer": "No: GAIA no es una herramienta de diseño y no reemplaza a Figma para crear interfaces ni prototipos. GAIA gestiona los proyectos, la comunicación y la automatización de flujos que rodean ese trabajo: creación de tareas, triaje de correo, coordinación del calendario y automatización entre herramientas para los equipos de Figma y sus colegas de ingeniería y producto."
       },
       {
         "question": "¿Cómo se integra GAIA con los flujos de trabajo de un equipo de diseño?",
-        "answer": "GAIA se conecta con las herramientas que los equipos de diseño usan junto a Figma: Linear y Jira para el seguimiento de incidencias, Notion para la documentación, Slack para la comunicación del equipo, Gmail para los comentarios de las partes interesadas y Google Calendar para la planificación de sprints. Automatiza la coordinación entre estas herramientas para que los diseñadores dediquen menos tiempo a la gestión de proyectos."
+        "answer": "GAIA se conecta con las herramientas que los equipos usan junto a Figma: Linear y Jira para el seguimiento de incidencias, Notion para la documentación, Slack para la comunicación del equipo, Gmail para los comentarios de las partes interesadas y Google Calendar para la planificación de sprints. Automatiza la coordinación entre estas herramientas para que el equipo dedique menos tiempo a la gestión de proyectos."
       },
       {
         "question": "¿Puede GAIA crear tickets en Jira o Linear a partir de las revisiones de diseño de Figma?",
-        "answer": "Sí. GAIA puede analizar los comentarios de las revisiones de diseño (de correos, notas de reuniones o entrada directa) y crear tickets bien estructurados en Jira, Linear o Asana con los responsables, prioridades y contexto adecuados. Así se automatiza el paso de la revisión de diseño a la tarea de ingeniería."
+        "answer": "Sí. GAIA puede analizar los comentarios de las revisiones (de correos, notas de reuniones o entrada directa) y crear tickets bien estructurados en Jira, Linear o Asana con los responsables, prioridades y contexto adecuados. Así se automatiza el paso de la revisión a la tarea de ingeniería."
       },
       {
         "question": "¿GAIA es útil para equipos de diseño que usan Figma?",
-        "answer": "Sí. Los equipos de diseño suelen dedicar mucho tiempo a la coordinación: gestionar correos con comentarios, crear tickets para ingeniería, programar revisiones y mantener la documentación al día. GAIA automatiza estas tareas de coordinación, para que los diseñadores se centren en diseñar y no en la carga de gestionar proyectos."
+        "answer": "Sí. Estos equipos suelen dedicar mucho tiempo a la coordinación: gestionar correos con comentarios, crear tickets para ingeniería, programar revisiones y mantener la documentación al día. GAIA automatiza estas tareas de coordinación, para que el equipo se centre en crear y no en la carga de gestionar proyectos."
       },
       {
         "question": "¿GAIA ofrece protección de la privacidad para la propiedad intelectual de diseño?",
@@ -4230,7 +4230,7 @@
       "Crea imágenes y vídeo en el mismo chat",
       "Una sola suscripción cubre Grok, Grok Build y X"
     ],
-    "verdict": "Elige Grok para preguntar por las noticias, darle vueltas a algo o crear una imagen. Elige GAIA para pasar trabajo y recibirlo hecho. Si quieres un equipo de agentes de los creadores de Grok, mira Grok Bot.",
+    "verdict": "Elige Grok para preguntar por las noticias, darle vueltas a algo o crear una imagen. Elige GAIA para pasar trabajo y recibirlo hecho. Si quieres un equipo de agentes de los mismos creadores, mira Grok Bot.",
     "faqs": [
       {
         "question": "¿Qué diferencia hay entre Grok y Grok Bot?",
@@ -4238,7 +4238,7 @@
       },
       {
         "question": "¿Grok puede leer mi correo y mi calendario?",
-        "answer": "Sí, si los conectas. Grok tiene conectores para Gmail, Google Calendar y Outlook, y puede buscar en ellos durante un chat. GAIA además trabaja en ellos entre una conversación y otra, ordenando el correo y redactando respuestas para que las apruebes."
+        "answer": "Sí, si los conectas. Tiene conectores para Gmail, Google Calendar y Outlook, y puede buscar en ellos durante un chat. GAIA además trabaja en ellos entre una conversación y otra, ordenando el correo y redactando respuestas para que las apruebes."
       },
       {
         "question": "¿GAIA es una buena alternativa a Grok?",
@@ -4411,7 +4411,7 @@
   "height": {
     "name": "Height",
     "tagline": "Herramienta autónoma de gestión de proyectos, cerrada en septiembre de 2025",
-    "description": "Height era una herramienta de gestión de proyectos con IA para equipos de producto que cerró el 24 de septiembre de 2025. GAIA tiene un enfoque más amplio como asistente personal de IA proactivo que gestiona correo, reuniones, tareas y flujos en toda tu vida digital.",
+    "description": "Height era una herramienta de proyectos con IA para equipos de producto que cerró el 24 de septiembre de 2025. GAIA tiene un enfoque más amplio como asistente personal de IA proactivo que gestiona correo, reuniones, tareas y flujos en toda tu vida digital.",
     "metaTitle": "Height ha cerrado: qué pasó y en qué difiere GAIA",
     "metaDescription": "Height cerró el 24 de septiembre de 2025. Mira qué hacía su gestión autónoma de proyectos y cómo GAIA se ocupa del correo, las tareas y los flujos.",
     "keywords": [
@@ -4503,7 +4503,7 @@
   "hey-email": {
     "name": "HEY Email",
     "tagline": "Una visión deliciosamente personal del correo",
-    "description": "HEY es un servicio de correo de pago de 37signals (los creadores de Basecamp), disponible en hey.com. Filtra a los remitentes nuevos y reparte el correo aprobado entre el Imbox, The Feed y Paper Trail, con una dirección @hey.com o tu propio dominio, y se conecta con asistentes de IA como ChatGPT y Claude. GAIA es otra cosa: un asistente de IA que trabaja sobre tu bandeja de Gmail u Outlook actual en lugar de reemplazarla.",
+    "description": "HEY es un servicio de correo de pago de 37signals (los creadores de Basecamp), disponible en hey.com. Filtra a los remitentes nuevos y reparte lo aprobado entre el Imbox, The Feed y Paper Trail, con una dirección @hey.com o tu propio dominio, y se conecta con asistentes de IA como ChatGPT y Claude. GAIA es otra cosa: un asistente de IA que trabaja sobre tu bandeja de Gmail u Outlook actual en lugar de reemplazarla.",
     "metaTitle": "HEY Email: opiniones, precios, pros y contras y alternativa",
     "metaDescription": "HEY Email ordena el correo en Imbox, Feed y Paper Trail, pero exige un buzón nuevo. GAIA clasifica tu Gmail. Compara funciones y mira cómo cambiar.",
     "keywords": [
@@ -5403,7 +5403,7 @@
   "logseq": {
     "name": "Logseq",
     "tagline": "Una plataforma de código abierto para gestionar conocimiento y colaborar, con la privacidad primero",
-    "description": "Logseq es un outliner de código abierto y una herramienta de gestión del conocimiento personal con almacenamiento local y una vista de grafo bidireccional. GAIA va más allá: gestiona tu correo, calendario, tareas y flujos, y convierte las notas en acciones.",
+    "description": "Logseq es un outliner de código abierto y una herramienta de gestión del conocimiento personal con almacenamiento local y una vista de grafo bidireccional. GAIA va más allá: gestiona tu correo, calendario, tareas y flujos, y convierte lo anotado en acciones.",
     "metaTitle": "Logseq vs GAIA: notas que se convierten en acción",
     "metaDescription": "Logseq vs GAIA: Logseq es un outliner de código abierto para notas; GAIA clasifica correo, gestiona tareas y ejecuta flujos desde tus apps de chat.",
     "keywords": [
@@ -5614,7 +5614,7 @@
   "make": {
     "name": "Make",
     "tagline": "Plataforma visual de automatización sin código que conecta más de 3.000 apps",
-    "description": "Make (antes Integromat) es una potente plataforma visual de automatización en la que creas flujos chateando con Maia (en beta) o conectando módulos en un lienzo, con routers, iteradores, agregadores y gestores de errores para flujos de datos complejos. GAIA es un asistente de IA proactivo que gestiona tu correo, calendario, tareas e integraciones mediante lenguaje natural y acciones autónomas, sin escenarios que construir antes de empezar.",
+    "description": "Make (antes Integromat) es una potente plataforma visual en la que creas flujos chateando con Maia (en beta) o conectando módulos en un lienzo, con routers, iteradores, agregadores y gestores de errores para manejar datos complejos. GAIA es un asistente de IA proactivo que gestiona tu correo, calendario, tareas e integraciones mediante lenguaje natural y acciones autónomas, sin escenarios que construir antes de empezar.",
     "metaTitle": "Make vs GAIA: automatiza con palabras sencillas",
     "metaDescription": "Make.com es potente en automatización sin código. GAIA gestiona correo, calendario, tareas y flujos con lenguaje natural, sin crear escenarios.",
     "keywords": [
@@ -5802,7 +5802,7 @@
       "AI personal assistant",
       "AI task automation"
     ],
-    "intro": "Mem.ai cierra el 15 de enero de 2027, y sus notas son de solo lectura desde el 18 de diciembre de 2026. Era un gran producto para quienes vivían en sus notas, con chat de IA, captura de reuniones y un agente de seguimiento. Si lo usabas, exporta antes tu biblioteca. GAIA no es un editor de notas dedicado. Es un asistente que trabaja en tu bandeja, calendario, tareas y herramientas, guarda una memoria que puedes ver, editar y borrar, y ejecuta flujos de varios pasos. Encaja con quienes en realidad necesitaban que las cosas se hicieran, no un sitio donde escribir notas.",
+    "intro": "Mem.ai cierra el 15 de enero de 2027, y sus notas son de solo lectura desde el 18 de diciembre de 2026. Era un gran producto para quienes vivían en sus notas, con chat de IA, captura de reuniones y un agente de seguimiento. Si lo usabas, exporta antes tu biblioteca. GAIA no es un editor de notas dedicado. Es un asistente que trabaja en tu bandeja, calendario, tareas y herramientas, guarda una memoria que puedes ver, editar y borrar, y ejecuta flujos de varios pasos. Encaja con quienes en realidad necesitaban que las cosas se hicieran, no un sitio donde escribir.",
     "rows": [
       {
         "feature": "Core approach",
@@ -5862,7 +5862,7 @@
     ],
     "gaiaAdvantages": [
       "Gestiona de forma proactiva tu bandeja, calendario y tareas: clasifica el correo, prepara resúmenes y ejecuta flujos sin que tengas que pedirlo",
-      "La memoria basada en grafos conecta todo tu contexto de trabajo (tareas, proyectos, correos, reuniones y personas), no solo las notas que escribiste",
+      "La memoria basada en grafos conecta todo tu contexto de trabajo (tareas, proyectos, correos, reuniones y personas), no solo lo que escribiste",
       "Automatización de Gmail, con clasificación por urgencia, redacción de respuestas y etiquetado automático",
       "Automatización de flujos de varios pasos en lenguaje natural en tus herramientas, con activadores, condiciones y acciones entre plataformas",
       "Source-available y autoalojable en tu propio servidor, con el modelo de IA que elijas"
@@ -5880,7 +5880,7 @@
       },
       {
         "question": "¿En qué se diferencia la memoria de GAIA de la base de conocimiento de Mem?",
-        "answer": "La memoria de Mem se basaba en tus notas guardadas, y Mem cierra el 15 de enero de 2027. GAIA usa un sistema de memoria basado en grafos que modela relaciones estructuradas: una tarea está conectada con el correo que la generó, la reunión donde se habló de ella y la persona asignada. Esto permite a GAIA razonar sobre tu trabajo en contexto entre correo, calendario y tareas, no solo recuperar texto de notas."
+        "answer": "La memoria de Mem se basaba en tus notas guardadas, y Mem cierra el 15 de enero de 2027. GAIA usa un sistema de memoria basado en grafos que modela relaciones estructuradas: una tarea está conectada con el correo que la generó, la reunión donde se habló de ella y la persona asignada. Esto permite a GAIA razonar sobre tu trabajo en contexto entre correo, calendario y tareas, no solo recuperar fragmentos de texto."
       },
       {
         "question": "¿Es GAIA más caro que Mem.ai?",
@@ -6008,7 +6008,7 @@
   "missive": {
     "name": "Missive",
     "tagline": "Bandeja de equipo y cliente de correo colaborativo para la comunicación compartida",
-    "description": "Missive es un cliente de correo colaborativo que convierte tu bandeja en un espacio compartido, con bandejas compartidas, chat de equipo dentro de los hilos, reglas de asignación, un asistente de IA integrado, un calendario e integraciones con CRM y herramientas de proyectos. GAIA es un sistema operativo de productividad con IA proactivo que gestiona correo, calendario, tareas y el resto de tus herramientas de forma autónoma, pensado para personas y equipos que quieren que una IA se ocupe de la capa administrativa, no sobre todo un lugar compartido donde leer el correo juntos.",
+    "description": "Missive es un cliente colaborativo que convierte tu bandeja en un espacio compartido, con bandejas compartidas, chat de equipo dentro de los hilos, reglas de asignación, un asistente de IA integrado, un calendario e integraciones con CRM y herramientas de proyectos. GAIA es un sistema operativo de productividad con IA proactivo que gestiona correo, calendario, tareas y el resto de tus herramientas de forma autónoma, pensado para personas y equipos que quieren que una IA se ocupe de la capa administrativa, no sobre todo un lugar compartido donde leer los mensajes juntos.",
     "metaTitle": "Alternativa a Missive: bandeja compartida vs GAIA",
     "metaDescription": "Missive es una bandeja de equipo con IA integrada. GAIA es un asistente personal que ordena Gmail, redacta respuestas y ejecuta flujos. Compara.",
     "keywords": [
@@ -6113,7 +6113,7 @@
   "monday": {
     "name": "Monday.com",
     "tagline": "El work OS para la gestión de proyectos y la colaboración en equipo",
-    "description": "Monday.com es una plataforma visual de gestión del trabajo que ayuda a los equipos a planificar proyectos, seguir el progreso y colaborar en tableros, cronogramas y paneles. GAIA es un asistente de IA proactivo que gestiona de forma proactiva tu correo, reuniones y tareas en tus integraciones, partiendo de tu propia bandeja y calendario en lugar de un tablero de equipo.",
+    "description": "Monday.com es una plataforma visual de gestión del trabajo que ayuda a los equipos a planificar, seguir el progreso y colaborar en tableros, cronogramas y paneles. GAIA es un asistente de IA proactivo que gestiona de forma proactiva tu correo, reuniones y tareas en tus integraciones, partiendo de tu propia bandeja y calendario en lugar de un tablero de equipo.",
     "metaTitle": "GAIA vs Monday.com: asistente IA o gestión del trabajo",
     "metaDescription": "Monday.com vs GAIA: Monday.com lleva proyectos de equipo con agentes de IA; GAIA es un asistente personal que clasifica correo, tareas y flujos.",
     "keywords": [
@@ -6504,7 +6504,7 @@
   "notion-calendar": {
     "name": "Notion Calendar",
     "tagline": "Tu calendario, conectado a tu espacio de trabajo de Notion",
-    "description": "Notion Calendar (antes Cron) es una app de calendario cuidada y pensada para el teclado que conecta los eventos de Google Calendar con páginas y bases de datos de Notion. GAIA es un asistente de IA proactivo que gestiona de forma autónoma tu correo, reuniones, tareas y flujos de trabajo en tus herramientas conectadas.",
+    "description": "Notion Calendar (antes Cron) es una app cuidada y pensada para el teclado que conecta los eventos de Google Calendar con páginas y bases de datos de Notion. GAIA es un asistente de IA proactivo que gestiona de forma autónoma tu correo, reuniones, tareas y flujos de trabajo en tus herramientas conectadas.",
     "metaTitle": "Alternativa a Notion Calendar: IA que gestiona tu agenda",
     "metaDescription": "Notion Calendar es una app de calendario gratis, con agentes de IA en Notion. GAIA trabaja con correo, calendario y tareas desde chat, web y escritorio.",
     "keywords": [
@@ -6928,7 +6928,7 @@
   "omnifocus": {
     "name": "OmniFocus",
     "tagline": "Gestión de tareas potente para usuarios de Apple que van en serio",
-    "description": "OmniFocus es un gestor de tareas GTD lleno de funciones, pensado para dispositivos Apple y con versión web para el resto. GAIA va más allá al añadir inteligencia de IA proactiva sobre tareas, correo y reuniones, y funciona en todas las plataformas que tu equipo usa de verdad.",
+    "description": "OmniFocus es un gestor GTD lleno de funciones, pensado para dispositivos Apple y con versión web para el resto. GAIA va más allá al añadir inteligencia de IA proactiva sobre tareas, correo y reuniones, y funciona en todas las plataformas que tu equipo usa de verdad.",
     "metaTitle": "OmniFocus vs GAIA: GTD con correo gestionado por IA",
     "metaDescription": "OmniFocus vs GAIA: OmniFocus es una app GTD profunda con Apple Intelligence opcional; GAIA filtra el correo, gestiona tareas y ejecuta flujos de trabajo.",
     "keywords": [
@@ -8085,7 +8085,7 @@
       "AI personal assistant",
       "AI task automation"
     ],
-    "intro": "Reflect ha creado un producto cuidado para quienes quieren que sus notas reflejen cómo funciona su cerebro. En julio de 2026 reconstruyó la app como Reflect Open: de código abierto y aún en beta, con archivos Markdown en texto plano en tu propio dispositivo. El antiguo Reflect Classic se sigue manteniendo. Los backlinks conectan ideas, las notas diarias llevan un diario continuo, los eventos de Apple Calendar aparecen junto a cada día y un asistente de IA opcional, con tu propia clave, te ayuda a escribir, resumir y consultar tus notas. Para escritores, investigadores y quienes viven en sus notas, es una experiencia realmente elegante. Pero rara vez el trabajo empieza o termina en las notas. GAIA está pensada para el cuadro completo: ordena tu bandeja, gestiona tu calendario, crea tareas a partir de tus correos y ejecuta automatizaciones de varios pasos en tus herramientas. Donde Reflect guarda y organiza lo que piensas, GAIA actúa sobre lo que hay que hacer.",
+    "intro": "Reflect ha creado un producto cuidado para quienes quieren que sus notas reflejen cómo funciona su cerebro. En julio de 2026 reconstruyó la app como Reflect Open: de código abierto y aún en beta, con archivos Markdown en texto plano en tu propio dispositivo. El antiguo Reflect Classic se sigue manteniendo. Los backlinks conectan ideas, las notas diarias llevan un diario continuo, los eventos de Apple Calendar aparecen junto a cada día y un asistente de IA opcional, con tu propia clave, te ayuda a escribir, resumir y consultar lo que guardas. Para escritores, investigadores y quienes viven en sus notas, es una experiencia realmente elegante. Pero rara vez el trabajo empieza o termina ahí. GAIA está pensada para el cuadro completo: ordena tu bandeja, gestiona tu calendario, crea tareas a partir de tus correos y ejecuta automatizaciones de varios pasos en tus herramientas. Donde Reflect guarda y organiza lo que piensas, GAIA actúa sobre lo que hay que hacer.",
     "rows": [
       {
         "feature": "Core approach",
@@ -8125,7 +8125,7 @@
       {
         "feature": "Source-available",
         "gaia": "Source-available (PolyForm Noncommercial): autoalójalo con Docker en tu propio servidor, con el modelo de IA que elijas",
-        "competitor": "Reflect Open es de código abierto con licencia MIT y guarda las notas como archivos locales; el antiguo Reflect Classic se sigue manteniendo"
+        "competitor": "Reflect Open es de código abierto con licencia MIT y lo guarda todo como archivos locales; el antiguo Reflect Classic se sigue manteniendo"
       },
       {
         "feature": "Pricing",
@@ -8136,14 +8136,14 @@
     "gaiaAdvantages": [
       "Gestiona de forma proactiva tu bandeja, calendario y tareas: clasifica el correo, prepara resúmenes de reuniones y ejecuta flujos sin que tengas que pedirlo",
       "Automatización completa de Gmail, con clasificación por urgencia, redacción de respuestas, etiquetado automático y flujos de bandeja cero, que Reflect no anuncia",
-      "La memoria basada en grafos conecta todo tu contexto de trabajo (tareas, proyectos, correos, reuniones y personas), no solo las notas que escribiste",
+      "La memoria basada en grafos conecta todo tu contexto de trabajo (tareas, proyectos, correos, reuniones y personas), no solo lo que escribiste",
       "Automatización de flujos de varios pasos en lenguaje natural en tus herramientas, con activadores, condiciones y acciones entre plataformas",
       "Source-available y autoalojable en tu propio servidor, con el modelo de IA que elijas"
     ],
     "competitorAdvantages": [
       "Toma de notas en red de primer nivel: enlaces inversos automáticos, notas diarias y un grafo de conocimiento que refleja de verdad la forma asociativa en que funciona tu cerebro",
       "La transcripción de notas de voz y una extensión de Chrome para recortar la web agilizan la captura",
-      "Las notas son archivos Markdown en texto plano en tu propio dispositivo, y las notas marcadas como privadas se mantienen fuera del alcance de la IA"
+      "Las notas son archivos Markdown en texto plano en tu propio dispositivo, y las marcadas como privadas se mantienen fuera del alcance de la IA"
     ],
     "verdict": "Reflect es la opción correcta si la toma de notas en red es tu flujo principal y quieres una herramienta bonita y segura para capturar ideas, crear un grafo de conocimiento y conversar con tus propias ideas. GAIA es la opción correcta si quieres un asistente que lleve activamente tu vida digital: leer tu correo, gestionar tu calendario, crear tareas a partir del contexto, automatizar flujos entre herramientas y mantener un grafo de memoria que abarque todo lo que haces, no solo lo que escribes. Si tu cuello de botella de productividad es pensar y escribir, Reflect destaca. Si es la ejecución en correo, tareas e integraciones, GAIA es la herramienta hecha para eso.",
     "faqs": [
@@ -8164,7 +8164,7 @@
   "relay": {
     "name": "Relay.app",
     "tagline": "Automatización con IA y revisión humana que se cerró en septiembre de 2026",
-    "description": "Relay.app era una plataforma de automatización de flujos con revisión humana que se cerró en septiembre de 2026. GAIA es un asistente de IA proactivo que gestiona correo, calendario, tareas y tus herramientas en lenguaje natural, y te consulta antes de hacer algo que no hayas pedido claramente.",
+    "description": "Relay.app era una plataforma para automatizar flujos con revisión humana que se cerró en septiembre de 2026. GAIA es un asistente de IA proactivo que gestiona correo, calendario, tareas y tus herramientas en lenguaje natural, y te consulta antes de hacer algo que no hayas pedido claramente.",
     "metaTitle": "Relay.app cerrado: GAIA como alternativa proactiva",
     "metaDescription": "Relay.app cerró en septiembre de 2026. GAIA filtra el correo, gestiona tareas y ejecuta flujos en tus herramientas, y te consulta cuando tiene dudas.",
     "keywords": [
@@ -8595,7 +8595,7 @@
       {
         "feature": "Email filtering",
         "gaia": "Clasifica el correo entrante por urgencia, etiqueta hilos por categoría automáticamente y destaca los mensajes prioritarios: se adapta continuamente con una memoria basada en grafos de tu comportamiento y relaciones",
-        "competitor": "Ordena el correo en SaneLater, SaneNews, SaneNoReplies y carpetas personalizadas; aprende la importancia de los remitentes por tu interacción; funciona con Gmail, Outlook, Apple Mail y cualquier cliente IMAP"
+        "competitor": "Ordena los mensajes en SaneLater, SaneNews, SaneNoReplies y carpetas personalizadas; aprende la importancia de los remitentes por tu interacción; funciona con Gmail, Outlook, Apple Mail y cualquier cliente IMAP"
       },
       {
         "feature": "Email drafting",
@@ -8659,7 +8659,7 @@
   "savvycal": {
     "name": "SavvyCal",
     "tagline": "Software de programación que superpone el calendario del destinatario",
-    "description": "SavvyCal permite que otras personas reserven tiempo contigo mediante enlaces de agenda compartibles, con un giro propio: los destinatarios pueden superponer su calendario al tuyo para encontrar un hueco libre común. GAIA gestiona tu calendario desde dentro (programa reuniones, encuentra huecos, prepara resúmenes y automatiza seguimientos) sin necesitar una página pública de reservas.",
+    "description": "SavvyCal permite que otras personas reserven tiempo contigo mediante enlaces de agenda compartibles, con un giro propio: los destinatarios pueden superponer el suyo al tuyo para encontrar un hueco libre común. GAIA gestiona tu agenda desde dentro (programa reuniones, encuentra huecos, prepara resúmenes y automatiza seguimientos) sin necesitar una página pública de reservas.",
     "metaTitle": "Alternativa a SavvyCal con IA proactiva: GAIA vs SavvyCal",
     "metaDescription": "SavvyCal vs GAIA: SavvyCal gestiona enlaces de reserva, encuestas de reunión y agenda de equipo. GAIA trabaja en correo, calendario, tareas y flujos.",
     "keywords": [
@@ -8751,7 +8751,7 @@
   "shortwave": {
     "name": "Shortwave",
     "tagline": "Cliente de correo con IA construido sobre Gmail",
-    "description": "Shortwave es un cliente de correo con IA que añade ayuda de escritura inteligente, resúmenes de hilos y automatización de la bandeja sobre Gmail. GAIA es un sistema operativo de productividad proactivo que gestiona tu correo junto con tu calendario, tareas, flujos de trabajo y el resto de tus herramientas, todo desde un solo asistente.",
+    "description": "Shortwave es un cliente con IA que añade ayuda de escritura inteligente, resúmenes de hilos y automatización de la bandeja sobre Gmail. GAIA es un sistema operativo de productividad proactivo que gestiona tu bandeja junto con tu calendario, tareas, flujos de trabajo y el resto de tus herramientas, todo desde un solo asistente.",
     "metaTitle": "Alternativa a Shortwave: IA para correo, calendario y tareas",
     "metaDescription": "Shortwave es un cliente de correo con IA para Gmail. GAIA clasifica Gmail y además trabaja desde tus apps de chat con calendario, tareas y flujos.",
     "keywords": [
@@ -9018,7 +9018,7 @@
   "spark": {
     "name": "Spark Email",
     "tagline": "Cliente de correo inteligente con redacción con IA y funciones de colaboración en equipo",
-    "description": "Spark Email es un cliente de correo multiplataforma con un AI Assistant, Auto-Drafts, reglas de bandeja Autopilot, calendario y funciones de equipo. GAIA es un asistente proactivo que trabaja en correo, calendario, tareas y tus otras herramientas, desde tus apps de chat.",
+    "description": "Spark Email es un cliente multiplataforma con un AI Assistant, Auto-Drafts, reglas de bandeja Autopilot, calendario y funciones de equipo. GAIA es un asistente proactivo que trabaja en correo, calendario, tareas y tus otras herramientas, desde tus apps de chat.",
     "metaTitle": "Spark Email vs GAIA: cliente de correo con IA o asistente",
     "metaDescription": "Spark Email tiene borradores con IA y reglas Autopilot. GAIA trabaja en Gmail, calendario, tareas y tus otras herramientas desde tus chats. Lee el veredicto.",
     "keywords": [
@@ -9226,7 +9226,7 @@
   "superhuman": {
     "name": "Superhuman",
     "tagline": "App de correo nativa de IA, ahora parte de la suite Superhuman",
-    "description": "Superhuman es una app de correo nativa de IA, manejada con el teclado, para Gmail y Outlook, propiedad desde julio de 2025 de Grammarly, que ahora se llama Superhuman. GAIA es un asistente proactivo que trabaja en correo, calendario, tareas y flujos desde tus apps de chat, en lugar de dentro de una sola app de correo.",
+    "description": "Superhuman es una app nativa de IA, manejada con el teclado, para Gmail y Outlook, propiedad desde julio de 2025 de Grammarly, que ahora se llama Superhuman. GAIA es un asistente proactivo que trabaja en correo, calendario, tareas y flujos desde tus apps de chat, en lugar de dentro de una sola app.",
     "metaTitle": "Alternativa a Superhuman: IA para Gmail que actúa por ti",
     "metaDescription": "Superhuman ya ordena y redacta correo con IA. GAIA trabaja en Gmail, calendario, tareas y tus otras herramientas desde tus chats. Compara funciones.",
     "keywords": [
@@ -9549,7 +9549,7 @@
   "things3": {
     "name": "Things 3",
     "tagline": "El premiado gestor de tareas personal para Mac, iPad y iPhone",
-    "description": "Things 3 es un gestor de tareas GTD de diseño muy cuidado, exclusivo del ecosistema de Apple. GAIA va más allá al añadir inteligencia de IA proactiva, acceso multiplataforma e integración profunda en todo tu flujo de trabajo digital.",
+    "description": "Things 3 es un gestor GTD de diseño muy cuidado, exclusivo del ecosistema de Apple. GAIA va más allá al añadir inteligencia de IA proactiva, acceso multiplataforma e integración profunda en todo tu flujo de trabajo digital.",
     "metaTitle": "Things 3 con IA: comparativa con GAIA para tus tareas",
     "metaDescription": "Things 3 vs GAIA: Things es una app de tareas solo para Apple que ya conecta con IA por MCP. GAIA crea tareas desde tu bandeja y usa tu calendario.",
     "keywords": [
@@ -9643,7 +9643,7 @@
   "ticktick": {
     "name": "TickTick",
     "tagline": "Captura cualquier cosa, consigue todo",
-    "description": "TickTick es una app cuidada de tareas y seguimiento de hábitos con entrada en lenguaje natural, temporizador Pomodoro integrado y vistas de calendario. GAIA va más allá de capturar tareas y gestiona de forma proactiva tu correo, reuniones y todo tu flujo de trabajo digital.",
+    "description": "TickTick es una app cuidada de tareas y seguimiento de hábitos con entrada en lenguaje natural, temporizador Pomodoro integrado y vistas de calendario. GAIA va más allá de la captura y gestiona de forma proactiva tu correo, reuniones y todo tu flujo de trabajo digital.",
     "metaTitle": "TickTick vs GAIA: tareas creadas desde el correo",
     "metaDescription": "TickTick vs GAIA: TickTick es una app de tareas con hábitos, temporizador y AI Assistant; GAIA filtra el correo, gestiona tareas y ejecuta flujos.",
     "keywords": [
@@ -9655,7 +9655,7 @@
       "proactive AI productivity",
       "task management AI"
     ],
-    "intro": "TickTick se ha ganado seguidores fieles como una de las apps de tareas más completas. Con entrada de tareas en lenguaje natural, temporizador Pomodoro, seguimiento de hábitos y sincronización multiplataforma, cubre muy bien lo esencial de la gestión personal de tareas. Premium ahora añade además un AI Assistant y captura por voz, pero trabajan sobre tus tareas cuando se lo pides. GAIA parte de otra premisa: en lugar de esperar a que anotes una tarea, supervisa tu bandeja y tu calendario, crea tareas automáticamente a partir de los correos, programa trabajo en tu calendario y ejecuta flujos de varios pasos en tus herramientas conectadas.",
+    "intro": "TickTick se ha ganado seguidores fieles como una de las apps de tareas más completas. Con entrada en lenguaje natural, temporizador Pomodoro, seguimiento de hábitos y sincronización multiplataforma, cubre muy bien lo esencial de la gestión personal. Premium ahora añade además un AI Assistant y captura por voz, pero trabajan sobre tus tareas cuando se lo pides. GAIA parte de otra premisa: en lugar de esperar a que anotes algo, supervisa tu bandeja y tu calendario, crea tareas automáticamente a partir de los correos, programa trabajo en tu calendario y ejecuta flujos de varios pasos en tus herramientas conectadas.",
     "rows": [
       {
         "feature": "Core approach",
@@ -9665,7 +9665,7 @@
       {
         "feature": "Task management",
         "gaia": "Tareas con IA, con búsqueda semántica, etiquetas, prioridades, proyectos y fechas límite: creadas automáticamente a partir de correos y eventos del calendario",
-        "competitor": "Gestión de tareas sólida con subtareas, etiquetas, prioridades, fechas límite y hasta 299 listas en Premium"
+        "competitor": "Gestión sólida con subtareas, etiquetas, prioridades, fechas límite y hasta 299 listas en Premium"
       },
       {
         "feature": "AI capabilities",
@@ -9716,12 +9716,12 @@
       "Código disponible y autohospedable para quienes lo quieren en su propio servidor"
     ],
     "competitorAdvantages": [
-      "Experiencia de tareas pulida y centrada, con una curva de aprendizaje suave",
+      "Experiencia pulida y centrada, con una curva de aprendizaje suave",
       "Temporizador Pomodoro, seguimiento de hábitos y estadísticas de concentración integrados en una sola app",
       "Precio bastante más bajo para su plan Premium de pago",
       "Excelente introducción de tareas en lenguaje natural con reconocimiento inteligente de fechas y horas"
     ],
-    "verdict": "Elige TickTick si quieres una app de tareas limpia y asequible, con seguimiento de hábitos, temporizador Pomodoro integrado y un AI Assistant para tus tareas. Elige GAIA si quieres un asistente de IA que gestione de forma proactiva tu correo, calendario y lista de tareas en todo tu flujo digital, actuando antes incluso de que abras la app.",
+    "verdict": "Elige TickTick si quieres una app de tareas limpia y asequible, con seguimiento de hábitos, temporizador Pomodoro integrado y un AI Assistant propio. Elige GAIA si quieres un asistente de IA que gestione de forma proactiva tu correo, calendario y lista de tareas en todo tu flujo digital, actuando antes incluso de que abras la app.",
     "faqs": [
       {
         "question": "¿GAIA puede reemplazar a TickTick para gestionar tareas?",
@@ -9740,7 +9740,7 @@
   "todoist": {
     "name": "Todoist",
     "tagline": "Popular app de gestión de tareas",
-    "description": "Todoist es un gestor de tareas bien diseñado para organizar pendientes. GAIA va más allá de las listas de tareas y usa IA para crear, priorizar y ejecutar tareas en todo tu flujo de trabajo.",
+    "description": "Todoist es un gestor bien diseñado para organizar pendientes. GAIA va más allá de las listas y usa IA para crear, priorizar y ejecutar lo pendiente en todo tu flujo de trabajo.",
     "metaTitle": "Alternativa a Todoist con correo e IA: GAIA vs Todoist",
     "metaDescription": "Todoist vs GAIA: Todoist es un gestor de tareas con captura con IA y automatizaciones; GAIA filtra tu correo, gestiona tareas y ejecuta flujos.",
     "keywords": [
@@ -9755,12 +9755,12 @@
       "source-available alternative to Todoist",
       "Todoist vs GAIA"
     ],
-    "intro": "Todoist es una de las apps de gestión de tareas más pulidas. Clava lo básico: diseño limpio, entrada en lenguaje natural, proyectos, etiquetas, filtros y sincronización fiable entre plataformas. Millones de personas la usan a diario, y con razón. Ahora tiene captura por voz, conversión de correo en tarea con IA y, en beta, automatizaciones, pero sigue construida en torno a tus listas de tareas. GAIA sigue otro enfoque: lee tu bandeja para crear tareas, prioriza según el contexto, automatiza los seguimientos y conecta la gestión de tareas con todo tu flujo digital.",
+    "intro": "Todoist es una de las apps de gestión de tareas más pulidas. Clava lo básico: diseño limpio, entrada en lenguaje natural, proyectos, etiquetas, filtros y sincronización fiable entre plataformas. Millones de personas la usan a diario, y con razón. Ahora tiene captura por voz, conversión de correo en tarea con IA y, en beta, automatizaciones, pero sigue construida en torno a tus listas. GAIA sigue otro enfoque: lee tu bandeja para crear tareas, prioriza según el contexto, automatiza los seguimientos y conecta esa gestión con todo tu flujo digital.",
     "rows": [
       {
         "feature": "Core approach",
         "gaia": "Sistema operativo de productividad con IA que crea, prioriza y ejecuta tareas en tus herramientas",
-        "competitor": "App limpia y fiable de gestión de tareas para organizar pendientes personales y de equipo"
+        "competitor": "App limpia y fiable de gestión para organizar pendientes personales y de equipo"
       },
       {
         "feature": "Task creation",
@@ -9770,16 +9770,16 @@
       {
         "feature": "Prioritization",
         "gaia": "La IA analiza el contexto, las fechas límite y las dependencias para mostrar lo que importa ahora",
-        "competitor": "Niveles de prioridad (P1-P4) y filtros que defines tú; Automations (beta) puede subir la prioridad de tareas vencidas"
+        "competitor": "Niveles de prioridad (P1-P4) y filtros que defines tú; Automations (beta) puede subir la prioridad de lo vencido"
       },
       {
         "feature": "Email integration",
         "gaia": "Lee correos, crea tareas automáticamente, redacta respuestas y clasifica la bandeja de entrada",
-        "competitor": "Los correos reenviados se convierten en tareas con IA en planes de pago, además de complementos de Gmail y Outlook para añadir tareas"
+        "competitor": "Los correos reenviados se convierten en tareas con IA en planes de pago, además de complementos de Gmail y Outlook para añadirlas"
       },
       {
         "feature": "Workflow automation",
-        "gaia": "Flujos automatizados de varios pasos que conectan las tareas con acciones en distintas herramientas",
+        "gaia": "Flujos automatizados de varios pasos que conectan lo pendiente con acciones en distintas herramientas",
         "competitor": "Todoist Automations (beta, Pro y Business) ejecuta rutinas de varios pasos entre apps como Gmail y Google Sheets"
       },
       {
@@ -9790,7 +9790,7 @@
       {
         "feature": "Collaboration",
         "gaia": "Enfoque en la productividad individual, con integraciones de equipo mediante Slack, Linear y GitHub",
-        "competitor": "Proyectos compartidos, comentarios en tareas, archivos adjuntos y espacios de trabajo en equipo"
+        "competitor": "Proyectos compartidos, comentarios, archivos adjuntos y espacios de trabajo en equipo"
       },
       {
         "feature": "Source-available",
@@ -9802,7 +9802,7 @@
       "La IA crea tareas automáticamente a partir de correos y mensajes",
       "Priorización consciente del contexto que se adapta a tu carga de trabajo",
       "Automatización de flujos que conecta las tareas con acciones reales en distintas herramientas",
-      "Supervisión proactiva que muestra tareas antes de que pienses en ellas",
+      "Supervisión proactiva que muestra pendientes antes de que pienses en ellas",
       "Source-available y con autoalojamiento para que los datos sean tuyos"
     ],
     "competitorAdvantages": [
@@ -9810,21 +9810,21 @@
       "Apps móviles y de escritorio cuidadas con funcionamiento sin conexión",
       "Buena colaboración con proyectos compartidos y comentarios",
       "Sistema de Karma y funciones de seguimiento de la productividad",
-      "Curva de aprendizaje más sencilla para una gestión de tareas directa"
+      "Curva de aprendizaje más sencilla para una gestión directa"
     ],
-    "verdict": "Elige Todoist si quieres un gestor de tareas fiable y bien diseñado en el que controlas cada elemento. Elige GAIA si quieres una IA que lea tu bandeja, cree tareas, priorice según el contexto real y automatice el trabajo que sigue a cada tarea.",
+    "verdict": "Elige Todoist si quieres un gestor de tareas fiable y bien diseñado en el que controlas cada elemento. Elige GAIA si quieres una IA que lea tu bandeja, cree tareas, priorice según el contexto real y automatice el trabajo que sigue a cada una.",
     "faqs": [
       {
         "question": "¿Puede GAIA sustituir a Todoist?",
-        "answer": "GAIA incluye gestión de tareas con IA que va más lejos que Todoist leyendo tu bandeja y actuando sobre ella. Sin embargo, Todoist tiene una entrada manual de tareas más pulida y mejor soporte sin conexión. GAIA además se integra con Todoist, así que puedes usar ambos."
+        "answer": "GAIA incluye gestión de tareas con IA que va más lejos que Todoist leyendo tu bandeja y actuando sobre ella. Sin embargo, Todoist tiene una entrada manual más pulida y mejor soporte sin conexión. GAIA además se integra con Todoist, así que puedes usar ambos."
       },
       {
         "question": "¿GAIA se integra con Todoist?",
-        "answer": "Sí. GAIA se conecta con Todoist como una de sus integraciones, para que sincronices las tareas entre ambos sistemas y añadas encima automatización con IA."
+        "answer": "Sí. GAIA se conecta con Todoist como una de sus integraciones, para que sincronices tus pendientes entre ambos sistemas y añadas encima automatización con IA."
       },
       {
         "question": "¿GAIA sirve para listas de tareas sencillas?",
-        "answer": "GAIA maneja bien las listas de tareas sencillas, pero su verdadero punto fuerte es convertir todo tu flujo de trabajo en tareas gestionadas. Si solo necesitas una lista de verificación limpia, Todoist es más simple. Si quieres una IA que se encargue de crear, priorizar y dar seguimiento a las tareas, GAIA encaja mejor."
+        "answer": "GAIA maneja bien las listas sencillas, pero su verdadero punto fuerte es convertir todo tu flujo de trabajo en tareas gestionadas. Si solo necesitas una lista de verificación limpia, Todoist es más simple. Si quieres una IA que se encargue de crear, priorizar y hacer el seguimiento por ti, GAIA encaja mejor."
       }
     ]
   },
@@ -9845,7 +9845,7 @@
       "source-available toggl alternative",
       "toggl replacement {{CURRENT_YEAR}}"
     ],
-    "intro": "Toggl Track lleva mucho tiempo siendo un imprescindible para freelancers, consultores y agencias que necesitan facturar con precisión a sus clientes y demostrar en qué se fue cada hora. En septiembre de 2026 Toggl convirtió un producto nuevo, llamado simplemente Toggl, en su buque insignia; Track sigue teniendo soporte para los usuarios actuales. Para quien factura por horas trabajadas, Toggl sigue siendo una de las mejores herramientas disponibles.\n\nEl nuevo Toggl añade tareas, planificación, borradores automáticos de tiempo y un asistente de IA. Sigue construido en torno a los datos de tiempo: en su sitio no figuran el filtrado de la bandeja ni la redacción de correos a diciembre de 2026.\n\nGAIA aborda la productividad desde la dirección contraria. En lugar de partir de las horas que registras, GAIA trabaja en lo que deberías hacer a continuación. Lee tus correos y convierte las acciones pendientes en tareas, crea bloques de trabajo en tu calendario cuando se lo pides, sigue la actividad en GitHub y Linear y automatiza los traspasos entre herramientas. Para trabajadores del conocimiento que quieren dedicar menos tiempo a gestionar herramientas, GAIA es una alternativa más activa, y es de código disponible, así que puedes autohospedarla gratis para uso no comercial.",
+    "intro": "Toggl Track lleva mucho tiempo siendo un imprescindible para freelancers, consultores y agencias que necesitan facturar con precisión a sus clientes y demostrar en qué se fue cada hora. En septiembre de 2026 la empresa convirtió un producto nuevo, llamado simplemente Toggl, en su buque insignia; Track sigue teniendo soporte para los usuarios actuales. Para quien factura por horas trabajadas, Toggl sigue siendo una de las mejores herramientas disponibles.\n\nEl nuevo Toggl añade tareas, planificación, borradores automáticos de tiempo y un asistente de IA. Sigue construido en torno a los datos de tiempo: en su sitio no figuran el filtrado de la bandeja ni la redacción de correos a diciembre de 2026.\n\nGAIA aborda la productividad desde la dirección contraria. En lugar de partir de las horas que registras, GAIA trabaja en lo que deberías hacer a continuación. Lee tus correos y convierte las acciones pendientes en tareas, crea bloques de trabajo en tu calendario cuando se lo pides, sigue la actividad en GitHub y Linear y automatiza los traspasos entre herramientas. Para trabajadores del conocimiento que quieren dedicar menos tiempo a gestionar herramientas, GAIA es una alternativa más activa, y es de código disponible, así que puedes autohospedarla gratis para uso no comercial.",
     "rows": [
       {
         "feature": "Core approach",
@@ -9895,7 +9895,7 @@
       {
         "feature": "Pricing",
         "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
-        "competitor": "Un plan Toggl gratuito para hasta 3 miembros y, por encima, los planes por usuario Starter, Premium y Enterprise"
+        "competitor": "Un plan gratuito para hasta 3 miembros y, por encima, los planes por usuario Starter, Premium y Enterprise"
       }
     ],
     "gaiaAdvantages": [
@@ -9915,11 +9915,11 @@
     "faqs": [
       {
         "question": "¿GAIA puede reemplazar a Toggl Track para el registro del tiempo?",
-        "answer": "GAIA no está pensada como registrador de horas facturables. Si facturar a clientes según el tiempo registrado es crítico, Toggl sigue siendo mejor para eso. Desde septiembre de 2026 Toggl también tiene tareas, planificación y un asistente de IA; el punto fuerte de GAIA es el correo, la agenda y los flujos entre herramientas."
+        "answer": "GAIA no está pensada como registrador de horas facturables. Si facturar a clientes según el tiempo registrado es crítico, Toggl sigue siendo mejor para eso. Desde septiembre de 2026 también tiene tareas, planificación y un asistente de IA; el punto fuerte de GAIA es el correo, la agenda y los flujos entre herramientas."
       },
       {
         "question": "¿GAIA se integra con Toggl?",
-        "answer": "GAIA se conecta a GitHub, Linear, Jira, Slack, Gmail y más. No trae sincronización directa con Toggl, pero Toggl ofrece su propio servidor MCP, que puedes añadir a GAIA."
+        "answer": "GAIA se conecta a GitHub, Linear, Jira, Slack, Gmail y más. No trae sincronización directa con Toggl, pero sí ofrece su propio servidor MCP, que puedes añadir a GAIA."
       },
       {
         "question": "¿Cómo se comparan los precios de GAIA y Toggl?",
@@ -9927,7 +9927,7 @@
       },
       {
         "question": "¿Qué es mejor para freelancers: Toggl o GAIA?",
-        "answer": "Para los freelancers que necesitan facturar por horas, el flujo de informes y facturación de Toggl Track es difícil de superar. GAIA se adapta mejor a freelancers que quieren que la IA gestione su día: priorizar el trabajo de clientes, encargarse de los seguimientos por correo y automatizar el control de tareas entre herramientas."
+        "answer": "Para los freelancers que necesitan facturar por horas, el flujo de informes y facturación de Track es difícil de superar. GAIA se adapta mejor a freelancers que quieren que la IA gestione su día: priorizar el trabajo de clientes, encargarse de los seguimientos por correo y automatizar el control de tareas entre herramientas."
       },
       {
         "question": "¿GAIA es de código disponible, a diferencia de Toggl?",
@@ -9938,7 +9938,7 @@
   "trello": {
     "name": "Trello",
     "tagline": "Tableros, listas y tarjetas visuales para proyectos",
-    "description": "Trello es una herramienta de gestión de proyectos estilo kanban propiedad de Atlassian. GAIA va mucho más allá de los tableros visuales y gestiona de forma proactiva todo tu flujo de trabajo digital con IA.",
+    "description": "Trello es una herramienta estilo kanban propiedad de Atlassian. GAIA va mucho más allá de los tableros visuales y gestiona de forma proactiva todo tu flujo de trabajo digital con IA.",
     "metaTitle": "Trello vs GAIA: automatización de tareas con IA",
     "metaDescription": "Trello vs GAIA: Trello organiza el trabajo en tableros con captura con IA y reglas; GAIA filtra el correo, gestiona tareas y ejecuta flujos.",
     "keywords": [
@@ -11090,7 +11090,7 @@
       "Funciona con tus proyectos de Claude y tus sesiones de Claude Code",
       "Muy bueno con documentos largos, modelos financieros y prototipos"
     ],
-    "verdict": "Elige Claude Duet si ya vives en Claude y quieres una mano derecha para el trabajo de oficina. Elige GAIA si quieres un solo asistente para el trabajo y la vida al que puedas escribir desde cualquier app de chat, y código que puedas revisar y alojar.",
+    "verdict": "Elige Duet si ya vives en Claude y quieres una mano derecha para el trabajo de oficina. Elige GAIA si quieres un solo asistente para el trabajo y la vida al que puedas escribir desde cualquier app de chat, y código que puedas revisar y alojar.",
     "faqs": [
       {
         "question": "¿Cuál es la principal diferencia entre GAIA y Claude Duet?",
@@ -12160,7 +12160,7 @@
   "jevmail": {
     "name": "Jevmail",
     "tagline": "Clasificación de Gmail con IA, de código abierto y solo lectura, en cinco bandejas",
-    "description": "Jevmail es un proyecto personal independiente y de código abierto que clasifica tu Gmail en cinco bandejas con el modelo Jev. Funciona en local y nunca modifica tu correo. GAIA es un asistente proactivo que además redacta respuestas, gestiona calendario y tareas y ejecuta flujos.",
+    "description": "Jevmail es un proyecto personal independiente y de código abierto que clasifica tu Gmail en cinco bandejas con el modelo Jev. Funciona en local y nunca modifica tus mensajes. GAIA es un asistente proactivo que además redacta respuestas, gestiona calendario y tareas y ejecuta flujos.",
     "metaTitle": "Alternativa a Jevmail: clasifica Gmail y gestiona tu agenda",
     "metaDescription": "Jevmail es una app abierta que clasifica Gmail en solo lectura. GAIA también lo clasifica y además redacta respuestas, crea tareas y gestiona tu calendario.",
     "keywords": [
@@ -12344,7 +12344,7 @@
   "mailtwine": {
     "name": "Mailtwine",
     "tagline": "Asistente de correo con IA para personas y equipos que prioriza y enruta mensajes",
-    "description": "Mailtwine es un asistente de correo con IA en beta abierta que prioriza el correo entrante, prepara respuestas para aprobación, sigue pendientes y enruta peticiones al equipo. GAIA también clasifica Gmail y añade calendario, tareas, flujos y apps de chat. Mailtwine es gratis durante la beta.",
+    "description": "Mailtwine es un asistente con IA en beta abierta que prioriza el correo entrante, prepara respuestas para aprobación, sigue pendientes y enruta peticiones al equipo. GAIA también clasifica Gmail y añade calendario, tareas, flujos y apps de chat. Mailtwine es gratis durante la beta.",
     "metaTitle": "Alternativa a Mailtwine: IA para correo, calendario y tareas",
     "metaDescription": "Mailtwine es un asistente de correo con IA alojado, en beta abierta y pensado para equipos. GAIA clasifica Gmail y también gestiona calendario, tareas y flujos.",
     "keywords": [
@@ -12924,7 +12924,7 @@
   "nextcloud-assistant": {
     "name": "Nextcloud Assistant",
     "tagline": "Asistente de IA local integrado en la plataforma de colaboración Nextcloud Hub",
-    "description": "Nextcloud Assistant es el asistente de IA dentro del Hub: resume, reescribe, responde sobre tus archivos y puede actuar en su Calendar y Talk. GAIA es un asistente independiente que trabaja en Gmail, Outlook, Google Calendar y tus otras herramientas.",
+    "description": "Nextcloud Assistant es la IA integrada en el Hub: resume, reescribe, responde sobre tus archivos y puede actuar en su Calendar y Talk. GAIA es un asistente independiente que trabaja en Gmail, Outlook, Google Calendar y tus otras herramientas.",
     "metaTitle": "Alternativa a Nextcloud Assistant: IA para Gmail y agenda",
     "metaDescription": "Nextcloud Assistant añade IA privada al Hub. GAIA trabaja en Gmail, Outlook y Google Calendar sin plataforma nueva. Compara alcance, licencia y coste.",
     "keywords": [
@@ -13453,7 +13453,7 @@
   "inbox-zero": {
     "name": "Inbox Zero",
     "tagline": "Asistente de correo con IA para Gmail y Outlook",
-    "description": "Inbox Zero es un asistente de correo con IA para Gmail y Outlook que ordena tu bandeja, redacta respuestas y limpia remitentes molestos. GAIA es un asistente proactivo que gestiona tu bandeja de Gmail cada día y además lleva tu calendario, tus tareas y flujos entre tus otras apps.",
+    "description": "Inbox Zero es un asistente con IA para Gmail y Outlook que ordena tu bandeja, redacta respuestas y limpia remitentes molestos. GAIA es un asistente proactivo que gestiona tu bandeja cada día y además lleva tu calendario, tus tareas y flujos entre tus otras apps.",
     "metaTitle": "Alternativa a Inbox Zero: correo, calendario y tareas",
     "metaDescription": "Inbox Zero ordena Gmail y Outlook con IA. GAIA también clasifica tu bandeja de Gmail y además gestiona calendario, tareas y flujos. Compara funciones y precios.",
     "keywords": [
@@ -13653,7 +13653,7 @@
   "boomerang": {
     "name": "Boomerang",
     "tagline": "Envío programado, recordatorios y agenda para Gmail",
-    "description": "Boomerang para Gmail es una extensión del navegador que añade a Gmail envío programado, recordatorios, Inbox Pause, un asistente de redacción con IA y programación de reuniones, y también tiene un complemento para Outlook. GAIA es un asistente proactivo que clasifica tu bandeja de Gmail en tareas y borradores, gestiona tu agenda y automatiza trabajo en Slack, Notion, GitHub y más.",
+    "description": "Boomerang para Gmail es una extensión del navegador que añade envío programado, recordatorios, Inbox Pause, un asistente de redacción con IA y programación de reuniones, y también tiene un complemento para Outlook. GAIA es un asistente proactivo que clasifica tu bandeja en tareas y borradores, gestiona tu agenda y automatiza trabajo en Slack, Notion, GitHub y más.",
     "metaTitle": "Alternativa a Boomerang: bandeja con IA y calendario",
     "metaDescription": "Boomerang añade envío programado y recordatorios a Gmail. GAIA ordena tu bandeja en tareas y borradores, gestiona tu calendario y ejecuta flujos. Compara.",
     "keywords": [
@@ -13754,7 +13754,7 @@
   "mixmax": {
     "name": "Mixmax",
     "tagline": "Ventas y correo saliente dentro de Gmail",
-    "description": "Mixmax es una extensión de Gmail para la prospección comercial: secuencias, seguimientos automáticos, rastreo de correo y enlaces de reunión. GAIA es un asistente personal proactivo que clasifica tu bandeja de Gmail en tareas y borradores, gestiona tu calendario y ejecuta flujos entre Gmail, Calendar, Slack, Notion y más.",
+    "description": "Mixmax es una extensión de Gmail para la prospección comercial: secuencias, seguimientos automáticos, rastreo de mensajes y enlaces de reunión. GAIA es un asistente personal proactivo que clasifica tu bandeja en tareas y borradores, gestiona tu calendario y ejecuta flujos entre Gmail, Calendar, Slack, Notion y más.",
     "metaTitle": "Alternativa a Mixmax: asistente de IA para correo y agenda",
     "metaDescription": "Mixmax lanza secuencias de ventas desde Gmail. GAIA clasifica tu bandeja en tareas y borradores, gestiona tu calendario y automatiza tus apps. Compara precios.",
     "keywords": [
@@ -14521,7 +14521,7 @@
   "meta-ai": {
     "name": "Meta AI",
     "tagline": "El asistente gratuito de Meta dentro de WhatsApp, Instagram, Messenger y Facebook",
-    "description": "Es el asistente integrado en las apps de Meta, gratis para el uso diario. GAIA es un asistente proactivo que trabaja dentro de tu correo, calendario y tareas, ejecuta flujos por su cuenta, guarda una memoria que puedes editar y se puede autoalojar para uso no comercial.",
+    "description": "Está integrado en las apps de Meta, gratis para el uso diario. GAIA es un asistente proactivo que trabaja dentro de tu correo, calendario y tareas, ejecuta flujos por su cuenta, guarda una memoria que puedes editar y se puede autoalojar para uso no comercial.",
     "metaTitle": "Alternativa a Meta AI: asistente para tu correo",
     "metaDescription": "Meta AI es gratis en WhatsApp e Instagram. GAIA actúa por su cuenta sobre tu Gmail, calendario y tareas. Comparativa honesta de funciones y precios.",
     "keywords": [
@@ -14543,7 +14543,7 @@
       {
         "feature": "Correo",
         "gaia": "Con Gmail conectado, la bandeja inteligente clasifica cada correo nuevo en responder, actuar, informativo o basura, crea tareas y deja borradores de respuesta en Gmail. Nunca envía correo por su cuenta",
-        "competitor": "Puede conectarse con apps de correo en algunos mercados. Muse, el agente aparte de Meta, en algunos países puede gestionar tu correo y pregunta antes de enviar"
+        "competitor": "Puede conectarse con apps de correo en algunos mercados. Muse, el agente aparte de la misma empresa, en algunos países puede gestionar tu correo y pregunta antes de enviar"
       },
       {
         "feature": "Calendario",
@@ -14598,7 +14598,7 @@
       "Generación de imágenes y vídeo con los modelos Muse; en vídeo GAIA no lo iguala",
       "La escala y la inversión en modelos, que una empresa pequeña no puede igualar"
     ],
-    "verdict": "Elige Meta AI si quieres un asistente gratuito dentro de WhatsApp, Instagram o Facebook para respuestas, planificación y creación de imágenes o vídeo. Elige GAIA si tu problema es tu propio trabajo: correo, calendario, tareas y las herramientas que los rodean, gestionados en segundo plano y con tu aprobación antes de cualquier acción delicada. Meta también ofrece Muse, un agente aparte para correo y recados.",
+    "verdict": "Elige Meta AI si quieres un asistente gratuito dentro de WhatsApp, Instagram o Facebook para respuestas, planificación y creación de imágenes o vídeo. Elige GAIA si tu problema es tu propio trabajo: correo, calendario, tareas y las herramientas que los rodean, gestionados en segundo plano y con tu aprobación antes de cualquier acción delicada. La empresa también ofrece Muse, un agente aparte para correo y recados.",
     "faqs": [
       {
         "question": "¿Es Meta AI mejor que GAIA para ordenar la bandeja de entrada?",
@@ -14614,7 +14614,7 @@
       },
       {
         "question": "¿Meta AI recuerda cosas sobre mí y puedo editarlas?",
-        "answer": "Meta AI puede recordar ciertos detalles de tus chats, y Meta dice que puedes borrar sus recuerdos en cualquier momento. GAIA guarda memoria a largo plazo de preferencias, personas y planes, y te deja ver, editar y borrar cada una."
+        "answer": "Meta AI puede recordar ciertos detalles de tus chats, y la empresa dice que puedes borrar sus recuerdos en cualquier momento. GAIA guarda memoria a largo plazo de preferencias, personas y planes, y te deja ver, editar y borrar cada una."
       },
       {
         "question": "¿Qué pasó con Manus? ¿Sigue siendo parte de Meta?",
@@ -14939,7 +14939,7 @@
   "perplexity-comet": {
     "name": "Perplexity Comet",
     "tagline": "El navegador con IA gratuito de Perplexity, con un asistente que lee y actúa en la web",
-    "description": "Comet es el navegador con IA gratuito de Perplexity: un panel de asistente que resume páginas, trabaja entre pestañas y actúa en sitios web. GAIA es un asistente proactivo que trabaja dentro de tu Gmail, calendario y tareas por su cuenta, ejecuta flujos, guarda una memoria editable y se puede autoalojar para uso no comercial.",
+    "description": "Comet es el navegador con IA gratuito de Perplexity: un panel que resume páginas, trabaja entre pestañas y actúa en sitios web. GAIA es un asistente proactivo que trabaja dentro de tu Gmail, calendario y tareas por su cuenta, ejecuta flujos, guarda una memoria editable y se puede autoalojar para uso no comercial.",
     "metaTitle": "Alternativa a Comet: IA para correo y calendario",
     "metaDescription": "Comet es un navegador con IA gratuito que actúa en la web. GAIA trabaja dentro de tu Gmail, calendario y tareas sin navegador. Comparativa honesta y directa.",
     "keywords": [

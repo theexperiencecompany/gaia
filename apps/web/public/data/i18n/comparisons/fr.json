@@ -293,7 +293,7 @@
       {
         "feature": "Création de tâches",
         "gaia": "Création automatique de tâches grâce à l’IA à partir des emails et conversations : aucune saisie manuelle, les tâches apparaissent déjà renseignées avec priorité, échéance et contexte de projet.",
-        "competitor": "Transforme les e-mails en tâches en un clic ou par transfert à Aki, importe depuis des outils comme Asana, Jira et Linear, et Aki ajoute des tâches par chat ou à la voix"
+        "competitor": "Transforme les e-mails en tâches en un clic ou par transfert à Aki, importe depuis des outils comme Asana, Jira et Linear, et Aki en ajoute par chat ou à la voix"
       },
       {
         "feature": "Gestion des emails",
@@ -367,7 +367,7 @@
   "anydo": {
     "name": "Any.do",
     "tagline": "Une liste de tâches simple pour vous et votre équipe",
-    "description": "Any.do est un gestionnaire de tâches et de listes raffiné, avec synchronisation du calendrier, rappels WhatsApp et connecteur pour agents IA. GAIA va beaucoup plus loin que la simple gestion de listes, orchestrant de façon proactive l’ensemble de votre flux numérique grâce à un agent IA profondément contextuel.",
+    "description": "Any.do est un gestionnaire de listes raffiné, avec synchronisation du calendrier, rappels WhatsApp et connecteur pour agents IA. GAIA va beaucoup plus loin que la simple gestion de listes, orchestrant de façon proactive l’ensemble de votre flux numérique grâce à un agent IA profondément contextuel.",
     "metaTitle": "Any.do, MCP et agents IA : comparatif Any.do et GAIA",
     "metaDescription": "GAIA se connecte à Any.do via MCP : gardez vos listes pendant que l’IA crée des tâches depuis vos e-mails et les planifie. Comparez fonctions IA et tarifs.",
     "keywords": [
@@ -466,7 +466,7 @@
   "apple-reminders": {
     "name": "Rappels Apple",
     "tagline": "L’application intégrée de tâches et rappels d’Apple pour iPhone, iPad et Mac",
-    "description": "Rappels Apple est l’application de gestion de tâches native et entièrement gratuite pour iPhone, iPad et Mac — avec des listes intelligentes, des rappels géolocalisés, la saisie en langage naturel et une intégration complète à Siri dans l’écosystème Apple. GAIA est un assistant IA proactif et multiplateforme qui gère intelligemment tâches, e-mails et calendriers via de nombreuses intégrations, allant bien au-delà de ce qu’un outil réservé à l’écosystème Apple peut offrir.",
+    "description": "Rappels Apple est l’application native et entièrement gratuite pour iPhone, iPad et Mac — avec des listes intelligentes, des rappels géolocalisés, la saisie en langage naturel et une intégration complète à Siri dans l’écosystème Apple. GAIA est un assistant IA proactif et multiplateforme qui gère intelligemment tâches, e-mails et calendriers via de nombreuses intégrations, allant bien au-delà de ce qu’un outil réservé à l’écosystème Apple peut offrir.",
     "metaTitle": "Alternative à Rappels Apple : GAIA vs Rappels",
     "metaDescription": "Rappels Apple est une bonne app gratuite pour Apple. GAIA ajoute une IA proactive aux e-mails, calendrier et tâches, sur tous les systèmes.",
     "keywords": [
@@ -770,7 +770,7 @@
   "basecamp": {
     "name": "Basecamp",
     "tagline": "Gestion de projet d’équipe et communication tout-en-un",
-    "description": "Basecamp est une plateforme tout-en-un pensée pour la gestion de projets d’équipe, combinant listes de tâches, tableaux de messages, discussions de groupe, stockage de fichiers et calendrier dans un espace de travail calme et centralisé. GAIA est un assistant IA proactif qui gère vos emails, votre agenda et vos tâches via de nombreuses intégrations — apportant une automatisation intelligente à la coordination que Basecamp effectue manuellement.",
+    "description": "Basecamp est une plateforme tout-en-un pensée pour les projets d’équipe, combinant listes de tâches, tableaux de messages, discussions de groupe, stockage de fichiers et calendrier dans un espace de travail calme et centralisé. GAIA est un assistant IA proactif qui gère vos emails, votre agenda et vos tâches via de nombreuses intégrations — apportant une automatisation intelligente à la coordination que Basecamp effectue manuellement.",
     "metaTitle": "GAIA vs Basecamp : IA proactive ou plateforme d’équipe",
     "metaDescription": "Basecamp organise les projets d’équipe et travaille avec vos agents IA ; GAIA trie lui-même vos e-mails, gère vos tâches et lance vos workflows.",
     "keywords": [
@@ -2363,7 +2363,7 @@
   "craft": {
     "name": "Craft",
     "tagline": "Beaux documents, notes et tâches sur tous les principaux appareils",
-    "description": "Craft est une application de documents et de prise de notes au design soigné, avec mise en forme riche, tâches et assistant IA, sur Apple, Windows, Android et le web. GAIA est un assistant IA proactif qui travaille à travers vos e-mails, votre agenda et vos tâches depuis vos messageries, au-delà d’une seule application de notes.",
+    "description": "Craft est une application de documents et de prise de notes au design soigné, avec mise en forme riche, tâches et assistant IA, sur Apple, Windows, Android et le web. GAIA est un assistant IA proactif qui travaille à travers vos e-mails, votre agenda et vos tâches depuis vos messageries, au-delà d’une seule application.",
     "metaTitle": "GAIA vs Craft : assistant IA ou application de notes",
     "metaDescription": "Craft est une application de documents soignée avec son assistant IA ; GAIA travaille sur vos e-mails, agenda et tâches depuis vos messageries.",
     "keywords": [
@@ -2789,7 +2789,7 @@
   "evernote": {
     "name": "Evernote",
     "tagline": "Outil classique de prise de notes et d'organisation personnelle avec capture Web",
-    "description": "Evernote est l'une des plateformes originales de prise de notes numériques – un endroit pour capturer des notes, des extraits Web, scanner des documents et organiser des informations dans des carnets avec une recherche puissante. GAIA est un système d'exploitation de productivité IA proactif qui gère votre courrier électronique, votre calendrier, vos tâches et de nombreuses intégrations de manière autonome, créant un graphe de connaissances connecté à partir de votre activité numérique en direct plutôt que de notes capturées manuellement.",
+    "description": "Evernote est l'une des plateformes originales de prise de notes numériques – un endroit pour capturer des extraits Web, scanner des documents et organiser des informations dans des carnets avec une recherche puissante. GAIA est un système d'exploitation de productivité IA proactif qui gère votre courrier électronique, votre calendrier, vos tâches et de nombreuses intégrations de manière autonome, créant un graphe de connaissances connecté à partir de votre activité numérique en direct plutôt que de contenus saisis manuellement.",
     "metaTitle": "Alternative à Evernote avec IA proactive",
     "metaDescription": "Evernote est une app de notes avec son AI Assistant ; GAIA travaille sur e-mails, agenda, tâches et outils depuis vos messageries.",
     "keywords": [
@@ -2814,7 +2814,7 @@
       {
         "feature": "Approche principale",
         "gaia": "Système d'exploitation de productivité IA proactif – surveille les e-mails, le calendrier, les tâches et de nombreux outils ; construit un graphe de connaissances à partir de l'activité numérique en direct et agit de manière autonome",
-        "competitor": "Plateforme de prise de notes numériques et d'organisation personnelle – capturez des notes, des extraits, des scans et des documents dans des carnets consultables organisés par l'utilisateur"
+        "competitor": "Plateforme de prise de notes numériques et d'organisation personnelle – capturez des extraits, des scans et des documents dans des carnets consultables organisés par l'utilisateur"
       },
       {
         "feature": "Capture d'informations",
@@ -2849,7 +2849,7 @@
       {
         "feature": "Recherche et récupération",
         "gaia": "Recherche sémantique dans les tâches, les e-mails, les événements de calendrier et les outils connectés ; l'IA met en évidence le contexte pertinent de manière proactive pendant que vous travaillez",
-        "competitor": "Fonctionnalité principale – recherche plein texte sur le contenu tapé, manuscrit et numérisé ; la recherche fiable et rapide dans une grande archive de notes est une force de longue date d'Evernote"
+        "competitor": "Fonctionnalité principale – recherche plein texte sur le contenu tapé, manuscrit et numérisé ; la recherche fiable et rapide dans une grande archive est une force de longue date d'Evernote"
       },
       {
         "feature": "Source-available et auto-hébergement",
@@ -4523,7 +4523,7 @@
       "best HEY Email replacement",
       "HEY Email vs GAIA"
     ],
-    "intro": "HEY est un service d'e-mail créé par 37signals, l'entreprise derrière Basecamp. Il fonctionne sur hey.com, vous donne une adresse @hey.com (ou votre propre domaine avec HEY for Domains) et s'utilise dans ses propres applications pour le web, Mac, Windows, Linux, iPhone, iPad et Android. C'est un service payant, avec un essai gratuit et sans formule gratuite.\n\nLe modèle de HEY commence par le Screener : la première fois que quelqu'un vous écrit, son message attend que vous acceptiez ou refusiez l'expéditeur. Les expéditeurs acceptés vont à l'un de trois endroits : l'Imbox, pour les messages des personnes et services qui comptent ; The Feed, pour les newsletters que vous lisez comme un fil ; et Paper Trail, pour les reçus et les notifications. Reply Later et Set Aside gardent les messages auxquels vous devez revenir. HEY bloque aussi la plupart des pixels espions. Tout cela repose sur des décisions que vous prenez une fois par expéditeur, pas sur une IA intégrée. Si vous voulez de l'IA, HEY se connecte à ChatGPT, Claude, Grok et Muse, et propose une CLI et des outils MCP pour les agents.\n\nOù se situe GAIA : GAIA n'est pas une nouvelle boîte mail. C'est un assistant IA qui se connecte au compte Gmail ou Outlook que vous avez déjà et prend en charge le travail autour de l'e-mail : il trie les messages entrants par urgence, rédige des réponses que vous validez, transforme les demandes en tâches, applique des libellés, archive, et relie vos e-mails à votre agenda et à vos autres outils. Vous gardez votre adresse, votre client mail et vos filtres.\n\nChoisissez HEY si vous voulez une boîte plus calme et acceptez de passer à une nouvelle adresse et à de nouvelles applications. Choisissez GAIA si vous voulez rester sur Gmail ou Outlook et déléguer le tri, les réponses et les relances. Si vous cherchiez une API, un serveur MCP ou une CLI pour l'e-mail : HEY a sa propre CLI et des outils MCP. GAIA passe par les API officielles de Gmail et d'Outlook, peut appeler n'importe quel serveur MCP que vous ajoutez et fournit une CLI (gaia) pour l'auto-hébergement.",
+    "intro": "HEY est un service d'e-mail créé par 37signals, l'entreprise derrière Basecamp. Il fonctionne sur hey.com, vous donne une adresse @hey.com (ou votre propre domaine avec HEY for Domains) et s'utilise dans ses propres applications pour le web, Mac, Windows, Linux, iPhone, iPad et Android. C'est un service payant, avec un essai gratuit et sans formule gratuite.\n\nLe modèle commence par le Screener : la première fois que quelqu'un vous écrit, son message attend que vous acceptiez ou refusiez l'expéditeur. Les expéditeurs acceptés vont à l'un de trois endroits : l'Imbox, pour les messages des personnes et services qui comptent ; The Feed, pour les newsletters que vous lisez comme un fil ; et Paper Trail, pour les reçus et les notifications. Reply Later et Set Aside gardent les messages auxquels vous devez revenir. HEY bloque aussi la plupart des pixels espions. Tout cela repose sur des décisions que vous prenez une fois par expéditeur, pas sur une IA intégrée. Si vous voulez de l'IA, HEY se connecte à ChatGPT, Claude, Grok et Muse, et propose une CLI et des outils MCP pour les agents.\n\nOù se situe GAIA : GAIA n'est pas une nouvelle boîte mail. C'est un assistant IA qui se connecte au compte Gmail ou Outlook que vous avez déjà et prend en charge le travail autour de l'e-mail : il trie les messages entrants par urgence, rédige des réponses que vous validez, transforme les demandes en tâches, applique des libellés, archive, et relie vos e-mails à votre agenda et à vos autres outils. Vous gardez votre adresse, votre client mail et vos filtres.\n\nChoisissez HEY si vous voulez une boîte plus calme et acceptez de passer à une nouvelle adresse et à de nouvelles applications. Choisissez GAIA si vous voulez rester sur Gmail ou Outlook et déléguer le tri, les réponses et les relances. Si vous cherchiez une API, un serveur MCP ou une CLI pour l'e-mail : HEY a sa propre CLI et des outils MCP. GAIA passe par les API officielles de Gmail et d'Outlook, peut appeler n'importe quel serveur MCP que vous ajoutez et fournit une CLI (gaia) pour l'auto-hébergement.",
     "rows": [
       {
         "feature": "Approche",
@@ -4548,7 +4548,7 @@
       {
         "feature": "Compatibilité Gmail",
         "gaia": "Se connecte à votre compte Gmail ou Outlook existant via l'API officielle, avec accès en lecture et en écriture à votre vraie boîte",
-        "competitor": "HEY est sa propre boîte mail : une adresse @hey.com, ou votre domaine avec HEY for Domains. Vous pouvez transférer Gmail vers HEY, mais vous lisez et répondez dans les applications HEY"
+        "competitor": "HEY est sa propre boîte mail : une adresse @hey.com, ou votre domaine avec HEY for Domains. Vous pouvez transférer Gmail vers HEY, mais vous lisez et répondez dans ses applications"
       },
       {
         "feature": "Automatisation des workflows",
@@ -4558,7 +4558,7 @@
       {
         "feature": "Intégration agenda",
         "gaia": "Crée et modifie des événements Google Agenda, trouve des créneaux libres, planifie des réunions, prépare des briefings de réunion et relie le contexte de l'agenda aux e-mails et aux tâches",
-        "competitor": "Intègre son propre agenda, HEY Calendar, dans les applications HEY ; ce n'est pas un assistant pour Google Agenda"
+        "competitor": "Intègre son propre agenda, HEY Calendar, dans ses applications ; ce n'est pas un assistant pour Google Agenda"
       },
       {
         "feature": "Mémoire et contexte",
@@ -6114,7 +6114,7 @@
   "monday": {
     "name": "Monday.com",
     "tagline": "Le Work OS pour la gestion de projet et la collaboration d’équipe",
-    "description": "Monday.com est une plateforme visuelle de gestion du travail qui aide les équipes à planifier des projets, suivre l'avancement et collaborer sur des tableaux, des frises et des tableaux de bord. GAIA est un assistant IA proactif qui gère vos e-mails, réunions et tâches à travers vos intégrations, en partant de votre boîte mail et de votre agenda plutôt que d'un tableau d'équipe.",
+    "description": "Monday.com est une plateforme de travail visuelle qui aide les équipes à planifier des projets, suivre l'avancement et collaborer sur des tableaux, des frises et des tableaux de bord. GAIA est un assistant IA proactif qui gère vos e-mails, réunions et tâches à travers vos intégrations, en partant de votre boîte mail et de votre agenda plutôt que d'un tableau d'équipe.",
     "metaTitle": "GAIA vs Monday.com : assistant IA ou gestion du travail",
     "metaDescription": "Monday.com vs GAIA : Monday.com pilote des projets d'équipe avec des agents IA ; GAIA est un assistant personnel pour e-mails, tâches et workflows.",
     "keywords": [
@@ -6929,7 +6929,7 @@
   "omnifocus": {
     "name": "OmniFocus",
     "tagline": "Une gestion des tâches puissante pour les utilisateurs Apple exigeants",
-    "description": "OmniFocus est un gestionnaire de tâches GTD riche en fonctionnalités, conçu pour les appareils Apple, avec une version web ailleurs. GAIA va plus loin en ajoutant une IA proactive aux tâches, aux e-mails et aux réunions, et fonctionne sur toutes les plateformes que votre équipe utilise réellement.",
+    "description": "OmniFocus est un outil GTD riche en fonctionnalités, conçu pour les appareils Apple, avec une version web ailleurs. GAIA va plus loin en ajoutant une IA proactive qui couvre aussi les e-mails et les réunions, et fonctionne sur toutes les plateformes que votre équipe utilise réellement.",
     "metaTitle": "OmniFocus vs GAIA : GTD avec e-mails gérés par l'IA",
     "metaDescription": "OmniFocus vs GAIA : OmniFocus est une app GTD poussée avec Apple Intelligence en option ; GAIA trie les e-mails, gère les tâches et lance des workflows.",
     "keywords": [
@@ -9550,7 +9550,7 @@
   "things3": {
     "name": "Things 3",
     "tagline": "Le gestionnaire de tâches personnel primé pour Mac, iPad et iPhone",
-    "description": "Things 3 est un gestionnaire de tâches GTD magnifiquement conçu, réservé à l'écosystème Apple. GAIA va plus loin en ajoutant une intelligence IA proactive, un accès multiplateforme et une intégration poussée à l'ensemble de votre workflow numérique.",
+    "description": "Things 3 est une application GTD magnifiquement conçue, réservée à l'écosystème Apple. GAIA va plus loin en ajoutant une intelligence IA proactive, un accès multiplateforme et une intégration poussée à l'ensemble de votre workflow numérique.",
     "metaTitle": "Things 3 et l’IA : comparatif avec GAIA pour vos tâches",
     "metaDescription": "Things 3 vs GAIA : Things, réservé à Apple, se connecte aux outils d’IA via MCP. GAIA crée des tâches depuis vos e-mails et suit votre agenda.",
     "keywords": [
@@ -9644,7 +9644,7 @@
   "ticktick": {
     "name": "TickTick",
     "tagline": "Capturez tout, accomplissez tout",
-    "description": "TickTick est une application soignée de tâches et de suivi d’habitudes avec saisie en langage naturel, minuteur Pomodoro intégré et vues calendrier. GAIA va au-delà de la saisie de tâches et gère de façon proactive vos e-mails, vos réunions et tout votre flux de travail numérique.",
+    "description": "TickTick est une application soignée de tâches et de suivi d’habitudes avec saisie en langage naturel, minuteur Pomodoro intégré et vues calendrier. GAIA va au-delà de la simple saisie et gère de façon proactive vos e-mails, vos réunions et tout votre flux de travail numérique.",
     "metaTitle": "TickTick vs GAIA : des tâches créées depuis vos e-mails",
     "metaDescription": "TickTick vs GAIA : TickTick est une app de tâches avec habitudes, minuteur et AI Assistant ; GAIA trie les e-mails, gère les tâches et les workflows.",
     "keywords": [
@@ -9656,7 +9656,7 @@
       "proactive AI productivity",
       "task management AI"
     ],
-    "intro": "TickTick a conquis un public fidèle comme l’une des applications de tâches les plus complètes. Avec la saisie en langage naturel, un minuteur Pomodoro intégré, le suivi des habitudes et la synchronisation multiplateforme, il couvre très bien les bases de la gestion personnelle des tâches. Premium ajoute désormais aussi un AI Assistant et la capture vocale, mais ils agissent sur vos tâches quand vous le demandez. GAIA repose sur un autre principe : plutôt que d’attendre que vous saisissiez une tâche, il surveille votre boîte mail et votre agenda, crée automatiquement des tâches à partir des e-mails, planifie le travail dans votre agenda et exécute des workflows en plusieurs étapes dans vos outils connectés.",
+    "intro": "TickTick a conquis un public fidèle comme l’une des applications de tâches les plus complètes. Avec la saisie en langage naturel, un minuteur Pomodoro intégré, le suivi des habitudes et la synchronisation multiplateforme, il couvre très bien les bases de l’organisation personnelle. Premium ajoute désormais aussi un AI Assistant et la capture vocale, mais ils agissent quand vous le demandez. GAIA repose sur un autre principe : plutôt que d’attendre que vous saisissiez quelque chose, il surveille votre boîte mail et votre agenda, crée automatiquement des tâches à partir des e-mails, planifie le travail dans votre agenda et exécute des workflows en plusieurs étapes dans vos outils connectés.",
     "rows": [
       {
         "feature": "Core approach",
@@ -9720,13 +9720,13 @@
       "Une expérience de liste de tâches soignée et ciblée, rapide à prendre en main",
       "Minuteur Pomodoro, suivi des habitudes et statistiques de concentration intégrés dans une seule application",
       "Prix nettement plus bas pour la formule Premium payante",
-      "Excellente saisie de tâches en langage naturel avec reconnaissance intelligente des dates et heures"
+      "Excellente saisie en langage naturel avec reconnaissance intelligente des dates et heures"
     ],
-    "verdict": "Choisissez TickTick si vous voulez une application de tâches épurée et abordable avec suivi des habitudes, un minuteur Pomodoro intégré et un AI Assistant pour vos tâches. Choisissez GAIA si vous voulez un assistant IA qui gère de façon proactive vos e-mails, votre agenda et votre liste de tâches sur l’ensemble de votre flux numérique, en agissant avant même que vous ouvriez l’application.",
+    "verdict": "Choisissez TickTick si vous voulez une application de tâches épurée et abordable avec suivi des habitudes, un minuteur Pomodoro intégré et un AI Assistant. Choisissez GAIA si vous voulez un assistant IA qui gère de façon proactive vos e-mails, votre agenda et votre liste de tâches sur l’ensemble de votre flux numérique, en agissant avant même que vous ouvriez l’application.",
     "faqs": [
       {
         "question": "GAIA peut-il remplacer TickTick pour la gestion des tâches ?",
-        "answer": "Oui. GAIA propose une gestion des tâches assistée par IA avec libellés, priorités, projets, échéances et recherche sémantique. TickTick peut transformer un e-mail transféré en tâche ; GAIA lit lui-même votre boîte mail et votre agenda, si bien que votre liste de tâches reste à jour sans que vous lui envoyiez quoi que ce soit."
+        "answer": "Oui. GAIA propose une gestion des tâches assistée par IA avec libellés, priorités, projets, échéances et recherche sémantique. TickTick peut transformer un e-mail transféré en tâche ; GAIA lit lui-même votre boîte mail et votre agenda, si bien que votre liste reste à jour sans que vous lui envoyiez quoi que ce soit."
       },
       {
         "question": "GAIA dispose-t-il d'un minuteur Pomodoro ou d'un suivi des habitudes comme TickTick ?",
@@ -9741,7 +9741,7 @@
   "todoist": {
     "name": "Todoist",
     "tagline": "Application de gestion de tâches populaire",
-    "description": "Todoist est un gestionnaire de tâches bien conçu pour organiser ses choses à faire. GAIA va au-delà des listes de tâches en utilisant l’IA pour créer, prioriser et exécuter des tâches dans tout votre flux de travail.",
+    "description": "Todoist est un outil bien conçu pour organiser ses choses à faire. GAIA va au-delà des simples listes en utilisant l’IA pour créer, prioriser et exécuter des tâches dans tout votre flux de travail.",
     "metaTitle": "Alternative à Todoist avec e-mail IA : GAIA vs Todoist",
     "metaDescription": "Todoist vs GAIA : Todoist gère les tâches avec capture IA et automatisations ; GAIA trie vos e-mails, gère les tâches et lance vos workflows.",
     "keywords": [
@@ -9756,12 +9756,12 @@
       "source-available alternative to Todoist",
       "Todoist vs GAIA"
     ],
-    "intro": "Todoist est l’une des applications de gestion des tâches les plus soignées. Il maîtrise les bases : design épuré, saisie en langage naturel, projets, libellés, filtres et synchronisation multiplateforme fiable. Des millions de personnes s’y fient chaque jour, et à juste titre. Il propose désormais la capture vocale, la conversion d’e-mails en tâches par IA et, en bêta, des automatisations, mais il reste construit autour de vos listes de tâches. GAIA adopte une autre approche : il lit votre boîte mail pour créer des tâches, les hiérarchise selon le contexte, automatise les suivis et relie la gestion des tâches à l’ensemble de votre flux numérique.",
+    "intro": "Todoist est l’une des applications de gestion des tâches les plus soignées. Il maîtrise les bases : design épuré, saisie en langage naturel, projets, libellés, filtres et synchronisation multiplateforme fiable. Des millions de personnes s’y fient chaque jour, et à juste titre. Il propose désormais la capture vocale, la conversion d’e-mails en tâches par IA et, en bêta, des automatisations, mais il reste construit autour de vos listes. GAIA adopte une autre approche : il lit votre boîte mail pour créer des tâches, les hiérarchise selon le contexte, automatise les suivis et relie le tout à l’ensemble de votre flux numérique.",
     "rows": [
       {
         "feature": "Core approach",
         "gaia": "Système d’exploitation de productivité IA qui crée, priorise et exécute des tâches sur vos outils",
-        "competitor": "Application de gestion des tâches claire et fiable pour organiser les tâches personnelles et d’équipe"
+        "competitor": "Application claire et fiable qui permet d’organiser les tâches personnelles et d’équipe"
       },
       {
         "feature": "Task creation",
@@ -9771,12 +9771,12 @@
       {
         "feature": "Prioritization",
         "gaia": "L'IA analyse le contexte, les échéances et les dépendances pour mettre en avant ce qui compte maintenant",
-        "competitor": "Niveaux de priorité (P1 à P4) et filtres que vous définissez ; Automations (bêta) peut relever la priorité des tâches en retard"
+        "competitor": "Niveaux de priorité (P1 à P4) et filtres que vous définissez ; Automations (bêta) peut relever la priorité en cas de retard"
       },
       {
         "feature": "Email integration",
         "gaia": "Lit les e-mails, crée automatiquement des tâches, rédige des réponses, trie la boîte de réception",
-        "competitor": "Les e-mails transférés deviennent des tâches grâce à l’IA sur les plans payants, plus des modules Gmail et Outlook pour ajouter des tâches"
+        "competitor": "Les e-mails transférés deviennent des tâches grâce à l’IA sur les plans payants, plus des modules Gmail et Outlook pour en ajouter"
       },
       {
         "feature": "Workflow automation",
@@ -9791,7 +9791,7 @@
       {
         "feature": "Collaboration",
         "gaia": "Axé sur la productivité individuelle, avec des intégrations d'équipe via Slack, Linear et GitHub",
-        "competitor": "Projets partagés, commentaires sur les tâches, pièces jointes, espaces de travail d'équipe"
+        "competitor": "Projets partagés, commentaires, pièces jointes, espaces de travail d'équipe"
       },
       {
         "feature": "Source-available",
@@ -9803,17 +9803,17 @@
       "L’IA crée automatiquement des tâches à partir des e-mails et messages",
       "Priorisation tenant compte du contexte qui s’adapte à votre charge de travail",
       "Automatisation des workflows qui relie les tâches à des actions concrètes sur vos outils",
-      "Surveillance proactive qui fait ressortir les tâches avant que vous y pensiez",
+      "Surveillance proactive qui fait ressortir ce qu’il y a à faire avant que vous y pensiez",
       "Source-available avec auto-hébergement pour rester maître de vos données"
     ],
     "competitorAdvantages": [
-      "Saisie de tâches parmi les meilleures, avec analyse du langage naturel",
+      "Saisie parmi les meilleures, avec analyse du langage naturel",
       "Applications mobiles et de bureau soignées avec mode hors ligne",
       "Collaboration solide avec projets partagés et commentaires",
       "Système Karma et fonctions de suivi de la productivité",
-      "Prise en main plus simple pour une gestion de tâches sans complications"
+      "Prise en main plus simple pour une gestion sans complications"
     ],
-    "verdict": "Choisissez Todoist si vous voulez un gestionnaire de tâches fiable et au design soigné où vous contrôlez chaque élément. Choisissez GAIA si vous voulez une IA qui lit votre boîte mail, crée des tâches, hiérarchise selon le contexte réel et automatise le travail qui suit chaque tâche.",
+    "verdict": "Choisissez Todoist si vous voulez un outil fiable et au design soigné où vous contrôlez chaque élément. Choisissez GAIA si vous voulez une IA qui lit votre boîte mail, crée des tâches, hiérarchise selon le contexte réel et automatise le travail qui suit.",
     "faqs": [
       {
         "question": "GAIA peut-il remplacer Todoist ?",
@@ -9821,11 +9821,11 @@
       },
       {
         "question": "GAIA s'intègre-t-il à Todoist ?",
-        "answer": "Oui. GAIA se connecte à Todoist parmi ses intégrations, ce qui permet de synchroniser les tâches entre les deux systèmes tout en ajoutant par-dessus une automatisation par IA."
+        "answer": "Oui. GAIA se connecte à Todoist parmi ses intégrations, ce qui permet de synchroniser les deux systèmes tout en ajoutant par-dessus une automatisation par IA."
       },
       {
         "question": "GAIA convient-il aux listes de tâches simples ?",
-        "answer": "GAIA gère bien les listes de tâches simples, mais sa vraie force est de transformer tout votre flux de travail en tâches gérées. Si vous n’avez besoin que d’une liste à cocher claire, Todoist est plus simple. Si vous voulez une IA qui prend en charge la création, la priorisation et le suivi des tâches, GAIA convient mieux."
+        "answer": "GAIA gère bien les listes simples, mais sa vraie force est de transformer tout votre flux de travail en tâches gérées. Si vous n’avez besoin que d’une liste à cocher claire, Todoist est plus simple. Si vous voulez une IA qui prend en charge la création, la priorisation et le suivi, GAIA convient mieux."
       }
     ]
   },

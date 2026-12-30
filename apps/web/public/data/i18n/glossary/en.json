@@ -3632,7 +3632,7 @@
     "faqs": [
       {
         "question": "Why does cognitive architecture matter for AI agents?",
-        "answer": "Without a structured cognitive architecture, AI agents are difficult to reason about, extend, or debug. A clear architecture separates concerns — perception, memory, reasoning, action — making it easier to improve individual components and understand system behavior. GAIA's LangGraph architecture provides this structure."
+        "answer": "Without a structured cognitive architecture, AI agents are difficult to reason about, extend, or debug. A clear architecture separates concerns — perception, memory, reasoning, action — making it easier to improve individual components and understand system behavior. GAIA uses LangGraph to provide this structure."
       },
       {
         "question": "Is GAIA's cognitive architecture customizable?",

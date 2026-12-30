@@ -40,7 +40,7 @@
   "howItWorks": [
     {
       "step": "Connect Zoom and Notion to GAIA",
-      "description": "Authorize GAIA with your Zoom account and Notion workspace. GAIA will monitor your meeting activity and create pages after each call."
+      "description": "Authorize GAIA with both accounts. GAIA will monitor your meeting activity and create pages after each call."
     },
     {
       "step": "Configure note structure and destinations",

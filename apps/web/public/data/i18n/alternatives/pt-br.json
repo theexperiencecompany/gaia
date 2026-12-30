@@ -27,7 +27,7 @@
       "Ajuda proativa significa configurar Custom Agents, que exigem plano Business ou Enterprise",
       "Os recursos completos de IA ficam nos planos Business e Enterprise; Free e Plus têm só um teste limitado",
       "Caro em larga escala, especialmente para equipes que precisam de permissões avançadas",
-      "Execuções de Custom Agents usam créditos do Notion, o que adiciona um custo para acompanhar"
+      "Execuções de Custom Agents usam créditos, o que adiciona um custo para acompanhar"
     ],
     "whyPeopleLook": "O Notion é poderoso, mas exige muito dos usuários. As pessoas passam horas montando bancos de dados, modelos e visões conectadas antes que o workspace sirva a elas. Os agentes de IA ajudam, mas os Custom Agents exigem plano Business ou Enterprise e ainda trabalham a partir de um workspace que alguém precisa moldar. Algumas pessoas querem um assistente pessoal para simplesmente mandar mensagem, não mais um sistema para configurar. O GAIA se conecta às ferramentas que você já usa e ajuda a gerenciar suas tarefas, e-mail e agenda sem exigir que você reconstrua o fluxo de trabalho do zero.",
     "gaiaReplaces": [
@@ -53,7 +53,7 @@
     "faqs": [
       {
         "question": "O GAIA pode substituir o Notion para anotações?",
-        "answer": "O GAIA foca na gestão proativa de tarefas e fluxos de trabalho, em vez de anotações livres. Para anotações estruturadas, você pode continuar usando o Notion enquanto o GAIA cuida automaticamente da triagem de e-mails, agendamento de calendário e priorização de tarefas."
+        "answer": "O GAIA foca na gestão proativa de tarefas e fluxos de trabalho, em vez de anotações livres. Para anotações estruturadas, você pode continuar anotando lá enquanto o GAIA cuida automaticamente da triagem de e-mails, agendamento de calendário e priorização de tarefas."
       },
       {
         "question": "Como os preços do GAIA se comparam ao Notion e seu plano grátis?",
@@ -61,7 +61,7 @@
       },
       {
         "question": "O GAIA tem recurso de banco de dados ou wiki?",
-        "answer": "O GAIA utiliza uma memória baseada em grafos para armazenar e recuperar conhecimentos, funcionando bem para gestão de conhecimento pessoal. Ele não replica o construtor de banco de dados relacional do Notion, então equipes que dependem muito de bancos de dados estruturados podem preferir manter o Notion junto com o GAIA."
+        "answer": "O GAIA utiliza uma memória baseada em grafos para armazenar e recuperar conhecimentos, funcionando bem para gestão de conhecimento pessoal. Ele não replica o construtor de banco de dados relacional do Notion, então equipes que dependem muito de bancos de dados estruturados podem preferir usar os dois juntos."
       },
       {
         "question": "Quanto tempo leva para configurar o GAIA em comparação ao Notion?",
@@ -239,7 +239,7 @@
       "tarefas a partir de e-mails por IA"
     ],
     "painPoints": [
-      "Muitos recursos exigem planos pagos; o plano Personal gratuito do Asana é para uma ou duas pessoas",
+      "Muitos recursos exigem planos pagos; o plano Personal gratuito é para uma ou duas pessoas",
       "O Asana Dash e os AI Teammates são um complemento pago e se concentram mais no trabalho da equipe do que na sua própria caixa de entrada",
       "Transformar e-mails em tarefas geralmente exige encaminhá-los ou usar o add-on do Gmail",
       "Excesso de notificações — difícil distinguir o que é urgente das atualizações rotineiras",
@@ -308,7 +308,7 @@
       {
         "feature": "Automação de fluxos de trabalho",
         "gaia": "Automações descritas com palavras em qualquer ferramenta conectada, no lugar de regras presas a um só workspace mais o Zapier",
-        "competitor": "Regras e automações do AI Studio dentro do Asana, AI Teammates que fazem trabalhos de várias etapas e integrações de apps"
+        "competitor": "Regras e automações do AI Studio dentro da plataforma, AI Teammates que fazem trabalhos de várias etapas e integrações de apps"
       },
       {
         "feature": "Comportamento proativo",
@@ -2366,7 +2366,7 @@
       "E-mail e calendário param no Mail to Things e na exibição de eventos",
       "Bonito, mas só age quando você ou seu app de IA mandam"
     ],
-    "whyPeopleLook": "O Things 3 é uma aula de design em gerenciadores de tarefas: limpo, rápido e cheio de personalidade no melhor sentido. Mas é só para Apple e agora se abre a apps de IA via MCP sem agir por conta própria. Triagem da caixa de entrada e fluxos agendados embutidos não constam no site. Quem muda para Android, vai para o Windows ou simplesmente quer que o gerenciador de tarefas faça mais do que guardar listas no estilo GTD procura alternativas que combinem a simplicidade do Things com a inteligência da IA moderna.",
+    "whyPeopleLook": "O Things 3 é uma aula de design em gerenciadores de tarefas: limpo, rápido e cheio de personalidade no melhor sentido. Mas é só para Apple e agora se abre a apps de IA via MCP sem agir por conta própria. Triagem da caixa de entrada e fluxos agendados embutidos não constam no site. Quem muda para Android, vai para o Windows ou simplesmente quer que o app faça mais do que guardar listas no estilo GTD procura alternativas que combinem a simplicidade do Things com a inteligência da IA moderna.",
     "gaiaReplaces": [
       "Gerenciamento de tarefas multiplataforma em qualquer dispositivo ou sistema operacional",
       "Criação de tarefas por linguagem natural, via conversa",
@@ -2375,7 +2375,7 @@
     ],
     "gaiaAdvantages": [
       "Funciona no Windows, Linux, web e apps de chat: não é só para Apple",
-      "IA proativa elimina o triagem manual e a entrada de tarefas",
+      "IA proativa elimina a triagem manual e a entrada de tarefas",
       "Integração com e-mail conecta automaticamente a caixa de entrada à lista de tarefas",
       "Código disponível e com opção de hospedagem própria para privacidade dos dados",
       "Funciona fora do ecossistema Apple, sem compras por dispositivo"
@@ -2432,7 +2432,7 @@
       },
       {
         "feature": "Integrações entre ferramentas",
-        "gaia": "Caixa de entrada, agenda, tarefas e chat conectados de forma nativa, além de capturar tarefas",
+        "gaia": "Caixa de entrada, agenda, tarefas e chat conectados de forma nativa, indo além da simples captura",
         "competitor": "Exibição do calendário, importação do Apple Reminders e do Microsoft To Do, Mail to Things, Shortcuts e MCP para apps de IA"
       },
       {
@@ -3366,7 +3366,7 @@
       {
         "feature": "Código disponível",
         "gaia": "Source-available e auto-hospedável, ao contrário de uma plataforma proprietária fechada",
-        "competitor": "Plataforma SaaS proprietária de código fechado; sem opção de auto-hospedagem; dados regidos pela política de privacidade do Mem"
+        "competitor": "Plataforma SaaS proprietária de código fechado; sem opção de auto-hospedagem; dados regidos pela política de privacidade da empresa"
       },
       {
         "feature": "Preços",
@@ -3510,7 +3510,7 @@
       "A IA é construída em torno de um workspace do Notion, com cada caixa de entrada, agenda ou ferramenta conectada a ele",
       "Trabalho proativo significa configurar Custom Agents, que ficam nos planos Business e Enterprise",
       "Os Custom Agents só agem depois que alguém os cria e concede acesso",
-      "Execuções de Custom Agents usam créditos do Notion, o que adiciona um custo para acompanhar"
+      "Execuções de Custom Agents usam créditos, o que adiciona um custo para acompanhar"
     ],
     "whyPeopleLook": "O Notion AI trouxe agentes, ajuda de escrita e busca para o Notion, e agora alcança apps conectados como Gmail e agendas. O acesso completo exige um plano Business ou Enterprise com créditos de uso, e ele é construído em torno de um workspace que alguém precisa configurar. Quem procura uma alternativa ao Notion AI muitas vezes quer um assistente pessoal para simplesmente mandar mensagem, sem mudar o trabalho para um único app.",
     "gaiaReplaces": [
@@ -3628,7 +3628,7 @@
       "Os vínculos de e-mail e agenda alimentam suas notas; triagem automática da caixa de entrada não é listada",
       "O plano Free é limitado a 50 notas, 1 caderno e 1 dispositivo"
     ],
-    "whyPeopleLook": "O Evernote foi o app de notas mais conhecido por mais de uma década, mas mudanças de dono e de planos levaram muitos usuários a procurar alternativas. O plano Free permite 50 notas, 1 caderno e 1 dispositivo, e mais que isso exige um plano Starter ou Advanced. O Evernote agora tem um AI Assistant, vínculos com a agenda e notas de reunião, mas continua centrado nas suas notas. Alguns usuários querem um assistente que puxe o trabalho do e-mail e da agenda e aja sobre ele, em vez de mais um lugar para arquivar coisas.",
+    "whyPeopleLook": "O Evernote foi o app de notas mais conhecido por mais de uma década, mas mudanças de dono e de planos levaram muitos usuários a procurar alternativas. O plano Free permite 50 notas, 1 caderno e 1 dispositivo, e mais que isso exige um plano Starter ou Advanced. O Evernote agora tem um AI Assistant, vínculos com a agenda e notas de reunião, mas continua centrado no que você anota. Alguns usuários querem um assistente que puxe o trabalho do e-mail e da agenda e aja sobre ele, em vez de mais um lugar para arquivar coisas.",
     "gaiaReplaces": [
       "Captura de conhecimento automática de conversas por e-mail e eventos de calendário",
       "Busca semântica nas suas anotações e correspondências",
@@ -3664,7 +3664,7 @@
       },
       {
         "question": "Posso importar minhas notas existentes do Evernote para o GAIA?",
-        "answer": "Exporte suas notas do Evernote em ENEX, depois entregue os arquivos ao GAIA e peça que ele lembre o que importa. Ele pode usar isso em conversas futuras. Mantenha seu arquivo do Evernote se quiser navegar por todas as notas como antes."
+        "answer": "Exporte suas notas do Evernote em ENEX, depois entregue os arquivos ao GAIA e peça que ele lembre o que importa. Ele pode usar isso em conversas futuras. Mantenha seu arquivo do Evernote se quiser navegar por tudo como antes."
       }
     ],
     "comparisonRows": [
@@ -3706,7 +3706,7 @@
       {
         "feature": "Busca e recuperação",
         "gaia": "Busca semântica em notas, correspondência e tarefas, respondendo com base em todo o seu rastro digital",
-        "competitor": "Ponto forte principal: busca de texto completo em conteúdo digitado, manuscrito e escaneado; a busca confiável e rápida em um grande acervo de notas é uma força antiga do Evernote"
+        "competitor": "Ponto forte principal: busca de texto completo em conteúdo digitado, manuscrito e escaneado; a busca confiável e rápida em um grande acervo é uma força antiga do Evernote"
       },
       {
         "feature": "Código disponível e auto-hospedagem",
@@ -4371,7 +4371,7 @@
       "Criação automática de tarefas a partir de emails, sem precisar digitar manualmente ou revisar caixa de entrada",
       "Priorização de tarefas baseada no calendário, sugerindo agendamento de forma automática",
       "Planejamento de trabalho diário com briefings de IA em vez de blocos de tempo manuais",
-      "Automação de fluxos de trabalho entre ferramentas, além da simples agregação de tarefas"
+      "Automação de fluxos de trabalho entre ferramentas, além de simplesmente reunir tudo"
     ],
     "gaiaAdvantages": [
       "Tarefas criadas automaticamente a partir de emails — sem necessidade de revisar manualmente a caixa de entrada",
@@ -4401,7 +4401,7 @@
       },
       {
         "question": "O GAIA agrega tarefas de ferramentas como Asana e Jira como o Akiflow?",
-        "answer": "O GAIA pode se conectar a fontes de tarefas como Asana e Jira, ler tarefas delas e dar a você uma única visão. A caixa de entrada do Akiflow foi feita para isso e é mais forte nisso. A vantagem do GAIA é ler e organizar seu e-mail e rodar fluxos entre ferramentas."
+        "answer": "O GAIA pode se conectar a fontes de tarefas como Asana e Jira, ler o que há nelas e dar a você uma única visão. A caixa de entrada do Akiflow foi feita para isso e é mais forte nisso. A vantagem do GAIA é ler e organizar seu e-mail e rodar fluxos entre ferramentas."
       }
     ],
     "comparisonRows": [
@@ -4413,7 +4413,7 @@
       {
         "feature": "Criação de tarefas",
         "gaia": "Cria tarefas sozinho a partir do Gmail e dos resultados de reuniões, então não há nada para reunir à mão",
-        "competitor": "Transforma e-mails em tarefas com um clique ou encaminhando ao Aki, importa de ferramentas como Asana, Jira e Linear, e o Aki adiciona tarefas por chat ou voz"
+        "competitor": "Transforma e-mails em tarefas com um clique ou encaminhando ao Aki, importa de ferramentas como Asana, Jira e Linear, e o Aki também as adiciona por chat ou voz"
       },
       {
         "feature": "Gestão de e-mails",
@@ -5082,7 +5082,7 @@
       "Exporte os principais nós e bancos de dados do Tana como Markdown ou JSON",
       "Peça ao GAIA que lembre os pontos principais dos seus arquivos exportados",
       "Conecte o Gmail e o Google Calendar para enriquecimento automático de conhecimento daqui para frente",
-      "Use as consultas de conversação do GAIA para recuperar conhecimento em vez da navegação de gráfico do Tana"
+      "Use as consultas de conversação do GAIA para recuperar conhecimento em vez da navegação de grafo"
     ],
     "faqs": [
       {
@@ -5116,7 +5116,7 @@
       {
         "feature": "Curva de aprendizado",
         "gaia": "Nenhum aprendizado de estrutura: o GAIA funciona de imediato, sem Supertags para dominar",
-        "competitor": "Íngreme: aproveitar todo o poder do Tana exige entender o sistema de Supertags, desenhar esquemas e investir na forma como você estrutura seu grafo de conhecimento"
+        "competitor": "Íngreme: aproveitar todo o poder da ferramenta exige entender o sistema de Supertags, desenhar esquemas e investir na forma como você estrutura seu grafo de conhecimento"
       },
       {
         "feature": "Gestão de e-mails",
@@ -6721,9 +6721,9 @@
       "Rende mais dentro dos apps do próprio Google",
       "Roda só na nuvem do Google, sem como hospedar por conta própria"
     ],
-    "whyPeopleLook": "Muita gente não escolheu o Gemini. Ele substituiu o Google Assistant no celular. Alguns sentem falta de comandos simples que funcionavam antes. Outros gostam do rumo do Gemini, mas não conseguem usar: as tarefas dele não são oferecidas no EEE, no Reino Unido ou na Suíça, nem em contas de trabalho. E alguns querem um assistente que trate Slack, Outlook ou Notion tão bem quanto trata o Gmail.",
+    "whyPeopleLook": "Muita gente não escolheu o Gemini. Ele substituiu o Google Assistant no celular. Alguns sentem falta de comandos simples que funcionavam antes. Outros gostam do novo rumo, mas não conseguem usar: as tarefas dele não são oferecidas no EEE, no Reino Unido ou na Suíça, nem em contas de trabalho. E alguns querem um assistente que trate Slack, Outlook ou Notion tão bem quanto trata o Gmail.",
     "gaiaReplaces": [
-      "Tarefas que você passaria ao Tasks do Gemini, em países sem esse recurso",
+      "Tarefas que você passaria ao Tasks, em países sem esse recurso",
       "Levar informações entre o Gmail e ferramentas de fora do Google",
       "Lembretes e rotinas que você quer por mensagem",
       "O resumo da manhã de e-mails, reuniões e mensagens"
@@ -6736,10 +6736,10 @@
       "Código público, e dá para rodar no seu próprio servidor"
     ],
     "migrationSteps": [
-      "Mantenha o Gemini como assistente do celular para chamadas, alarmes e ajustes",
+      "Mantenha o assistente do celular para chamadas, alarmes e ajustes",
       "Conecte Gmail ou Outlook, sua agenda e seus apps de trabalho ao GAIA",
       "Conecte o WhatsApp ou o Telegram para o GAIA ficar a um toque",
-      "Mande ao GAIA as tarefas que você queria que o Gemini fizesse"
+      "Mande ao GAIA as tarefas que você queria delegar ao assistente"
     ],
     "faqs": [
       {
@@ -7796,7 +7796,7 @@
     ],
     "painPoints": [
       "O valor depende de toda a equipe adotar: se só parte da equipe usa o Lark, a conexão entre os produtos se desfaz",
-      "Automações integradas precisam de configuração de regras; agentes de IA entram pela CLI ou pelo servidor MCP do Lark",
+      "Automações integradas precisam de configuração de regras; agentes de IA entram pela CLI ou pelo servidor MCP",
       "E-mail significa Lark Mail; gestão da sua caixa de entrada pessoal do Gmail não é informada",
       "Pertencer à ByteDance levanta dúvidas sobre residência de dados para equipes reguladas",
       "Consolidar significa migrar: chat, documentos, agenda e vídeo precisam ir para o Lark para trazer o benefício"
@@ -7848,7 +7848,7 @@
       {
         "feature": "Recursos de IA",
         "gaia": "Receba resumos, rascunhos, tarefas e execução entre ferramentas sem configurar uma única regra",
-        "competitor": "O Lark AI escreve, resume e faz notas de reunião; agentes de IA externos podem agir no Lark via CLI e MCP"
+        "competitor": "O Lark AI escreve, resume e faz notas de reunião; agentes de IA externos podem agir na plataforma via CLI e MCP"
       },
       {
         "feature": "Integração com e-mail",

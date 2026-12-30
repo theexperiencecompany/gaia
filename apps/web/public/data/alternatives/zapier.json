@@ -47,7 +47,7 @@
     "Audit your Zapier Zaps to identify which can be replaced with GAIA workflows",
     "Connect GAIA to the same apps your Zaps use via MCP integrations",
     "Recreate your most important automations in GAIA's workflow builder",
-    "Test automations and deprecate corresponding Zapier Zaps"
+    "Test automations and deprecate the corresponding Zaps"
   ],
   "faqs": [
     {

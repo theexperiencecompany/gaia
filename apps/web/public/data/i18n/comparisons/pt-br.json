@@ -263,7 +263,7 @@
   "akiflow": {
     "name": "Akiflow",
     "tagline": "Caixa de entrada unificada de tarefas e ferramenta de time-blocking no calendário para usuários avançados",
-    "description": "O Akiflow é um app de planejamento que reúne tarefas de dezenas de ferramentas em uma caixa de entrada, bloqueia tempo para elas na sua agenda e inclui um assistente de IA chamado Aki. O GAIA é um assistente proativo que também organiza seu Gmail, redige respostas e roda fluxos entre suas ferramentas, a partir dos seus apps de conversa.",
+    "description": "O Akiflow é um app de planejamento que reúne tarefas de dezenas de ferramentas em uma caixa de entrada, bloqueia tempo para elas e inclui um assistente de IA chamado Aki. O GAIA é um assistente proativo que também organiza seu Gmail, redige respostas e roda fluxos entre suas ferramentas, a partir dos seus apps de conversa.",
     "metaTitle": "Alternativa ao Akiflow com IA proativa",
     "metaDescription": "O Akiflow planeja tarefas e agenda com o Aki. O GAIA também organiza o Gmail, redige respostas e roda fluxos entre suas ferramentas. Source-available.",
     "keywords": [
@@ -293,7 +293,7 @@
       {
         "feature": "Criação de tarefas",
         "gaia": "Criação automática de tarefas por IA a partir de e-mails e conversas — sem entrada manual; tarefas aparecem já com prioridade, prazo e contexto do projeto definidos",
-        "competitor": "Transforma e-mails em tarefas com um clique ou encaminhando ao Aki, importa de ferramentas como Asana, Jira e Linear, e o Aki adiciona tarefas por chat ou voz"
+        "competitor": "Transforma e-mails em tarefas com um clique ou encaminhando ao Aki, importa de ferramentas como Asana, Jira e Linear, e o Aki também as adiciona por chat ou voz"
       },
       {
         "feature": "Gestão de e-mails",
@@ -367,7 +367,7 @@
   "anydo": {
     "name": "Any.do",
     "tagline": "Lista de tarefas simples para você e sua equipe",
-    "description": "O Any.do é um gerenciador de tarefas e listas refinado, com sincronização de calendário, lembretes pelo WhatsApp e um conector para agentes de IA. O GAIA vai muito além da gestão de listas ao orquestrar de forma proativa todo o seu fluxo digital com um agente de IA profundamente contextual.",
+    "description": "O Any.do é um app refinado de afazeres e listas, com sincronização de calendário, lembretes pelo WhatsApp e um conector para agentes de IA. O GAIA vai muito além da gestão de listas ao orquestrar de forma proativa todo o seu fluxo digital com um agente de IA profundamente contextual.",
     "metaTitle": "Any.do com MCP e IA: comparação entre Any.do e GAIA",
     "metaDescription": "O GAIA se conecta ao Any.do via MCP: mantenha suas listas enquanto a IA cria tarefas a partir do e-mail e as agenda. Compare os recursos de IA e os preços.",
     "keywords": [
@@ -466,7 +466,7 @@
   "apple-reminders": {
     "name": "Lembretes da Apple",
     "tagline": "O aplicativo de tarefas e lembretes integrado da Apple para iPhone, iPad e Mac",
-    "description": "O Lembretes da Apple é o app nativo, totalmente gratuito, de gerenciamento de tarefas para iPhone, iPad e Mac — com listas inteligentes, lembretes por localização, entrada com linguagem natural e integração com a Siri em todo o ecossistema Apple. O GAIA é um assistente de IA proativo e multiplataforma que gerencia tarefas, e-mails e agenda de forma inteligente em diversas integrações, superando em muito qualquer app de lembretes focado em um único ecossistema.",
+    "description": "O Lembretes da Apple é o app nativo, totalmente gratuito, de afazeres para iPhone, iPad e Mac — com listas inteligentes, lembretes por localização, entrada com linguagem natural e integração com a Siri em todo o ecossistema Apple. O GAIA é um assistente de IA proativo e multiplataforma que gerencia tarefas, e-mails e agenda de forma inteligente em diversas integrações, superando em muito qualquer app de lembretes focado em um único ecossistema.",
     "metaTitle": "Alternativa ao Lembretes da Apple: tarefas com IA no GAIA",
     "metaDescription": "Compare GAIA e Lembretes da Apple. O GAIA adiciona IA proativa a e-mails, agenda e tarefas, e funciona no Windows, Linux, macOS e em qualquer navegador.",
     "keywords": [
@@ -483,7 +483,7 @@
       "app de lembrete com IA multiplataforma",
       "gerenciador de tarefas inteligente além do ecossistema Apple"
     ],
-    "intro": "O Lembretes da Apple é uma das ferramentas de produtividade mais subestimadas disponíveis, porque não custa nada. Para quem tem iPhone, iPad ou Mac, ele já está lá: um gerenciador de tarefas limpo e competente, com entrada em linguagem natural, lembretes por localização, integração com a Siri, listas inteligentes, tags, subtarefas e, desde o iOS 18, visualização direta no calendário junto aos seus eventos. O iOS 26.2 adicionou lembretes urgentes com alarme para tarefas com prazo apertado. Se você vive inteiramente no ecossistema Apple e precisa de um lugar simples e confiável para gerenciar tarefas e lembretes pessoais, o Lembretes da Apple realmente faz bem esse trabalho.\n\nAs limitações aparecem quando você tenta usar o Lembretes da Apple para mais do que tarefas pessoais e da casa. Você pode compartilhar listas e atribuir lembretes, mas conversas em comentários e acompanhamento de projetos em equipe não são listados. Não há app nativo para Android ou Windows, só o iCloud.com no navegador. As integrações giram em torno dos apps da própria Apple, e conexões diretas com Slack, GitHub, Jira ou Notion não são listadas.\n\nTalvez o mais significativo seja que o Lembretes da Apple age quando você pede. O Apple Intelligence, em dispositivos compatíveis, pode sugerir lembretes a partir de um e-mail que você compartilha, e a Siri AI pode realizar ações para você, mas a Apple não lista o Lembretes monitorando sua caixa de entrada por conta própria. Um cliente envia um follow-up que exige ação e você ainda precisa compartilhá-lo ou criar a tarefa por conta própria. Para a gestão de afazeres pessoais, tudo bem. Para profissionais cujo trabalho passa por e-mail, agenda e várias ferramentas, o peso de registrar tudo se acumula com o tempo.\n\nO GAIA resolve essa lacuna diretamente. Ele monitora sua caixa de entrada do Gmail continuamente e pode criar tarefas automaticamente a partir do conteúdo dos e-mails, sem registro manual. Integra-se ao Google Calendar para preparar briefings proativos antes de reuniões e detectar ações a partir do contexto da agenda. Conecta-se às suas ferramentas via MCP e orquestra a criação de tarefas, o acompanhamento de follow-ups e a automação de fluxos de trabalho em todo o seu conjunto de ferramentas, em linguagem natural. E funciona em todo lugar: no Windows, macOS e Linux, e em qualquer celular pelo navegador e pelos apps de conversa, sem ficar preso a um ecossistema.\n\nPara quem adora o Lembretes da Apple para tarefas pessoais e quer continuar usando, o GAIA pode complementar em vez de substituir. O GAIA faz a captura inteligente, criando tarefas a partir de e-mails, eventos da agenda e contexto entre ferramentas, enquanto o Lembretes da Apple (ou o próprio sistema nativo de tarefas do GAIA) cuida da lista pessoal de afazeres. O objetivo é eliminar o trabalho manual de registrar tarefas, para que você possa se concentrar em concluir o trabalho em vez de manter uma lista.",
+    "intro": "O Lembretes da Apple é uma das ferramentas de produtividade mais subestimadas disponíveis, porque não custa nada. Para quem tem iPhone, iPad ou Mac, ele já está lá: um gerenciador de tarefas limpo e competente, com entrada em linguagem natural, lembretes por localização, integração com a Siri, listas inteligentes, tags, subtarefas e, desde o iOS 18, visualização direta no calendário junto aos seus eventos. O iOS 26.2 adicionou lembretes urgentes com alarme para tarefas com prazo apertado. Se você vive inteiramente no ecossistema Apple e precisa de um lugar simples e confiável para gerenciar tarefas e lembretes pessoais, o Lembretes realmente faz bem esse trabalho.\n\nAs limitações aparecem quando você tenta usar o app para mais do que tarefas pessoais e da casa. Você pode compartilhar listas e atribuir lembretes, mas conversas em comentários e acompanhamento de projetos em equipe não são listados. Não há app nativo para Android ou Windows, só o iCloud.com no navegador. As integrações giram em torno dos apps da própria Apple, e conexões diretas com Slack, GitHub, Jira ou Notion não são listadas.\n\nTalvez o mais significativo seja que o Lembretes da Apple age quando você pede. O Apple Intelligence, em dispositivos compatíveis, pode sugerir lembretes a partir de um e-mail que você compartilha, e a Siri AI pode realizar ações para você, mas a Apple não lista o Lembretes monitorando sua caixa de entrada por conta própria. Um cliente envia um follow-up que exige ação e você ainda precisa compartilhá-lo ou criar a tarefa por conta própria. Para a gestão de afazeres pessoais, tudo bem. Para profissionais cujo trabalho passa por e-mail, agenda e várias ferramentas, o peso de registrar tudo se acumula com o tempo.\n\nO GAIA resolve essa lacuna diretamente. Ele monitora sua caixa de entrada do Gmail continuamente e pode criar tarefas automaticamente a partir do conteúdo dos e-mails, sem registro manual. Integra-se ao Google Calendar para preparar briefings proativos antes de reuniões e detectar ações a partir do contexto da agenda. Conecta-se às suas ferramentas via MCP e orquestra a criação de tarefas, o acompanhamento de follow-ups e a automação de fluxos de trabalho em todo o seu conjunto de ferramentas, em linguagem natural. E funciona em todo lugar: no Windows, macOS e Linux, e em qualquer celular pelo navegador e pelos apps de conversa, sem ficar preso a um ecossistema.\n\nPara quem adora o Lembretes da Apple para tarefas pessoais e quer continuar usando, o GAIA pode complementar em vez de substituir. O GAIA faz a captura inteligente, criando tarefas a partir de e-mails, eventos da agenda e contexto entre ferramentas, enquanto o Lembretes (ou o próprio sistema nativo de tarefas do GAIA) cuida da lista pessoal de afazeres. O objetivo é eliminar o trabalho manual de registrar tarefas, para que você possa se concentrar em concluir o trabalho em vez de manter uma lista.",
     "rows": [
       {
         "feature": "Abordagem principal",
@@ -548,11 +548,11 @@
       "Integração excepcional com o ecossistema Apple: comandos de voz da Siri, busca pelo Spotlight, automações com Atalhos, complicações no Apple Watch e sincronização perfeita pelo iCloud entre dispositivos Apple.",
       "Simples, rápido e com respeito à privacidade para o gerenciamento pessoal de tarefas: sem conta extra para criar e sem serviço de terceiros por trás dos lembretes básicos"
     ],
-    "verdict": "O Lembretes da Apple é a escolha certa para usuários da Apple que precisam de um gerenciador de tarefas pessoal confiável, gratuito e totalmente integrado ao ecossistema da Apple — é uma das melhores opções sem custo para tarefas simples no iPhone e no Mac. Escolha o GAIA caso precise de um gerenciador de tarefas que atue de forma proativa em toda a sua vida digital: criando tarefas automaticamente a partir de e-mails, conectando o contexto do seu calendário à sua lista de tarefas, funcionando em todas as plataformas, incluindo Windows e Android, e orquestrando o trabalho em diversas ferramentas profissionais. Para muitos usuários Apple, o ideal é usar ambos: o Lembretes para criar lembretes rápidos e pessoais via Siri, e o GAIA para uma gestão inteligente e multiplataforma que captura automaticamente o que importa do e-mail e do calendário.",
+    "verdict": "O Lembretes da Apple é a escolha certa para quem usa dispositivos Apple e precisa de um gerenciador de tarefas pessoal confiável, gratuito e totalmente integrado ao ecossistema — é uma das melhores opções sem custo para tarefas simples no iPhone e no Mac. Escolha o GAIA caso precise de um gerenciador de tarefas que atue de forma proativa em toda a sua vida digital: criando tarefas automaticamente a partir de e-mails, conectando o contexto do seu calendário à sua lista de tarefas, funcionando em todas as plataformas, incluindo Windows e Android, e orquestrando o trabalho em diversas ferramentas profissionais. Para muita gente, o ideal é usar ambos: o Lembretes para criar lembretes rápidos e pessoais via Siri, e o GAIA para uma gestão inteligente e multiplataforma que captura automaticamente o que importa do e-mail e do calendário.",
     "faqs": [
       {
         "question": "O GAIA pode ser usado junto com o Lembretes da Apple?",
-        "answer": "Sim. O GAIA possui seu próprio sistema nativo de tarefas e também se integra a gerenciadores de tarefas de terceiros, como o Todoist. Se preferir continuar usando o Lembretes da Apple para tarefas pessoais, o GAIA pode assumir a camada inteligente de captura — criando tarefas a partir de conversas por e-mail, detectando itens de ação em eventos do calendário e orquestrando fluxos de trabalho entre ferramentas — enquanto seus lembretes pessoais permanecem no Lembretes da Apple. As duas ferramentas atuam em camadas diferentes do gerenciamento de tarefas."
+        "answer": "Sim. O GAIA possui seu próprio sistema nativo de tarefas e também se integra a gerenciadores de tarefas de terceiros, como o Todoist. Se preferir continuar usando o Lembretes para tarefas pessoais, o GAIA pode assumir a camada inteligente de captura — criando tarefas a partir de conversas por e-mail, detectando itens de ação em eventos do calendário e orquestrando fluxos de trabalho entre ferramentas — enquanto seus lembretes pessoais permanecem no Lembretes. As duas ferramentas atuam em camadas diferentes do gerenciamento de tarefas."
       },
       {
         "question": "O GAIA funciona no iPhone e Android, diferentemente do Lembretes da Apple?",
@@ -560,7 +560,7 @@
       },
       {
         "question": "Vale a pena migrar para o GAIA em vez do Apple Lembretes?",
-        "answer": "A comparação depende do que você precisa. Se o Apple Lembretes já atende ao seu caso de uso — gerenciamento pessoal de tarefas em dispositivos Apple com integração à Siri — não há muito motivo para trocar, pois ele é gratuito e está profundamente integrado ao hardware que você já possui. O GAIA se torna interessante quando suas necessidades de gerenciamento de tarefas vão além dos lembretes pessoais: quando as tarefas vêm de conversas por email, quando o seu calendário define as prioridades, quando você colabora com ferramentas que não são da Apple ou quando precisa de automações inteligentes em um conjunto profissional de ferramentas. Muitos usuários acham que o GAIA complementa o Apple Lembretes, em vez de substituí-lo."
+        "answer": "A comparação depende do que você precisa. Se o Apple Lembretes já atende ao seu caso de uso — gerenciamento pessoal de tarefas em dispositivos Apple com integração à Siri — não há muito motivo para trocar, pois ele é gratuito e está profundamente integrado ao hardware que você já possui. O GAIA se torna interessante quando suas necessidades de gerenciamento de tarefas vão além dos lembretes pessoais: quando as tarefas vêm de conversas por email, quando o seu calendário define as prioridades, quando você colabora com ferramentas que não são da Apple ou quando precisa de automações inteligentes em um conjunto profissional de ferramentas. Muitos usuários acham que o GAIA complementa o app, em vez de substituí-lo."
       }
     ]
   },
@@ -609,7 +609,7 @@
       {
         "feature": "Automação de fluxos de trabalho",
         "gaia": "Automatizações de múltiplos passos descritas em linguagem natural com gatilhos, condições e ações em qualquer ferramenta conectada",
-        "competitor": "Regras e automações do AI Studio dentro do Asana, AI Teammates que fazem trabalhos de várias etapas e integrações de apps"
+        "competitor": "Regras e automações do AI Studio dentro da plataforma, AI Teammates que fazem trabalhos de várias etapas e integrações de apps"
       },
       {
         "feature": "Comportamento proativo",
@@ -770,7 +770,7 @@
   "basecamp": {
     "name": "Basecamp",
     "tagline": "Gestão de projetos e comunicação para equipes, tudo em um só lugar",
-    "description": "Basecamp é uma plataforma completa e opinativa para gestão de projetos em equipe, reunindo listas de tarefas, murais de mensagens, chats em grupo, armazenamento de arquivos e agendas em um único espaço tranquilo. O GAIA é um assistente de IA proativo que gerencia seu e-mail, calendário e tarefas em diversas integrações — trazendo automação inteligente para a coordenação que o Basecamp faz manualmente.",
+    "description": "Basecamp é uma plataforma completa e opinativa para trabalho em equipe, reunindo listas de tarefas, murais de mensagens, chats em grupo, armazenamento de arquivos e agendas em um único espaço tranquilo. O GAIA é um assistente de IA proativo que gerencia seu e-mail, calendário e tarefas em diversas integrações — trazendo automação inteligente para a coordenação que o Basecamp faz manualmente.",
     "metaTitle": "GAIA vs Basecamp: assistente de IA proativo ou colaboração",
     "metaDescription": "Basecamp vs GAIA: o Basecamp organiza projetos de equipe e funciona com seus agentes de IA; o GAIA tria e-mails, gerencia tarefas e roda fluxos.",
     "keywords": [
@@ -886,7 +886,7 @@
       "alternativa source-available ao bear",
       "substituto do bear notes"
     ],
-    "intro": "O Bear conquistou um público fiel entre escritores, pesquisadores e usuários avançados da Apple que valorizam a combinação de design elegante e edição capaz em markdown. Seu sistema de tags aninhadas é realmente inteligente: dá para organizar milhares de notas com hashtags sem nunca criar uma hierarquia de pastas, e a tipografia e o editor estão entre os mais refinados de qualquer app de notas. Para quem está imerso no ecossistema Apple, o Bear parece feito sob medida.\n\nO Bear cresceu além dos dispositivos Apple. O Bear Web, incluído no Bear Pro, permite ler e escrever notas no navegador no Windows ou Linux, e o app para Mac oferece um servidor MCP e uma CLI para ferramentas de IA. Ele ainda não tem app para Windows ou Android, e o Bear Web exige que suas notas sincronizem pelo iCloud a partir de um Mac, iPhone ou iPad. Conexões com e-mail e agenda não são listadas no site.\n\nO GAIA segue outra filosofia. Em vez de construir um ambiente impecável para escrever, o GAIA atua em todo o seu fluxo de trabalho. Ele lê sua caixa de entrada do Gmail e destaca o que vale a pena registrar. Conecta-se ao Google Calendar e prepara briefings antes das reuniões. Trabalha com Todoist, Linear, GitHub, Slack, Notion e outros, criando, atualizando e buscando conteúdo a partir de um só assistente. Notas e conhecimento fazem parte do quadro, mas a ação também: o GAIA transforma e-mails em tarefas, redige respostas, roda automações e mantém memória dos seus projetos, pessoas e decisões.\n\nPara escritores centrados na Apple que querem um ambiente de escrita limpo, o Bear é excelente. Para quem precisa que as notas se conectem ao resto das ferramentas, o GAIA oferece uma abordagem mais ampla. Ele também é source-available e auto-hospedável, então você pode rodá-lo no seu próprio servidor, com o modelo de IA que escolher.",
+    "intro": "O Bear conquistou um público fiel entre escritores, pesquisadores e usuários avançados da Apple que valorizam a combinação de design elegante e edição capaz em markdown. Seu sistema de tags aninhadas é realmente inteligente: dá para organizar milhares de notas com hashtags sem nunca criar uma hierarquia de pastas, e a tipografia e o editor estão entre os mais refinados de qualquer app de notas. Para quem está imerso no ecossistema Apple, o app parece feito sob medida.\n\nO Bear cresceu além dos dispositivos Apple. O Bear Web, incluído no Bear Pro, permite ler e escrever notas no navegador no Windows ou Linux, e o app para Mac oferece um servidor MCP e uma CLI para ferramentas de IA. Ele ainda não tem app para Windows ou Android, e o Bear Web exige que suas notas sincronizem pelo iCloud a partir de um Mac, iPhone ou iPad. Conexões com e-mail e agenda não são listadas no site.\n\nO GAIA segue outra filosofia. Em vez de construir um ambiente impecável para escrever, o GAIA atua em todo o seu fluxo de trabalho. Ele lê sua caixa de entrada do Gmail e destaca o que vale a pena registrar. Conecta-se ao Google Calendar e prepara briefings antes das reuniões. Trabalha com Todoist, Linear, GitHub, Slack, Notion e outros, criando, atualizando e buscando conteúdo a partir de um só assistente. Notas e conhecimento fazem parte do quadro, mas a ação também: o GAIA transforma e-mails em tarefas, redige respostas, roda automações e mantém memória dos seus projetos, pessoas e decisões.\n\nPara escritores centrados na Apple que querem um ambiente de escrita limpo, o Bear é excelente. Para quem precisa que as notas se conectem ao resto das ferramentas, o GAIA oferece uma abordagem mais ampla. Ele também é source-available e auto-hospedável, então você pode rodá-lo no seu próprio servidor, com o modelo de IA que escolher.",
     "rows": [
       {
         "feature": "Abordagem principal",
@@ -966,7 +966,7 @@
     "faqs": [
       {
         "question": "O GAIA pode substituir o Bear para anotações do dia a dia?",
-        "answer": "O GAIA permite capturar notas e tarefas, especialmente a partir de e-mails e contexto de calendário, mas seu editor não é tão sofisticado quanto o ambiente de escrita do Bear. Se a sua prioridade é escrever markdown com beleza e praticidade, o Bear ainda é uma excelente escolha. Se você quer que suas notas se conectem melhor com seu fluxo digital, o GAIA é a opção mais robusta."
+        "answer": "O GAIA permite capturar notas e tarefas, especialmente a partir de e-mails e contexto de calendário, mas seu editor não é tão sofisticado quanto o ambiente de escrita do Bear. Se a sua prioridade é escrever markdown com beleza e praticidade, o app ainda é uma excelente escolha. Se você quer que suas notas se conectem melhor com seu fluxo digital, o GAIA é a opção mais robusta."
       },
       {
         "question": "Existe alguma alternativa ao Bear para Windows ou Android?",
@@ -1528,7 +1528,7 @@
       "Base de conhecimento maior para perguntas gerais",
       "Modo de voz e recursos multimodais"
     ],
-    "verdict": "O ChatGPT Business é a melhor escolha para uma equipe que quer um ambiente de IA compartilhado para escrita, análise, programação e agentes. O GAIA é para uma pessoa que quer e-mail, tarefas e fluxos cuidados a partir de apps de conversa, com a opção de auto-hospedar. Os dois podem agir antes de você pedir.",
+    "verdict": "O plano Business é a melhor escolha para uma equipe que quer um ambiente de IA compartilhado para escrita, análise, programação e agentes. O GAIA é para uma pessoa que quer e-mail, tarefas e fluxos cuidados a partir de apps de conversa, com a opção de auto-hospedar. Os dois podem agir antes de você pedir.",
     "faqs": [
       {
         "question": "O GAIA é uma alternativa ao ChatGPT?",
@@ -1736,7 +1736,7 @@
   "clickup": {
     "name": "ClickUp",
     "tagline": "Plataforma de gestão de projetos tudo em um",
-    "description": "O ClickUp é uma ferramenta de gestão de projetos cheia de recursos, com seus próprios agentes de IA. O GAIA é um assistente pessoal que trabalha no seu e-mail, agenda e ferramentas.",
+    "description": "O ClickUp é uma ferramenta de gestão cheia de recursos, com seus próprios agentes de IA. O GAIA é um assistente pessoal que trabalha no seu e-mail, agenda e ferramentas.",
     "metaTitle": "ClickUp vs GAIA: tarefas criadas a partir do e-mail",
     "metaDescription": "ClickUp vs GAIA: o ClickUp roda projetos de equipe com seus próprios agentes de IA; o GAIA é um assistente pessoal para e-mail, tarefas e fluxos.",
     "keywords": [
@@ -1933,7 +1933,7 @@
   "clockwise": {
     "name": "Clockwise",
     "tagline": "Otimizador de agendas para equipes, encerrado em março de 2026",
-    "description": "O Clockwise otimizava agendas de equipes e foi encerrado em 27 de março de 2026. O GAIA é um assistente proativo para seu e-mail, agenda, tarefas e fluxos de trabalho, não um otimizador de agendas de equipe.",
+    "description": "O Clockwise otimizava agendas de equipes e foi encerrado em 27 de março de 2026. O GAIA é um assistente proativo para seu e-mail, agenda, tarefas e fluxos de trabalho, não um otimizador para equipes.",
     "metaTitle": "Clockwise encerrado: o GAIA como alternativa",
     "metaDescription": "O Clockwise foi encerrado em 27 de março de 2026. Veja o que o GAIA cobre: agenda, triagem do Gmail, tarefas e fluxos pelos apps de conversa, e o que não.",
     "keywords": [
@@ -2691,7 +2691,7 @@
       "team chat with ai automation",
       "source-available discord alternative"
     ],
-    "intro": "O Discord começou como plataforma para comunidades de jogos e virou uma das ferramentas de comunicação em equipe mais populares entre comunidades de desenvolvedores, startups e criadores online. A combinação de canais de texto persistentes, salas de voz, bots e organização por servidores fez dele uma alternativa atraente ao Slack para muitas comunidades. Seu próprio chatbot de IA, o Clyde, foi desativado em dezembro de 2023, então a ajuda de IA nos chats agora vem principalmente de apps de terceiros.\n\nPara comunidades de desenvolvedores, projetos source-available e ecossistemas de criadores, o Discord funciona bem como central de comunicação. Mas comunicação e produtividade não são a mesma coisa. Os canais do Discord se enchem de discussões, decisões, pedidos de recursos e relatos de bugs, mas nada disso vira sozinho um ticket do Jira, uma tarefa do Todoist ou uma issue do Linear. Itens de ação combinados em uma conversa precisam de alguém para acompanhá-los em outro lugar.\n\nO GAIA cuida da lacuna entre comunicação e execução e tem um bot do Discord, então você pode pedir a ele de dentro do Discord. Cole ou descreva um relato de bug e ele pode criar a issue no GitHub ou o ticket no Jira. Compartilhe uma decisão e ele pode atualizar a página no Notion e criar a tarefa no Linear. Quando chega um e-mail com um pedido importante, o GAIA tria e cria a ação certa.\n\nPara equipes que usam o Discord para comunidade ou comunicação interna, o GAIA o complementa em vez de substituí-lo, cuidando das tarefas, do e-mail, da agenda e da automação entre ferramentas que transformam discussões em trabalho entregue. Ele não entra em chamadas de voz nem as grava.",
+    "intro": "O Discord começou como plataforma para comunidades de jogos e virou uma das ferramentas de comunicação em equipe mais populares entre comunidades de desenvolvedores, startups e criadores online. A combinação de canais de texto persistentes, salas de voz, bots e organização por servidores fez dele uma alternativa atraente ao Slack para muitas comunidades. Seu próprio chatbot de IA, o Clyde, foi desativado em dezembro de 2023, então a ajuda de IA nos chats agora vem principalmente de apps de terceiros.\n\nPara comunidades de desenvolvedores, projetos source-available e ecossistemas de criadores, o Discord funciona bem como central de comunicação. Mas comunicação e produtividade não são a mesma coisa. Os canais se enchem de discussões, decisões, pedidos de recursos e relatos de bugs, mas nada disso vira sozinho um ticket do Jira, uma tarefa do Todoist ou uma issue do Linear. Itens de ação combinados em uma conversa precisam de alguém para acompanhá-los em outro lugar.\n\nO GAIA cuida da lacuna entre comunicação e execução e tem um bot do Discord, então você pode pedir a ele sem sair de lá. Cole ou descreva um relato de bug e ele pode criar a issue no GitHub ou o ticket no Jira. Compartilhe uma decisão e ele pode atualizar a página no Notion e criar a tarefa no Linear. Quando chega um e-mail com um pedido importante, o GAIA tria e cria a ação certa.\n\nPara equipes que usam o Discord para comunidade ou comunicação interna, o GAIA o complementa em vez de substituí-lo, cuidando das tarefas, do e-mail, da agenda e da automação entre ferramentas que transformam discussões em trabalho entregue. Ele não entra em chamadas de voz nem as grava.",
     "rows": [
       {
         "feature": "Core approach",
@@ -2731,7 +2731,7 @@
       {
         "feature": "Communication context",
         "gaia": "Memória baseada em grafos que conecta tarefas, e-mails, calendário e pessoas em todas as ferramentas integradas",
-        "competitor": "Histórico de mensagens pesquisável dentro dos servidores do Discord; sem contexto entre plataformas"
+        "competitor": "Histórico de mensagens pesquisável dentro dos servidores; sem contexto entre plataformas"
       },
       {
         "feature": "Voz e assíncrono",
@@ -2789,7 +2789,7 @@
   "evernote": {
     "name": "Evernote",
     "tagline": "Ferramenta clássica de notas e organização pessoal com captura de páginas da web",
-    "description": "O Evernote é uma das plataformas originais de notas digitais: um lugar para registrar notas, salvar páginas da web, digitalizar documentos e organizar informações em cadernos com busca poderosa. O GAIA é um SO de produtividade com IA proativa que gerencia seu e-mail, agenda, tarefas e o restante das suas ferramentas de forma autônoma, construindo um grafo de conhecimento conectado a partir da sua atividade digital em tempo real, e não de notas registradas manualmente.",
+    "description": "O Evernote é uma das plataformas originais de notas digitais: um lugar para registrar notas, salvar páginas da web, digitalizar documentos e organizar informações em cadernos com busca poderosa. O GAIA é um SO de produtividade com IA proativa que gerencia seu e-mail, agenda, tarefas e o restante das suas ferramentas de forma autônoma, construindo um grafo de conhecimento conectado a partir da sua atividade digital em tempo real, e não do que você registra manualmente.",
     "metaTitle": "Evernote vs GAIA: notas com IA proativa",
     "metaDescription": "Evernote vs GAIA: o Evernote é um app de notas com assistente de IA próprio; o GAIA atua em e-mail, agenda, tarefas e ferramentas pelo chat.",
     "keywords": [
@@ -2849,7 +2849,7 @@
       {
         "feature": "Busca e recuperação",
         "gaia": "Busca semântica em tarefas, e-mails, eventos da agenda e ferramentas conectadas; a IA traz proativamente o contexto relevante enquanto você trabalha",
-        "competitor": "Ponto forte principal: busca de texto completo em conteúdo digitado, manuscrito e escaneado; a busca confiável e rápida em um grande acervo de notas é uma força antiga do Evernote"
+        "competitor": "Ponto forte principal: busca de texto completo em conteúdo digitado, manuscrito e escaneado; a busca confiável e rápida em um grande acervo é uma força antiga do Evernote"
       },
       {
         "feature": "Código disponível e auto-hospedagem",
@@ -2893,7 +2893,7 @@
   "fantastical": {
     "name": "Fantastical",
     "tagline": "App de agenda e tarefas com entrada em linguagem natural",
-    "description": "O Fantastical é um app de agenda e tarefas refinado para dispositivos Apple e Windows, com eventos em linguagem natural e links de reserva. O GAIA vai além da gestão de agenda e atua em e-mail, tarefas, integrações e mais.",
+    "description": "O Fantastical é um app de agenda e tarefas refinado para dispositivos Apple e Windows, com eventos em linguagem natural e links de reserva. O GAIA vai além disso e atua em e-mail, tarefas, integrações e mais.",
     "metaTitle": "Alternativa ao Fantastical com automação por IA: GAIA",
     "metaDescription": "O Fantastical é um calendário refinado que cria eventos com IA. O GAIA também organiza o Gmail, mantém tarefas e roda fluxos pelos apps de conversa.",
     "keywords": [
@@ -3005,7 +3005,7 @@
       "ai meeting notetaker alternative",
       "source-available fathom alternative"
     ],
-    "intro": "O Fathom conquistou fãs entusiasmados, especialmente entre profissionais de vendas e fundadores, com um anotador de reuniões com IA bem-acabado e um plano gratuito generoso. Ele grava e transcreve chamadas, com um bot ou sem bot (em beta), e entrega resumos com itens de ação. O Superhuman, a empresa por trás do Grammarly, adquiriu o Fathom em 14 de setembro de 2026.\n\nO Fathom também leva o trabalho além da reunião. Ele redige e-mails de follow-up, sincroniza resumos em CRMs, envia itens de ação ao Asana, conecta-se a outras ferramentas via Zapier e Make e leva o histórico de reuniões ao Claude e ao ChatGPT por MCP. Tudo isso começa a partir de uma reunião.\n\nO GAIA aborda a produtividade a partir do dia inteiro. Ele não entra nem grava chamadas. Entregue a ele anotações ou uma transcrição e ele pode criar tarefas no Todoist, Linear, Asana, Jira ou ClickUp, redigir e-mails de follow-up e atualizar documentação. Antes das reuniões, pode preparar briefings a partir do seu histórico de e-mails e das ferramentas conectadas.\n\nAlém das reuniões, o GAIA organiza o Gmail e redige respostas, gerencia seu Google Calendar, mantém tarefas e lembretes, faz pesquisas na web, escreve documentos e roda fluxos em horários ou por eventos. Ele consulta você antes de enviar ou apagar qualquer coisa que você não tenha pedido claramente.\n\nPara quem adora as notas de reunião do Fathom e não quer mais nada, ele continua excelente. Para profissionais cujo acompanhamento se espalha por e-mail, tarefas e documentos, com ou sem reuniões, o GAIA é o assistente mais amplo.",
+    "intro": "O Fathom conquistou fãs entusiasmados, especialmente entre profissionais de vendas e fundadores, com um anotador de reuniões com IA bem-acabado e um plano gratuito generoso. Ele grava e transcreve chamadas, com um bot ou sem bot (em beta), e entrega resumos com itens de ação. O Superhuman, a empresa por trás do Grammarly, adquiriu o Fathom em 14 de setembro de 2026.\n\nO Fathom também leva o trabalho além da reunião. Ele redige e-mails de follow-up, sincroniza resumos em CRMs, envia itens de ação ao Asana, conecta-se a outras ferramentas via Zapier e Make e leva o histórico ao Claude e ao ChatGPT por MCP. Tudo isso começa a partir de uma reunião.\n\nO GAIA aborda a produtividade a partir do dia inteiro. Ele não entra nem grava chamadas. Entregue a ele anotações ou uma transcrição e ele pode criar tarefas no Todoist, Linear, Asana, Jira ou ClickUp, redigir e-mails de follow-up e atualizar documentação. Antes das reuniões, pode preparar briefings a partir do seu histórico de e-mails e das ferramentas conectadas.\n\nFora isso, o GAIA organiza o Gmail e redige respostas, gerencia seu Google Calendar, mantém tarefas e lembretes, faz pesquisas na web, escreve documentos e roda fluxos em horários ou por eventos. Ele consulta você antes de enviar ou apagar qualquer coisa que você não tenha pedido claramente.\n\nPara quem adora as notas do Fathom e não quer mais nada, ele continua excelente. Para profissionais cujo acompanhamento se espalha por e-mail, tarefas e documentos, com ou sem reuniões, o GAIA é o assistente mais amplo.",
     "rows": [
       {
         "feature": "Core approach",
@@ -3014,13 +3014,13 @@
       },
       {
         "feature": "Qualidade das notas de reunião",
-        "gaia": "Trabalha a partir de transcrições ou notas que você entrega; não grava nem transcreve reuniões",
+        "gaia": "Trabalha a partir de transcrições ou notas que você entrega; não faz gravação nem transcrição",
         "competitor": "Transcrição em tempo real de alta precisão, com resumos limpos e detecção de itens de ação"
       },
       {
         "feature": "CRM integration",
-        "gaia": "Automações de fluxo podem atualizar ferramentas de CRM e criar tarefas de acompanhamento após a reunião",
-        "competitor": "Sincronização nativa com Salesforce e HubSpot; envia resumos e notas de reuniões para os registros de negócios"
+        "gaia": "Automações de fluxo podem atualizar ferramentas de CRM e criar tarefas de acompanhamento após cada chamada",
+        "competitor": "Sincronização nativa com Salesforce e HubSpot; envia resumos e notas para os registros de negócios"
       },
       {
         "feature": "Criação de tarefas a partir de reuniões",
@@ -3072,15 +3072,15 @@
       "Camada unificada de IA que conecta o contexto de reuniões, tarefas, e-mail e calendário"
     ],
     "competitorAdvantages": [
-      "Nível gratuito realmente excelente, com gravação ilimitada de reuniões: sem custo por usuário no uso básico",
-      "Resumos de reuniões e detecção de itens de ação de alta qualidade, com configuração mínima",
+      "Nível gratuito realmente excelente, com gravação ilimitada: sem custo por usuário no uso básico",
+      "Resumos e detecção de itens de ação de alta qualidade, com configuração mínima",
       "Forte sincronização de CRM com Salesforce e HubSpot, pensada para fluxos de vendas"
     ],
     "verdict": "O Fathom é um bom anotador de reuniões com plano gratuito, especialmente para equipes de vendas que precisam de notas de chamadas ligadas ao CRM. O GAIA é a ferramenta certa para quem quer um único assistente para e-mail, tarefas, agenda e documentos, com ou sem reuniões. O GAIA não grava, então os dois funcionam bem juntos.",
     "faqs": [
       {
         "question": "O GAIA é melhor que o Fathom para notas de reunião?",
-        "answer": "Para capturar a reunião, use o Fathom: o GAIA não entra nem grava chamadas. O valor do GAIA está no resto do seu trabalho, transformando as notas que você entrega em tarefas e rascunhos, junto com sua caixa de entrada, agenda e documentos."
+        "answer": "Para gravar, use o Fathom: o GAIA não entra nem grava chamadas. O valor do GAIA está no resto do seu trabalho, transformando as notas que você entrega em tarefas e rascunhos, junto com sua caixa de entrada, agenda e documentos."
       },
       {
         "question": "O GAIA consegue sincronizar notas de reunião com o Salesforce como o Fathom?",
@@ -3091,12 +3091,12 @@
         "answer": "O GAIA hospedado é um plano pago de US$ {{PRO_MONTHLY_PRICE}}/mês, e a auto-hospedagem é gratuita para uso não comercial (mais seus próprios custos de API de modelos). O plano gratuito do Fathom é generoso, com gravações ilimitadas. O preço do GAIA compra uma IA proativa mais ampla: e-mail, tarefas, agenda e fluxos."
       },
       {
-        "question": "Como o GAIA lida com os itens de ação das reuniões de forma diferente do Fathom?",
+        "question": "Como o GAIA lida com os itens de ação de forma diferente do Fathom?",
         "answer": "O Fathom lista itens de ação e pode enviá-los ao Asana, a CRMs e a outras ferramentas. O GAIA cria tarefas no Todoist, Linear, Asana, Jira ou ClickUp a partir das notas que você entrega, com contexto, prazos e prioridades, ao lado das tarefas do seu e-mail."
       },
       {
         "question": "O GAIA pode trabalhar ao lado do Fathom, que agora faz parte do Superhuman?",
-        "answer": "Sim. O Superhuman comprou o Fathom em 14 de setembro de 2026, e o Fathom continua sendo oferecido. Use-o para gravar e resumir reuniões e depois entregue as notas ao GAIA para o trabalho com a caixa de entrada, tarefas e entre ferramentas."
+        "answer": "Sim. O Superhuman comprou o Fathom em 14 de setembro de 2026, e o Fathom continua sendo oferecido. Use-o para gravar e resumir chamadas e depois entregue as notas ao GAIA para o trabalho com a caixa de entrada, tarefas e entre ferramentas."
       }
     ]
   },
@@ -3238,7 +3238,7 @@
       },
       {
         "feature": "Meeting recording",
-        "gaia": "Trabalha a partir de transcrições ou notas que você entrega; não grava nem transcreve reuniões",
+        "gaia": "Trabalha a partir de transcrições ou notas que você entrega; não faz gravação nem transcrição",
         "competitor": "O bot de anotações entra automaticamente no Zoom, Teams e Meet; grava áudio/vídeo com transcrições que identificam quem falou"
       },
       {
@@ -4059,7 +4059,7 @@
       "local ai meeting notes alternative",
       "source-available granola alternative"
     ],
-    "intro": "O Granola criou um nicho próprio no concorrido mercado de IA para reuniões ao se construir em torno das suas próprias anotações. Em vez de um bot que entra na chamada, o Granola escuta o áudio do seu dispositivo, transcreve e junta a transcrição às notas que você escreve. Ele roda em macOS, Windows, iPhone, Android e Apple Watch. A transcrição e os resumos acontecem na nuvem, e o áudio no desktop não é armazenado.\n\nA filosofia do produto é intencional: o Granola foi pensado para ampliar seu hábito pessoal de fazer anotações, não para substituí-lo. Você continua anotando durante a reunião, o Granola só deixa essas notas melhores, preenchendo lacunas e organizando suas ideias soltas em resumos estruturados. Muitos usuários preferem a sensação de controle que isso oferece.\n\nO Granola agora também faz mais em torno da reunião. Os planos pagos adicionam briefings pré-reunião, rascunhos de e-mails de follow-up a partir do Gmail e conexões como o Zapier. O chat dele pode rascunhar e-mails, mensagens no Slack e eventos de agenda para você confirmar, e seu servidor MCP leva suas notas para o Claude, o ChatGPT e outras ferramentas. O foco continua sendo o trabalho que começa em uma reunião.\n\nO GAIA é mais amplo. Ele trabalha com sua caixa de entrada, tarefas, agenda e documentos, tenha havido reunião ou não. Dê a ele notas ou uma transcrição e ele pode criar tarefas no Todoist, Linear ou Jira, rascunhar e-mails de follow-up no Gmail e atualizar páginas do Notion com as decisões tomadas. Ele não entra em reuniões nem as grava, então combina bem com um app de notas de reunião.\n\nPara equipes que querem controlar onde os dados ficam, empresas também podem auto-hospedar o GAIA com uma licença enterprise (fale com a equipe do GAIA). Ele roda no seu próprio servidor, com o modelo de IA que você escolher. O Granola não informa uma opção auto-hospedada. Isso faz do GAIA uma alternativa relevante para profissionais que já precisam de mais do que um bloco de notas de reunião pode oferecer.",
+    "intro": "O Granola criou um nicho próprio no concorrido mercado de IA para reuniões ao se construir em torno das suas próprias anotações. Em vez de um bot que entra na chamada, o Granola escuta o áudio do seu dispositivo, transcreve e junta a transcrição às notas que você escreve. Ele roda em macOS, Windows, iPhone, Android e Apple Watch. A transcrição e os resumos acontecem na nuvem, e o áudio no desktop não é armazenado.\n\nA filosofia do produto é intencional: o Granola foi pensado para ampliar seu hábito pessoal de fazer anotações, não para substituí-lo. Você continua anotando durante a reunião, o Granola só deixa essas notas melhores, preenchendo lacunas e organizando suas ideias soltas em resumos estruturados. Muitos usuários preferem a sensação de controle que isso oferece.\n\nO Granola agora também faz mais em torno da reunião. Os planos pagos adicionam briefings pré-reunião, rascunhos de e-mails de follow-up a partir do Gmail e conexões como o Zapier. O chat dele pode rascunhar e-mails, mensagens no Slack e eventos de agenda para você confirmar, e seu servidor MCP leva suas notas para o Claude, o ChatGPT e outras ferramentas. O foco continua sendo o trabalho que começa em uma reunião.\n\nO GAIA é mais amplo. Ele trabalha com sua caixa de entrada, tarefas, agenda e documentos, tenha havido reunião ou não. Dê a ele notas ou uma transcrição e ele pode criar tarefas no Todoist, Linear ou Jira, rascunhar e-mails de follow-up no Gmail e atualizar páginas do Notion com as decisões tomadas. Ele não entra em reuniões nem as grava, então combina bem com um app como esse.\n\nPara equipes que querem controlar onde os dados ficam, empresas também podem auto-hospedar o GAIA com uma licença enterprise (fale com a equipe do GAIA). Ele roda no seu próprio servidor, com o modelo de IA que você escolher. O Granola não informa uma opção auto-hospedada. Isso faz do GAIA uma alternativa relevante para profissionais que já precisam de mais do que um bloco de notas de reunião pode oferecer.",
     "rows": [
       {
         "feature": "Core approach",
@@ -4073,7 +4073,7 @@
       },
       {
         "feature": "Abordagem das notas de reunião",
-        "gaia": "Processa resumos e transcrições de reuniões para extrair itens de ação e acionar fluxos de trabalho",
+        "gaia": "Processa resumos e transcrições para extrair itens de ação e acionar fluxos de trabalho",
         "competitor": "Combina as notas que você digita com a transcrição da reunião em notas claras e pessoais"
       },
       {
@@ -4147,7 +4147,7 @@
       },
       {
         "question": "O GAIA consegue aprimorar minhas notas de reunião como o Granola faz?",
-        "answer": "O GAIA segue outra abordagem. Ele não grava reuniões nem melhora notas enquanto você digita. Dê a ele suas notas de reunião ou transcrição e ele pode criar tarefas, rascunhar follow-ups e atualizar suas ferramentas. Também pode preparar briefings antes de uma chamada."
+        "answer": "O GAIA segue outra abordagem. Ele não grava reuniões nem melhora notas enquanto você digita. Dê a ele suas notas ou transcrição e ele pode criar tarefas, rascunhar follow-ups e atualizar suas ferramentas. Também pode preparar briefings antes de uma chamada."
       },
       {
         "question": "Como o GAIA cria tarefas em comparação com o Granola?",
@@ -4208,7 +4208,7 @@
       },
       {
         "feature": "Código e hospedagem",
-        "gaia": "Código público sob a licença PolyForm Noncommercial, que você pode rodar no seu próprio servidor com Docker",
+        "gaia": "Código público sob a licença PolyForm Noncommercial, que dá para rodar no seu próprio servidor com Docker",
         "competitor": "Fechado, e roda na nuvem de quem o criou"
       },
       {
@@ -4222,23 +4222,23 @@
       "Começa sozinho em um horário marcado ou quando algo acontece",
       "Vive no iMessage, WhatsApp, Telegram, Slack e Discord",
       "Confirma com você antes de qualquer coisa que você não tenha pedido claramente",
-      "Código público que você pode ler e hospedar"
+      "Código público que dá para ler e hospedar"
     ],
     "competitorAdvantages": [
       "Sabe o que estão dizendo no X agora",
-      "Dá para testar o Grok de graça",
+      "Você pode testar de graça",
       "Cria imagens e vídeo no mesmo chat",
       "Uma só assinatura cobre Grok, Grok Build e X"
     ],
-    "verdict": "Escolha o Grok para perguntar sobre as notícias, pensar em algo junto ou criar uma imagem. Escolha o GAIA para passar trabalho e receber pronto. Para um time de agentes dos criadores do Grok, veja o Grok Bot.",
+    "verdict": "Escolha o Grok para perguntar sobre as notícias, pensar em algo junto ou criar uma imagem. Escolha o GAIA para passar trabalho e receber pronto. Para um time de agentes dos mesmos criadores, veja o Grok Bot.",
     "faqs": [
       {
         "question": "Qual é a diferença entre Grok e Grok Bot?",
-        "answer": "O Grok é o chatbot que responde perguntas. O Grok Bot é um app separado com colegas de IA que fazem tarefas em um computador na nuvem. O Grok Bot só está incluído nos planos Premium, Super e Ultra."
+        "answer": "O Grok é o chatbot que responde perguntas. O Grok Bot é um app separado com colegas de IA que fazem tarefas em um computador na nuvem. Ele só está incluído nos planos Premium, Super e Ultra."
       },
       {
         "question": "O Grok consegue ler meu e-mail e minha agenda?",
-        "answer": "Sim, se você conectar. O Grok tem conectores para Gmail, Google Calendar e Outlook, e pode pesquisar neles durante uma conversa. O GAIA também trabalha neles entre uma conversa e outra, organizando o e-mail e escrevendo respostas para você aprovar."
+        "answer": "Sim, se você conectar. Ele tem conectores para Gmail, Google Calendar e Outlook, e pode pesquisar neles durante uma conversa. O GAIA também trabalha neles entre uma conversa e outra, organizando o e-mail e escrevendo respostas para você aprovar."
       },
       {
         "question": "O GAIA é uma boa alternativa ao Grok?",
@@ -4411,7 +4411,7 @@
   "height": {
     "name": "Height",
     "tagline": "Ferramenta autônoma de gestão de projetos, encerrada em setembro de 2025",
-    "description": "O Height era uma ferramenta de gestão de projetos com IA para equipes de produto que encerrou em 24 de setembro de 2025. O GAIA tem uma abordagem mais ampla como assistente pessoal de IA proativo que gerencia e-mail, reuniões, tarefas e fluxos em toda a sua vida digital.",
+    "description": "O Height era uma ferramenta com IA para equipes de produto que encerrou em 24 de setembro de 2025. O GAIA tem uma abordagem mais ampla como assistente pessoal de IA proativo que gerencia e-mail, reuniões, tarefas e fluxos em toda a sua vida digital.",
     "metaTitle": "Height encerrado: o que aconteceu e como o GAIA difere",
     "metaDescription": "O Height encerrou em 24 de setembro de 2025. Veja o que sua gestão autônoma de projetos fazia e como o GAIA lida com e-mail, tarefas e fluxos.",
     "keywords": [
@@ -4503,7 +4503,7 @@
   "hey-email": {
     "name": "HEY Email",
     "tagline": "Um jeito deliciosamente opinativo de lidar com e-mail",
-    "description": "O HEY é um serviço de e-mail pago da 37signals (criadora do Basecamp), disponível em hey.com. Ele filtra remetentes novos e distribui o e-mail aprovado entre Imbox, The Feed e Paper Trail, usando um endereço @hey.com ou seu próprio domínio, e se conecta a assistentes de IA como ChatGPT e Claude. O GAIA é outra coisa: um assistente de IA que trabalha sobre a caixa de entrada do Gmail ou Outlook que você já usa, em vez de substituí-la.",
+    "description": "O HEY é um serviço de e-mail pago da 37signals (criadora do Basecamp), disponível em hey.com. Ele filtra remetentes novos e distribui as mensagens aprovadas entre Imbox, The Feed e Paper Trail, usando um endereço @hey.com ou seu próprio domínio, e se conecta a assistentes de IA como ChatGPT e Claude. O GAIA é outra coisa: um assistente de IA que trabalha sobre a caixa de entrada do Gmail ou Outlook que você já usa, em vez de substituí-la.",
     "metaTitle": "HEY Email: análise, preços, prós e contras e alternativa",
     "metaDescription": "O HEY divide o e-mail em Imbox, Feed e Paper Trail, mas exige uma nova caixa de e-mail. O GAIA faz a triagem do seu Gmail. Compare e veja como migrar.",
     "keywords": [
@@ -5030,7 +5030,7 @@
       {
         "feature": "AI capabilities",
         "gaia": "A IA proativa lê e-mails, prepara briefings de reunião, redige conteúdo, cria tarefas e orquestra fluxos entre ferramentas automaticamente",
-        "competitor": "O Lark AI escreve, resume e faz notas de reunião; agentes de IA externos podem agir no Lark via CLI e MCP"
+        "competitor": "O Lark AI escreve, resume e faz notas de reunião; agentes de IA externos podem agir na plataforma via CLI e MCP"
       },
       {
         "feature": "Email integration",
@@ -5614,7 +5614,7 @@
   "make": {
     "name": "Make",
     "tagline": "Plataforma visual de automação no-code que conecta mais de 3.000 apps",
-    "description": "O Make (antigo Integromat) é uma poderosa plataforma visual de automação em que você cria fluxos conversando com o Maia (em beta) ou conectando módulos em uma tela, com roteadores, iteradores, agregadores e tratamento de erros para pipelines de dados complexos. O GAIA é um assistente de IA proativo que gerencia seu e-mail, agenda, tarefas e integrações com linguagem natural e ação autônoma, sem cenários para montar antes de começar.",
+    "description": "O Make (antigo Integromat) é uma poderosa plataforma visual em que você cria fluxos conversando com o Maia (em beta) ou conectando módulos em uma tela, com roteadores, iteradores, agregadores e tratamento de erros para pipelines de dados complexos. O GAIA é um assistente de IA proativo que gerencia seu e-mail, agenda, tarefas e integrações com linguagem natural e ação autônoma, sem cenários para montar antes de começar.",
     "metaTitle": "Make vs GAIA: automatize com palavras simples",
     "metaDescription": "Compare GAIA e Make.com. O Make é forte em automação sem código; o GAIA gerencia e-mail, agenda e tarefas em linguagem natural, sem montar cenários.",
     "keywords": [
@@ -5852,7 +5852,7 @@
       {
         "feature": "Source-available",
         "gaia": "Source-available (PolyForm Noncommercial): auto-hospede com Docker no seu próprio servidor, com o modelo de IA que você escolher",
-        "competitor": "Plataforma SaaS proprietária de código fechado; sem opção de auto-hospedagem; dados regidos pela política de privacidade do Mem"
+        "competitor": "Plataforma SaaS proprietária de código fechado; sem opção de auto-hospedagem; dados regidos pela política de privacidade da empresa"
       },
       {
         "feature": "Pricing",
@@ -5862,7 +5862,7 @@
     ],
     "gaiaAdvantages": [
       "Gerencia proativamente sua caixa de entrada, agenda e tarefas: faz a triagem de e-mails, prepara briefings e roda fluxos de trabalho sem você precisar pedir",
-      "A memória em grafo conecta todo o seu contexto de trabalho: tarefas, projetos, e-mails, reuniões e pessoas, não só as notas que você escreveu explicitamente",
+      "O grafo de conhecimento conecta todo o seu contexto de trabalho: tarefas, projetos, e-mails, reuniões e pessoas, não só as notas que você escreveu explicitamente",
       "Automação do Gmail, incluindo triagem por urgência, rascunho de respostas e rótulos automáticos",
       "Automação de fluxos de trabalho em várias etapas, em linguagem natural, que abrange suas ferramentas com gatilhos, condições e ações entre plataformas",
       "Source-available e auto-hospedável no seu próprio servidor, com o modelo de IA que você escolher"
@@ -5876,11 +5876,11 @@
     "faqs": [
       {
         "question": "O GAIA pode substituir o Mem.ai para fazer anotações?",
-        "answer": "O Mem será encerrado em 15 de janeiro de 2027, então você precisa de outro lugar para suas notas. O GAIA não é um editor de notas dedicado, então guarde os arquivos exportados em um app de notas como o Obsidian ou o Notion. O GAIA serve se você quer ajuda com sua caixa de entrada, agenda, tarefas e fluxos."
+        "answer": "O app será encerrado em 15 de janeiro de 2027, então você precisa de outro lugar para suas notas. O GAIA não é um editor de notas dedicado, então guarde os arquivos exportados em um app de notas como o Obsidian ou o Notion. O GAIA serve se você quer ajuda com sua caixa de entrada, agenda, tarefas e fluxos."
       },
       {
         "question": "Qual é a diferença entre a memória do GAIA e a base de conhecimento do Mem?",
-        "answer": "A memória do Mem era construída sobre as notas que você salvava, e o Mem será encerrado em 15 de janeiro de 2027. O GAIA usa um sistema de memória baseado em grafo que modela relações estruturadas: uma tarefa se liga ao e-mail que a gerou, à reunião em que foi discutida e à pessoa responsável por ela. Isso permite ao GAIA raciocinar sobre o seu trabalho no contexto do e-mail, da agenda e das tarefas, e não apenas recuperar texto de notas."
+        "answer": "A memória do Mem era construída sobre as notas que você salvava, e o app será encerrado em 15 de janeiro de 2027. O GAIA usa um sistema de memória baseado em grafo que modela relações estruturadas: uma tarefa se liga ao e-mail que a gerou, à reunião em que foi discutida e à pessoa responsável por ela. Isso permite ao GAIA raciocinar sobre o seu trabalho no contexto do e-mail, da agenda e das tarefas, e não apenas recuperar texto de notas."
       },
       {
         "question": "O GAIA é mais caro que o Mem.ai?",
@@ -6008,7 +6008,7 @@
   "missive": {
     "name": "Missive",
     "tagline": "Caixa de entrada de equipe e cliente de e-mail colaborativo para comunicação compartilhada",
-    "description": "O Missive é um cliente de e-mail colaborativo que transforma sua caixa de entrada em um espaço compartilhado, com caixas compartilhadas, chat da equipe dentro das conversas, regras de atribuição, um assistente de IA integrado, um calendário e integrações com CRMs e ferramentas de projeto. O GAIA é um sistema de produtividade com IA proativo que gerencia e-mail, agenda, tarefas e o restante das suas ferramentas de forma autônoma, feito para pessoas e equipes que querem uma IA cuidando da camada administrativa, e não principalmente um lugar compartilhado para ler e-mails juntos.",
+    "description": "O Missive é um cliente de e-mail colaborativo que transforma sua caixa de entrada em um espaço compartilhado, com caixas compartilhadas, chat da equipe dentro das conversas, regras de atribuição, um assistente de IA integrado, um calendário e integrações com CRMs e ferramentas de projeto. O GAIA é um sistema de produtividade com IA proativo que gerencia e-mail, agenda, tarefas e o restante das suas ferramentas de forma autônoma, feito para pessoas e equipes que querem uma IA cuidando da camada administrativa, e não principalmente um lugar compartilhado para ler mensagens juntos.",
     "metaTitle": "Alternativa ao Missive: caixa compartilhada vs GAIA",
     "metaDescription": "O Missive é uma caixa de equipe com IA integrada. O GAIA é um assistente pessoal que organiza o Gmail, redige respostas e roda fluxos. Compare.",
     "keywords": [
@@ -6113,7 +6113,7 @@
   "monday": {
     "name": "Monday.com",
     "tagline": "O sistema operacional de trabalho para gestão de projetos e colaboração em equipe",
-    "description": "O Monday.com é uma plataforma visual de gestão de trabalho que ajuda equipes a planejar projetos, acompanhar o progresso e colaborar em quadros, cronogramas e painéis. O GAIA é um assistente de IA proativo que gerencia proativamente seu e-mail, reuniões e tarefas nas suas integrações, a partir da sua própria caixa de entrada e agenda, e não de um quadro de equipe.",
+    "description": "O Monday.com é uma plataforma visual de gestão de trabalho que ajuda equipes a planejar, acompanhar o progresso e colaborar em quadros, cronogramas e painéis. O GAIA é um assistente de IA proativo que gerencia proativamente seu e-mail, reuniões e tarefas nas suas integrações, a partir da sua própria caixa de entrada e agenda, e não de um quadro de equipe.",
     "metaTitle": "GAIA vs Monday.com: assistente de IA ou gestão de trabalho",
     "metaDescription": "Monday.com vs GAIA: o Monday.com roda projetos de equipe com agentes de IA; o GAIA é um assistente pessoal que faz triagem de e-mails, tarefas e fluxos.",
     "keywords": [
@@ -6928,7 +6928,7 @@
   "omnifocus": {
     "name": "OmniFocus",
     "tagline": "Gestão de tarefas poderosa para usuários Apple que levam o trabalho a sério",
-    "description": "O OmniFocus é um gerenciador de tarefas GTD cheio de recursos, feito para dispositivos Apple, com versão web para os demais. O GAIA vai além, aplicando IA proativa a tarefas, e-mail e reuniões, e roda em todas as plataformas que sua equipe realmente usa.",
+    "description": "O OmniFocus é um gerenciador GTD cheio de recursos, feito para dispositivos Apple, com versão web para os demais. O GAIA vai além, aplicando IA proativa a tarefas, e-mail e reuniões, e roda em todas as plataformas que sua equipe realmente usa.",
     "metaTitle": "OmniFocus vs GAIA: GTD com e-mail por IA",
     "metaDescription": "OmniFocus vs GAIA: o OmniFocus é um app GTD profundo com Apple Intelligence opcional; o GAIA filtra e-mail, gerencia tarefas e roda fluxos entre apps.",
     "keywords": [
@@ -7224,7 +7224,7 @@
       "meeting transcription alternative",
       "source-available otter ai alternative"
     ],
-    "intro": "O Otter.ai se firmou como a principal ferramenta de transcrição de reuniões, permitindo que profissionais parem de digitar notas freneticamente e foquem na conversa. O AI Notetaker dele pode entrar automaticamente em chamadas do Zoom, Google Meet e Microsoft Teams, ou gravar sem bot no desktop, gerando transcrições em tempo real, resumos e itens de ação.\n\nHoje o Otter faz muito mais que anotar. O Work Mode, em todos os planos pagos, escreve briefings antes das reuniões, e-mails de follow-up e atualizações de CRM. O AI Chat se conecta ao Gmail, Google Drive, Notion, Jira e Salesforce, e um servidor MCP leva o conhecimento das reuniões ao ChatGPT e ao Claude. Se o seu trabalho começa nas reuniões, o Otter cobre boa parte dele.\n\nO GAIA parte de outro lugar. É um assistente geral, não um gravador de reuniões. Ele não entra em chamadas nem as grava. Dê a ele notas ou uma transcrição e ele pode criar tarefas na sua ferramenta de projetos, rascunhar o e-mail de follow-up e atualizar a página relevante no Notion ou na documentação. Ele confirma antes de enviar ou excluir qualquer coisa que você não tenha pedido claramente.\n\nA maior parte do que o GAIA faz não precisa de reunião nenhuma. Ele organiza o Gmail, redige respostas, gerencia seu calendário, mantém tarefas e lembretes, envia um resumo diário e executa fluxos de forma agendada ou quando algo acontece nos apps conectados. Você pode acessá-lo pelo app web, pelos apps de desktop ou por apps de chat como iMessage, WhatsApp, Telegram e Slack.\n\nPara quem precisa de transcrição de alta qualidade em tempo real durante chamadas ao vivo, o Otter.ai é a ferramenta certa. Para profissionais que querem uma IA que gerencie o trabalho em todas as ferramentas, o GAIA é o assistente mais amplo, com a opção de auto-hospedagem no seu próprio servidor com o modelo de IA que você escolher.",
+    "intro": "O Otter.ai se firmou como a principal ferramenta de transcrição de reuniões, permitindo que profissionais parem de digitar notas freneticamente e foquem na conversa. O AI Notetaker dele pode entrar automaticamente em chamadas do Zoom, Google Meet e Microsoft Teams, ou gravar sem bot no desktop, gerando transcrições em tempo real, resumos e itens de ação.\n\nHoje o Otter faz muito mais que anotar. O Work Mode, em todos os planos pagos, escreve briefings prévios, e-mails de follow-up e atualizações de CRM. O AI Chat se conecta ao Gmail, Google Drive, Notion, Jira e Salesforce, e um servidor MCP leva esse conhecimento ao ChatGPT e ao Claude. Se o seu trabalho começa nas reuniões, o Otter cobre boa parte dele.\n\nO GAIA parte de outro lugar. É um assistente geral, não um gravador de reuniões. Ele não entra em chamadas nem as grava. Dê a ele notas ou uma transcrição e ele pode criar tarefas na sua ferramenta de projetos, rascunhar o e-mail de follow-up e atualizar a página relevante no Notion ou na documentação. Ele confirma antes de enviar ou excluir qualquer coisa que você não tenha pedido claramente.\n\nA maior parte do que o GAIA faz não precisa de reunião nenhuma. Ele organiza o Gmail, redige respostas, gerencia seu calendário, mantém tarefas e lembretes, envia um resumo diário e executa fluxos de forma agendada ou quando algo acontece nos apps conectados. Você pode acessá-lo pelo app web, pelos apps de desktop ou por apps de chat como iMessage, WhatsApp, Telegram e Slack.\n\nPara quem precisa de transcrição de alta qualidade em tempo real durante chamadas ao vivo, o Otter.ai é a ferramenta certa. Para profissionais que querem uma IA que gerencie o trabalho em todas as ferramentas, o GAIA é o assistente mais amplo, com a opção de auto-hospedagem no seu próprio servidor com o modelo de IA que você escolher.",
     "rows": [
       {
         "feature": "Core approach",
@@ -7233,17 +7233,17 @@
       },
       {
         "feature": "Meeting transcription",
-        "gaia": "Trabalha a partir de transcrições ou notas que você entrega; não grava nem transcreve reuniões",
+        "gaia": "Trabalha a partir de transcrições ou notas que você entrega; não faz gravação nem transcrição",
         "competitor": "Transcrição em tempo real com identificação de falantes, legendas ao vivo e destaque de palavras-chave"
       },
       {
         "feature": "Pre-meeting briefings",
-        "gaia": "Gera automaticamente documentos de briefing antes de cada reunião a partir do histórico de e-mails, de notas anteriores e das ferramentas conectadas",
-        "competitor": "O Work Mode monta briefings antes das reuniões a partir de chamadas anteriores e apps conectados, nos planos pagos"
+        "gaia": "Gera automaticamente documentos de briefing antes de cada chamada a partir do histórico de e-mails, de notas anteriores e das ferramentas conectadas",
+        "competitor": "O Work Mode monta briefings prévios a partir de chamadas anteriores e apps conectados, nos planos pagos"
       },
       {
         "feature": "Criação de itens de ação",
-        "gaia": "Cria tarefas direto no Todoist, Linear, Asana, Jira ou ClickUp a partir dos resultados das reuniões: sem copiar e colar",
+        "gaia": "Cria tarefas direto no Todoist, Linear, Asana, Jira ou ClickUp a partir dos resultados das chamadas: sem copiar e colar",
         "competitor": "Registra itens de ação e pode enviá-los para ferramentas como Jira e Asana"
       },
       {
@@ -7258,23 +7258,23 @@
       },
       {
         "feature": "Document updates",
-        "gaia": "Atualiza automaticamente páginas do Notion, documentos do Google ou entradas da base de conhecimento com os resultados das reuniões",
+        "gaia": "Atualiza automaticamente páginas do Notion, documentos do Google ou entradas da base de conhecimento com o que foi decidido",
         "competitor": "Sincroniza transcrições e notas com Notion, Google Docs, Drive e mais"
       },
       {
         "feature": "Workflow automation",
         "gaia": "Automações de várias etapas acionadas por eventos do calendário, recebimento de e-mail ou atualizações de tarefas nas suas integrações",
-        "competitor": "Fluxos de reunião com IA embutidos, além do Zapier no Pro ou superior; focados em reuniões"
+        "competitor": "Fluxos com IA embutidos, além do Zapier no Pro ou superior; focados em reuniões"
       },
       {
         "feature": "Memória e contexto",
         "gaia": "Memória persistente baseada em grafos que conecta reuniões, pessoas, tarefas e projetos em todas as ferramentas integradas",
-        "competitor": "Histórico de reuniões pesquisável, com AI Chat sobre reuniões e apps conectados"
+        "competitor": "Histórico de reuniões pesquisável, com AI Chat sobre elas e os apps conectados"
       },
       {
         "feature": "Código disponível / auto-hospedagem",
         "gaia": "Source-available (PolyForm Noncommercial) e auto-hospedável: roda no seu próprio servidor, com o modelo de IA que você escolher",
-        "competitor": "SaaS proprietário; as transcrições das reuniões ficam armazenadas nos servidores do Otter"
+        "competitor": "SaaS proprietário; as transcrições ficam armazenadas nos servidores do Otter"
       },
       {
         "feature": "Pricing",
@@ -7283,27 +7283,27 @@
       }
     ],
     "gaiaAdvantages": [
-      "Converte automaticamente itens de ação de reuniões em tarefas de verdade no Todoist, Linear, Jira e Asana",
-      "Os briefings pré-reunião poupam muito tempo de pesquisa manual antes de cada chamada",
-      "Redige e-mails de acompanhamento e atualiza documentos depois das reuniões sem esforço manual",
+      "Converte automaticamente itens de ação em tarefas de verdade no Todoist, Linear, Jira e Asana",
+      "Os briefings prévios poupam muito tempo de pesquisa manual antes de cada chamada",
+      "Redige e-mails de acompanhamento e atualiza documentos depois das chamadas sem esforço manual",
       "Integrações profundas conectam os resultados das reuniões a todo o seu conjunto de ferramentas",
       "Source-available e auto-hospedável: roda no seu próprio servidor, com o modelo de IA que você escolher",
       "Gerencia de forma proativa o contexto de e-mail e agenda em torno de cada reunião"
     ],
     "competitorAdvantages": [
-      "Precisão superior de transcrição em tempo real, com identificação de quem fala, em todas as principais plataformas de reunião",
+      "Precisão superior de transcrição em tempo real, com identificação de quem fala, em todas as principais plataformas de videochamada",
       "Busca e arquivo de reuniões de longa duração: encontre facilmente o que foi dito em qualquer conversa passada",
-      "O AI Notetaker pode entrar automaticamente nas reuniões, ou você pode gravar sem bot no desktop"
+      "O AI Notetaker pode entrar automaticamente nas chamadas, ou você pode gravar sem bot no desktop"
     ],
     "verdict": "O Otter.ai é uma excelente ferramenta de reuniões que registra o que foi dito e agora prepara e acompanha chamadas. O GAIA é a escolha certa para profissionais que querem um único assistente para caixa de entrada, tarefas, calendário e documentos, com ou sem reuniões. O GAIA não grava, então os dois funcionam bem juntos.",
     "faqs": [
       {
         "question": "O GAIA pode substituir o Otter.ai para notas de reunião?",
-        "answer": "Não para gravação ou transcrição: o GAIA não entra em reuniões nem as grava. Para transcrição ao vivo durante chamadas, use o Otter.ai. Muita gente pode usar os dois: o Otter para registrar a reunião e o GAIA para transformar as notas que você compartilha em tarefas, follow-ups e ações em outras ferramentas."
+        "answer": "Não para gravação ou transcrição: o GAIA não entra em reuniões nem as grava. Para transcrição ao vivo durante chamadas, use o Otter.ai. Muita gente pode usar os dois: o Otter para registrar a conversa e o GAIA para transformar as notas que você compartilha em tarefas, follow-ups e ações em outras ferramentas."
       },
       {
         "question": "Como o GAIA lida com os itens de ação das reuniões?",
-        "answer": "O GAIA pode interpretar resumos ou transcrições de reuniões que você entregar e criar tarefas no Todoist, Linear, Asana, Jira ou ClickUp, com prioridades e prazos. O Otter.ai também registra itens de ação e pode enviá-los para ferramentas como Jira e Asana."
+        "answer": "O GAIA pode interpretar resumos ou transcrições que você entregar e criar tarefas no Todoist, Linear, Asana, Jira ou ClickUp, com prioridades e prazos. O Otter.ai também registra itens de ação e pode enviá-los para ferramentas como Jira e Asana."
       },
       {
         "question": "O GAIA oferece transcrição de reuniões?",
@@ -7336,7 +7336,7 @@
       "source-available alternative to Perplexity",
       "Perplexity vs GAIA"
     ],
-    "intro": "O Perplexity reinventou a busca na web com IA, entregando respostas instantâneas com fontes citadas. E já não é só busca: o Perplexity Computer, nos planos pagos, é um agente que se conecta a apps como Gmail e Slack, envia e-mails e executa tarefas agendadas e acionadas por eventos. O GAIA é construído em torno do seu dia: e-mail, calendário, tarefas e fluxos, a partir de apps de chat como iMessage, WhatsApp e Telegram, com opção de auto-hospedagem. O GAIA também pode usar o Perplexity como ferramenta de pesquisa.",
+    "intro": "O Perplexity reinventou a busca na web com IA, entregando respostas instantâneas com fontes citadas. E já não é só busca: o Computer, nos planos pagos, é um agente que se conecta a apps como Gmail e Slack, envia e-mails e executa tarefas agendadas e acionadas por eventos. O GAIA é construído em torno do seu dia: e-mail, calendário, tarefas e fluxos, a partir de apps de chat como iMessage, WhatsApp e Telegram, com opção de auto-hospedagem. O GAIA também pode usar o Perplexity como ferramenta de pesquisa.",
     "rows": [
       {
         "feature": "Core approach",
@@ -8136,7 +8136,7 @@
     "gaiaAdvantages": [
       "Gerencia de forma proativa sua caixa de entrada, agenda e tarefas: faz a triagem dos e-mails, prepara briefings de reunião e executa fluxos de trabalho sem você precisar pedir",
       "Automação completa do Gmail, com triagem por urgência, redação de respostas, rotulagem automática e fluxos de inbox zero, que o Reflect não lista",
-      "A memória em grafo conecta todo o seu contexto de trabalho: tarefas, projetos, e-mails, reuniões e pessoas, não só as notas que você escreveu explicitamente",
+      "O grafo de conhecimento conecta todo o seu contexto de trabalho: tarefas, projetos, e-mails, reuniões e pessoas, não só as notas que você escreveu explicitamente",
       "Automação de fluxos de trabalho em várias etapas, em linguagem natural, que abrange suas ferramentas com gatilhos, condições e ações entre plataformas",
       "Source-available e auto-hospedável no seu próprio servidor, com o modelo de IA que você escolher"
     ],
@@ -8569,7 +8569,7 @@
   "sanebox": {
     "name": "SaneBox",
     "tagline": "Gestão de e-mails para qualquer caixa de entrada",
-    "description": "O SaneBox é um serviço de filtragem de e-mail que move mensagens não urgentes para pastas inteligentes, para você focar no que importa. O GAIA vai além: lê, faz a triagem, redige respostas, cria tarefas e automatiza fluxos entre ferramentas, um assistente de IA para o dia inteiro, não só para a caixa de entrada.",
+    "description": "O SaneBox é um serviço de filtragem que move mensagens não urgentes para pastas inteligentes, para você focar no que importa. O GAIA vai além: lê, faz a triagem, redige respostas, cria tarefas e automatiza fluxos entre ferramentas, um assistente de IA para o dia inteiro, não só para a caixa de entrada.",
     "metaTitle": "SaneBox vs GAIA: filtre, redija e aja",
     "metaDescription": "SaneBox vs GAIA: o SaneBox organiza e-mails e pode redigir respostas; o GAIA também cuida de agenda, tarefas e outras ferramentas. Source-available.",
     "keywords": [
@@ -8659,7 +8659,7 @@
   "savvycal": {
     "name": "SavvyCal",
     "tagline": "Software de agendamento que sobrepõe o calendário do destinatário",
-    "description": "O SavvyCal permite que as pessoas marquem um horário com você por links de agendamento compartilháveis, com um diferencial: quem recebe pode sobrepor a própria agenda à sua para encontrar um horário livre em comum. O GAIA gerencia sua agenda por dentro (marcando reuniões, encontrando horários livres, preparando briefings e automatizando acompanhamentos) sem exigir uma página pública de agendamento.",
+    "description": "O SavvyCal permite que as pessoas marquem um horário com você por links de agendamento compartilháveis, com um diferencial: quem recebe pode sobrepor os próprios compromissos aos seus para encontrar um horário livre em comum. O GAIA gerencia sua agenda por dentro (marcando reuniões, encontrando horários livres, preparando briefings e automatizando acompanhamentos) sem exigir uma página pública de agendamento.",
     "metaTitle": "Alternativa ao SavvyCal com gestão proativa por IA: GAIA",
     "metaDescription": "SavvyCal vs GAIA: o SavvyCal cuida de links de agendamento, enquetes e agenda de equipes. O GAIA atua em e-mail, calendário, tarefas e fluxos.",
     "keywords": [
@@ -9018,7 +9018,7 @@
   "spark": {
     "name": "Spark Email",
     "tagline": "Cliente de e-mail inteligente com redação por IA e recursos de colaboração em equipe",
-    "description": "O Spark Email é um cliente de e-mail multiplataforma com AI Assistant, Auto-Drafts, regras de caixa de entrada Autopilot, calendário e recursos de equipe. O GAIA é um assistente proativo que atua em e-mail, calendário, tarefas e outras ferramentas, a partir dos seus apps de chat.",
+    "description": "O Spark Email é um app multiplataforma com AI Assistant, Auto-Drafts, regras de caixa de entrada Autopilot, calendário e recursos de equipe. O GAIA é um assistente proativo que atua em e-mail, calendário, tarefas e outras ferramentas, a partir dos seus apps de chat.",
     "metaTitle": "Spark Email vs GAIA: cliente de e-mail com IA ou assistente",
     "metaDescription": "O Spark Email tem rascunhos por IA e regras Autopilot. O GAIA atua no Gmail, agenda, tarefas e outras ferramentas nos seus apps de chat. Veja o veredito.",
     "keywords": [
@@ -9226,7 +9226,7 @@
   "superhuman": {
     "name": "Superhuman",
     "tagline": "App de e-mail nativo em IA, agora parte do pacote Superhuman",
-    "description": "O Superhuman é um app de e-mail nativo em IA, guiado por teclado, para Gmail e Outlook, que desde julho de 2025 pertence à Grammarly, hoje chamada Superhuman. O GAIA é um assistente proativo que atua em e-mail, calendário, tarefas e fluxos a partir dos seus apps de chat, e não dentro de um único app de e-mail.",
+    "description": "O Superhuman é um app de e-mail nativo em IA, guiado por teclado, para Gmail e Outlook, que desde julho de 2025 pertence à Grammarly, hoje chamada Superhuman. O GAIA é um assistente proativo que atua em e-mail, calendário, tarefas e fluxos a partir dos seus apps de chat, e não dentro de um único aplicativo.",
     "metaTitle": "Alternativa ao Superhuman: IA para Gmail que age por você",
     "metaDescription": "O Superhuman agora organiza e redige e-mails com IA. O GAIA atua no Gmail, agenda, tarefas e outras ferramentas nos seus apps de chat. Compare.",
     "keywords": [
@@ -9368,7 +9368,7 @@
       {
         "feature": "Learning curve",
         "gaia": "Mínima: interaja em linguagem natural; sem desenhar esquemas nem configurar Supertags; produtivo desde o primeiro dia",
-        "competitor": "Íngreme: aproveitar todo o poder do Tana exige entender o sistema de Supertags, desenhar esquemas e investir na forma como você estrutura seu grafo de conhecimento"
+        "competitor": "Íngreme: aproveitar todo o poder da ferramenta exige entender o sistema de Supertags, desenhar esquemas e investir na forma como você estrutura seu grafo de conhecimento"
       },
       {
         "feature": "Email management",
@@ -9549,7 +9549,7 @@
   "things3": {
     "name": "Things 3",
     "tagline": "O premiado gerenciador de tarefas pessoais para Mac, iPad e iPhone",
-    "description": "O Things 3 é um gerenciador de tarefas GTD muito bem-feito, exclusivo do ecossistema Apple. O GAIA vai além ao adicionar inteligência de IA proativa, acesso multiplataforma e integração profunda em todo o seu fluxo de trabalho digital.",
+    "description": "O Things 3 é um app GTD muito bem-feito, exclusivo do ecossistema Apple. O GAIA vai além ao adicionar inteligência de IA proativa, acesso multiplataforma e integração profunda em todo o seu fluxo de trabalho digital.",
     "metaTitle": "Things 3 com IA: comparação com o GAIA para tarefas",
     "metaDescription": "O Things 3 é um app de tarefas só para Apple que agora se conecta a ferramentas de IA via MCP. O GAIA cria tarefas do e-mail e trabalha com sua agenda.",
     "keywords": [
@@ -9643,7 +9643,7 @@
   "ticktick": {
     "name": "TickTick",
     "tagline": "Capture qualquer coisa, realize tudo",
-    "description": "O TickTick é um app bem acabado de tarefas e acompanhamento de hábitos, com entrada em linguagem natural, temporizador Pomodoro integrado e visualizações de calendário. O GAIA vai além de capturar tarefas e gerencia de forma proativa seu e-mail, reuniões e todo o seu fluxo de trabalho digital.",
+    "description": "O TickTick é um app bem acabado de afazeres e acompanhamento de hábitos, com entrada em linguagem natural, temporizador Pomodoro integrado e visualizações de calendário. O GAIA vai além da captura e gerencia de forma proativa seu e-mail, reuniões e todo o seu fluxo de trabalho digital.",
     "metaTitle": "TickTick vs GAIA: tarefas criadas a partir do e-mail",
     "metaDescription": "TickTick vs GAIA: o TickTick é um app de tarefas com hábitos, timer de foco e AI Assistant; o GAIA filtra e-mail, gerencia tarefas e roda fluxos.",
     "keywords": [
@@ -9655,7 +9655,7 @@
       "proactive AI productivity",
       "task management AI"
     ],
-    "intro": "O TickTick conquistou um público fiel como um dos apps de tarefas mais completos que existem. Com entrada de tarefas em linguagem natural, timer Pomodoro embutido, acompanhamento de hábitos e sincronização multiplataforma, ele cobre muito bem as bases da gestão pessoal de tarefas. O Premium agora também adiciona um AI Assistant e captura por voz, mas eles trabalham nas suas tarefas quando você pede. O GAIA parte de outra premissa: em vez de esperar você registrar uma tarefa, ele monitora sua caixa de entrada e seu calendário, cria tarefas a partir de e-mails automaticamente, agenda trabalho no calendário e executa fluxos de várias etapas nas suas ferramentas conectadas.",
+    "intro": "O TickTick conquistou um público fiel como um dos apps de tarefas mais completos que existem. Com entrada em linguagem natural, timer Pomodoro embutido, acompanhamento de hábitos e sincronização multiplataforma, ele cobre muito bem as bases da gestão pessoal. O Premium agora também adiciona um AI Assistant e captura por voz, mas eles trabalham nas suas tarefas quando você pede. O GAIA parte de outra premissa: em vez de esperar você registrar uma tarefa, ele monitora sua caixa de entrada e seu calendário, cria tarefas a partir de e-mails automaticamente, agenda trabalho no calendário e executa fluxos de várias etapas nas suas ferramentas conectadas.",
     "rows": [
       {
         "feature": "Core approach",
@@ -9721,7 +9721,7 @@
       "Preço bem mais baixo no plano Premium pago",
       "Excelente entrada de tarefas em linguagem natural, com reconhecimento inteligente de datas e horários"
     ],
-    "verdict": "Escolha o TickTick se quer um app de tarefas limpo e acessível, com acompanhamento de hábitos, timer Pomodoro embutido e um AI Assistant para suas tarefas. Escolha o GAIA se quer um assistente de IA que gerencie proativamente seu e-mail, calendário e lista de tarefas em todo o seu fluxo digital, agindo antes mesmo de você abrir o app.",
+    "verdict": "Escolha o TickTick se quer um app de tarefas limpo e acessível, com acompanhamento de hábitos, timer Pomodoro embutido e um AI Assistant. Escolha o GAIA se quer um assistente de IA que gerencie proativamente seu e-mail, calendário e lista de tarefas em todo o seu fluxo digital, agindo antes mesmo de você abrir o app.",
     "faqs": [
       {
         "question": "O GAIA pode substituir o TickTick na gestão de tarefas?",
@@ -9740,7 +9740,7 @@
   "todoist": {
     "name": "Todoist",
     "tagline": "App popular de gestão de tarefas",
-    "description": "O Todoist é um gerenciador de tarefas bem desenhado para organizar afazeres. O GAIA vai além das listas de tarefas ao usar IA para criar, priorizar e executar tarefas em todo o seu fluxo de trabalho.",
+    "description": "O Todoist é um app bem desenhado para organizar afazeres. O GAIA vai além das listas ao usar IA para criar, priorizar e executar tarefas em todo o seu fluxo de trabalho.",
     "metaTitle": "Alternativa ao Todoist com e-mail integrado por IA: GAIA",
     "metaDescription": "Todoist vs GAIA: o Todoist é um app de tarefas com captura por IA e automações; o GAIA filtra e-mail, gerencia tarefas e executa fluxos entre ferramentas.",
     "keywords": [
@@ -9755,12 +9755,12 @@
       "source-available alternative to Todoist",
       "Todoist vs GAIA"
     ],
-    "intro": "O Todoist é um dos apps de gestão de tarefas mais refinados que existem. Acerta no básico: design limpo, entrada em linguagem natural, projetos, etiquetas, filtros e sincronização confiável entre plataformas. Milhões de pessoas dependem dele todos os dias, e com razão. Ele agora tem captura por voz, e-mail para tarefa com IA e, em beta, automações, mas continua construído em torno das suas listas de tarefas. O GAIA segue outra abordagem: lê sua caixa de entrada para criar tarefas, prioriza com base no contexto, automatiza follow-ups e conecta a gestão de tarefas a todo o seu fluxo digital.",
+    "intro": "O Todoist é um dos gerenciadores mais refinados que existem. Acerta no básico: design limpo, entrada em linguagem natural, projetos, etiquetas, filtros e sincronização confiável entre plataformas. Milhões de pessoas dependem dele todos os dias, e com razão. Ele agora tem captura por voz, e-mail para tarefa com IA e, em beta, automações, mas continua construído em torno das suas listas. O GAIA segue outra abordagem: lê sua caixa de entrada para criar tarefas, prioriza com base no contexto, automatiza follow-ups e conecta tudo ao seu fluxo digital.",
     "rows": [
       {
         "feature": "Core approach",
         "gaia": "Sistema operacional de produtividade com IA que cria, prioriza e executa tarefas nas suas ferramentas",
-        "competitor": "App de gestão de tarefas limpo e confiável para organizar afazeres pessoais e de equipe"
+        "competitor": "App de gestão limpo e confiável para organizar afazeres pessoais e de equipe"
       },
       {
         "feature": "Task creation",
@@ -9770,12 +9770,12 @@
       {
         "feature": "Prioritization",
         "gaia": "A IA analisa contexto, prazos e dependências para destacar o que importa agora",
-        "competitor": "Níveis de prioridade (P1-P4) e filtros que você define; as Automations (beta) podem elevar a prioridade de tarefas atrasadas"
+        "competitor": "Níveis de prioridade (P1-P4) e filtros que você define; as Automations (beta) podem elevar a prioridade do que está atrasado"
       },
       {
         "feature": "Email integration",
         "gaia": "Lê e-mails, cria tarefas automaticamente, redige respostas e faz a triagem da caixa de entrada",
-        "competitor": "E-mails encaminhados viram tarefas com IA nos planos pagos, além de complementos para Gmail e Outlook para adicionar tarefas"
+        "competitor": "E-mails encaminhados viram tarefas com IA nos planos pagos, além de complementos para Gmail e Outlook para adicioná-las"
       },
       {
         "feature": "Workflow automation",
@@ -9790,7 +9790,7 @@
       {
         "feature": "Collaboration",
         "gaia": "Foco na produtividade individual, com integrações de equipe via Slack, Linear e GitHub",
-        "competitor": "Projetos compartilhados, comentários em tarefas, anexos de arquivos e espaços de trabalho em equipe"
+        "competitor": "Projetos compartilhados, comentários, anexos de arquivos e espaços de trabalho em equipe"
       },
       {
         "feature": "Source-available",
@@ -9810,9 +9810,9 @@
       "Apps móveis e de desktop bem acabados, com suporte offline",
       "Boa colaboração com projetos compartilhados e comentários",
       "Sistema de Karma e recursos de acompanhamento de produtividade",
-      "Curva de aprendizado mais simples para uma gestão de tarefas descomplicada"
+      "Curva de aprendizado mais simples para uma gestão descomplicada"
     ],
-    "verdict": "Escolha o Todoist se quer um gerenciador de tarefas confiável e com design lindo, em que você controla cada item. Escolha o GAIA se quer uma IA que leia sua caixa de entrada, crie tarefas, priorize com base no contexto real e automatize o trabalho que vem depois de cada tarefa.",
+    "verdict": "Escolha o Todoist se quer um gerenciador confiável e com design lindo, em que você controla cada item. Escolha o GAIA se quer uma IA que leia sua caixa de entrada, crie tarefas, priorize com base no contexto real e automatize o trabalho que vem depois de cada uma.",
     "faqs": [
       {
         "question": "O GAIA pode substituir o Todoist?",
@@ -9820,11 +9820,11 @@
       },
       {
         "question": "O GAIA se integra com o Todoist?",
-        "answer": "Sim. O GAIA se conecta ao Todoist como uma das suas integrações, permitindo sincronizar tarefas entre os dois sistemas e acrescentando automação com IA por cima."
+        "answer": "Sim. O GAIA se conecta ao Todoist como uma das suas integrações, permitindo a sincronização entre os dois sistemas e acrescentando automação com IA por cima."
       },
       {
         "question": "O GAIA é bom para listas de tarefas simples?",
-        "answer": "O GAIA lida bem com listas de tarefas simples, mas sua força de verdade é transformar todo o seu fluxo de trabalho em tarefas gerenciadas. Se você só precisa de uma checklist limpa, o Todoist é mais simples. Se você quer uma IA que cuide da criação, da priorização e do acompanhamento das tarefas, o GAIA é a melhor opção."
+        "answer": "O GAIA lida bem com listas simples, mas sua força de verdade é transformar todo o seu fluxo de trabalho em tarefas gerenciadas. Se você só precisa de uma checklist limpa, o Todoist é mais simples. Se você quer uma IA que cuide da criação, da priorização e do acompanhamento, o GAIA é a melhor opção."
       }
     ]
   },
@@ -9845,7 +9845,7 @@
       "source-available toggl alternative",
       "toggl replacement {{CURRENT_YEAR}}"
     ],
-    "intro": "O Toggl Track é há muito tempo um item básico para freelancers, consultores e agências que precisam cobrar clientes com precisão e comprovar para onde foi cada hora. Em setembro de 2026, o Toggl fez de um novo produto, chamado simplesmente Toggl, o seu carro-chefe; o Track continua com suporte para usuários atuais. Para quem emite faturas com base em horas trabalhadas, o Toggl continua sendo uma das melhores ferramentas disponíveis.\n\nO novo Toggl adiciona tarefas, planejamento, rascunhos de tempo automáticos e um assistente de IA. Ele continua construído em torno de dados de tempo: triagem de caixa de entrada e redação de e-mails não constam no site em dezembro de 2026.\n\nO GAIA aborda a produtividade pela direção oposta. Em vez de partir das horas que você registra, o GAIA trabalha no que você deve fazer em seguida. Ele lê seus e-mails e transforma itens de ação em tarefas, cria blocos de trabalho no calendário quando você pede, acompanha a atividade no GitHub e no Linear e automatiza as passagens entre ferramentas. Para profissionais do conhecimento que querem passar menos tempo gerenciando ferramentas, o GAIA é uma alternativa mais ativa, e é source-available, então você pode auto-hospedá-lo gratuitamente para uso não comercial.",
+    "intro": "O Toggl Track é há muito tempo um item básico para freelancers, consultores e agências que precisam cobrar clientes com precisão e comprovar para onde foi cada hora. Em setembro de 2026, o Toggl fez de um novo produto, chamado simplesmente Toggl, o seu carro-chefe; o Track continua com suporte para usuários atuais. Para quem emite faturas com base em horas trabalhadas, a plataforma continua sendo uma das melhores ferramentas disponíveis.\n\nO novo Toggl adiciona tarefas, planejamento, rascunhos de tempo automáticos e um assistente de IA. Ele continua construído em torno de dados de tempo: triagem de caixa de entrada e redação de e-mails não constam no site em dezembro de 2026.\n\nO GAIA aborda a produtividade pela direção oposta. Em vez de partir das horas que você registra, o GAIA trabalha no que você deve fazer em seguida. Ele lê seus e-mails e transforma itens de ação em tarefas, cria blocos de trabalho no calendário quando você pede, acompanha a atividade no GitHub e no Linear e automatiza as passagens entre ferramentas. Para profissionais do conhecimento que querem passar menos tempo gerenciando ferramentas, o GAIA é uma alternativa mais ativa, e é source-available, então você pode auto-hospedá-lo gratuitamente para uso não comercial.",
     "rows": [
       {
         "feature": "Core approach",
@@ -9895,7 +9895,7 @@
       {
         "feature": "Pricing",
         "gaia": "Hospedado: plano pago de US$ {{PRO_MONTHLY_PRICE}}/mês; auto-hospedagem gratuita para uso não comercial (mais seus próprios custos de API de modelos)",
-        "competitor": "Um plano Toggl gratuito para até 3 membros, depois planos por usuário Starter, Premium e Enterprise"
+        "competitor": "Um plano gratuito para até 3 membros, depois planos por usuário Starter, Premium e Enterprise"
       }
     ],
     "gaiaAdvantages": [
@@ -9915,11 +9915,11 @@
     "faqs": [
       {
         "question": "O GAIA pode substituir o Toggl Track no rastreamento de tempo?",
-        "answer": "O GAIA não foi feito para rastrear horas faturáveis. Se faturar clientes com base no tempo registrado é essencial, o Toggl continua sendo a melhor ferramenta para isso. Desde setembro de 2026, o Toggl também tem tarefas, planejamento e um assistente de IA; o ponto forte do GAIA são e-mail, agendamento e fluxos entre ferramentas."
+        "answer": "O GAIA não foi feito para rastrear horas faturáveis. Se faturar clientes com base no tempo registrado é essencial, o Toggl continua sendo a melhor ferramenta para isso. Desde setembro de 2026, ele também tem tarefas, planejamento e um assistente de IA; o ponto forte do GAIA são e-mail, agendamento e fluxos entre ferramentas."
       },
       {
         "question": "O GAIA se integra com o Toggl?",
-        "answer": "O GAIA se conecta a GitHub, Linear, Jira, Slack, Gmail e outros. Uma sincronização direta com o Toggl não é nativa, mas o Toggl oferece seu próprio servidor MCP, que você pode adicionar ao GAIA."
+        "answer": "O GAIA se conecta a GitHub, Linear, Jira, Slack, Gmail e outros. Uma sincronização direta com o Toggl não é nativa, mas ele oferece seu próprio servidor MCP, que você pode adicionar ao GAIA."
       },
       {
         "question": "Como os preços do GAIA se comparam aos do Toggl?",
@@ -10652,7 +10652,7 @@
       "source-available zoom alternative",
       "zoom replacement {{CURRENT_YEAR}}"
     ],
-    "intro": "O Zoom transformou o trabalho remoto ao tornar a videoconferência confiável e acessível. Seus recursos de IA, vendidos primeiro como AI Companion, agora fazem parte do Zoom Workplace nos planos pagos qualificados: resumos de reuniões, transcrição e ajuda para redigir. Em junho de 2026, o Zoom adicionou o ZoomMate, um agente que age sobre as conversas: ele pode preparar resumos e briefings de reuniões, marcar acompanhamentos, criar tarefas e executar fluxos.\n\nPara quem trabalha dentro do Zoom, isso cobre bastante. O ZoomMate é mais forte quando a reunião, o chat e os documentos estão no Zoom ou nas ferramentas às quais ele se conecta, como Salesforce, Jira e Google Drive.\n\nO GAIA trata as reuniões como uma parte de um fluxo contínuo. Ele não entra em chamadas nem as grava. Antes do evento no calendário, ele pode preparar um briefing com seu histórico de e-mails, páginas do Notion e issues do GitHub. Depois da reunião, entregue as notas ou a transcrição e ele pode criar tarefas no Todoist ou Linear para os itens de ação, redigir e-mails de follow-up no Gmail e atualizar documentos no Notion.\n\nO GAIA também funciona onde o Zoom não é o centro: organiza sua caixa do Gmail todos os dias, mantém tarefas e lembretes, faz pesquisas na web e responde em apps de chat como iMessage, WhatsApp e Telegram. O Zoom é uma plataforma de reuniões e trabalho; o GAIA é um assistente pessoal nas ferramentas que você já usa.\n\nO GAIA também oferece auto-hospedagem. Como plataforma source-available (PolyForm Noncommercial), ele pode rodar no seu próprio servidor com o modelo de IA que você escolher, o que importa para equipes com requisitos rígidos de conformidade.",
+    "intro": "O Zoom transformou o trabalho remoto ao tornar a videoconferência confiável e acessível. Seus recursos de IA, vendidos primeiro como AI Companion, agora fazem parte do Zoom Workplace nos planos pagos qualificados: resumos de reuniões, transcrição e ajuda para redigir. Em junho de 2026, a empresa adicionou o ZoomMate, um agente que age sobre as conversas: ele pode preparar resumos e briefings, marcar acompanhamentos, criar tarefas e executar fluxos.\n\nPara quem trabalha dentro do Zoom, isso cobre bastante. O ZoomMate é mais forte quando a reunião, o chat e os documentos estão no Zoom ou nas ferramentas às quais ele se conecta, como Salesforce, Jira e Google Drive.\n\nO GAIA trata as reuniões como uma parte de um fluxo contínuo. Ele não entra em chamadas nem as grava. Antes do evento no calendário, ele pode preparar um briefing com seu histórico de e-mails, páginas do Notion e issues do GitHub. Depois da reunião, entregue as notas ou a transcrição e ele pode criar tarefas no Todoist ou Linear para os itens de ação, redigir e-mails de follow-up no Gmail e atualizar documentos no Notion.\n\nO GAIA também funciona onde o Zoom não é o centro: organiza sua caixa do Gmail todos os dias, mantém tarefas e lembretes, faz pesquisas na web e responde em apps de chat como iMessage, WhatsApp e Telegram. O Zoom é uma plataforma de reuniões e trabalho; o GAIA é um assistente pessoal nas ferramentas que você já usa.\n\nO GAIA também oferece auto-hospedagem. Como plataforma source-available (PolyForm Noncommercial), ele pode rodar no seu próprio servidor com o modelo de IA que você escolher, o que importa para equipes com requisitos rígidos de conformidade.",
     "rows": [
       {
         "feature": "Core approach",
@@ -10671,7 +10671,7 @@
       },
       {
         "feature": "Itens de ação pós-reunião",
-        "gaia": "Cria tarefas no Todoist, Linear, Asana ou Jira a partir das notas de reunião que você compartilha; redige e-mails de follow-up",
+        "gaia": "Cria tarefas no Todoist, Linear, Asana ou Jira a partir das notas que você compartilha; redige e-mails de follow-up",
         "competitor": "O ZoomMate marca acompanhamentos, cria tarefas e atualiza registros em ferramentas conectadas"
       },
       {
@@ -10720,7 +10720,7 @@
     ],
     "competitorAdvantages": [
       "Qualidade de vídeo e áudio de primeira linha, com infraestrutura global e confiabilidade",
-      "Transcrição em tempo real com identificação de quem fala durante reuniões ao vivo",
+      "Transcrição em tempo real com identificação de quem fala durante chamadas ao vivo",
       "Muito familiar para praticamente qualquer profissional: zero atrito de adaptação"
     ],
     "verdict": "O Zoom é o padrão do setor em reuniões por vídeo, e o ZoomMate agora dá continuidade a elas. O GAIA é a escolha certa para profissionais que querem um único assistente para Gmail, calendário, tarefas e apps de chat, ou que querem auto-hospedar. O GAIA não grava reuniões, então muita gente pode usar os dois.",
@@ -10731,7 +10731,7 @@
       },
       {
         "question": "O GAIA consegue criar tarefas a partir dos itens de ação de reuniões no Zoom?",
-        "answer": "Sim. Quando você compartilha um resumo ou transcrição de reunião do Zoom com o GAIA, ele pode interpretar os itens de ação e criar tarefas nas suas ferramentas conectadas, como Todoist, Linear, Asana ou Jira, com prazos e prioridades. O ZoomMate também pode criar tarefas a partir de reuniões do Zoom."
+        "answer": "Sim. Quando você compartilha um resumo ou transcrição de reunião do Zoom com o GAIA, ele pode interpretar os itens de ação e criar tarefas nas suas ferramentas conectadas, como Todoist, Linear, Asana ou Jira, com prazos e prioridades. O ZoomMate também pode criar tarefas a partir dessas reuniões."
       },
       {
         "question": "Como a preparação de reuniões do GAIA se compara à IA do Zoom?",
@@ -10739,7 +10739,7 @@
       },
       {
         "question": "O GAIA é uma boa alternativa para equipes remotas que usam o Zoom?",
-        "answer": "Sim, como uma camada complementar. Equipes que usam o Zoom podem usar o GAIA para o trabalho em volta das reuniões, como triagem da caixa de entrada, gestão de tarefas e follow-ups por e-mail, especialmente quando esse trabalho fica fora do Zoom."
+        "answer": "Sim, como uma camada complementar. Essas equipes podem usar o GAIA para o trabalho em volta das reuniões, como triagem da caixa de entrada, gestão de tarefas e follow-ups por e-mail, especialmente quando esse trabalho fica fora do Zoom."
       },
       {
         "question": "Como os preços do GAIA se comparam ao Zoom e seu plano gratuito?",
@@ -10795,7 +10795,7 @@
       },
       {
         "feature": "Código e hospedagem",
-        "gaia": "Código público sob a licença PolyForm Noncommercial, que você pode rodar no seu próprio servidor com Docker",
+        "gaia": "Código público sob a licença PolyForm Noncommercial, que dá para rodar no seu próprio servidor com Docker",
         "competitor": "Fechado, e roda na nuvem do Instinct"
       },
       {
@@ -10809,7 +10809,7 @@
       "Web e apps de desktop quando um chat é pequeno demais para a tarefa",
       "Cria tarefas semanais a partir de uma frase",
       "Nunca treina IA com seus dados",
-      "Código público que você pode ler e hospedar"
+      "Código público que dá para ler e hospedar"
     ],
     "competitorAdvantages": [
       "O Instinct é grátis no momento",
@@ -10881,7 +10881,7 @@
       },
       {
         "feature": "Código e hospedagem",
-        "gaia": "Código público sob a licença PolyForm Noncommercial, que você pode rodar no seu próprio servidor com Docker",
+        "gaia": "Código público sob a licença PolyForm Noncommercial, que dá para rodar no seu próprio servidor com Docker",
         "competitor": "Fechado, e roda na nuvem da OpenAI"
       },
       {
@@ -10893,7 +10893,7 @@
     "gaiaAdvantages": [
       "Mande mensagem no iMessage, WhatsApp, Telegram, Slack ou Discord em qualquer plano",
       "Reage quando algo acontece em um app conectado, além de seguir horários",
-      "Código público que você pode ler e hospedar",
+      "Código público que dá para ler e hospedar",
       "Use o modelo de IA que quiser quando hospedar, inclusive modelos locais"
     ],
     "competitorAdvantages": [
@@ -10972,7 +10972,7 @@
       },
       {
         "feature": "Código e hospedagem",
-        "gaia": "Código público sob a licença PolyForm Noncommercial, que você pode rodar no seu próprio servidor com Docker",
+        "gaia": "Código público sob a licença PolyForm Noncommercial, que dá para rodar no seu próprio servidor com Docker",
         "competitor": "Fechado, e roda na nuvem da Meta"
       },
       {
@@ -10986,7 +10986,7 @@
       "Trabalha nas ferramentas do seu serviço: Slack, Notion, Linear, GitHub, HubSpot e qualquer servidor MCP remoto",
       "Começa sozinha em um horário marcado ou quando algo acontece em um app conectado",
       "Apps de desktop para macOS, Windows e Linux",
-      "Código público que você pode ler e hospedar"
+      "Código público que dá para ler e hospedar"
     ],
     "competitorAdvantages": [
       "Grátis para quase tudo que as pessoas precisam",
@@ -11068,7 +11068,7 @@
       },
       {
         "feature": "Código e hospedagem",
-        "gaia": "Código público sob a licença PolyForm Noncommercial, que você pode rodar no seu próprio servidor com Docker",
+        "gaia": "Código público sob a licença PolyForm Noncommercial, que dá para rodar no seu próprio servidor com Docker",
         "competitor": "Fechado, e roda na nuvem da Anthropic"
       },
       {
@@ -11082,7 +11082,7 @@
       "Reage quando algo acontece em um app conectado, além de seguir horários",
       "Feita para a vida e também para o trabalho: viagens, reembolsos, presentes, planos",
       "Apps de desktop para Windows e Linux, além do macOS",
-      "Código público que você pode ler e hospedar"
+      "Código público que dá para ler e hospedar"
     ],
     "competitorAdvantages": [
       "Sem custo extra se você já paga o Claude",
@@ -11098,7 +11098,7 @@
       },
       {
         "question": "O Claude Duet vem incluído no Claude Pro?",
-        "answer": "Sim. Ele vem no Pro, Max, Ultra e Team sem custo extra e divide os limites de uso do seu plano. O trabalho em segundo plano conta no seu limite semanal, e o resumo matinal e as checagens pausam quando você chega nele. O plano grátis do Claude não inclui."
+        "answer": "Sim. Ele vem no Pro, Max, Ultra e Team sem custo extra e divide os limites de uso do seu plano. O trabalho em segundo plano conta no seu limite semanal, e o resumo matinal e as checagens pausam quando você chega nele. O plano grátis não inclui."
       },
       {
         "question": "Dá para mandar mensagem ao Claude Duet no WhatsApp ou iMessage?",
@@ -11125,7 +11125,7 @@
       "grok bot vs dots",
       "agente de ia para trabalho"
     ],
-    "intro": "Grok Bot é um app separado do Grok, o chatbot. Ele saiu em beta em 11 de agosto de 2026 e dá a você um conjunto de colegas de IA. Você adiciona um bot, passa uma função e ele trabalha nos seus apps e em um computador na nuvem que todos os seus bots dividem. Os bots podem passar trabalho entre si, entrar em reuniões e ficar no Slack ou no Teams com seus colegas.\n\nA GAIA vai pelo caminho oposto: um assistente só, que conhece você. Não tem time para montar. Você manda o que precisa, ele define os passos e toca várias tarefas ao mesmo tempo em segundo plano enquanto você continua conversando.\n\nResumindo: o Grok Bot combina com quem gosta de desenhar um time de agentes, principalmente para uma empresa. O GAIA combina com quem quer passar as coisas adiante e parar de pensar nelas.",
+    "intro": "Grok Bot é um app separado do Grok, o chatbot. Ele saiu em beta em 11 de agosto de 2026 e dá a você um conjunto de colegas de IA. Você adiciona um bot, passa uma função e ele trabalha nos seus apps e em um computador na nuvem que todos os seus bots dividem. Os bots podem passar trabalho entre si, entrar em reuniões e ficar no Slack ou no Teams com seus colegas.\n\nA GAIA vai pelo caminho oposto: um assistente só, que conhece você. Não tem time para montar. Você manda o que precisa, ele define os passos e toca várias tarefas ao mesmo tempo em segundo plano enquanto a conversa continua.\n\nResumindo: o Grok Bot combina com quem gosta de desenhar um time de agentes, principalmente para uma empresa. O GAIA combina com quem quer passar as coisas adiante e parar de pensar nelas.",
     "rows": [
       {
         "feature": "O que é",
@@ -11164,7 +11164,7 @@
       },
       {
         "feature": "Código e hospedagem",
-        "gaia": "Código público sob a licença PolyForm Noncommercial, que você pode rodar no seu próprio servidor com Docker",
+        "gaia": "Código público sob a licença PolyForm Noncommercial, que dá para rodar no seu próprio servidor com Docker",
         "competitor": "Fechado, e roda na nuvem de quem o criou"
       },
       {
@@ -11178,7 +11178,7 @@
       "Confirma com você quando seu pedido não cobre claramente uma ação, sem regras para escrever",
       "Funciona no WhatsApp, Telegram e Discord, além do iMessage e Slack",
       "Memória que você pode abrir, editar e apagar nas configurações",
-      "Código público que você pode ler e hospedar"
+      "Código público que dá para ler e hospedar"
     ],
     "competitorAdvantages": [
       "Vários bots especializados trabalhando em paralelo e passando trabalho entre si",
@@ -11186,7 +11186,7 @@
       "Entra em chamadas do Google Meet, Zoom e Teams",
       "Suporte a iPhone, Android, Apple Watch e CarPlay"
     ],
-    "verdict": "Escolha o Grok Bot se você quer montar um time de agentes para uma empresa e não se importa de gerenciá-los. Escolha o GAIA se você quer um assistente só, que conhece você, confirma quando não tem certeza e está nos apps de conversa que você já usa.",
+    "verdict": "Escolha o Grok Bot se quer montar um time de agentes para uma empresa e não se importa de gerenciá-los. Escolha o GAIA se quer um assistente só, que conhece você, confirma quando não tem certeza e está nos apps de conversa que você já usa.",
     "faqs": [
       {
         "question": "Qual é a principal diferença entre o GAIA e o Grok Bot?",
@@ -11317,7 +11317,7 @@
       },
       {
         "feature": "Código e hospedagem",
-        "gaia": "Código público sob a licença PolyForm Noncommercial, que você pode rodar no seu próprio servidor com Docker",
+        "gaia": "Código público sob a licença PolyForm Noncommercial, que dá para rodar no seu próprio servidor com Docker",
         "competitor": "Fechado"
       },
       {
@@ -11401,7 +11401,7 @@
       },
       {
         "feature": "Código e hospedagem",
-        "gaia": "Código público sob a licença PolyForm Noncommercial, que você pode rodar no seu próprio servidor com Docker",
+        "gaia": "Código público sob a licença PolyForm Noncommercial, que dá para rodar no seu próprio servidor com Docker",
         "competitor": "Código aberto sob a licença MIT, do app ao hardware"
       },
       {
@@ -11485,7 +11485,7 @@
       },
       {
         "feature": "Código e hospedagem",
-        "gaia": "Código público sob a licença PolyForm Noncommercial, que você pode rodar no seu próprio servidor com Docker",
+        "gaia": "Código público sob a licença PolyForm Noncommercial, que dá para rodar no seu próprio servidor com Docker",
         "competitor": "Fechado, e roda na nuvem do Google"
       },
       {
@@ -11498,8 +11498,8 @@
       "Vive no iMessage, WhatsApp, Telegram, Slack e Discord",
       "Funciona com Outlook, Slack, Notion, GitHub e Linear, além do Google",
       "Disponível para contas de trabalho e em toda a Europa",
-      "Memória que você pode abrir, editar e apagar",
-      "Código público que você pode ler e hospedar"
+      "Memória que dá para abrir, editar e apagar",
+      "Código público que dá para ler e hospedar"
     ],
     "competitorAdvantages": [
       "O Gemini já está no seu Android e é grátis",
@@ -11515,7 +11515,7 @@
       },
       {
         "question": "O que é o Tasks no Gemini?",
-        "answer": "Um jeito de passar um trabalho inteiro ao Gemini. Ele avança usando os apps conectados e a web, na hora ou em um horário marcado. O Tasks do Gemini é grátis para maiores de 18 anos em 190 países e territórios, mas não no EEE, no Reino Unido, na Suíça nem na Nigéria."
+        "answer": "Um jeito de passar um trabalho inteiro ao Gemini. Ele avança usando os apps conectados e a web, na hora ou em um horário marcado. O Tasks é grátis para maiores de 18 anos em 190 países e territórios, mas não no EEE, no Reino Unido, na Suíça nem na Nigéria."
       },
       {
         "question": "O GAIA funciona com os apps do Google?",
@@ -11571,7 +11571,7 @@
       },
       {
         "feature": "Código e hospedagem",
-        "gaia": "Código público sob a licença PolyForm Noncommercial, que você pode rodar no seu próprio servidor com Docker",
+        "gaia": "Código público sob a licença PolyForm Noncommercial, que dá para rodar no seu próprio servidor com Docker",
         "competitor": "Fechado; roda no seu aparelho e na nuvem privada da Apple"
       },
       {
@@ -11585,7 +11585,7 @@
       "Funciona no Slack, Notion, GitHub, Linear e outras ferramentas de trabalho",
       "O mesmo assistente também no Android, Windows e Linux",
       "Começa sozinho em um horário marcado ou quando algo acontece",
-      "Código público que você pode ler e hospedar"
+      "Código público que dá para ler e hospedar"
     ],
     "competitorAdvantages": [
       "Já está no seu iPhone, sem custo extra",
@@ -11894,7 +11894,7 @@
   "morgen": {
     "name": "Morgen",
     "tagline": "Uma agenda e um planejador diário com IA para suas tarefas e eventos",
-    "description": "O Morgen é um app de agenda com um AI Planner que distribui em blocos de tempo as tarefas de ferramentas como Notion, Todoist e Linear em todas as suas agendas. O GAIA é um assistente pessoal que trabalha com seu e-mail, agenda, tarefas e outras ferramentas.",
+    "description": "O Morgen é um app de agenda com um AI Planner que distribui em blocos de tempo as tarefas de ferramentas como Notion, Todoist e Linear em todos os seus calendários. O GAIA é um assistente pessoal que trabalha com seu e-mail, agenda, tarefas e outras ferramentas.",
     "metaTitle": "Morgen vs GAIA: planejador diário ou assistente de IA",
     "metaDescription": "O Morgen unifica suas agendas e organiza tarefas em blocos com o AI Planner. O GAIA cuida de e-mail, agenda e tarefas por apps de conversa, web e desktop.",
     "keywords": [
@@ -12160,7 +12160,7 @@
   "jevmail": {
     "name": "Jevmail",
     "tagline": "Triagem de Gmail com IA, de código aberto e somente leitura, em cinco bandejas",
-    "description": "O Jevmail é um projeto pessoal independente e de código aberto que separa seu Gmail em cinco bandejas com o modelo Jev. Roda localmente e nunca altera seus e-mails. O GAIA é um assistente proativo que também redige respostas, cuida de agenda e tarefas e executa fluxos.",
+    "description": "O Jevmail é um projeto pessoal independente e de código aberto que separa seu Gmail em cinco bandejas com o modelo Jev. Roda localmente e nunca altera suas mensagens. O GAIA é um assistente proativo que também redige respostas, cuida de agenda e tarefas e executa fluxos.",
     "metaTitle": "Alternativa ao Jevmail: triagem de Gmail e agenda",
     "metaDescription": "O Jevmail é um app aberto que classifica o Gmail só em leitura. O GAIA também o classifica e ainda redige respostas, cria tarefas e cuida da agenda.",
     "keywords": [
@@ -12344,7 +12344,7 @@
   "mailtwine": {
     "name": "Mailtwine",
     "tagline": "Assistente de e-mail com IA para pessoas e equipes que prioriza e encaminha mensagens",
-    "description": "O Mailtwine é um assistente de e-mail com IA em beta aberto que prioriza o e-mail recebido, prepara respostas para aprovação, acompanha pendências e encaminha pedidos para a equipe. O GAIA também classifica o Gmail e soma agenda, tarefas, fluxos e apps de chat. O Mailtwine é grátis durante o beta.",
+    "description": "O Mailtwine é um assistente de e-mail com IA em beta aberto que prioriza o que chega, prepara respostas para aprovação, acompanha pendências e encaminha pedidos para a equipe. O GAIA também classifica o Gmail e soma agenda, tarefas, fluxos e apps de chat. O Mailtwine é grátis durante o beta.",
     "metaTitle": "Alternativa ao Mailtwine: IA de e-mail, agenda e tarefas",
     "metaDescription": "O Mailtwine é um assistente de e-mail com IA hospedado, em beta aberto e voltado a equipes. O GAIA classifica o Gmail e cuida de agenda, tarefas e fluxos.",
     "keywords": [
@@ -13453,7 +13453,7 @@
   "inbox-zero": {
     "name": "Inbox Zero",
     "tagline": "Assistente de e-mail com IA para Gmail e Outlook",
-    "description": "O Inbox Zero é um assistente de e-mail com IA para Gmail e Outlook que organiza sua caixa de entrada, rascunha respostas e limpa remetentes chatos. O GAIA é um assistente proativo que trata sua caixa do Gmail todo dia e também cuida de agenda, tarefas e fluxos entre seus outros apps.",
+    "description": "O Inbox Zero é um assistente com IA para Gmail e Outlook que organiza sua caixa de entrada, rascunha respostas e limpa remetentes chatos. O GAIA é um assistente proativo que trata sua caixa do Gmail todo dia e também cuida de agenda, tarefas e fluxos entre seus outros apps.",
     "metaTitle": "Alternativa ao Inbox Zero: e-mail, agenda e tarefas",
     "metaDescription": "O Inbox Zero organiza Gmail e Outlook com IA. O GAIA também tria sua caixa do Gmail e ainda cuida de agenda, tarefas e fluxos. Compare recursos e preços.",
     "keywords": [
@@ -13754,7 +13754,7 @@
   "mixmax": {
     "name": "Mixmax",
     "tagline": "Prospecção de vendas e e-mail dentro do Gmail",
-    "description": "O Mixmax é uma extensão do Gmail para prospecção de vendas: sequências, follow-ups automáticos, rastreamento de e-mails e links de reunião. O GAIA é um assistente pessoal proativo que faz a triagem da sua caixa do Gmail em tarefas e rascunhos, gerencia sua agenda e roda fluxos no Gmail, Agenda, Slack, Notion e outros.",
+    "description": "O Mixmax é uma extensão do Gmail para prospecção de vendas: sequências, follow-ups automáticos, rastreamento de mensagens e links de reunião. O GAIA é um assistente pessoal proativo que faz a triagem da sua caixa do Gmail em tarefas e rascunhos, gerencia sua agenda e roda fluxos no Gmail, Agenda, Slack, Notion e outros.",
     "metaTitle": "Alternativa ao Mixmax: assistente de IA para e-mail e agenda",
     "metaDescription": "O Mixmax dispara sequências de vendas pelo Gmail. O GAIA organiza sua caixa em tarefas e rascunhos, gerencia a agenda e automatiza seus apps. Compare os preços.",
     "keywords": [
@@ -14426,7 +14426,7 @@
   "toki": {
     "name": "Toki",
     "tagline": "Agente de IA que encontra e acompanha seus assuntos em aberto",
-    "description": "O Toki é um agente de IA da Orion Arm que encontra assuntos em aberto no seu e-mail, agenda e Slack, sincroniza agendas e faz follow-up com sua aprovação. O assistente do WhatsApp terminou em 15 de fevereiro de 2026. O GAIA funciona no WhatsApp, Telegram e iMessage.",
+    "description": "O Toki é um agente de IA da Orion Arm que encontra assuntos em aberto no seu e-mail, agenda e Slack, sincroniza calendários e faz follow-up com sua aprovação. O assistente do WhatsApp terminou em 15 de fevereiro de 2026. O GAIA funciona no WhatsApp, Telegram e iMessage.",
     "metaTitle": "Alternativa ao Toki: assistente de IA no WhatsApp e Telegram",
     "metaDescription": "O assistente do Toki no WhatsApp terminou em 15 de fevereiro de 2026. O GAIA funciona no WhatsApp, Telegram e iMessage e cuida de agenda, Gmail e fluxos.",
     "keywords": [
@@ -14598,11 +14598,11 @@
       "Geração de imagens e vídeos com os modelos Muse; em vídeo o GAIA não acompanha",
       "A escala e o investimento em modelos, que uma empresa pequena não alcança"
     ],
-    "verdict": "Escolha o Meta AI se quer um assistente gratuito no WhatsApp, Instagram ou Facebook para respostas, planejamento e criação de imagens ou vídeos. Escolha o GAIA se o seu problema é o seu próprio trabalho: e-mail, agenda, tarefas e as ferramentas ao redor, resolvidos em segundo plano e com sua aprovação antes de qualquer ação arriscada. A Meta também oferece o Muse, um agente separado para e-mail e tarefas do dia a dia.",
+    "verdict": "Escolha o Meta AI se quer um assistente gratuito no WhatsApp, Instagram ou Facebook para respostas, planejamento e criação de imagens ou vídeos. Escolha o GAIA se o seu problema é o seu próprio trabalho: e-mail, agenda, tarefas e as ferramentas ao redor, resolvidos em segundo plano e com sua aprovação antes de qualquer ação arriscada. A empresa também oferece o Muse, um agente separado para e-mail e tarefas do dia a dia.",
     "faqs": [
       {
         "question": "O Meta AI é melhor que o GAIA para organizar a caixa de entrada?",
-        "answer": "O Meta AI pode se conectar a apps de e-mail em mercados selecionados, e o agente Muse, separado, da Meta, em alguns países, cuida de e-mails com a sua aprovação. A mesa da caixa de entrada do GAIA revisa todo e-mail novo do Gmail a cada dia, classifica em responder, agir, informativo ou lixo, cria tarefas e deixa rascunhos no Gmail. No Outlook, o GAIA lê, busca e redige sob pedido, mas a mesa automática é só do Gmail."
+        "answer": "O Meta AI pode se conectar a apps de e-mail em mercados selecionados, e o agente separado Muse, em alguns países, cuida de e-mails com a sua aprovação. A mesa da caixa de entrada do GAIA revisa todo e-mail novo do Gmail a cada dia, classifica em responder, agir, informativo ou lixo, cria tarefas e deixa rascunhos no Gmail. No Outlook, o GAIA lê, busca e redige sob pedido, mas a mesa automática é só do Gmail."
       },
       {
         "question": "O Meta AI é grátis e quanto custa o GAIA?",
@@ -14614,7 +14614,7 @@
       },
       {
         "question": "O Meta AI lembra coisas sobre mim e posso editar?",
-        "answer": "O Meta AI pode lembrar alguns detalhes das suas conversas, e a Meta diz que você pode apagar essas memórias a qualquer momento. O GAIA guarda memória de longo prazo de preferências, pessoas e planos e deixa você ver, editar e apagar cada uma."
+        "answer": "O Meta AI pode lembrar alguns detalhes das suas conversas, e a empresa diz que você pode apagar essas memórias a qualquer momento. O GAIA guarda memória de longo prazo de preferências, pessoas e planos e deixa você ver, editar e apagar cada uma."
       },
       {
         "question": "O que aconteceu com o Manus? Ele ainda faz parte da Meta?",
