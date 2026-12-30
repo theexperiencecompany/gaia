@@ -45,12 +45,19 @@ function leaveForSignIn(redirectUrl: string): "redirecting" | "opened" {
   return "redirecting";
 }
 
-/** This page without an earlier sign-in's outcome: where a connect brings the user back to. */
+/** What is over once a connect leaves this address: an earlier sign-in's outcome, and the link that asked for this one. */
+const SPENT_PARAMS = [
+  "integration",
+  "oauth_success",
+  "oauth_error",
+  "connect",
+  "account",
+] as const;
+
+/** Where a connect brings the user back to: this page, asking for nothing again. */
 function returnPath(): string {
   const url = new URL(window.location.href);
-  url.searchParams.delete("integration");
-  url.searchParams.delete("oauth_success");
-  url.searchParams.delete("oauth_error");
+  for (const spent of SPENT_PARAMS) url.searchParams.delete(spent);
   return url.pathname + url.search;
 }
 
