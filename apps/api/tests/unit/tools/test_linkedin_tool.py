@@ -39,7 +39,7 @@ ENCODED_POST_URN = "urn%3Ali%3Ashare%3A12345"
 REST_HEADERS = {
     "Content-Type": "application/json",
     "X-Restli-Protocol-Version": "2.0.0",
-    "LinkedIn-Version": "202401",
+    "LinkedIn-Version": "202611",
 }
 
 EXPECTED_TOOL_NAMES = [
@@ -690,7 +690,7 @@ class TestGetPostComments:
 
 
 class TestReactToPost:
-    def test_sends_exact_like_request_and_echoes_reaction(
+    def test_sends_linkedins_name_for_the_reaction_and_echoes_the_one_asked_for(
         self,
         tools: dict[str, Callable[..., Any]],
         proxy: MagicMock,
@@ -708,11 +708,10 @@ class TestReactToPost:
                 ProxyRequest(
                     user_id=USER_ID,
                     toolkit="LINKEDIN",
-                    endpoint=(
-                        f"https://api.linkedin.com/rest/socialActions/{ENCODED_POST_URN}/likes"
-                    ),
+                    endpoint="https://api.linkedin.com/rest/reactions",
                     method="POST",
-                    body={"actor": AUTHOR_URN, "reactionType": "CELEBRATE"},
+                    query={"actor": AUTHOR_URN},
+                    body={"root": POST_URN, "reactionType": "PRAISE"},
                     headers=REST_HEADERS,
                 )
             )
@@ -747,8 +746,8 @@ class TestDeleteReaction:
                     user_id=USER_ID,
                     toolkit="LINKEDIN",
                     endpoint=(
-                        "https://api.linkedin.com/rest/socialActions/"
-                        f"{ENCODED_POST_URN}/likes/urn%3Ali%3Aperson%3Aabc"
+                        "https://api.linkedin.com/rest/reactions/"
+                        f"(actor:urn%3Ali%3Aperson%3Aabc,entity:{ENCODED_POST_URN})"
                     ),
                     method="DELETE",
                     headers=REST_HEADERS,
@@ -770,11 +769,17 @@ class TestGetPostReactions:
         proxy.return_value = {
             "elements": [
                 {
-                    "actor": "urn:li:person:x",
-                    "reactionType": "LOVE",
-                    "created": {"time": 1700000000000},
+                    "reactionType": "EMPATHY",
+                    "created": {"actor": "urn:li:person:x", "time": 1700000000000},
                 },
-                {"actor": "urn:li:person:y", "created": {"time": 1700000001000}},
+                {
+                    "reactionType": "LIKE",
+                    "created": {"actor": "urn:li:person:y", "time": 1700000001000},
+                },
+                {
+                    "reactionType": "MAYBE",
+                    "created": {"actor": "urn:li:person:z", "time": 1700000002000},
+                },
             ],
             "paging": {"total": 3},
         }
@@ -789,10 +794,10 @@ class TestGetPostReactions:
                     user_id=USER_ID,
                     toolkit="LINKEDIN",
                     endpoint=(
-                        f"https://api.linkedin.com/rest/socialActions/{ENCODED_POST_URN}/likes"
+                        f"https://api.linkedin.com/rest/reactions/(entity:{ENCODED_POST_URN})"
                     ),
                     method="GET",
-                    query={"count": 7},
+                    query={"q": "entity", "count": 7},
                     headers=REST_HEADERS,
                 )
             )
@@ -808,6 +813,11 @@ class TestGetPostReactions:
                     "actor": "urn:li:person:y",
                     "reaction_type": "LIKE",
                     "created_at": 1700000001000,
+                },
+                {
+                    "actor": "urn:li:person:z",
+                    "reaction_type": "MAYBE",
+                    "created_at": 1700000002000,
                 },
             ],
             "total_count": 3,

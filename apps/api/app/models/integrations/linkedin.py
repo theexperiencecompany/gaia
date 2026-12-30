@@ -18,23 +18,32 @@ class LinkedInRequest(WireModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
     def body(self) -> dict[str, object]:
+        """Serialize as LinkedIn reads a request body."""
         return cast("dict[str, object]", self.model_dump(by_alias=True, exclude_none=True))
 
 
 class LinkedInMediaContent(LinkedInRequest):
+    """One uploaded file shown in a post."""
+
     title: str
     id: str
 
 
 class LinkedInImageRef(LinkedInRequest):
+    """One uploaded image within a multi-image post."""
+
     id: str
 
 
 class LinkedInMultiImageContent(LinkedInRequest):
+    """Several images shown in one post."""
+
     images: list[LinkedInImageRef]
 
 
 class LinkedInArticleContent(LinkedInRequest):
+    """A link shown in a post as an article."""
+
     source: str
     title: str | None = None
     description: str | None = None
@@ -50,6 +59,8 @@ class LinkedInPostContent(LinkedInRequest):
 
 
 class LinkedInPostDistribution(LinkedInRequest):
+    """Which feeds a post is shown in."""
+
     feed_distribution: str = "MAIN_FEED"
     target_entities: list[str] = Field(default_factory=list)
     third_party_distribution_channels: list[str] = Field(default_factory=list)
@@ -68,6 +79,8 @@ class LinkedInPostRequest(LinkedInRequest):
 
 
 class LinkedInCommentMessage(LinkedInRequest):
+    """The text of a comment."""
+
     text: str
 
 
@@ -80,9 +93,9 @@ class LinkedInCommentRequest(LinkedInRequest):
 
 
 class LinkedInReactionRequest(LinkedInRequest):
-    """Request body for POST /rest/socialActions/{urn}/likes."""
+    """Request body for POST /rest/reactions; who reacts is in the query."""
 
-    actor: str
+    root: str
     reaction_type: str
 
 
@@ -115,9 +128,12 @@ class LinkedInAuditStamp(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     time: int
+    actor: str | None = None
 
 
 class LinkedInPaging(BaseModel):
+    """Where a page of results stands among all of them."""
+
     model_config = ConfigDict(extra="ignore")
 
     total: int | None = None
@@ -145,17 +161,16 @@ class LinkedInCommentList(BaseModel):
 
 
 class LinkedInReaction(BaseModel):
-    """One ``GET …/likes`` element; the legacy Like has no ``reactionType``."""
+    """One reaction to a post."""
 
     model_config = ConfigDict(extra="ignore", alias_generator=to_camel, populate_by_name=True)
 
-    actor: str
-    reaction_type: str = "LIKE"
+    reaction_type: str
     created: LinkedInAuditStamp
 
 
 class LinkedInReactionList(BaseModel):
-    """``GET /rest/socialActions/{urn}/likes``."""
+    """``GET /rest/reactions/(entity:{urn})?q=entity``."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -180,12 +195,16 @@ class LinkedInProfile(LinkedInUserInfo):
 
 
 class LinkedInShareCommentary(BaseModel):
+    """The text of an older-style post."""
+
     model_config = ConfigDict(extra="ignore")
 
     text: str
 
 
 class LinkedInShareContent(WireModel):
+    """What an older-style post says."""
+
     model_config = ConfigDict(extra="ignore", alias_generator=to_camel, populate_by_name=True)
 
     share_commentary: LinkedInShareCommentary | None = None
@@ -202,6 +221,8 @@ class LinkedInSpecificContent(WireModel):
 
 
 class LinkedInVisibility(BaseModel):
+    """Who an older-style post is shown to."""
+
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
 
     member_network_visibility: str | None = Field(
@@ -226,6 +247,8 @@ class LinkedInUgcPost(WireModel):
 
 
 class LinkedInUgcPostList(BaseModel):
+    """A page of older-style posts."""
+
     model_config = ConfigDict(extra="ignore")
 
     elements: list[LinkedInUgcPost] = Field(default_factory=list)
