@@ -44,6 +44,7 @@ from app.services.connected_apps.access import ConnectedAppPrincipal
 from app.services.conversation.log_store import ConversationLogStore
 from app.services.conversation.work_log import logged_decision
 from app.services.hil import ledger_decide
+from app.services.hil.policy import PolicyAllow
 from app.services.hil.preferences import set_tool_override
 from app.utils.artifact_utils import FILE_LINKS
 from shared.py.approvals import ApprovalOutcome
@@ -271,7 +272,7 @@ async def test_a_declined_call_is_refused_and_never_runs(world: World) -> None:
 
 @pytest.fixture
 def no_ask() -> Iterator[None]:
-    with patch("app.services.hil.connected_app.call_policy", AsyncMock(return_value="allow")):
+    with patch("app.services.hil.policy.call_policy", AsyncMock(return_value=PolicyAllow())):
         yield
 
 

@@ -18,7 +18,7 @@ from app.services.hil.intent import (
     judge_intent,
     summarize_history,
 )
-from shared.py.approvals import ActionResult, ApprovalOutcome
+from shared.py.approvals import ActionResult, ApprovalOutcome, HilRunReason
 from tests.helpers import ledger_facts
 
 MODULE = "app.services.hil.intent"
@@ -61,7 +61,9 @@ class _AllowingJudge:
     """A judge that authorizes every call it is asked about, so only the history can hold one back."""
 
     async def decide(self, **_: object) -> IntentDecision:
-        return IntentDecision(outcome="accept", reason="You asked to email Bob the deck.")
+        return IntentDecision(
+            because=HilRunReason.AUTHORIZED, reason="You asked to email Bob the deck."
+        )
 
 
 async def _judge(history: AutoHistory) -> IntentDecision:
@@ -83,12 +85,12 @@ async def _judge(history: AutoHistory) -> IntentDecision:
 async def test_mostly_approved_history_leaves_an_allowed_call_accepted() -> None:
     history = AutoHistory(approved_recent=5, denied_recent=1)
     d = await _judge(history)
-    assert d.outcome == "accept"
+    assert isinstance(d.because, HilRunReason)
 
 
 async def test_no_history_is_no_signal_and_leaves_an_allowed_call_accepted() -> None:
     d = await _judge(AutoHistory())
-    assert d.outcome == "accept"
+    assert isinstance(d.because, HilRunReason)
 
 
 def test_the_newest_deny_wins_whatever_the_row_order() -> None:

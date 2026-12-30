@@ -35,9 +35,8 @@ from app.constants.llm import (
     TOOLS_RUN_FOR_THEIR_OUTPUT,
 )
 from app.models.workflow_execution_models import build_result_digest
-from app.services.hil.classification import is_tool_destructive, mcp_destructive_hint
+from app.services.hil.classification import tool_guard
 from app.services.hil.policy import asks_every_time
-from app.services.hil.tool_key import mcp_tool_identity
 
 
 class _Acted(NamedTuple):
@@ -67,12 +66,7 @@ async def _unread_answer(acted: _Acted, user_id: str | None) -> str | None:
     if acted.name in TOOLS_RUN_FOR_THEIR_OUTPUT or await reads_only(found):
         return FINISH_BESIDE_OTHER_CALLS
     tool = found.tool if found is not None else None
-    if asks_every_time(acted.name, acted.args) or await is_tool_destructive(
-        acted.name,
-        tool.description if tool is not None else "",
-        destructive_hint=mcp_destructive_hint(tool),
-        mcp_tool=mcp_tool_identity(tool),
-    ):
+    if asks_every_time(acted.name, acted.args) or await tool_guard(acted.name, tool) is not None:
         return FINISH_BESIDE_GATED.format(tool=acted.name)
     return None
 

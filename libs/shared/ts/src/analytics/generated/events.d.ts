@@ -920,15 +920,24 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "judge_choice"?: "authorized" | "forbidden" | "unclear";
+    "judge_confidence"?: number;
+    "judge_objection"?: number;
     "approval_id": string;
     "tool_name": string;
     "ledger_version": number;
     "background": boolean;
+    "asked_because": "floor" | "override" | "mode" | "preferences_unreadable" | "connected_app" | "connector" | "replaces_connector" | "never_auto" | "no_request" | "judge_objection" | "judge_credential" | "judge_not_confident" | "judge_no_match" | "recently_denied" | "target_untraced" | "judge_failed" | "tool_unresolved" | "instructions_unreadable" | "mail_unreadable";
+    "guarded_by": "floor" | "override" | "reviewed_list" | "mcp_hint" | "registry" | "classified" | "classified_now" | "classify_failed" | "connector";
+    "integration"?: string;
   };
   "hil:decision_submitted": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "judge_choice"?: "authorized" | "forbidden" | "unclear";
+    "judge_confidence"?: number;
+    "judge_objection"?: number;
     "decision": "approved" | "denied";
     "tool_name": string;
     "via": "card" | "batch" | "chat" | "auto";
@@ -936,6 +945,9 @@ export interface EventProperties {
     "approval_id"?: string;
     "ledger_version"?: number;
     "card_age_seconds"?: number;
+    "ran_because"?: "authorized" | "contained" | "go_ahead" | "standing" | "only_tells_them";
+    "guarded_by"?: "floor" | "override" | "reviewed_list" | "mcp_hint" | "registry" | "classified" | "classified_now" | "classify_failed" | "connector";
+    "integration"?: string;
   };
   "hil:resumed": {
     "actor": "user" | "staff" | "agent";

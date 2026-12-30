@@ -63,7 +63,7 @@ from app.services.conversation_service import get_or_create_todo_conversation
 from app.services.delivery.chat_channel import phones_in_reach
 from app.services.hil import notify
 from app.services.hil.notify import notify_approval_pending, notify_question_pending
-from app.services.hil.utils import GatedApproval, GatedCall
+from app.services.hil.utils import GatedApproval, GatedCall, WhyAsked
 from app.services.integrations import integration_expiry
 from app.services.integrations.integration_expiry import AccountExpired, announce_account_expiry
 from app.services.platform_link_service import PlatformLinkService
@@ -75,6 +75,7 @@ from app.workers.tasks import ask_batch_tasks
 from app.workers.tasks.ask_batch_tasks import deliver_ask_batch
 from app.workers.tasks.push_tasks import send_push
 from app.workers.tasks.ring_tasks import ring_for_reply
+from shared.py.approvals import HilAskReason, HilGuardSource
 from shared.py.conversation_wire import ReplyOutcome
 from shared.py.ids import new_object_id
 from tests.helpers import at, delete_bot_sessions, quiet_hours_excluding_now
@@ -514,6 +515,8 @@ async def _approval(user_id: str, conversation_id: str) -> GatedApproval:
             action="Add a todo", headline="Add “Renew passport” to your todos", details=[]
         ),
         integration_name=None,
+        why=WhyAsked(HilAskReason.MODE, HilGuardSource.REGISTRY),
+        integration_id=None,
     )
 
 

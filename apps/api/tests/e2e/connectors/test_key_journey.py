@@ -28,10 +28,11 @@ from app.services.connectors.connect import connect_connector, disconnect_connec
 from app.services.connectors.service import load_connector
 from app.services.hil import ledger_decide
 from app.services.hil.connector_risk import read_connector_call
-from app.services.hil.policy import resolve_policy
+from app.services.hil.policy import CallPolicy, PolicyAllow, resolve_policy
+from app.services.hil.utils import WhyAsked
 from app.services.mcp.connector_credential_store import ConnectorCredentialStore
 from app.services.mcp.credential_cipher import CredentialPurpose
-from shared.py.approvals import ApprovalOutcome
+from shared.py.approvals import ApprovalOutcome, HilAskReason, HilGuardSource
 
 pytestmark = [
     pytest.mark.usefixtures(
@@ -83,14 +84,15 @@ def _visible(message: ToolMessage) -> str:
     return f"{message.content}\n{json.dumps(message.artifact, default=str)}"
 
 
-async def _policy(user_id: str, connector_id: str, argv: list[str]) -> str:
+_CONNECTOR_ASK = WhyAsked(HilAskReason.CONNECTOR, HilGuardSource.CONNECTOR)
+
+
+async def _policy(user_id: str, connector_id: str, argv: list[str]) -> CallPolicy:
     args = {"connector_id": connector_id, "argv": argv}
     connector = await read_connector_call(user_id, RUN_CONNECTOR_TOOL, args)
     assert connector is not None, f"the gate cannot read {connector_id} {argv}"
-    return str(
-        await resolve_policy(
-            make_request(name=RUN_CONNECTOR_TOOL, args=args), user_id, RUN_CONNECTOR_TOOL, connector
-        )
+    return await resolve_policy(
+        make_request(name=RUN_CONNECTOR_TOOL, args=args), user_id, RUN_CONNECTOR_TOOL, connector
     )
 
 
@@ -156,8 +158,8 @@ async def test_key_journey(
         # An SDK call is a script, which no listed read can vouch for: it always asks.
         reads_ask = isinstance(spec, SdkConnectorSpec)
         policy = await _policy(user_id, connector_id, case.read)
-        assert policy == ("ask" if reads_ask else "allow")
-        if policy == "ask":
+        assert policy == (_CONNECTOR_ASK if reads_ask else PolicyAllow())
+        if isinstance(policy, WhyAsked):
             await _approve_on_the_ledger(user_id, conversation_id, connector_id, case.read, edges)
         read = await _run(user_id, connector_id, case.read)
         assert _answer(read)["ok"] is True, (read.content, sim.unmatched())
@@ -165,7 +167,7 @@ async def test_key_journey(
 
         outputs = [_visible(read)]
         if not case.reads_only:
-            assert await _policy(user_id, connector_id, case.write) == "ask"
+            assert await _policy(user_id, connector_id, case.write) == _CONNECTOR_ASK
             await _approve_on_the_ledger(user_id, conversation_id, connector_id, case.write, edges)
             write = await _run(user_id, connector_id, case.write)
             assert _answer(write)["ok"] is True, (write.content, sim.unmatched())

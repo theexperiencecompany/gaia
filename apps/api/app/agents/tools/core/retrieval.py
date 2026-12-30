@@ -70,6 +70,7 @@ from app.models.chat_models import ConversationSource
 from app.models.execute_models import ExposedTool
 from app.models.integration_models import PublicIntegrationSearchHit
 from app.override.langgraph_bigtool.utils import RetrieveToolsResult
+from app.services.hil.classification import asks_by_default
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.integrations.integration_service import (
     get_user_available_tool_namespaces,
@@ -963,7 +964,7 @@ def _discovery_next_step(
     return {"next": " ".join([*not_connected_lines, *steps])}
 
 
-def _render_discovery_response(
+async def _render_discovery_response(
     hits: _RankedHits,
     tool_registry: ToolRegistry,
     connected_integrations: dict[str, str | None],
@@ -992,7 +993,7 @@ def _render_discovery_response(
         else:
             bindable.append(entry)
 
-    def _tool_entry(name: str) -> _DiscoveredTool:
+    async def _tool_entry(name: str) -> _DiscoveredTool:
         category = tool_registry.get_category_of_tool(name)
         meta = tool_registry.get_tool_meta(name)
         entry: _DiscoveredTool = {
@@ -1001,7 +1002,7 @@ def _render_discovery_response(
             if category in connected_integrations
             else "gaia",
         }
-        if meta and meta.destructive:
+        if meta and await asks_by_default(name, meta.tool):
             entry["needs_approval"] = True
         return entry
 
@@ -1010,7 +1011,7 @@ def _render_discovery_response(
         return {"id": sid, "name": name} if name else {"id": sid}
 
     payload: dict[str, object] = {
-        "tools_to_bind": [_tool_entry(n) for n in bindable],
+        "tools_to_bind": list(await asyncio.gather(*(_tool_entry(n) for n in bindable))),
         "mcp_integrations": [_id_entry(p) for p in mcp],
         "new_integrations": [_id_entry(p) for p in new],
     }
@@ -1399,7 +1400,7 @@ async def _discover_tools(
     return RetrieveToolsResult(
         tools_to_bind=list(loaded.bound),
         response=final_tools,
-        response_text=_render_discovery_response(
+        response_text=await _render_discovery_response(
             _RankedHits(final_tools, len(all_results), limit, loaded),
             tool_registry,
             connected_integrations,

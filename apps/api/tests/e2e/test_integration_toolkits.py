@@ -578,7 +578,9 @@ class TestGmailFetchThroughTheExecutor:
             patch("app.services.hil.policy.resolve_tool", served),
             patch("app.services.hil.stamps.resolve_tool", served),
             # The classifier needs Postgres and an LLM; reading the inbox is not destructive.
-            patch("app.services.hil.policy.is_tool_destructive", AsyncMock(return_value=False)),
+            patch(
+                "app.services.hil.classification.destructive_source", AsyncMock(return_value=None)
+            ),
         ):
             model = _InboxAgent(responses=[])
             async with build_executor_graph(chat_llm=model, in_memory_checkpointer=True) as graph:

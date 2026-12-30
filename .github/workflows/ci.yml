@@ -882,7 +882,7 @@ jobs:
       # two runs of one commit. A fork or Dependabot run gets no secrets.
       # The project syncs only on a master push, so anything else is held to
       # what master synced it to.
-      - name: Sync the live PostHog actions and loop alert to the merged files
+      - name: Sync the live PostHog actions, loop alert and dashboards to the merged files
         id: analytics-sync
         continue-on-error: true
         shell: python3 scripts/ci/verdict.py check -- bash -e {0}
@@ -892,6 +892,7 @@ jobs:
         run: |
           python3 scripts/ci/analytics.py sync-actions --apply
           python3 scripts/ci/analytics.py sync-loop-alert --apply
+          python3 scripts/ci/analytics.py sync-dashboards --apply
       - name: Read the files the live PostHog project is synced to
         continue-on-error: true
         if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-mixed'], 'ci:analytics-check') && env.CI_EVENT != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && github.actor != 'dependabot[bot]'
@@ -901,6 +902,7 @@ jobs:
           git fetch --no-tags --depth=1 origin "$DEFAULT_BRANCH"
           git show FETCH_HEAD:libs/shared/ts/src/analytics/generated/analytics-catalog.json > "$RUNNER_TEMP/live-catalog.json"
           git show FETCH_HEAD:config/posthog/actions.json > "$RUNNER_TEMP/live-actions.json"
+          git show FETCH_HEAD:config/posthog/dashboards.json > "$RUNNER_TEMP/live-dashboards.json"
       - name: analytics-check — PostHog insights, settings and actions match the catalog
         id: analytics-check
         continue-on-error: true
@@ -909,7 +911,7 @@ jobs:
         env:
           POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
           LIVE: ${{ env.CI_EVENT != 'push' && runner.temp || '' }}
-        run: python3 scripts/ci/analytics.py check ${LIVE:+--live-catalog "$LIVE/live-catalog.json" --live-actions "$LIVE/live-actions.json"}
+        run: python3 scripts/ci/analytics.py check ${LIVE:+--live-catalog "$LIVE/live-catalog.json" --live-actions "$LIVE/live-actions.json" --live-dashboards "$LIVE/live-dashboards.json"}
       # Every failure run-job did not post (a step's check, a lost post), a verdict
       # per failed check, the record reuse-plan reads, then the job's verdict.
       - name: Post a commit status per failed check (fails if any check failed)

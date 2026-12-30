@@ -1217,8 +1217,8 @@ class TestCatalogHitsWithRealSearchItems:
 
 @pytest.mark.unit
 class TestDiscoveryResponseGuidance:
-    def test_pointer_entries_add_their_own_next_steps(self) -> None:
-        text = retrieval._render_discovery_response(
+    async def test_pointer_entries_add_their_own_next_steps(self) -> None:
+        text = await retrieval._render_discovery_response(
             retrieval._RankedHits(
                 ["mcp_integration:my-mcp (My MCP)", "integration:linear (Linear)"], 2, 25
             ),
@@ -1242,8 +1242,8 @@ class TestDiscoveryResponseGuidance:
             "— that call is what shows the user the connect card."
         )
 
-    def test_unnamed_pointers_carry_only_their_id(self) -> None:
-        text = retrieval._render_discovery_response(
+    async def test_unnamed_pointers_carry_only_their_id(self) -> None:
+        text = await retrieval._render_discovery_response(
             retrieval._RankedHits(["mcp_integration:my-mcp", "integration:linear"], 2, 25),
             MagicMock(),
             {},
@@ -1383,11 +1383,11 @@ class TestASearchLoadsItsBestMatches:
     ) -> None:
         assert await self._load(hits, bindable, doc) == ([], {})
 
-    def test_the_answer_says_what_is_ready_and_carries_the_schemas(self) -> None:
+    async def test_the_answer_says_what_is_ready_and_carries_the_schemas(self) -> None:
         registry = MagicMock()
         registry.get_category_of_tool.return_value = "general"
         registry.get_tool_meta.return_value = None
-        text = retrieval._render_discovery_response(
+        text = await retrieval._render_discovery_response(
             retrieval._RankedHits(
                 ["send_note", "tiny_tool", "GMAIL_X", "GMAIL_Y", "make_chart"],
                 5,
@@ -1635,9 +1635,9 @@ class TestUnconnectedNamedIn:
 
 @pytest.mark.unit
 class TestDiscoveryWithUnconnectedIntegrations:
-    def test_with_no_other_match_their_lines_are_the_whole_next_step(self) -> None:
+    async def test_with_no_other_match_their_lines_are_the_whole_next_step(self) -> None:
         body = json.loads(
-            retrieval._render_discovery_response(
+            await retrieval._render_discovery_response(
                 retrieval._RankedHits([], 0, 25),
                 MagicMock(),
                 {},
@@ -1847,7 +1847,7 @@ def _live_mcp_tool(server_name: str, integration_id: str, source_name: str = "Ac
 
 @pytest.mark.unit
 class TestMcpIntegrationPointers:
-    def test_a_custom_mcp_pointer_renders_as_an_activate_integration_entry(self) -> None:
+    async def test_a_custom_mcp_pointer_renders_as_an_activate_integration_entry(self) -> None:
         pointer = _search_item(
             _CUSTOM_MCP.id,
             ("subagents",),
@@ -1863,7 +1863,7 @@ class TestMcpIntegrationPointers:
                 connected_integration_ids={_CUSTOM_MCP.id},
             ),
         )
-        text = retrieval._render_discovery_response(
+        text = await retrieval._render_discovery_response(
             retrieval._RankedHits([hit["id"]], 1, 25),
             MagicMock(),
             {},

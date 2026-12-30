@@ -31,10 +31,7 @@ from app.agents.tools.tool_integration import tool_integration_id
 from app.config.oauth_config import get_integration_by_tool_slug
 from app.constants.browser import BROWSER_TOOLS
 from app.constants.hil import (
-    ASK_INSTRUCTIONS_UNREADABLE,
-    ASK_MAIL_UNREADABLE,
-    ASK_TOOL_UNRESOLVED,
-    AUTO_ASK_NOTE,
+    ASK_SENTENCES,
     HIL_APPROVAL_TIMEOUT_SECONDS,
     HIL_EXEMPT_TOOLS,
     HIL_STATUS_KWARG,
@@ -55,6 +52,7 @@ from app.models.hil_models import (
     ApprovalLedgerDocument,
     ApprovalProposal,
 )
+from app.models.jev_models import judge_properties
 from app.models.typed_answer import TypedAnswer
 from app.models.user_instructions_models import GLOBAL_INSTRUCTIONS_SCOPE
 from app.services.analytics_service import capture
@@ -96,7 +94,8 @@ from app.services.hil.intent import (
 )
 from app.services.hil.jev_judge import JevIntentJudge
 from app.services.hil.policy import (
-    GatingPolicy,
+    PolicyAllow,
+    PolicyAuto,
     asks_every_time,
     gated_tool_object,
     resolve_policy,
@@ -114,6 +113,7 @@ from app.services.hil.tool_key import hil_call_key, mcp_tool_identity
 from app.services.hil.utils import (
     GatedApproval,
     GatedCall,
+    WhyAsked,
     configurable_of,
     is_proxied,
     prior_tool_calls,
@@ -132,7 +132,7 @@ from app.utils.narrowing import is_json_array
 from app.utils.timezone import Timezone
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.hil import HilDecisionSubmitted, HilStandingScope
-from shared.py.approvals import ApprovalOutcome
+from shared.py.approvals import ApprovalOutcome, HilAskReason, HilGuardSource, HilRunReason
 from shared.py.wide_events import log
 
 Handler = Callable[[ToolCallRequest], Awaitable[ToolMessage | Command[str]]]
@@ -287,13 +287,13 @@ async def _policy_verdict(
         )
         return _gate_error_message(call)
 
-    if policy == "allow":
+    if isinstance(policy, PolicyAllow):
         return None
     if configurable.get("read_only"):
         log.info(
             f"{LogTag.HIL} Read-only run refused a call that needs approval",
             tool_name=call.name,
-            policy=policy,
+            guarded_by=policy.guarded_by,
         )
         return _tool_message(
             call, READ_ONLY_GATED_REFUSAL_TEMPLATE.format(tool=call.name), "denied"
@@ -305,7 +305,7 @@ async def _decide_ledger(
     request: ToolCallRequest,
     context: GateContext,
     call: GatedCall,
-    policy: GatingPolicy,
+    policy: WhyAsked | PolicyAuto,
     connector: ConnectorCall | None,
 ) -> ToolMessage | None:
     """Ledger verdict: register PENDING and return, or clear an auto-aligned call.
@@ -317,7 +317,7 @@ async def _decide_ledger(
     try:
         sent = await read_sent_mail(context.user_id, call)
         auto = await _auto_ledger_verdict(request, context, call, policy, sent)
-        if auto.runs:
+        if auto.why is None:
             return None
         invalid = await _invalid_args_message(request, context.user_id, call)
         if invalid is not None:
@@ -337,10 +337,10 @@ async def _decide_ledger(
                 owner_agent=str(configurable.get("thread_id") or "unknown"),
                 stream_id=context.stream_id,
                 background=context.background,
+                why=auto.why,
                 owner_run_type=context.owner_run_type,
                 owner_id=context.owner_id,
                 answered=configurable.get("answered") if context.owner_run_type else None,
-                auto_reason=(auto.user_reason or AUTO_ASK_NOTE) if auto.asked else None,
                 connector=connector,
             ),
             refuses=lambda denied: denied.proposing_run_id == context.stream_id,
@@ -357,7 +357,7 @@ async def _decide_ledger(
         # that reason instead of a bare "do not retry".
         why = (
             "this tool needs the user's explicit approval"
-            if policy == "ask"
+            if isinstance(policy, WhyAsked)
             else "auto-approve did not cover this call, so it needs the user's decision"
         )
         ap_id = answer.approval_id
@@ -414,7 +414,7 @@ async def _user_asked_for_a_rule(
             error_type=type(e).__name__,
         )
         return False
-    return decision.outcome == "accept"
+    return isinstance(decision.because, HilRunReason)
 
 
 def _user_turns(raw: object) -> list[str]:
@@ -506,6 +506,7 @@ async def _judge(
     call: GatedCall,
     summary: str,
     sent: SentMail | None,
+    guarded_by: HilGuardSource,
 ) -> IntentDecision:
     """Ask the intent judge whether the user's request authorizes this call."""
     history = await _auto_history(context.user_id, call.name)
@@ -513,7 +514,7 @@ async def _judge(
     integration = _integration_of(tool, call.name)
     if integration is None and tool is None:
         log.warning(f"{LogTag.HIL} tool and integration unresolved; asking", tool_name=call.name)
-        return IntentDecision("ask", _TOOL_UNRESOLVED_REASON, user_reason=ASK_TOOL_UNRESOLVED)
+        return IntentDecision(HilAskReason.TOOL_UNRESOLVED, _TOOL_UNRESOLVED_REASON)
     # A deny rule is a security input: unreadable, the gate fails closed rather than judging without it.
     configurable: AgentConfigurable = configurable_of(request)
     prefs = await get_hil_preferences(context.user_id)
@@ -529,11 +530,9 @@ async def _judge(
             error=str(e),
             error_type=type(e).__name__,
         )
-        return IntentDecision(
-            "ask", _INSTRUCTIONS_UNREADABLE_REASON, user_reason=ASK_INSTRUCTIONS_UNREADABLE
-        )
+        return IntentDecision(HilAskReason.INSTRUCTIONS_UNREADABLE, _INSTRUCTIONS_UNREADABLE_REASON)
     if sent is not None and sent.unread is not None:
-        return IntentDecision("ask", _MAIL_UNREADABLE_REASON, user_reason=ASK_MAIL_UNREADABLE)
+        return IntentDecision(HilAskReason.MAIL_UNREADABLE, _MAIL_UNREADABLE_REASON)
     judged = _judged_call(call, tool, summary, sent)
     own = await _own_addresses(context.user_id, integration, configurable)
     judged = replace(judged, grounded_targets=(*judged.grounded_targets, *own))
@@ -570,7 +569,7 @@ async def _judge(
             conversation=context.conversation,
         ),
     )
-    if decision.outcome == "accept":
+    if isinstance(decision.because, HilRunReason):
         # An auto-run call has no card and no ledger row; this is its only record.
         capture(
             UserId(context.user_id),
@@ -581,6 +580,10 @@ async def _judge(
                 standing_scope=None
                 if decision.standing_scope is None
                 else _STANDING_SCOPE_EVENT[decision.standing_scope],
+                ran_because=decision.because,
+                guarded_by=guarded_by,
+                integration=integration,
+                **judge_properties(decision.judged),
             ),
         )
     return decision
@@ -659,27 +662,25 @@ async def _auto_history(user_id: str, tool_name: str) -> AutoHistory:
 
 @dataclass(frozen=True)
 class _AutoVerdict:
-    """Auto mode's conclusion: run the call, or ask (asked) with a model-facing note."""
+    """The gate's conclusion before the ledger: run the call (no why), or ask with a model-facing note."""
 
-    runs: bool = False
-    asked: bool = False
+    why: WhyAsked | None
     note: str = ""
-    user_reason: str | None = None
 
 
 async def _auto_ledger_verdict(
     request: ToolCallRequest,
     context: GateContext,
     call: GatedCall,
-    policy: GatingPolicy,
+    policy: WhyAsked | PolicyAuto,
     sent: SentMail | None,
 ) -> _AutoVerdict:
     """Let auto mode run a ledger-path call, or say why it still needs the user.
 
     Never a connector call: the policy decides those itself and never returns auto.
     """
-    if policy != "auto":
-        return _AutoVerdict()
+    if isinstance(policy, WhyAsked):
+        return _AutoVerdict(policy)
     integration_name = await _integration_name_for(request, context.user_id, call.name)
     summary = describe_call(
         call.name,
@@ -688,16 +689,17 @@ async def _auto_ledger_verdict(
         call.account,
         clock=run_clock(configurable_of(request)),
     ).headline
-    decision = await _judge(request, context, call, summary, sent)
-    if decision.outcome == "accept":
+    decision = await _judge(request, context, call, summary, sent, policy.guarded_by)
+    because = decision.because
+    if isinstance(because, HilRunReason):
         log.info(
             f"{LogTag.HIL} auto-approved (ledger path)",
             call_name=call.name,
             reason=decision.reason,
         )
-        return _AutoVerdict(runs=True)
+        return _AutoVerdict(None)
     note = f" Auto mode wasn't sure: {decision.reason}" if decision.reason else ""
-    return _AutoVerdict(asked=True, note=note, user_reason=decision.user_reason)
+    return _AutoVerdict(WhyAsked(because, policy.guarded_by, decision.judged), note)
 
 
 def _live_envelope_message(
@@ -866,8 +868,9 @@ class Ask:
     #: The run that asks; a background one has no live client, so its card is pushed at once.
     stream_id: str
     background: bool
-    #: Why auto mode did not cover the call, in the user's words; None when it was not judged.
-    auto_reason: str | None = None
+    why: WhyAsked
+    #: The integration id the call acts in; None when the gate could not resolve one.
+    integration_id: str | None
     connector: ConnectorCall | None = None
 
 
@@ -894,7 +897,7 @@ async def ask_on_ledger(ask: Ask) -> str | ApprovalLedgerDocument:
             args_preview=to_jsonable_python(  # NOSONAR python:S8966
                 readable_args(ask.call.name, ask.call.args)
             ),
-            auto_reason=ask.auto_reason,
+            auto_reason=ASK_SENTENCES[ask.why.asked_because],
             always_asks=asks_every_time(ask.call.name, ask.call.args, ask.connector),
         ),
     )
@@ -922,6 +925,8 @@ async def ask_on_ledger(ask: Ask) -> str | ApprovalLedgerDocument:
             summary=ask.description.headline,
             description=ask.description,
             integration_name=ask.integration_name,
+            why=ask.why,
+            integration_id=ask.integration_id,
         ),
         background=ask.background,
     )
@@ -948,6 +953,7 @@ class LedgerCall:
     #: The run that asks: the stream its card goes to, and the run the ask names as its proposer.
     stream_id: str
     background: bool
+    why: WhyAsked
     owner_run_type: LedgerOwner | None = None
     owner_id: str | None = None
     #: What the user typed to answer a background run, kept for the run an approval resumes.
@@ -956,7 +962,6 @@ class LedgerCall:
     grant: str | None = None
     #: Which ended asks of the same call the caller may still refuse it with.
     refused_outcomes: frozenset[ApprovalOutcome] = _DENIED_ONLY
-    auto_reason: str | None = None
     #: A connector call: its card reads as its spec says and its rule keys by command type.
     connector: ConnectorCall | None = None
 
@@ -1056,6 +1061,7 @@ async def ask_once(
         )
     )
     task_id = await work(description.headline)
+    tool = None if connector is not None else await ledger_call.tool()
     asked = await ask_on_ledger(
         Ask(
             proposal=ApprovalProposal(
@@ -1066,9 +1072,7 @@ async def ask_once(
                 tool_key=(
                     connector.key
                     if connector is not None
-                    else hil_call_key(
-                        call.name, mcp_tool_identity(await ledger_call.tool()), call.args
-                    )
+                    else hil_call_key(call.name, mcp_tool_identity(tool), call.args)
                 ),
                 args=call.args,
                 account=call.account,
@@ -1088,7 +1092,8 @@ async def ask_once(
             integration_name=integration_name,
             stream_id=ledger_call.stream_id,
             background=ledger_call.background,
-            auto_reason=ledger_call.auto_reason,
+            why=ledger_call.why,
+            integration_id=None if connector is not None else _integration_of(tool, call.name),
             connector=connector,
         )
     )

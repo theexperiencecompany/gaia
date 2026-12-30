@@ -26,12 +26,14 @@ from app.services.hil.connector_risk import (
 )
 from app.services.hil.gate import decide_tool_call
 from app.services.hil.policy import (
-    GatingPolicy,
+    CallPolicy,
+    PolicyAllow,
     asks_every_time,
     gated_tool_object,
     resolve_policy,
 )
-from app.services.hil.utils import unpack_tool_call
+from app.services.hil.utils import WhyAsked, unpack_tool_call
+from shared.py.approvals import HilAskReason, HilGuardSource
 from tests.connector_factories import make_connector_doc, make_connector_spec, stored_connectors
 from tests.helpers import last_await
 
@@ -75,7 +77,11 @@ def _prefs(mode: HILMode, **overrides: bool) -> AsyncMock:
     return AsyncMock(side_effect=lambda user_id: mine if user_id == USER_ID else HILPreferences())
 
 
-async def _policy(request, tool_name: str = RUN_CONNECTOR_TOOL) -> GatingPolicy:
+ALLOW = PolicyAllow()
+CONNECTOR_ASK = WhyAsked(HilAskReason.CONNECTOR, HilGuardSource.CONNECTOR)
+
+
+async def _policy(request, tool_name: str = RUN_CONNECTOR_TOOL) -> CallPolicy:
     """Decide a call the way the gate does: read its connector once, then resolve the policy."""
     connector = await read_connector_call(USER_ID, tool_name, unpack_tool_call(request).args)
     return await resolve_policy(request, USER_ID, tool_name, connector)
@@ -84,7 +90,7 @@ async def _policy(request, tool_name: str = RUN_CONNECTOR_TOOL) -> GatingPolicy:
 @pytest.mark.parametrize("mode", ["always_ask", "auto", "always_allow"])
 async def test_a_read_never_asks_in_any_mode(mode: HILMode) -> None:
     with patch(f"{POLICY_MODULE}.get_hil_preferences", _prefs(mode)):
-        assert await _policy(_call(["api", "user"])) == "allow"
+        assert await _policy(_call(["api", "user"])) == ALLOW
 
 
 @pytest.mark.parametrize("mode", ["always_ask", "auto"])
@@ -92,7 +98,7 @@ async def test_a_write_asks_and_is_never_left_to_the_intent_judge(mode: HILMode)
     with patch(f"{POLICY_MODULE}.get_hil_preferences", _prefs(mode)):
         policy = await _policy(_call(["pr", "create", "-t", "x"]))
 
-    assert policy == "ask"
+    assert policy == CONNECTOR_ASK
 
 
 async def test_always_allow_covers_only_that_command_type_on_that_connector() -> None:
@@ -101,7 +107,7 @@ async def test_always_allow_covers_only_that_command_type_on_that_connector() ->
         same = await _policy(_call(["pr", "create"]))
         other = await _policy(_call(["repo", "delete", "o/r"]))
 
-    assert (same, other) == ("allow", "ask")
+    assert (same, other) == (ALLOW, CONNECTOR_ASK)
 
 
 async def test_always_allow_mode_runs_a_write_unless_the_user_said_to_ask_for_that_type() -> None:
@@ -110,14 +116,14 @@ async def test_always_allow_mode_runs_a_write_unless_the_user_said_to_ask_for_th
         flagged = await _policy(_call(["pr", "create"]))
         other = await _policy(_call(["repo", "delete", "o/r"]))
 
-    assert (flagged, other) == ("ask", "allow")
+    assert (flagged, other) == (WhyAsked(HilAskReason.OVERRIDE, HilGuardSource.OVERRIDE), ALLOW)
 
 
 async def test_a_write_flag_turns_a_listed_read_into_an_asking_write() -> None:
     with patch(f"{POLICY_MODULE}.get_hil_preferences", _prefs("always_ask")):
         policy = await _policy(_call(["api", "/repos/o/r/issues", "-X", "POST"]))
 
-    assert policy == "ask"
+    assert policy == CONNECTOR_ASK
 
 
 async def test_the_remembered_key_names_the_connector_and_command_type() -> None:
@@ -173,7 +179,7 @@ async def test_a_loosely_typed_write_is_read_as_dispatch_would_run_it_and_asks(
     assert call is not None and call.plan.is_write
     assert call.plan.timeout_seconds == (run.get("timeout_seconds") or 90)
     with patch(f"{POLICY_MODULE}.get_hil_preferences", _prefs("auto")):
-        assert await _policy(request) == "ask"
+        assert await _policy(request) == CONNECTOR_ASK
 
 
 @contextmanager
@@ -292,7 +298,7 @@ async def test_a_script_asks_every_time_even_after_always_allow(mode: HILMode) -
     ):
         policy = await _policy(_call(["-c", "print(1)"]))
 
-    assert policy == "ask"
+    assert policy == CONNECTOR_ASK
 
 
 async def test_a_script_offers_no_always_allow_but_a_command_type_does() -> None:
@@ -326,7 +332,7 @@ async def test_a_connect_goes_straight_to_the_card_which_is_the_users_consent(
     ):
         policy = await _policy(make_request(name=tool_name), tool_name)
 
-    assert policy == "allow"
+    assert policy == ALLOW
 
 
 @pytest.mark.parametrize("mode", ["always_ask", "auto"])
@@ -345,7 +351,7 @@ async def test_a_read_the_publisher_listed_still_asks_on_someone_elses_connector
     ):
         policy = await _policy(_call(["repo", "list"]))
 
-    assert policy == "ask"
+    assert policy == CONNECTOR_ASK
 
 
 def _define(spec_change: dict[str, object]):
@@ -385,7 +391,10 @@ async def test_redefining_a_connector_asks_before_it_replaces_the_one_users_appr
         changed = await _policy(_define(wider), DEFINE_CONNECTOR_TOOL)
         always = asks_every_time(DEFINE_CONNECTOR_TOOL, {}, None)
 
-    assert (changed, always) == ("ask", True)
+    assert (changed, always) == (
+        WhyAsked(HilAskReason.REPLACES_CONNECTOR, HilGuardSource.CONNECTOR),
+        True,
+    )
 
 
 async def test_redefining_a_connector_with_the_same_spec_or_a_new_provider_asks_nothing(
@@ -407,7 +416,7 @@ async def test_redefining_a_connector_with_the_same_spec_or_a_new_provider_asks_
         ):
             first = await _policy(_define({}), DEFINE_CONNECTOR_TOOL)
 
-    assert (same, first) == ("allow", "allow")
+    assert (same, first) == (ALLOW, ALLOW)
 
 
 def _define_args(spec: dict[str, object]) -> dict[str, object]:
@@ -528,8 +537,8 @@ async def test_a_call_asking_for_more_than_the_default_time_asks_every_time_even
             USER_ID, RUN_CONNECTOR_TOOL, unpack_tool_call(long_read).args
         )
 
-        assert await _policy(long_read) == "ask"
-        assert await _policy(_long_call(["api", "user"], 90)) == "allow"
+        assert await _policy(long_read) == CONNECTOR_ASK
+        assert await _policy(_long_call(["api", "user"], 90)) == ALLOW
         assert connector is not None and connector.always_asks
         assert asks_every_time(RUN_CONNECTOR_TOOL, unpack_tool_call(long_read).args, connector)
 

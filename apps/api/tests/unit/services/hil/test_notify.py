@@ -43,7 +43,8 @@ from app.services.hil.notify import (
     schedule_ask_batch,
     take_handoff_asks,
 )
-from app.services.hil.utils import GatedApproval, GatedCall
+from app.services.hil.utils import GatedApproval, GatedCall, WhyAsked
+from shared.py.approvals import HilAskReason, HilGuardSource
 from tests.factories import stable_object_id
 from tests.helpers import last_await
 
@@ -68,6 +69,8 @@ APPROVAL = GatedApproval(
         changes=[ApprovalDetail(label="To", value="bob@x.com")],
     ),
     integration_name="Gmail",
+    why=WhyAsked(HilAskReason.MODE, HilGuardSource.REGISTRY),
+    integration_id=None,
 )
 
 

@@ -27,9 +27,10 @@ from app.db.repositories.users import user_repository
 from app.models.hil_models import HILPreferences
 from app.services import account_settings
 from app.services.hil.policy import resolve_policy
-from app.services.hil.utils import unpack_tool_call
+from app.services.hil.utils import WhyAsked, unpack_tool_call
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.settings import AccountSettingChanged
+from shared.py.approvals import HilAskReason, HilGuardSource
 from tests.e2e.conftest import build_gaia_test_graph
 from tests.helpers import BindableToolsFakeModel
 
@@ -276,7 +277,7 @@ class TestHILWiring:
         ):
             policy = await resolve_policy(request, "user-1", call.name, None)
 
-        assert policy == "ask"
+        assert policy == WhyAsked(HilAskReason.FLOOR, HilGuardSource.FLOOR)
 
 
 class TestWriteRefusalJourney:

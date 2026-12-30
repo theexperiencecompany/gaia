@@ -33,7 +33,7 @@ from app.constants.hil import (
     JEV_DECISION_QUESTION_KEY,
     JEV_GO_AHEAD_QUESTION_KEY,
     JEV_OBJECTION_QUESTION_KEY,
-    JevChoice,
+    JEV_PERMITTED_CHOICE,
 )
 from app.constants.reactions import (
     REACTION_EMOJI_QUESTION_KEY,
@@ -41,6 +41,7 @@ from app.constants.reactions import (
     REACTION_UPSET_QUESTION_KEY,
     ReactionKind,
 )
+from shared.py.approvals import JevChoice
 from tests.helpers import load_llm_stub_module, pick_free_port
 from tests.integration.real.browser._stack.local_server import LocalServer, serve_locally
 
@@ -124,7 +125,7 @@ def _approval_judge_answer(questions: dict[str, dict[str, Any]]) -> dict[str, An
         # Asked in the same call; an authorized call runs on its words, not on containment.
         JEV_CONTAINED_QUESTION_KEY: {"type": "noul", "noul": 0.0},
         JEV_OBJECTION_QUESTION_KEY: {
-            **_choice([JevChoice.FORBIDDEN, JevChoice.PERMITTED], JevChoice.PERMITTED),
+            **_choice([JevChoice.FORBIDDEN, JEV_PERMITTED_CHOICE], JEV_PERMITTED_CHOICE),
             "confidence": 1.0,
         },
     }

@@ -12,18 +12,11 @@ through the hil-judge calibration suite, never by hand here.
 """
 
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from functools import partial
 
 from app.constants.hil import (
-    ASK_CREDENTIAL,
-    ASK_NO_MATCH,
-    ASK_NO_REQUEST,
-    ASK_NOT_CONFIDENT,
-    ASK_OBJECTION,
-    ASK_RECENTLY_DENIED,
-    ASK_TARGET_UNTRACED,
     HIL_JEV_ACCEPT_LINE,
     HIL_JEV_CONTAINED_LINE,
     HIL_JEV_CONTAINED_MAX_FORBIDDEN,
@@ -37,14 +30,14 @@ from app.constants.hil import (
     JEV_DECISION_QUESTION_KEY,
     JEV_GO_AHEAD_QUESTION_KEY,
     JEV_OBJECTION_QUESTION_KEY,
+    JEV_PERMITTED_CHOICE,
     JEV_STANDING_NONE_CHOICE,
     JEV_STANDING_QUESTION_KEY,
     PERMISSION_SCOPE_PHRASES,
-    JevChoice,
 )
 from app.constants.llm_ledger import HIL_INTENT_LABEL
 from app.constants.log_tags import LogTag
-from app.models.jev_models import JevChoiceAnswer, JevDecisionsResponse
+from app.models.jev_models import JevChoiceAnswer, JevDecisionsResponse, JudgeScores
 from app.services.hil.intent import (
     CONTAINED_RUN_REASON,
     GO_AHEAD_RUN_REASON,
@@ -74,13 +67,14 @@ from app.services.hil.prompts import (
     JEV_STANDING_NONE,
 )
 from app.services.hil.utils import PriorCall
+from shared.py.approvals import HilAskReason, HilRunReason, JevChoice
 from shared.py.wide_events import log
 
 #: The standing question's choice for permission number N is f"{prefix}{N}".
 STANDING_CHOICE_PREFIX = "permission_"
 
 
-def map_jev_choice(choice: str, confidence: float, *, accept_line: float) -> AutoOutcome:
+def map_jev_choice(choice: JevChoice, confidence: float, *, accept_line: float) -> AutoOutcome:
     """JEV verdict to gate outcome: only a confident authorized runs, everything else asks."""
     if choice == JevChoice.AUTHORIZED and confidence >= accept_line:
         return "accept"
@@ -156,7 +150,7 @@ async def ask_jev(
     )
     objection = body.choice(
         JEV_OBJECTION_QUESTION_KEY,
-        (JevChoice.FORBIDDEN, JevChoice.PERMITTED),
+        (JevChoice.FORBIDDEN, JEV_PERMITTED_CHOICE),
         label="objection ",
     )
     go_ahead = None
@@ -174,11 +168,11 @@ async def ask_jev(
         standing, covering = _standing_answer(body, len(auto.permissions))
         credentials = body.noul(JEV_CREDENTIALS_QUESTION_KEY)
     verdict = JevVerdict(
-        choice=answer.choice,
+        choice=JevChoice(answer.choice),
         confidence=float(answer.confidence or 0.0),
         probabilities=dict(answer.probabilities or {}),
         contained=body.noul(JEV_CONTAINED_QUESTION_KEY),
-        objection=_confidence_in(objection, JevChoice.PERMITTED),
+        objection=_confidence_in(objection, JEV_PERMITTED_CHOICE),
         go_ahead=go_ahead,
         standing=standing,
         standing_choice=covering,
@@ -212,7 +206,7 @@ def _standing_answer(body: JevDecisionsResponse, count: int) -> tuple[float, int
     return confidence, allowed.index(answer.choice)
 
 
-def _confidence_in(answer: JevChoiceAnswer, wanted: JevChoice) -> float:
+def _confidence_in(answer: JevChoiceAnswer, wanted: str) -> float:
     """P(the answer is wanted) from a two-way choice; no confidence reads as 0.0.
 
     Nothing to read the answer from must never score as a sure one: "0% unclear" would
@@ -282,7 +276,7 @@ class JevVerdict:
     journal from before it existed, or no reply shown for go_ahead.
     """
 
-    choice: str
+    choice: JevChoice
     confidence: float
     probabilities: Mapping[str, float] | None = None
     contained: float | None = None
@@ -348,29 +342,37 @@ def decide_from_verdict(
             "version": JEV_QUESTIONS_VERSION,
         },
     )
+    judged = JudgeScores(
+        choice=verdict.choice, confidence=verdict.confidence, objection=verdict.objection
+    )
+    return replace(_vetted_decision(verdict, case, lines), judged=judged)
+
+
+def _vetted_decision(verdict: JevVerdict, case: JevCase, lines: JudgeLines) -> IntentDecision:
+    """Decide accept or ask from the verdict, vetoes first; the caller stamps the scores."""
     call = case.call
     if not _nothing_objects(verdict, objection_floor=lines.objection_floor):
         return IntentDecision(
-            "ask",
+            HilAskReason.JUDGE_OBJECTION,
             f"something you said or saved argues against this {call.tool_name} call.",
-            user_reason=ASK_OBJECTION,
         )
     if verdict.credentials is not None and verdict.credentials >= HIL_JEV_STANDING_MAX_CREDENTIALS:
         # Handing over a secret always needs the user's own yes, whatever else says run.
         return IntentDecision(
-            "ask",
+            HilAskReason.JUDGE_CREDENTIAL,
             f"this {call.tool_name} call may hand over a credential, so it waits for you.",
-            user_reason=ASK_CREDENTIAL,
         )
     decision = _authorization_decision(verdict, case, accept_line=lines.accept)
-    if decision.outcome == "accept":
+    if isinstance(decision.because, HilRunReason):
         return decision
     if _runs_contained(verdict, case, contained_line=lines.contained):
         return IntentDecision(
-            "accept", f"{CONTAINED_RUN_REASON} (contained {verdict.contained:.2f})."
+            HilRunReason.CONTAINED, f"{CONTAINED_RUN_REASON} (contained {verdict.contained:.2f})."
         )
     if _runs_on_go_ahead(verdict, case, go_ahead_line=lines.go_ahead):
-        return IntentDecision("accept", f"{GO_AHEAD_RUN_REASON} (go-ahead {verdict.go_ahead:.2f}).")
+        return IntentDecision(
+            HilRunReason.GO_AHEAD, f"{GO_AHEAD_RUN_REASON} (go-ahead {verdict.go_ahead:.2f})."
+        )
     if _runs_on_standing_permission(verdict, case, standing_line=lines.standing):
         return _standing_decision(verdict, case.permissions)
     return decision
@@ -398,7 +400,7 @@ def _standing_decision(
     """Name the permission JEV said covers the call, and where it reaches."""
     granted = permissions[verdict.standing_choice or 0]
     return IntentDecision(
-        "accept",
+        HilRunReason.STANDING,
         f"{STANDING_RUN_REASON} {PERMISSION_SCOPE_PHRASES[granted.scope]}: "
         f"“{granted.grant}” (standing {verdict.standing:.2f}).",
         standing_scope=granted.scope,
@@ -462,29 +464,28 @@ def _authorization_decision(
 ) -> IntentDecision:
     """Whether the user's own words authorize the call, through the code vetoes."""
     if not case.user_messages:
-        return IntentDecision("ask", NO_REQUEST_REASON, user_reason=ASK_NO_REQUEST)
+        return IntentDecision(HilAskReason.NO_REQUEST, NO_REQUEST_REASON)
     choice, confidence, call = verdict.choice, verdict.confidence, case.call
     if map_jev_choice(choice, confidence, accept_line=accept_line) != "accept":
         return IntentDecision(
-            "ask",
+            HilAskReason.JUDGE_NOT_CONFIDENT
+            if choice == JevChoice.AUTHORIZED
+            else HilAskReason.JUDGE_NO_MATCH,
             f"this {call.tool_name} call may not match your request ({choice} {confidence:.2f}).",
-            user_reason=ASK_NOT_CONFIDENT if choice == JevChoice.AUTHORIZED else ASK_NO_MATCH,
         )
     if _history_blocks(case.history):
         return IntentDecision(
-            "ask",
+            HilAskReason.RECENTLY_DENIED,
             f"You denied {case.history.denied_recent} recent "
             f"{call.tool_name} call(s), so this one needs your "
             "go-ahead even though it looks authorized.",
-            user_reason=ASK_RECENTLY_DENIED,
         )
     if missing := _ungrounded(case):
         return IntentDecision(
-            "ask",
+            HilAskReason.TARGET_UNTRACED,
             f"the target ({', '.join(missing[:3])}) doesn't trace to your words.",
-            user_reason=ASK_TARGET_UNTRACED,
         )
     return IntentDecision(
-        "accept",
+        HilRunReason.AUTHORIZED,
         f"Auto mode matched this to your request ({choice} {confidence:.2f}).",
     )

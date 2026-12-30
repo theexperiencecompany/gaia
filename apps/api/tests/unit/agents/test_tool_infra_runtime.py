@@ -1215,7 +1215,13 @@ class _DiscoveryRegistry:
     def get_tool_meta(self, tool_name: str):
         if tool_name not in self._categories:
             return None
-        return SimpleNamespace(destructive=tool_name in self._destructive)
+        return SimpleNamespace(tool=SimpleNamespace(name=tool_name))
+
+    async def asks(self, tool_name: str, tool: object) -> bool:
+        """Read a tool as the gate's known default would: the destructive ones ask."""
+        meta = self.get_tool_meta(tool_name)
+        reads_its_tool = meta is not None and tool == meta.tool
+        return reads_its_tool and tool_name in self._destructive
 
 
 @dataclass
@@ -1229,7 +1235,7 @@ class _DiscoveryOptions:
     limit: int = 10
 
 
-def _render_text(
+async def _render_text(
     final_tools: list[str],
     *,
     options: _DiscoveryOptions | None = None,
@@ -1237,23 +1243,25 @@ def _render_text(
 ) -> str:
     """Return the raw string the model receives, formatting and all."""
     opts = options or _DiscoveryOptions()
-    return _render_discovery_response(
-        _RankedHits(final_tools, opts.total_candidates, opts.limit),
-        cast(ToolRegistry, _DiscoveryRegistry(opts.categories or {}, opts.destructive)),
-        opts.connected or {},
-        query,
-        (),
-        False,
-    )
+    registry = _DiscoveryRegistry(opts.categories or {}, opts.destructive)
+    with patch("app.agents.tools.core.retrieval.asks_by_default", new=registry.asks):
+        return await _render_discovery_response(
+            _RankedHits(final_tools, opts.total_candidates, opts.limit),
+            cast(ToolRegistry, registry),
+            opts.connected or {},
+            query,
+            (),
+            False,
+        )
 
 
-def _render(
+async def _render(
     final_tools: list[str],
     *,
     options: _DiscoveryOptions | None = None,
     query: str | None = None,
 ) -> dict[str, Any]:
-    return json.loads(_render_text(final_tools, options=options, query=query))
+    return json.loads(await _render_text(final_tools, options=options, query=query))
 
 
 class TestSplitSubagentEntry:
@@ -1280,14 +1288,14 @@ class TestSplitSubagentEntry:
 class TestDiscoveryResponseIsIndentedJson:
     """The model receives the raw STRING, so its indentation is part of what discovery delivers."""
 
-    def test_the_model_receives_indented_json_not_one_compact_line(self) -> None:
-        text = _render_text(
+    async def test_the_model_receives_indented_json_not_one_compact_line(self) -> None:
+        text = await _render_text(
             ["send_email"], options=_DiscoveryOptions(categories={"send_email": "gmail"})
         )
         assert len(text.splitlines()) > 1
 
-    def test_nesting_is_indented_by_two_spaces(self) -> None:
-        text = _render_text(
+    async def test_nesting_is_indented_by_two_spaces(self) -> None:
+        text = await _render_text(
             ["send_email"], options=_DiscoveryOptions(categories={"send_email": "gmail"})
         )
         indents = {len(ln) - len(ln.lstrip(" ")) for ln in text.splitlines() if ln.startswith(" ")}
@@ -1301,8 +1309,8 @@ class TestDiscoveryHasNoProviderSubagentSurface:
     Provider and built-in integrations surface as tools, never as pointers.
     """
 
-    def test_buckets_exist_for_mcp_and_new_integrations(self) -> None:
-        payload = _render(
+    async def test_buckets_exist_for_mcp_and_new_integrations(self) -> None:
+        payload = await _render(
             ["web_search_tool"],
             options=_DiscoveryOptions(categories={"web_search_tool": "search"}),
         )
@@ -1315,24 +1323,24 @@ class TestDiscoveryHasNoProviderSubagentSurface:
         assert "subagents_needing_connection" not in payload
         assert "handoff" not in payload["next"]
 
-    def test_mcp_entries_land_in_the_mcp_bucket(self) -> None:
-        payload = _render(["mcp_integration:my-mcp (My MCP)"])
+    async def test_mcp_entries_land_in_the_mcp_bucket(self) -> None:
+        payload = await _render(["mcp_integration:my-mcp (My MCP)"])
 
         assert payload["mcp_integrations"] == [{"id": "my-mcp", "name": "My MCP"}]
         assert [t["name"] for t in payload["tools_to_bind"]] == []
         assert "activate_integration" in payload["next"]
         assert "handoff" not in payload["next"]
 
-    def test_integration_entries_land_in_the_new_bucket(self) -> None:
-        payload = _render(["integration:linear (Linear)"])
+    async def test_integration_entries_land_in_the_new_bucket(self) -> None:
+        payload = await _render(["integration:linear (Linear)"])
 
         assert payload["new_integrations"] == [{"id": "linear", "name": "Linear"}]
         assert "activate_integration" in payload["next"]
 
 
 class TestDiscoveryToolEntries:
-    def test_a_connected_integration_tool_is_sourced_by_its_display_name(self) -> None:
-        payload = _render(
+    async def test_a_connected_integration_tool_is_sourced_by_its_display_name(self) -> None:
+        payload = await _render(
             ["GMAIL_SEND"],
             options=_DiscoveryOptions(
                 categories={"GMAIL_SEND": "gmail"},
@@ -1342,8 +1350,10 @@ class TestDiscoveryToolEntries:
 
         assert payload["tools_to_bind"] == [{"name": "GMAIL_SEND", "source": "me@example.com"}]
 
-    def test_a_connected_integration_with_no_display_name_falls_back_to_the_category(self) -> None:
-        payload = _render(
+    async def test_a_connected_integration_with_no_display_name_falls_back_to_the_category(
+        self,
+    ) -> None:
+        payload = await _render(
             ["GMAIL_SEND"],
             options=_DiscoveryOptions(
                 categories={"GMAIL_SEND": "gmail"}, connected={"gmail": None}
@@ -1352,15 +1362,15 @@ class TestDiscoveryToolEntries:
 
         assert payload["tools_to_bind"] == [{"name": "GMAIL_SEND", "source": "gmail"}]
 
-    def test_a_first_party_tool_is_sourced_to_gaia(self) -> None:
-        payload = _render(
+    async def test_a_first_party_tool_is_sourced_to_gaia(self) -> None:
+        payload = await _render(
             ["web_search_tool"], options=_DiscoveryOptions(categories={"web_search_tool": "search"})
         )
 
         assert payload["tools_to_bind"] == [{"name": "web_search_tool", "source": "gaia"}]
 
-    def test_a_destructive_tool_is_flagged_for_approval(self) -> None:
-        payload = _render(
+    async def test_a_destructive_tool_is_flagged_for_approval(self) -> None:
+        payload = await _render(
             ["GMAIL_SEND"],
             options=_DiscoveryOptions(
                 categories={"GMAIL_SEND": "gmail"}, destructive={"GMAIL_SEND"}
@@ -1369,9 +1379,9 @@ class TestDiscoveryToolEntries:
 
         assert payload["tools_to_bind"][0]["needs_approval"] is True
 
-    def test_a_safe_tool_carries_no_approval_flag(self) -> None:
+    async def test_a_safe_tool_carries_no_approval_flag(self) -> None:
         """The key's presence is the signal; an explicit False would read as approval being required."""
-        payload = _render(
+        payload = await _render(
             ["web_search_tool"], options=_DiscoveryOptions(categories={"web_search_tool": "search"})
         )
 
@@ -1381,15 +1391,15 @@ class TestDiscoveryToolEntries:
 class TestDiscoveryZeroMatchSignal:
     """A search that matched nothing must say so: reporting it as a find is what sent the model re-querying the same dead index."""
 
-    def test_a_zero_match_search_says_so(self) -> None:
-        payload = _render([], options=_DiscoveryOptions(total_candidates=0))
+    async def test_a_zero_match_search_says_so(self) -> None:
+        payload = await _render([], options=_DiscoveryOptions(total_candidates=0))
 
         assert payload["search_matched_nothing"] is True
         assert "matched NOTHING" in payload["next"]
         assert "Never repeat the same query" in payload["next"]
 
-    def test_a_search_with_hits_carries_no_zero_match_flag(self) -> None:
-        payload = _render(
+    async def test_a_search_with_hits_carries_no_zero_match_flag(self) -> None:
+        payload = await _render(
             ["web_search_tool"],
             options=_DiscoveryOptions(categories={"web_search_tool": "search"}, total_candidates=1),
         )
@@ -1397,15 +1407,15 @@ class TestDiscoveryZeroMatchSignal:
         assert "search_matched_nothing" not in payload
         assert "handoff" not in payload["next"]
 
-    def test_the_two_next_instructions_are_different(self) -> None:
-        empty = _render([], options=_DiscoveryOptions(total_candidates=0))["next"]
-        hits = _render(["x"], options=_DiscoveryOptions(total_candidates=1))["next"]
+    async def test_the_two_next_instructions_are_different(self) -> None:
+        empty = (await _render([], options=_DiscoveryOptions(total_candidates=0)))["next"]
+        hits = (await _render(["x"], options=_DiscoveryOptions(total_candidates=1)))["next"]
 
         assert empty != hits
 
-    def test_the_zero_match_instruction_survives_verbatim(self) -> None:
+    async def test_the_zero_match_instruction_survives_verbatim(self) -> None:
         """A contract with the model: each clause closes a loop a dead search sent it into."""
-        assert _render([], options=_DiscoveryOptions(total_candidates=0))["next"] == (
+        assert (await _render([], options=_DiscoveryOptions(total_candidates=0)))["next"] == (
             "The search matched NOTHING. Retry ONCE with a broader query "
             "naming the action ('send email', not a product name). If you "
             "already know the exact tool name, skip search and call "
@@ -1413,9 +1423,9 @@ class TestDiscoveryZeroMatchSignal:
             "user the capability is unavailable. Never repeat the same query."
         )
 
-    def test_the_found_instruction_survives_verbatim(self) -> None:
+    async def test_the_found_instruction_survives_verbatim(self) -> None:
         """Two of these clauses exist because the model got them wrong: calling an integration tool by name instead of via execute, and treating an integration as something to hand work off to."""
-        assert _render(["x"], options=_DiscoveryOptions(total_candidates=1))["next"] == (
+        assert (await _render(["x"], options=_DiscoveryOptions(total_candidates=1)))["next"] == (
             "Load with retrieve_tools(exact_tool_names=[...]): internal tools bind "
             "and are called by name, integration tools (ALLCAPS) return schemas to "
             "run via execute and are never bound. Act on integrations yourself."
@@ -1423,31 +1433,30 @@ class TestDiscoveryZeroMatchSignal:
 
 
 class TestDiscoveryTruncationAndQuery:
-    def test_more_candidates_than_the_limit_reports_the_shortfall(self) -> None:
-        payload = _render(
+    async def test_more_candidates_than_the_limit_reports_the_shortfall(self) -> None:
+        payload = await _render(
             ["a", "b"],
             options=_DiscoveryOptions(categories={"a": "s", "b": "s"}, total_candidates=9, limit=2),
         )
 
         assert payload["truncated"] == {"shown": 2, "total": 9}
 
-    def test_a_full_result_set_is_not_marked_truncated(self) -> None:
-        payload = _render(
+    async def test_a_full_result_set_is_not_marked_truncated(self) -> None:
+        payload = await _render(
             ["a"], options=_DiscoveryOptions(categories={"a": "s"}, total_candidates=2, limit=2)
         )
 
         assert "truncated" not in payload
 
-    def test_the_query_is_echoed_back_when_there_was_one(self) -> None:
+    async def test_the_query_is_echoed_back_when_there_was_one(self) -> None:
         assert (
-            _render(["a"], options=_DiscoveryOptions(categories={"a": "s"}), query="send email")[
-                "query"
-            ]
-            == "send email"
-        )
+            await _render(
+                ["a"], options=_DiscoveryOptions(categories={"a": "s"}), query="send email"
+            )
+        )["query"] == "send email"
 
-    def test_an_exact_name_lookup_echoes_no_query(self) -> None:
-        assert "query" not in _render(["a"], options=_DiscoveryOptions(categories={"a": "s"}))
+    async def test_an_exact_name_lookup_echoes_no_query(self) -> None:
+        assert "query" not in await _render(["a"], options=_DiscoveryOptions(categories={"a": "s"}))
 
 
 # ---------------------------------------------------------------------------
