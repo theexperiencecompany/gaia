@@ -171,6 +171,7 @@ ALL_EVENTS_ENTITY = "All events"
 _LITERAL_OR_COMMENT = re.compile(r"'(?:[^'\\]|\\.)*'|--[^\n]*|/\*.*?\*/", re.DOTALL)
 _PLACEHOLDER = "\x00{}\x00"
 _LIT = r"\x00(\d+)\x00"
+_SELECT_START = re.compile(r"\s*select\b", re.IGNORECASE)
 _EVENT_COLUMN = r"(?<![\w.$])(?:(?!properties\.)[A-Za-z_]\w*\.)?event\b"
 _EVENT_COMPARED = re.compile(rf"{_EVENT_COLUMN}\s*(?:==|=|!=|<>)\s*{_LIT}")
 _EVENT_COMPARED_REVERSED = re.compile(rf"{_LIT}\s*(?:==|=|!=|<>)\s*{_EVENT_COLUMN}")
@@ -367,8 +368,11 @@ class _Refs:
     unreadable: list[BadRef] = field(default_factory=list)
 
 
-def hogql_refs(text: str) -> tuple[set[str], set[str]]:
-    """Return the event names a HogQL text compares `event` against, and the event properties it reads."""
+def hogql_scopes(text: str) -> list[tuple[set[str], set[str]]]:
+    """Return, per SELECT in a HogQL text, the event names it compares `event` against and the event properties it reads.
+
+    A parenthesised SELECT is its own scope, so a property is held to its own subquery's events.
+    """
     literals: list[str] = []
 
     def lift(match: re.Match[str]) -> str:
@@ -379,16 +383,52 @@ def hogql_refs(text: str) -> tuple[set[str], set[str]]:
         return _PLACEHOLDER.format(len(literals) - 1)
 
     code = _LITERAL_OR_COMMENT.sub(lift, text)
-    events = {literals[int(i)] for i in _EVENT_COMPARED.findall(code)}
-    events |= {literals[int(i)] for i in _EVENT_COMPARED_REVERSED.findall(code)}
-    for group in _EVENT_IN_LIST.findall(code):
-        events |= {literals[int(i)] for i in re.findall(_LIT, group)}
-
     other_tables = {
         alias.lower()
         for table, alias in _TABLE_ALIAS.findall(code)
         if table.lower() != _EVENTS_TABLE and alias.lower() not in _SQL_KEYWORDS
     }
+    return [_scope_refs(scope, literals, other_tables) for scope in _selects(code)]
+
+
+def _selects(code: str) -> list[str]:
+    """Return the code with each parenthesised SELECT cut out, then each cut-out SELECT, likewise."""
+    outer: list[str] = []
+    inner: list[str] = []
+    at = 0
+    while at < len(code):
+        if code[at] != "(":
+            outer.append(code[at])
+            at += 1
+            continue
+        close = _closing_paren(code, at)
+        body = _selects(code[at + 1 : close])
+        if _SELECT_START.match(body[0]):
+            outer.append(" ")
+            inner.extend(body)
+        else:
+            outer.append(f"({body[0]})")
+            inner.extend(body[1:])
+        at = close + 1
+    return ["".join(outer), *inner]
+
+
+def _closing_paren(code: str, opened: int) -> int:
+    depth = 0
+    for at in range(opened, len(code)):
+        depth += {"(": 1, ")": -1}.get(code[at], 0)
+        if depth == 0:
+            return at
+    raise ValueError(f"unbalanced parentheses in HogQL: {code[opened:][:80]!r}")
+
+
+def _scope_refs(
+    code: str, literals: Sequence[str], other_tables: set[str]
+) -> tuple[set[str], set[str]]:
+    events = {literals[int(i)] for i in _EVENT_COMPARED.findall(code)}
+    events |= {literals[int(i)] for i in _EVENT_COMPARED_REVERSED.findall(code)}
+    for group in _EVENT_IN_LIST.findall(code):
+        events |= {literals[int(i)] for i in re.findall(_LIT, group)}
     properties: set[str] = set()
     for qualifier, dotted, literal in _PROPERTY.findall(code):
         segments = [s.lower() for s in qualifier.split(".") if s]
@@ -399,10 +439,12 @@ def hogql_refs(text: str) -> tuple[set[str], set[str]]:
 
 
 def _add_hogql(refs: _Refs, text: str, scope: frozenset[str] | None) -> None:
-    events, properties = hogql_refs(text)
-    refs.events |= events
-    refs.scope_events |= events
-    refs.properties.extend((name, scope) for name in properties)
+    for events, properties in hogql_scopes(text):
+        refs.events |= events
+        refs.scope_events |= events
+        # A SELECT that names its own events holds its properties to them.
+        own = frozenset(events) if events else scope
+        refs.properties.extend((name, own) for name in properties)
 
 
 def _add_filters(refs: _Refs, filters: JsonValue, scope: frozenset[str] | None) -> None:
@@ -830,6 +872,15 @@ class NewDashboard:
 
 
 @dataclass(frozen=True)
+class ChangedDashboard:
+    """A live dashboard whose description differs from its dashboards.json entry."""
+
+    name: str
+    dashboard_id: int
+    description: JsonValue
+
+
+@dataclass(frozen=True)
 class NewInsight:
     """A dashboards.json insight its live dashboard lacks."""
 
@@ -857,7 +908,7 @@ class LeftInsight:
     name: str
 
 
-DashboardChange = NewDashboard | NewInsight | ChangedInsight | LeftInsight
+DashboardChange = NewDashboard | ChangedDashboard | NewInsight | ChangedInsight | LeftInsight
 
 
 def dashboard_plan(
@@ -876,6 +927,8 @@ def dashboard_plan(
             plan.append(NewDashboard(name, dashboard["description"], insights))
             continue
         dashboard_id = _int(live["id"], "dashboard id")
+        if live.get("description") != dashboard["description"]:
+            plan.append(ChangedDashboard(name, dashboard_id, dashboard["description"]))
         on_it = _on_dashboard(live_insights, dashboard_id)
         for insight in insights:
             have = on_it.get(_str(insight["name"], "insight name"))
@@ -897,6 +950,8 @@ def describe_change(change: DashboardChange) -> str:
     match change:
         case NewDashboard(name=name, insights=insights):
             return f"{name}: missing from the project, with its {len(insights)} insight(s)"
+        case ChangedDashboard(name=name, dashboard_id=dashboard_id):
+            return f"{name}: description differs (dashboard {dashboard_id})"
         case NewInsight(dashboard=dashboard, insight=insight):
             return f"{dashboard} › {insight['name']}: missing from the dashboard"
         case ChangedInsight(dashboard=dashboard, insight_id=insight_id, insight=insight):
@@ -1086,6 +1141,10 @@ class PostHog:
     def create_dashboard(self, fields: Mapping[str, JsonValue]) -> JsonObject:
         """Create a dashboard and return it, its new id included."""
         return self._request("POST", f"{self.base}/dashboards/", fields)
+
+    def update_dashboard(self, dashboard_id: int, fields: Mapping[str, JsonValue]) -> None:
+        """Overwrite the given fields of a dashboard."""
+        self._request("PATCH", f"{self.base}/dashboards/{dashboard_id}/", fields)
 
     def create_insight(self, fields: Mapping[str, JsonValue]) -> None:
         """Create a saved insight."""
@@ -1372,7 +1431,7 @@ def cmd_sync_dashboards(args: list[str]) -> int:
 
 
 def _apply_dashboard_change(
-    client: PostHog, change: NewDashboard | NewInsight | ChangedInsight
+    client: PostHog, change: NewDashboard | ChangedDashboard | NewInsight | ChangedInsight
 ) -> None:
     """Perform one planned create or update."""
     match change:
@@ -1381,6 +1440,8 @@ def _apply_dashboard_change(
             dashboard_id = _int(created["id"], "dashboard id")
             for insight in insights:
                 client.create_insight({**insight, "dashboards": [dashboard_id], "saved": True})
+        case ChangedDashboard(dashboard_id=dashboard_id, description=description):
+            client.update_dashboard(dashboard_id, {"description": description})
         case NewInsight(dashboard_id=dashboard_id, insight=insight):
             client.create_insight({**insight, "dashboards": [dashboard_id], "saved": True})
         case ChangedInsight(insight_id=insight_id, insight=insight):

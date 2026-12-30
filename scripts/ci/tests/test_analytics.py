@@ -190,7 +190,7 @@ def test_hogql_person_properties_and_sdk_names_are_not_catalog_refs(catalog: Any
 
 
 def test_hogql_extraction_reads_comparisons_lists_and_aliases() -> None:
-    events, props = analytics.hogql_refs(
+    ((events, props),) = analytics.hogql_scopes(
         "SELECT e.properties.source, properties['has_files'], person.properties.plan, "
         "'properties.inside_a_string' AS s FROM events AS e "
         "WHERE e.event IN ('a:one', 'b:two') OR 'c:three' = event OR event != 'd:four' "
@@ -1112,7 +1112,11 @@ def _live_dashboard(dashboard_id: int = 7) -> tuple[dict[str, Any], dict[str, An
         "dashboards": [dashboard_id],
         "saved": True,
     }
-    return {"id": dashboard_id, "name": DASHBOARD["name"]}, insight
+    return {
+        "id": dashboard_id,
+        "name": DASHBOARD["name"],
+        "description": DASHBOARD["description"],
+    }, insight
 
 
 def test_the_repos_dashboards_read_only_what_the_catalog_has() -> None:
@@ -1132,6 +1136,36 @@ def test_a_dashboard_query_on_a_property_its_event_lacks_is_named(catalog: Any) 
 
     assert failure.startswith("HIL: what asks and why › Cards per tool › ")
     assert "asked_because" in failure
+
+
+def test_a_property_is_held_to_its_own_subquerys_event() -> None:
+    """ran_because is the auto decision's, so reading it where only cards are selected is named."""
+    catalog = analytics.Catalog.load(REPO_CATALOG / "analytics-catalog.json")
+    joined = {
+        "name": "D",
+        "description": "d",
+        "insights": [
+            {
+                "name": "Joined",
+                "description": "j",
+                "hogql": [
+                    "SELECT cards.tool AS tool, count() AS n FROM (",
+                    "    SELECT properties.approval_id AS approval_id, properties.tool_name AS tool",
+                    "    FROM events WHERE event = 'hil:card_shown'",
+                    "        AND properties.ran_because IS NOT NULL AND {filters}",
+                    ") AS cards LEFT JOIN (",
+                    "    SELECT properties.approval_id AS approval_id FROM events",
+                    "    WHERE event = 'hil:decision_submitted'",
+                    ") AS decided ON cards.approval_id = decided.approval_id",
+                    "GROUP BY tool",
+                ],
+            }
+        ],
+    }
+
+    (failure,) = analytics.dashboard_ref_failures([joined], catalog)
+
+    assert failure.startswith("D › Joined › property ran_because")
 
 
 def test_a_dashboard_that_matches_the_file_passes() -> None:
@@ -1166,6 +1200,20 @@ def test_an_insight_the_file_no_longer_lists_is_reported_as_left() -> None:
     assert "not in dashboards.json" in left
 
 
+def test_a_dashboard_whose_description_differs_fails_and_sync_updates_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    dashboard, insight = _live_dashboard()
+    stale = {**dashboard, "description": "an older description"}
+
+    (changed,) = analytics.dashboard_diff([DASHBOARD], [stale], [insight])
+    assert changed.startswith("HIL: what asks and why: description differs")
+
+    project = _DashboardsProject([stale], [insight])
+    code, _ = _sync_dashboards(monkeypatch, tmp_path, project, ["--apply"])
+    assert (code, project.writes) == (0, [("update_dashboard", 7, {"description": "d"})])
+
+
 class _DashboardsProject:
     """The dashboard and insight reads and writes sync-dashboards makes, recorded instead of sent."""
 
@@ -1188,6 +1236,9 @@ class _DashboardsProject:
 
     def update_insight(self, insight_id: int, fields: dict[str, Any]) -> None:
         self.writes.append(("update", insight_id, fields))
+
+    def update_dashboard(self, dashboard_id: int, fields: dict[str, Any]) -> None:
+        self.writes.append(("update_dashboard", dashboard_id, fields))
 
 
 def _sync_dashboards(
