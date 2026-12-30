@@ -776,6 +776,10 @@ class TestGetPostReactions:
                     "reactionType": "LIKE",
                     "created": {"actor": "urn:li:person:y", "time": 1700000001000},
                 },
+                {
+                    "reactionType": "MAYBE",
+                    "created": {"actor": "urn:li:person:z", "time": 1700000002000},
+                },
             ],
             "paging": {"total": 3},
         }
@@ -809,6 +813,11 @@ class TestGetPostReactions:
                     "actor": "urn:li:person:y",
                     "reaction_type": "LIKE",
                     "created_at": 1700000001000,
+                },
+                {
+                    "actor": "urn:li:person:z",
+                    "reaction_type": "MAYBE",
+                    "created_at": 1700000002000,
                 },
             ],
             "total_count": 3,
