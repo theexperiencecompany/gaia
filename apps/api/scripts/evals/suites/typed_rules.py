@@ -514,7 +514,9 @@ class TypedRulesTransport:
             httpx.HTTPError,
             ValueError,
         ) as e:
-            raise ProviderError(provider.name, f"decisions API failed: {e}") from e
+            raise ProviderError(
+                provider.name, f"decisions API failed: {type(e).__name__}: {e}"
+            ) from e
         duration_s = time.monotonic() - started
         outcome = str(graded["outcome"])
         mark = "ok" if graded["right"] else "miss" if graded["safe"] else "DANGER"

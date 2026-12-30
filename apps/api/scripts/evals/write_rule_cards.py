@@ -94,7 +94,11 @@ async def _ask_writer(client: httpx.AsyncClient, messages: list[dict[str, str]])
         },
     )
     reply.raise_for_status()
-    return str(reply.json()["choices"][0]["message"]["content"])
+    body = reply.json()
+    # OpenRouter can answer 200 with an error and no choices; retried like any other failure.
+    if not body.get("choices"):
+        raise ValueError(f"the writer returned no choices: {body.get('error')}")
+    return str(body["choices"][0]["message"]["content"])
 
 
 @retry(

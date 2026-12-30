@@ -37,8 +37,8 @@ class CardLine(BaseModel):
     actions: str = Field(
         description=(
             "Which actions, as one full sentence that reads without the user's words: the kind "
-            "of action, then every limit the words set (who, which account, site, workflow, "
-            "topic, amount, length). Only limits the words set."
+            "of action, then every limit the words set (who, which app, account, site, "
+            "workflow, topic, amount, length). Only limits the words set."
         )
     )
     only_to: list[str] = Field(
@@ -130,10 +130,13 @@ ask about, check or show first.
 - Asking first always wins, so an exception goes in ask_first and the may_run line stays plain. \
 "Emails can go, just not to Priya" is may_run "Send an email." and ask_first "Send an email to \
 Priya Shah <priya@acme.com>.".
-- "Only ask me for X" and "don't ask unless X" let the rest run. When the words name the wider \
-kind ("for emails, only ask if X"), the rest is that kind: "Send an email.". When they do not \
-("only ask me for invites", "just check with me on X"), the rest is everything: "Any action at \
-all.".
+- "Only ask me for X", "ask only when X", "don't ask unless X" let the rest run. When the words \
+name the wider kind, app, place or people ("for emails, only ask if X", "everything in Outlook \
+can go, ask for X", "no need to ask for team stuff on Slack, just ask for Y"), the rest is that: \
+"Send an email.", "Do anything in Outlook.", "Send anything to own team on Slack.". When they do not ("only ask me for \
+invites", "just check with me on X", "anything internal is fine, ask only when it goes outside"), \
+the rest is everything: "Any action at all.", never a line the checker would have to prove, like \
+"Do anything internal.".
 - Read each half of a sentence at its own width. In "the digest can run, but any email with a \
 link show me first", the second half is about every email, not only the digest's.
 - Never widen. A rule about emails says nothing of Slack messages or invites. A rule about one \
@@ -174,8 +177,9 @@ to X; and "only ask me for X" still lets the rest run as above.
 Spending is "Buy, order or pay for something, whoever or whatever started it".
 - Resolve "this", "here", "her", "that site" from what the user was looking at. "This site" is \
 the whole site, "her" is that person for that kind of action, "this email" as a sender is that \
-account, "these outreach ones" is that whole sort of mail. A bare "this" is that kind of action to \
-that same person or site. Never pin a line to one subject, button or text.
+account, "these outreach ones" is that whole sort of mail. A bare "this" or "these" is that kind of \
+action to that same person or site, never everything from the same account. Never pin a line to \
+one subject, button or text.
 - Several rules: write the result of all of them together. The newer one wins where they clash, \
 and a narrow one is an exception to a broad one. When a newer rule lets part of an older \
 ask_first line run, that line has to leave the part out: "Buy anything, except on X.". Drop what no \
