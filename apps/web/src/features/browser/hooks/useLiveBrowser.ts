@@ -50,6 +50,7 @@ export function useLiveBrowser(
   onDropped?: () => void,
 ) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const typingRef = useRef<HTMLDivElement | null>(null);
   // State, not a ref: the keyboard input mounts later than the canvas, and
   // useLiveKeyboard binds to it when it does.
   const [keyboard, setKeyboard] = useState<HTMLInputElement | null>(null);
@@ -319,10 +320,11 @@ export function useLiveBrowser(
     };
   }, [dial, send, setFields, ring]);
 
-  useLiveInput({ canvasRef, cssSizeRef, send, onTap, enabled });
+  useLiveInput({ canvasRef, typingRef, cssSizeRef, send, onTap, enabled });
 
   return {
     canvasRef,
+    typingRef,
     keyboardRef: setKeyboard,
     openKeyboard,
     fitTo,

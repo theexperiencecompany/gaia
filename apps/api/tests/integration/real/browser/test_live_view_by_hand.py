@@ -36,6 +36,7 @@ _WAIT_SECONDS = 10.0
 
 _CODE_AT, _PLAIN_AT = (30, 150), (100, 220)
 _ASK_AT, _NAME_AT, _SIGN_IN_AT = (100, 280), (100, 340), (100, 400)
+_PARTNER_AT = (100, 520)
 _ALLOW_AT = (100, 40)
 
 
@@ -304,3 +305,28 @@ async def test_a_sign_in_popup_comes_to_the_front_and_gives_way_when_it_closes(
     await user.click(_ALLOW_AT)
 
     await user.until_title("signed in ok")
+
+
+@pytest.mark.regression
+async def test_a_popup_opened_from_another_sites_frame_comes_to_the_front(user: _User) -> None:
+    await user.click(_PARTNER_AT)
+
+    await user.until(lambda: user.pictured == "Popup")
+
+
+@pytest.mark.regression
+async def test_a_sign_in_popup_left_open_comes_back_when_its_button_is_pressed_again(
+    user: _User,
+) -> None:
+    """Regression: Google's button reuses its window, so its second press looked dead."""
+    await user.click(_SIGN_IN_AT)
+    await user.until(lambda: user.pictured == "Popup")
+    for holder in ("agent", "user"):
+        await user.http.post(
+            f"/sessions/{user.session['session_id']}/holder", json={"holder": holder}
+        )
+    await user.until(lambda: user.pictured == "By hand")
+
+    await user.click(_SIGN_IN_AT)
+
+    await user.until(lambda: user.pictured == "Popup")

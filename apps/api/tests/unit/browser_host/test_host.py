@@ -17,7 +17,7 @@ import pytest
 
 from app.browser_host import host as host_mod
 from app.browser_host.attaching import HeldFile
-from app.browser_host.cdp_mux import CdpCommandError, CDPTimeoutError
+from app.browser_host.cdp_mux import CdpCommandError, CdpFrame, CDPTimeoutError
 from app.browser_host.engine import ChromiumBinary
 from app.browser_host.host import (
     AtCapacityError,
@@ -1314,32 +1314,73 @@ async def test_a_page_too_busy_to_say_where_it_is_reads_as_nowhere_inside_the_bu
     assert await asyncio.wait_for(host._focused_page_meta(session), 1.0) == (None, None)
 
 
+def _window_news(event: str, session: HostSession, target_id: str, opener: str | None) -> CdpFrame:
+    return {
+        "method": f"Target.{event}",
+        "params": {
+            "targetInfo": {
+                "targetId": target_id,
+                "type": "page",
+                "browserContextId": session.context_id,
+                "openerId": opener,
+            }
+        },
+    }
+
+
 @pytest.mark.unit
-async def test_only_a_page_the_opener_just_opened_comes_to_the_front(engine: FakeEngine) -> None:
-    host = make_host(mux=engine)
-    session = await host.create_context(None)
-    earlier = engine.open_page(
-        session.context_id, url="https://a.example/", opener=session.target_id
-    )
-    engine.open_page(session.context_id, url="https://b.example/")
-    popup = engine.open_page(session.context_id, url="https://c.example/", opener=session.target_id)
-
-    await host.follow_opened(session, session.target_id, {session.target_id, earlier})
-
-    assert session.focused_target_id == popup
-
-
-@pytest.mark.unit
-async def test_a_popup_chrome_blocked_leaves_the_user_where_they_are(
-    engine: FakeEngine, monkeypatch: pytest.MonkeyPatch
+async def test_only_a_window_the_page_the_user_pressed_opens_comes_to_the_front(
+    engine: FakeEngine,
 ) -> None:
-    monkeypatch.setattr(host_mod, "_OPENED_PAGE_POLL_SECONDS", 0)
     host = make_host(mux=engine)
     session = await host.create_context(None)
+    assert ("Target.setDiscoverTargets", {"discover": True}, None) in engine.calls
+    opened = _window_news("targetCreated", session, "popup", session.target_id)
+    await host.give_browser(session, BrowserHolder.USER)
 
-    await host.follow_opened(session, session.target_id, {session.target_id})
+    engine.emit(opened)
+    assert session.focused_target_id == session.target_id
+    session.note_press(session.target_id)
+    engine.emit(
+        _window_news("targetCreated", session, "a-page", None),
+        _window_news("targetCreated", session, "elsewhere", "another-page"),
+        _window_news("targetDestroyed", session, "gone", session.target_id),
+    )
+    assert session.focused_target_id == session.target_id
+    engine.emit(opened)
+    assert session.focused_target_id == "popup"
+
+
+@pytest.mark.unit
+async def test_a_window_opened_once_gaia_has_the_browser_back_stays_behind(
+    engine: FakeEngine,
+) -> None:
+    host = make_host(mux=engine)
+    session = await host.create_context(None)
+    session.note_press(session.target_id)
+
+    engine.emit(_window_news("targetCreated", session, "popup", session.target_id))
 
     assert session.focused_target_id == session.target_id
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize(("since_press", "in_front"), [(0.0, True), (5.0, True), (5.1, False)])
+async def test_a_window_left_open_comes_back_only_when_it_loads_right_after_a_press(
+    engine: FakeEngine, monkeypatch: pytest.MonkeyPatch, since_press: float, in_front: bool
+) -> None:
+    """Regression: Google's sign-in button reuses its window, so its second press looked dead."""
+    host = make_host(mux=engine)
+    session = await host.create_context(None)
+    await host.give_browser(session, BrowserHolder.USER)
+    monkeypatch.setattr(host_mod.time, "monotonic", lambda: 100.0)
+    session.note_press(session.target_id)
+    monkeypatch.setattr(host_mod.time, "monotonic", lambda: 100.0 + since_press)
+
+    engine.emit(_window_news("targetInfoChanged", session, "popup", session.target_id))
+
+    assert (session.focused_target_id == "popup") is in_front
 
 
 @pytest.mark.unit

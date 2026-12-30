@@ -18,6 +18,7 @@ interface LiveScreenProps {
   live: Pick<
     LiveBrowser,
     | "canvasRef"
+    | "typingRef"
     | "keyboardRef"
     | "status"
     | "cursor"
@@ -53,10 +54,20 @@ export function LiveScreen({ live, interactive }: Readonly<LiveScreenProps>) {
           ref={live.canvasRef}
           width={1280}
           height={800}
-          tabIndex={interactive ? 0 : -1}
-          className={`block h-auto max-w-full outline-none ${
+          className={`block h-auto max-w-full ${
             interactive ? "cursor-crosshair touch-none" : "pointer-events-none"
           }`}
+        />
+        {/* Editable, so the user's own browser knows typing goes here: an extension keeps its
+            single-key shortcuts (r to reload) off it, and an input method composes in it, unseen.
+            A phone's keyboard opens for KeyboardInput alone. */}
+        <div
+          ref={live.typingRef}
+          contentEditable={interactive}
+          inputMode="none"
+          spellCheck={false}
+          tabIndex={interactive ? 0 : -1}
+          className="pointer-events-none absolute inset-0 overflow-hidden text-transparent caret-transparent outline-none"
         />
         {interactive && live.status === "live" && (
           <>

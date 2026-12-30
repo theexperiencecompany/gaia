@@ -43,6 +43,7 @@ _NAVIGATION_METHODS = frozenset({NAVIGATE_METHOD, CREATE_TARGET_METHOD})
 _CONTEXT_PARAM = "browserContextId"
 _TARGET_INFOS = "targetInfos"
 _SET_AUTO_ATTACH_METHOD = "Target.setAutoAttach"
+_SET_DISCOVER_METHOD = "Target.setDiscoverTargets"
 
 _CONTEXT_LIFECYCLE_REFUSAL = "the host owns context lifecycle (one context per session)"
 _BROWSER_WIDE_REFUSAL = "it reaches past this session's browser context"
@@ -150,6 +151,9 @@ def rewrite_upstream(
         # Browser-wide it reaches other sessions' new pages too, and a page paused there never resumes.
         if isinstance(params, dict):
             params["waitForDebuggerOnStart"] = False
+    elif method == _SET_DISCOVER_METHOD:
+        # The host hears of the user's windows on this connection too (host.py).
+        message["params"] = {"discover": True}
     return message
 
 

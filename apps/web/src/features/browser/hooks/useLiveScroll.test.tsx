@@ -18,6 +18,7 @@ function liveScreen() {
   renderHook(() =>
     useLiveInput({
       canvasRef: { current: canvas },
+      typingRef: { current: document.createElement("div") },
       cssSizeRef: { current: { w: 800, h: 1200 } },
       send: (message) => sent.push(message),
       onTap,

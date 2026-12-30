@@ -187,11 +187,57 @@ describe("a page that asks", () => {
   );
 });
 
+const surface = () =>
+  document.querySelector("[contenteditable=true]") as HTMLElement;
+
+describe("typing on the page", () => {
+  it("is a place that takes typing, so an extension's single-key shortcuts leave it alone", () => {
+    fireEvent.mouseDown(document.querySelector("canvas") as HTMLCanvasElement);
+    expect(document.activeElement).toBe(surface());
+    expect(surface().getAttribute("inputmode")).toBe("none");
+
+    fireEvent.keyDown(surface(), { key: "r", code: "KeyR", keyCode: 82 });
+
+    expect(said("key")).toMatchObject([
+      { event: "keyDown", key: "r", text: "r", modifiers: 0 },
+    ]);
+  });
+
+  it("sends a word an input method composed once, whole, and keeps none of it", () => {
+    fireEvent.keyDown(surface(), { key: "Process", keyCode: 229 });
+    fireEvent.compositionStart(surface());
+    surface().append("にほん");
+    fireEvent.keyDown(surface(), {
+      key: "Enter",
+      keyCode: 13,
+      isComposing: true,
+    });
+    fireEvent.compositionEnd(surface(), { data: "日本" });
+    fireEvent.keyUp(surface(), { key: "Process", keyCode: 229 });
+
+    expect(said("key")).toEqual([]);
+    expect(said("text")).toEqual([{ type: "text", text: "日本" }]);
+    expect(surface().childNodes).toHaveLength(0);
+  });
+
+  it("sends nothing for a word given up on", () => {
+    fireEvent.compositionStart(surface());
+    fireEvent.compositionEnd(surface(), { data: "" });
+
+    expect(said("text")).toEqual([]);
+  });
+
+  it("never lets the user's own browser write into the picture", () => {
+    expect(
+      fireEvent(surface(), new InputEvent("beforeinput", { cancelable: true })),
+    ).toBe(false);
+  });
+});
+
 describe("pasting", () => {
   it("sends what the user's own device pastes, never the key that asked for it", () => {
-    const canvas = document.querySelector("canvas") as HTMLCanvasElement;
-    fireEvent.keyDown(canvas, { key: "v", keyCode: 86, ctrlKey: true });
-    fireEvent.paste(canvas, { clipboardData: { getData: () => "482913" } });
+    fireEvent.keyDown(surface(), { key: "v", keyCode: 86, ctrlKey: true });
+    fireEvent.paste(surface(), { clipboardData: { getData: () => "482913" } });
 
     expect(said("key")).toEqual([]);
     expect(said("text")).toEqual([
