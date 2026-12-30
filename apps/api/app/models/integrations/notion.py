@@ -82,6 +82,8 @@ class NotionSearchResponse(BaseModel):
 
 
 class NotionSearchFilter(BaseModel):
+    """Which kind of object a search returns."""
+
     property: Literal["object"] = "object"
     value: Literal["page", "database"]
 
@@ -97,15 +99,25 @@ class NotionSearchRequest(BaseModel):
 class NotionParent(BaseModel):
     """A page's ``parent`` reference — exactly one id is set, matching ``type``."""
 
-    type: Literal["page_id", "database_id"]
+    type: Literal["page_id", "data_source_id"]
     page_id: str | None = None
-    database_id: str | None = None
+    data_source_id: str | None = None
 
 
-class NotionMovePageRequest(BaseModel):
-    """``PATCH /v1/pages/{id}`` body for a re-parent."""
+class NotionDataSource(BaseModel):
+    """One of the tables a database holds."""
 
-    parent: NotionParent
+    model_config = ConfigDict(extra="ignore")
+
+    id: str
+
+
+class NotionDatabaseSources(BaseModel):
+    """``GET /v1/databases/{id}``; only its tables are read."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    data_sources: list[NotionDataSource]
 
 
 class NotionPage(BaseModel):
@@ -114,7 +126,7 @@ class NotionPage(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     id: str
-    url: str
+    url: str | None = None
 
 
 # =============================================================================
@@ -198,11 +210,15 @@ class NotionAddPageContentArgs(BaseModel):
 
 
 class NotionGetPagePropertyArgs(WireModel):
+    """Which property of which page to read."""
+
     page_id: str
     property_id: str
 
 
 class NotionFetchBlockContentsArgs(WireModel):
+    """Which block to read the children of."""
+
     block_id: str
     recursive: bool
     page_size: int

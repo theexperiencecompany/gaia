@@ -23,9 +23,9 @@ from app.models.integrations.notion import (
     NotionAddPageContentArgs,
     NotionAppendTableBlocksArgs,
     NotionBlockChildren,
+    NotionDatabaseSources,
     NotionFetchBlockContentsArgs,
     NotionGetPagePropertyArgs,
-    NotionMovePageRequest,
     NotionPage,
     NotionPageContentBlock,
     NotionParent,
@@ -48,7 +48,7 @@ from app.models.notion_models import (
 )
 from app.services.composio.account_scope import scoped_connected_account_id
 from app.services.composio.langchain_composio_service import ComposioClient
-from app.services.composio.proxy_client import ProxyRequest, proxy_request_sync
+from app.services.composio.proxy_client import ProxyMethod, ProxyRequest, proxy_request_sync
 from app.templates.docstrings.notion_tool_docs import (
     FETCH_DATA_DOC,
     FETCH_PAGE_AS_MARKDOWN_DOC,
@@ -63,6 +63,8 @@ from shared.py.wide_events import log
 NOTION_API_BASE = "https://api.notion.com/v1"
 NOTION_TOOLKIT = "NOTION"
 _NOTION_HEADERS = {"Notion-Version": "2022-06-28"}
+# Moving a page, and reading the tables of a database, need a newer version.
+_NOTION_MOVE_HEADERS = {"Notion-Version": "2026-03-11"}
 
 # ``fetch_type`` is the tool's plural noun; Notion's search filter wants the object name.
 _SEARCH_OBJECT: dict[Literal["databases", "pages"], Literal["page", "database"]] = {
@@ -94,39 +96,47 @@ def _execute_notion_action(
     )
 
 
-def _build_parent(parent_type: str, parent_id: str) -> NotionParent:
-    if parent_type == "page_id":
-        return NotionParent(type="page_id", page_id=parent_id)
-    return NotionParent(type="database_id", database_id=parent_id)
+def _move_request(
+    method: ProxyMethod, place: str, user_id: str, body: object = None
+) -> ProxyRequest:
+    return ProxyRequest(
+        user_id=user_id,
+        toolkit=NOTION_TOOLKIT,
+        endpoint=f"{NOTION_API_BASE}/{place}",
+        method=method,
+        body=body,
+        headers=_NOTION_MOVE_HEADERS,
+    )
+
+
+def _move_parent(request: MovePageInput, user_id: str) -> NotionParent:
+    if request.parent_type == "page_id":
+        return NotionParent(type="page_id", page_id=request.parent_id)
+    # Notion moves a page into a database's table (its data source), not the database.
+    database = NotionDatabaseSources.model_validate(
+        proxy_request_sync(_move_request("GET", f"databases/{request.parent_id}", user_id))
+    )
+    if len(database.data_sources) != 1:
+        raise ValueError(
+            f"This database holds {len(database.data_sources)} tables; "
+            "a page can only be moved into a database with one."
+        )
+    return NotionParent(type="data_source_id", data_source_id=database.data_sources[0].id)
 
 
 def _move_page(request: MovePageInput, user_id: str) -> dict[str, object]:
-    parent = _build_parent(request.parent_type, request.parent_id)
-    move_request = NotionMovePageRequest(parent=parent)
-
-    response = proxy_request_sync(
-        ProxyRequest(
-            user_id=user_id,
-            toolkit=NOTION_TOOLKIT,
-            endpoint=f"{NOTION_API_BASE}/pages/{request.page_id}",
-            method="PATCH",
-            body=move_request.model_dump(  # pragma: no mutate -- dropping mode= is unobservable here and banned by tool-dump-boundary
-                mode="json",  # pragma: no mutate -- JSON-native fields only, so any mode value dumps identically
-                exclude_none=True,
-            ),
-            headers=_NOTION_HEADERS,
+    parent = _move_parent(
+        request, user_id
+    ).model_dump(  # pragma: no mutate -- dropping mode= is unobservable here and banned by tool-dump-boundary
+        mode="json",  # pragma: no mutate -- JSON-native fields only, so any mode value dumps identically
+        exclude_none=True,
+    )
+    page = NotionPage.model_validate(
+        proxy_request_sync(
+            _move_request("POST", f"pages/{request.page_id}/move", user_id, {"parent": parent})
         )
     )
-
-    page = NotionPage.model_validate(response)
-    return {
-        "page_id": page.id,
-        "new_parent": parent.model_dump(  # pragma: no mutate -- dropping mode= is unobservable here and banned by tool-dump-boundary
-            mode="json",  # pragma: no mutate -- JSON-native fields only, so any mode value dumps identically
-            exclude_none=True,
-        ),
-        "url": page.url,
-    }
+    return {"page_id": page.id, "new_parent": parent, "url": page.url}
 
 
 def _fetch_page_title(

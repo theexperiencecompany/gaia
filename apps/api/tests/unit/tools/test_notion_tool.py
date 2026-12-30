@@ -16,7 +16,6 @@ import pytest
 from app.agents.tools.integrations.notion_tool import (
     _append_content_block,
     _append_table_block,
-    _build_parent,
     _execute_notion_action,
     _fetch_data,
     _fetch_page_as_markdown,
@@ -34,7 +33,6 @@ from app.models.integrations import notion as notion_integration
 from app.models.integrations.composio import CustomToolAuthCredentials
 from app.models.integrations.notion import (
     NotionGetPagePropertyArgs,
-    NotionParent,
     NotionPropertyValue,
     NotionRichTextSegment,
 )
@@ -52,7 +50,7 @@ from app.models.notion_models import (
     InsertMarkdownInput,
     MovePageInput,
 )
-from app.services.composio.proxy_client import ProxyRequest
+from app.services.composio.proxy_client import ProxyMethod, ProxyRequest
 from app.utils.errors import AppError
 
 MODULE = "app.agents.tools.integrations.notion_tool"
@@ -163,17 +161,19 @@ def test_fetch_data_unexpected_error_raises_runtime_error_with_str() -> None:
     assert excinfo.value.__cause__ is error
 
 
-def test_build_parent_page_branch() -> None:
-    assert _build_parent("page_id", "par-123") == NotionParent(type="page_id", page_id="par-123")
-
-
-def test_build_parent_database_branch() -> None:
-    assert _build_parent("database_id", "db-456") == NotionParent(
-        type="database_id", database_id="db-456"
+def _move_call(method: ProxyMethod, place: str, body: object = None) -> ProxyRequest:
+    return ProxyRequest(
+        user_id="user_test_123",
+        toolkit="NOTION",
+        endpoint=f"https://api.notion.com/v1/{place}",
+        method=method,
+        body=body,
+        headers={"Notion-Version": "2026-03-11"},
     )
 
 
-def test_move_page_sends_exact_patch_and_returns_data_fields() -> None:
+def test_move_page_posts_to_the_move_endpoint_and_returns_data_fields() -> None:
+    """Regression: Notion does not move a page by updating it."""
     request = MovePageInput(page_id="pg-9", parent_type="page_id", parent_id="par-1")
     proxy = MagicMock(return_value={"id": "moved-1", "url": "https://notion.so/moved-1"})
 
@@ -181,14 +181,7 @@ def test_move_page_sends_exact_patch_and_returns_data_fields() -> None:
         result = _move_page(request, "user_test_123")
 
     proxy.assert_called_once_with(
-        ProxyRequest(
-            user_id="user_test_123",
-            toolkit="NOTION",
-            endpoint="https://api.notion.com/v1/pages/pg-9",
-            method="PATCH",
-            body={"parent": {"type": "page_id", "page_id": "par-1"}},
-            headers={"Notion-Version": "2022-06-28"},
-        )
+        _move_call("POST", "pages/pg-9/move", {"parent": {"type": "page_id", "page_id": "par-1"}})
     )
     assert result == {
         "page_id": "moved-1",
@@ -197,16 +190,47 @@ def test_move_page_sends_exact_patch_and_returns_data_fields() -> None:
     }
 
 
-def test_move_page_body_without_a_page_fails_loudly() -> None:
+def test_move_page_into_a_database_moves_to_its_table() -> None:
     request = MovePageInput(page_id="pg-10", parent_type="database_id", parent_id="db-2")
+    proxy = MagicMock(side_effect=[{"data_sources": [{"id": "ds-1"}]}, {"id": "pg-10"}])
+
+    with patch(f"{MODULE}.proxy_request_sync", proxy):
+        result = _move_page(request, "user_test_123")
+
+    parent = {"type": "data_source_id", "data_source_id": "ds-1"}
+    assert proxy.call_args_list == [
+        call(_move_call("GET", "databases/db-2")),
+        call(_move_call("POST", "pages/pg-10/move", {"parent": parent})),
+    ]
+    assert result == {"page_id": "pg-10", "new_parent": parent, "url": None}
+
+
+@pytest.mark.parametrize("tables", [[], [{"id": "ds-1"}, {"id": "ds-2"}]])
+def test_move_page_into_a_database_without_exactly_one_table_moves_nothing(
+    tables: list[dict[str, str]],
+) -> None:
+    request = MovePageInput(page_id="pg-10", parent_type="database_id", parent_id="db-2")
+    proxy = MagicMock(return_value={"data_sources": tables})
+
+    with (
+        patch(f"{MODULE}.proxy_request_sync", proxy),
+        pytest.raises(ValueError) as refused,
+    ):
+        _move_page(request, "user_test_123")
+
+    assert str(refused.value) == (
+        f"This database holds {len(tables)} tables; "
+        "a page can only be moved into a database with one."
+    )
+    assert proxy.call_count == 1
+
+
+def test_move_page_body_without_a_page_fails_loudly() -> None:
+    request = MovePageInput(page_id="pg-10", parent_type="page_id", parent_id="par-1")
     proxy = MagicMock(return_value={"object": "error"})
 
     with patch(f"{MODULE}.proxy_request_sync", proxy), pytest.raises(ValidationError):
         _move_page(request, "user_test_123")
-
-    assert proxy.call_args.args[0].body == {
-        "parent": {"type": "database_id", "database_id": "db-2"}
-    }
 
 
 def test_fetch_data_sends_exact_search_request_and_maps_results() -> None:

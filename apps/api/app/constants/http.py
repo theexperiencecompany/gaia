@@ -14,6 +14,7 @@ CSP_HEADER = "Content-Security-Policy"
 CONTENT_TYPE_OPTIONS_HEADER = "X-Content-Type-Options"
 FRAME_OPTIONS_HEADER = "X-Frame-Options"
 STRICT_TRANSPORT_SECURITY_HEADER = "Strict-Transport-Security"
+VARY_HEADER = "Vary"
 
 #: The ErrorEnvelope code of every rate-limit refusal, the per-route limiter's and the tiered one's.
 RATE_LIMIT_EXCEEDED_CODE = "rate_limit_exceeded"

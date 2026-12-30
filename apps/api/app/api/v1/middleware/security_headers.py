@@ -14,8 +14,10 @@ from app.constants.http import (
     CSP_HEADER,
     FRAME_OPTIONS_HEADER,
     STRICT_TRANSPORT_SECURITY_HEADER,
+    VARY_HEADER,
 )
 
+_ORIGIN = "Origin"
 _HTML = "text/html"
 _HSTS = "max-age=31536000"
 _FRAME_ANCESTORS = "frame-ancestors"
@@ -45,6 +47,10 @@ class SecurityHeadersMiddleware:
 
 def _protect(headers: MutableHeaders) -> None:
     headers.setdefault(CONTENT_TYPE_OPTIONS_HEADER, "nosniff")
+    # CORS names a reader only to a request with an Origin, so a picture cached from a plain
+    # request is otherwise refused to the page that reads its pixels.
+    if not any(_ORIGIN.lower() in vary.lower() for vary in headers.getlist(VARY_HEADER)):
+        headers.add_vary_header(_ORIGIN)
     if settings.deployment.https_only:
         headers.setdefault(STRICT_TRANSPORT_SECURITY_HEADER, _HSTS)
     is_html = any(kind.startswith(_HTML) for kind in headers.getlist(CONTENT_TYPE_HEADER))

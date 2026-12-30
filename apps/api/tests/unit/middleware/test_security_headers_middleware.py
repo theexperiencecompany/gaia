@@ -48,6 +48,14 @@ def _app() -> FastAPI:
             },
         )
 
+    @app.get("/varies")
+    async def varies() -> Response:
+        return Response(headers={"Vary": "Accept-Encoding"})
+
+    @app.get("/names-it")
+    async def names_it() -> Response:
+        return Response(headers={"Vary": "origin"})
+
     @app.get("/bare")
     async def bare() -> Response:
         return Response(status_code=204)
@@ -132,3 +140,14 @@ def test_a_preflight_answered_by_cors_carries_the_headers() -> None:
 
     assert response.status_code == 200
     assert response.headers["x-content-type-options"] == "nosniff"
+
+
+@pytest.mark.parametrize(
+    ("path", "vary"),
+    [("/pdf", "Origin"), ("/varies", "Accept-Encoding, Origin"), ("/names-it", "origin")],
+)
+def test_every_answer_is_cached_apart_from_one_asked_by_an_origin(
+    client: TestClient, path: str, vary: str
+) -> None:
+    """A brief's picture kept from a plain request was then refused to the page reading its pixels."""
+    assert client.get(path).headers["vary"] == vary
