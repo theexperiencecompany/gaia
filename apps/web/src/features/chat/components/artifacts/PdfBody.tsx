@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
 
 import { sessionFilesApi } from "@/features/chat/api/sessionFilesApi";
 import type { FileViewerSource } from "@/features/chat/components/artifacts/fileViewerSource";
@@ -32,29 +32,34 @@ export function PdfBody({
     queryFn: () => fetchPdf(source),
     retry: false,
   });
-  const [address, setAddress] = useState<string>();
-  useEffect(() => {
-    if (!data) return;
-    const made = URL.createObjectURL(
-      data.slice(0, data.size, "application/pdf"),
-    );
-    setAddress(made);
-    return () => URL.revokeObjectURL(made);
-  }, [data]);
-
   if (isError)
     return (
       <p className="p-8 text-center text-sm text-danger">
         This PDF couldn't be read. Download it to open it.
       </p>
     );
-  if (!address)
+  if (!data)
     return (
       <div className="flex h-full items-center justify-center">
         <MascotSpinner />
       </div>
     );
+  return <PdfFrame pdf={data} filename={filename} />;
+}
+
+function PdfFrame({
+  pdf,
+  filename,
+}: Readonly<{ pdf: Blob; filename: string }>) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  useEffect(() => {
+    const address = URL.createObjectURL(
+      pdf.slice(0, pdf.size, "application/pdf"),
+    );
+    frame.current?.setAttribute("src", address);
+    return () => URL.revokeObjectURL(address);
+  }, [pdf]);
   return (
-    <iframe title={filename} src={address} className="h-full w-full bg-sheet" />
+    <iframe ref={frame} title={filename} className="h-full w-full bg-sheet" />
   );
 }

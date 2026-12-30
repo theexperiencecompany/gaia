@@ -37,6 +37,12 @@
       "apps/api/app/services/briefing/editions/explorer/js/**",
     ],
     "overrides": [
+      // No sandboxed frame runs the browser's PDF viewer. The frame holds only a
+      // blob typed application/pdf, which no browser runs as a page.
+      {
+        "files": ["apps/web/src/features/chat/components/artifacts/PdfBody.tsx"],
+        "rules": ["react-doctor/iframe-missing-sandbox"]
+      },
       // Self-host data upgrades run in registry order: a later step reads what
       // an earlier one wrote, and the first failure must stop the rest
       // unrecorded. async-await-in-loop wants the awaits collected, but running
