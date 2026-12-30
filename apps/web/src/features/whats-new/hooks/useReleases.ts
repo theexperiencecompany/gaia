@@ -1,16 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef } from "react";
 import { useDeployment } from "@/features/settings/hooks/useSetupStatus";
 import { useWhatsNewStore } from "@/stores/whatsNewStore";
 import type { Release, ReleasesResponse } from "../types";
 
 const REVALIDATE_MS = 2 * 60 * 1000; // 2 minutes
-
-let cachedData: ReleasesResponse | null = null;
-let cachedAt = 0;
-
+const RELEASES_QUERY_KEY = ["whats-new-releases"] as const;
 const NO_RELEASES: Release[] = [];
+
+async function fetchReleasesFeed(): Promise<Release[]> {
+  const res = await fetch("/api/releases");
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data: ReleasesResponse = await res.json();
+  return data.releases;
+}
 
 /**
  * GAIA's release notes (docs.heygaia.io RSS). They announce the hosted
@@ -24,50 +29,19 @@ export function useReleases(): {
   error: Error | null;
 } {
   const selfHosted = useDeployment().kind === "selfhost";
-  const [feed, setFeed] = useState<Release[]>(cachedData?.releases ?? []);
-  const releases = selfHosted ? NO_RELEASES : feed;
-  const [isLoading, setIsLoading] = useState(cachedData === null);
-  const [error, setError] = useState<Error | null>(null);
+  const { data, isLoading, error } = useQuery({
+    queryKey: RELEASES_QUERY_KEY,
+    queryFn: fetchReleasesFeed,
+    enabled: !selfHosted,
+    staleTime: REVALIDATE_MS,
+    refetchOnWindowFocus: true,
+  });
+  const releases = selfHosted ? NO_RELEASES : (data ?? NO_RELEASES);
 
   const lastSeenReleaseId = useWhatsNewStore((s) => s.lastSeenReleaseId);
   const lastSeenReleaseDate = useWhatsNewStore((s) => s.lastSeenReleaseDate);
   const markAllSeen = useWhatsNewStore((s) => s.markAllSeen);
   const hasSeededRef = useRef(false);
-
-  const fetchReleases = useCallback(async () => {
-    const now = Date.now();
-    if (cachedData && now - cachedAt < REVALIDATE_MS) {
-      setFeed(cachedData.releases);
-      setIsLoading(false);
-      return;
-    }
-
-    try {
-      const res = await fetch("/api/releases");
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data: ReleasesResponse = await res.json();
-      cachedData = data;
-      cachedAt = now;
-      setFeed(data.releases);
-      setError(null);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err : new Error("Failed to load releases"),
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchReleases();
-
-    const onFocus = () => {
-      if (Date.now() - cachedAt >= REVALIDATE_MS) fetchReleases();
-    };
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [fetchReleases]);
 
   // First-run seeding: treat all but the latest release as already seen
   useEffect(() => {
@@ -78,8 +52,6 @@ export function useReleases(): {
     hasSeededRef.current = true;
 
     if (releases.length === 1) {
-      // Only one release exists — seed to it so the card still shows it as new
-      // (unseen fallback handles this, but seeding ensures consistency)
       return;
     }
 
@@ -90,9 +62,21 @@ export function useReleases(): {
   const latest = releases[0] ?? null;
 
   // Use stored date directly — doesn't break if the release was removed from RSS
-  const unseen = lastSeenReleaseDate
-    ? releases.filter((r) => new Date(r.date) > new Date(lastSeenReleaseDate))
-    : releases.slice(0, 1);
+  const unseen = useMemo(
+    () =>
+      lastSeenReleaseDate
+        ? releases.filter(
+            (r) => new Date(r.date) > new Date(lastSeenReleaseDate),
+          )
+        : releases.slice(0, 1),
+    [releases, lastSeenReleaseDate],
+  );
 
-  return { releases, latest, unseen, isLoading, error };
+  return {
+    releases,
+    latest,
+    unseen,
+    isLoading: !selfHosted && isLoading,
+    error: error instanceof Error ? error : null,
+  };
 }

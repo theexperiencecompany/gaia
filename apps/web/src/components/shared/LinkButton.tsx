@@ -25,11 +25,18 @@ export function LinkButton({
   isIconOnly,
   fullWidth,
   className,
+  prefetch,
   ...linkProps
 }: LinkButtonProps) {
+  // In dev, disable viewport auto-prefetch so sidebar links don't compile 7+
+  // heavy routes concurrently on first load; production keeps full prefetching.
+  const effectivePrefetch =
+    prefetch ?? (process.env.NODE_ENV === "development" ? false : undefined);
+
   return (
     <Focusable>
       <NextLink
+        prefetch={effectivePrefetch}
         className={buttonVariants({
           variant,
           tone,

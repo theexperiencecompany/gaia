@@ -28,6 +28,8 @@ services:
         "--port",
         "80",
         "--reload",
+        "--reload-dir",
+        "app",
         "--no-access-log",
       ]
     environment:

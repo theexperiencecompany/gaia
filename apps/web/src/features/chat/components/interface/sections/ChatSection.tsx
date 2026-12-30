@@ -7,13 +7,19 @@ interface ChatSectionProps {
   chatRef: React.RefObject<HTMLDivElement | null>;
 }
 
-export const ChatSection: React.FC<ChatSectionProps> = ({ chatRef }) => {
+/** Sibling loader so scroll-edge state changes never re-render ChatRenderer. */
+function OlderHistoryLoader() {
   useOlderHistory();
+  return null;
+}
+
+export const ChatSection: React.FC<ChatSectionProps> = ({ chatRef }) => {
   return (
     <div
       ref={chatRef}
       className="conversation_history mx-auto w-full max-w-(--breakpoint-lg) p-2 sm:p-4"
     >
+      <OlderHistoryLoader />
       <ChatRenderer />
     </div>
   );

@@ -45,22 +45,22 @@ const TRUNCATED_NOTE =
   "Showing the first part only. The full text is 4,455,615 characters long.";
 
 describe("ToolCallRow output the server cut", () => {
-  it("says under the expanded output how long the whole output was", () => {
+  it("says under the expanded output how long the whole output was", async () => {
     renderRow(call({ output: "sunny", output_original_length: 4_455_615 }));
     expect(screen.queryByText(TRUNCATED_NOTE)).toBeNull();
 
     fireEvent.click(screen.getByText("Get forecast"));
 
-    expect(screen.getByText("sunny")).toBeDefined();
+    expect(await screen.findByText("sunny")).toBeDefined();
     expect(screen.getByText(TRUNCATED_NOTE)).toBeDefined();
   });
 
-  it("says nothing under an output the server kept whole", () => {
+  it("says nothing under an output the server kept whole", async () => {
     renderRow(call({ output: "sunny" }));
 
     fireEvent.click(screen.getByText("Get forecast"));
 
-    expect(screen.getByText("sunny")).toBeDefined();
+    expect(await screen.findByText("sunny")).toBeDefined();
     expect(screen.queryByText(/characters long/)).toBeNull();
   });
 });
@@ -75,10 +75,10 @@ describe("ToolCallRow terminal", () => {
     icon_url: "https://icons.example/github.png",
   };
 
-  it("shows the command and its error output in place, and says in words that it failed", () => {
+  it("shows the command and its error output in place, and says in words that it failed", async () => {
     renderRow(call({ output: "{}", terminal }));
 
-    expect(screen.getByText("$ gh pr view 9999")).toBeDefined();
+    expect(await screen.findByText("$ gh pr view 9999")).toBeDefined();
     expect(screen.getByText("no pull request found")).toBeDefined();
     expect(screen.getByText(/The command failed/)).toBeDefined();
     expect(
@@ -96,12 +96,12 @@ describe("ToolCallRow terminal", () => {
     expect(screen.queryByText("Input")).toBeNull();
   });
 
-  it("opens output too long for the row whole, titled with the connector", () => {
+  it("opens output too long for the row whole, titled with the connector", async () => {
     const stdout = Array.from({ length: 40 }, (_, n) => `repo-${n}`).join("\n");
     renderRow(call({ output: "{}", terminal: { ...terminal, stdout } }));
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Show the full output" }),
+      await screen.findByRole("button", { name: "Show the full output" }),
     );
 
     expect(screen.getByRole("dialog")).toBeDefined();
@@ -207,7 +207,7 @@ describe("ToolCallRow bash calls", () => {
     ).toBeDefined();
   });
 
-  it("keeps the full output in the expanded view of a failed command", () => {
+  it("keeps the full output in the expanded view of a failed command", async () => {
     renderRow(
       bashCall("npm test", {
         output: "exit_code: 1\n\nstderr:\nboom",
@@ -216,6 +216,6 @@ describe("ToolCallRow bash calls", () => {
       }),
     );
     fireEvent.click(screen.getByText("Ran npm test"));
-    expect(screen.getByText(/exit_code: 1/)).toBeDefined();
+    expect(await screen.findByText(/exit_code: 1/)).toBeDefined();
   });
 });

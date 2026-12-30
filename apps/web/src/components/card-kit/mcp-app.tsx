@@ -1,21 +1,21 @@
 import type { McpAppData } from "@shared/api/generated";
 import { createMcpAppHost } from "@shared/cards/mcp-app-host";
 import type { McpProxyRoutes } from "@shared/cards/mcp-app-host.types";
-import dynamic from "next/dynamic";
 import { useMemo } from "react";
 import { MCPAppLoading } from "@/features/chat/components/tools/MCPAppLoading";
 import { api } from "@/lib/api/typed";
+import { clientLazy } from "@/lib/clientLazy";
 import { openUrl } from "@/lib/open-url";
 import { useComposerTextActions } from "@/stores/composerStore";
 
 // @mcp-ui/client ships its own zod, whose eval probe the CSP reports; load it only when an MCP app renders.
 // Its own loading card keeps the suspend local instead of blanking the surrounding messages.
-const MCPAppRenderer = dynamic(
+const MCPAppRenderer = clientLazy(
   () =>
-    import("@/features/chat/components/tools/MCPAppRenderer").then(
-      (m) => m.MCPAppRenderer,
-    ),
-  { ssr: false, loading: MCPAppLoading },
+    import("@/features/chat/components/tools/MCPAppRenderer").then((m) => ({
+      default: m.MCPAppRenderer,
+    })),
+  <MCPAppLoading />,
 );
 
 const silent = true;

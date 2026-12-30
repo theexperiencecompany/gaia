@@ -19,9 +19,28 @@ const takeTurn = createTurns();
 const FULL_LOOK_BALLS = 1.6;
 
 /** Turn GAIA towards the pointer wherever it is on the page. */
-const watchPointer = (mascot: MascotHandle, ball: HTMLElement) =>
-  followPointer((clientX, clientY) => {
-    const box = ball.getBoundingClientRect();
+const watchPointer = (mascot: MascotHandle, ball: HTMLElement) => {
+  // Cache ball rect so pointermove doesn't force layout reads on every rAF;
+  // invalidate on resize/scroll or element box changes.
+  let cachedBox: DOMRect | null = null;
+  const invalidate = () => {
+    cachedBox = null;
+  };
+  const ro =
+    typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(invalidate)
+      : null;
+  ro?.observe(ball);
+  window.addEventListener("resize", invalidate, { passive: true });
+  window.addEventListener("scroll", invalidate, {
+    passive: true,
+    capture: true,
+  });
+
+  const stop = followPointer((clientX, clientY) => {
+    cachedBox ??= ball.getBoundingClientRect();
+    const box = cachedBox;
+    if (box.width === 0) return;
     const dx = clientX - (box.left + box.width / 2);
     const dy = clientY - (box.top + box.height / 2);
     const distance = Math.hypot(dx, dy) || 1;
@@ -29,13 +48,30 @@ const watchPointer = (mascot: MascotHandle, ball: HTMLElement) =>
     mascot.lookTowards((dx / distance) * reach, (dy / distance) * reach);
   });
 
-/** Animate it only while it is on screen. */
+  return () => {
+    stop();
+    ro?.disconnect();
+    window.removeEventListener("resize", invalidate);
+    window.removeEventListener("scroll", invalidate, { capture: true });
+  };
+};
+
+/** Animate it only while it is on screen and the tab is visible. */
 function runWhileVisible(mascot: MascotHandle, ball: HTMLElement) {
-  const observer = new IntersectionObserver(([entry]) =>
-    mascot.run(entry.isIntersecting),
-  );
+  let inViewport = true;
+  const sync = () => {
+    mascot.run(inViewport && !document.hidden);
+  };
+  const observer = new IntersectionObserver(([entry]) => {
+    inViewport = entry.isIntersecting;
+    sync();
+  });
   observer.observe(ball);
-  return () => observer.disconnect();
+  document.addEventListener("visibilitychange", sync);
+  return () => {
+    observer.disconnect();
+    document.removeEventListener("visibilitychange", sync);
+  };
 }
 
 interface Living {
@@ -119,14 +155,19 @@ export function useLivingMascot(
   const mascot = living?.mascot ?? null;
   const gazeX = gaze?.x;
   const gazeY = gaze?.y;
+  const hasFixedGaze = gazeX !== undefined && gazeY !== undefined;
+  // Switch between pointer-tracking and explicit gaze only when the mode flips,
+  // so typing updates to (gazeX, gazeY) never tear down or reset lookTowards(0, 0).
   useEffect(() => {
     const ball = ballRef.current;
     if (!mascot || !ball) return;
-    if (gazeX === undefined || gazeY === undefined)
-      return watchPointer(mascot, ball);
-    mascot.lookTowards(gazeX, gazeY);
+    if (!hasFixedGaze) return watchPointer(mascot, ball);
     return () => mascot.lookTowards(0, 0);
-  }, [mascot, ballRef, gazeX, gazeY]);
+  }, [mascot, ballRef, hasFixedGaze]);
+  useEffect(() => {
+    if (!mascot || !hasFixedGaze) return;
+    mascot.lookTowards(gazeX, gazeY);
+  }, [mascot, hasFixedGaze, gazeX, gazeY]);
   useEffect(() => {
     const ball = ballRef.current;
     if (!mascot || !ball) return;

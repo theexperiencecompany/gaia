@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 const setHeader = vi.fn<(header: ReactNode) => void>();
 vi.mock("@/hooks/layout/useHeader", () => ({
   useHeader: () => ({ header: null, setHeader }),
+  useSetHeader: () => setHeader,
 }));
 
 vi.mock("@/features/briefing/components/BriefingArchive", () => ({

@@ -1,17 +1,15 @@
 "use client";
 
 import { type ContentSegment, parseOpenUISegments } from "@shared/utils";
-import dynamic from "next/dynamic";
 import { Fragment, type ReactNode } from "react";
 
+import { clientLazy } from "@/lib/clientLazy";
 import { cn } from "@/lib/utils";
 import MarkdownRenderer from "./MarkdownRenderer";
 
 // OpenUI components render browser-only (charts/maps) and share bg-card with
 // the chat bubble, so they mount OUTSIDE any bubble wrapper — see bubbles/bot/CLAUDE.md.
-const OpenUIRenderer = dynamic(() => import("./OpenUIRenderer"), {
-  ssr: false,
-});
+const OpenUIRenderer = clientLazy(() => import("./OpenUIRenderer"));
 
 interface RichContentRendererProps {
   /** Markdown that may contain `:::openui` fenced blocks. */

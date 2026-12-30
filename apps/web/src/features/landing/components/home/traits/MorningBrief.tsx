@@ -3,7 +3,6 @@
 import { ShuffleIcon } from "@icons";
 import { AnimatePresence, type TargetAndTransition } from "motion/react";
 import * as m from "motion/react-m";
-import dynamic from "next/dynamic";
 import Image from "next/image";
 import { useRef, useState } from "react";
 import { preload } from "react-dom";
@@ -16,12 +15,13 @@ import {
   type Letter,
 } from "@/features/landing/components/home/traits/letters";
 import { useExamples } from "@/features/landing/components/home/useExamples";
+import { clientLazy } from "@/lib/clientLazy";
 
 const loadOpenLetter = () =>
   import("@/features/landing/components/home/traits/OpenLetter").then(
-    (file) => file.OpenLetter,
+    (file) => ({ default: file.OpenLetter }),
   );
-const OpenLetter = dynamic(loadOpenLetter, { ssr: false });
+const OpenLetter = clientLazy(loadOpenLetter);
 
 /** Starts loading a letter and its reader on the way to the click, so it opens ready. */
 function getReady(letter: Letter) {

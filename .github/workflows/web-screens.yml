@@ -181,9 +181,61 @@ jobs:
         if: always()
         run: bash scripts/ci/test-services.sh down
 
+  perf-invariants:
+    name: web-perf-invariants
+    needs: [build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      SIM_STACK_LOGS: ${{ github.workspace }}/sim-stack
+      SIM_STACK_WEB: "false"
+      REVIEW_API_PORT: "18400"
+      REVIEW_HOME: ${{ github.workspace }}/screens
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - parallel:
+          - name: Install the web review harness
+            uses: ./.github/actions/setup-node-pnpm
+            with:
+              filter: "{./tools/web-review}"
+          - name: Install Python and start the services
+            uses: ./.github/actions/setup-python-test-env
+          - name: Download prebuilt standalone web bundle
+            uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+            with:
+              name: web-screens-next
+              path: ${{ runner.temp }}
+      - parallel:
+          - name: Unpack standalone web bundle
+            shell: bash
+            run: |
+              mkdir -p apps/web/.next
+              zstd -d --stdout "$RUNNER_TEMP/web-screens-next.tar.zst" | tar -C apps/web/.next -xf -
+          - name: Boot the API
+            env:
+              OUT_DIR: ${{ env.SIM_STACK_LOGS }}
+            run: bash scripts/ci/sim-stack.sh up
+      - name: Mint and seed the dev user
+        run: |
+          curl -fsS -X POST "$GAIA_API_URL/api/v1/dev/users" \
+            -H 'content-type: application/json' -d "{\"email\":\"$DEV_USER\"}" > /dev/null
+          curl -fsS -X POST "$GAIA_API_URL/api/v1/dev/seed" \
+            -H 'content-type: application/json' \
+            -d "{\"email\":\"$DEV_USER\",\"todos\":5,\"conversations\":5,\"postmarks\":0,\"editions\":0,\"pro\":true}" > /dev/null
+      - name: Assert deterministic perf & mount-stability invariants
+        env:
+          REUSE_BUILD: "1"
+        run: bash tools/web-review/run.sh perf
+      - name: Release the test services
+        if: always()
+        run: bash scripts/ci/test-services.sh down
+
   notify:
     name: Notify on visual regression
-    needs: [build, screens]
+    needs: [build, screens, perf-invariants]
     if: failure()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

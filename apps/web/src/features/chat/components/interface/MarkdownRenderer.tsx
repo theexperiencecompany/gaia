@@ -52,6 +52,7 @@ function buildMarkdownComponents(
       <ChatCodeBlock
         className={className}
         hideToolbar={hideCodeToolbar}
+        isStreaming={isStreaming}
         {...props}
       >
         {children}

@@ -50,7 +50,7 @@ dependencies = [
 include = ["app*"]
 
 [tool.taskipy.tasks]
-dev = "uv run --group backend --group voice_agent uvicorn app.main:app --port 8000 --reload --log-level warning"
+dev = "uv run --group backend --group voice_agent uvicorn app.main:app --port 8000 --reload --reload-dir app --log-level warning"
 start = "uv run --group backend --group voice_agent fastapi run"
 lint = "uv run --group dev ruff check ."
 "lint.fix" = "uv run --group dev ruff check . --fix"

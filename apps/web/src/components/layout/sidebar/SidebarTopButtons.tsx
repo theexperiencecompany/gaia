@@ -70,10 +70,12 @@ const buttonData: SidebarButton[] = [
 export default function SidebarTopButtons() {
   const pathname = usePathname();
   const { isPaid, isUnknown, hasEverSubscribed, paymentFailed } = useIsPaid();
-  const { plan: monthlyPlan, isLoading: isPriceLoading } = useProMonthlyPlan();
-  const act = usePaywallAction();
   // Self-host instances have no billing — the promo makes no sense there.
   const billingHidden = !useDeployment().bills;
+  const showPromo = !billingHidden && !isUnknown && !isPaid;
+  const { plan: monthlyPlan, isLoading: isPriceLoading } =
+    useProMonthlyPlan(showPromo);
+  const act = usePaywallAction();
 
   const price = monthlyPlan
     ? toMajorUnits(monthlyPlan.amount, monthlyPlan.currency)

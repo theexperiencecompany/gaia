@@ -1,16 +1,15 @@
 import type { DraftedWorkflow } from "@shared/api/generated";
 import type { DraftApproval } from "@shared/cards/workflow-draft";
-import dynamic from "next/dynamic";
 import { useState } from "react";
 import {
   type Workflow,
   workflowApi,
 } from "@/features/workflows/api/workflowApi";
+import { clientLazy } from "@/lib/clientLazy";
 import { toast } from "@/lib/toast";
 
-const WorkflowModal = dynamic(
+const WorkflowModal = clientLazy(
   () => import("@/features/workflows/components/WorkflowModal"),
-  { ssr: false },
 );
 
 interface DraftEditorProps {

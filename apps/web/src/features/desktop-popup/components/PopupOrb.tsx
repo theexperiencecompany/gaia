@@ -1,11 +1,9 @@
 "use client";
 
-import nextDynamic from "next/dynamic";
+import { clientLazy } from "@/lib/clientLazy";
 import type { PopupAgentState } from "../hooks/usePopupVoice";
 
-const GaiaOrb = nextDynamic(() => import("@/components/ui/orb/GaiaOrb"), {
-  ssr: false,
-});
+const GaiaOrb = clientLazy(() => import("@/components/ui/orb/GaiaOrb"));
 
 interface PopupOrbProps {
   state: PopupAgentState;

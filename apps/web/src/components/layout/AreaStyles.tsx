@@ -1,22 +1,36 @@
 "use client";
 
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { usePathname } from "@/i18n/navigation";
 import { areaOfPath } from "@/lib/areaOfPath";
 
 const AREA_LAYER = "area-";
 
+// Each CSSStyleSheet's area layer is immutable after load; caching avoids
+// walking thousands of Tailwind cssRules on every client-side navigation.
+const sheetAreaCache = new WeakMap<CSSStyleSheet, string | null>();
+
 /** The area a sheet declares itself for with `@layer area-<name>;`, or null for one every page uses. */
 function areaOfSheet(sheet: CSSStyleSheet): string | null {
+  if (sheetAreaCache.has(sheet)) {
+    return sheetAreaCache.get(sheet) ?? null;
+  }
   // A browser extension's sheet, or another origin's, refuses to be read.
-  if (sheet.href && new URL(sheet.href).origin !== window.location.origin)
+  if (sheet.href && new URL(sheet.href).origin !== window.location.origin) {
+    sheetAreaCache.set(sheet, null);
     return null;
+  }
+  let found: string | null = null;
   for (const rule of sheet.cssRules) {
     if (!(rule instanceof CSSLayerStatementRule)) continue;
     const layer = rule.nameList.find((name) => name.startsWith(AREA_LAYER));
-    if (layer) return layer.slice(AREA_LAYER.length);
+    if (layer) {
+      found = layer.slice(AREA_LAYER.length);
+      break;
+    }
   }
-  return null;
+  sheetAreaCache.set(sheet, found);
+  return found;
 }
 
 /**
@@ -26,8 +40,18 @@ function areaOfSheet(sheet: CSSStyleSheet): string | null {
  */
 export function AreaStyles() {
   const pathname = usePathname();
+  const prevStateRef = useRef<{
+    area: string | undefined;
+    sheetCount: number;
+  } | null>(null);
   useLayoutEffect(() => {
     const area = areaOfPath(pathname);
+    const sheetCount = document.styleSheets.length;
+    const prev = prevStateRef.current;
+    if (prev !== null && prev.area === area && prev.sheetCount === sheetCount) {
+      return;
+    }
+    prevStateRef.current = { area, sheetCount };
     for (const sheet of document.styleSheets) {
       const own = areaOfSheet(sheet);
       if (own) sheet.disabled = own !== area;

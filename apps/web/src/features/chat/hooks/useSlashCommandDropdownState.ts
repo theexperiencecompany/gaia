@@ -268,11 +268,15 @@ export function useSlashCommandDropdownState({
         });
       } else {
         // Only close if it wasn't opened via button, or if no matches when opened via button
-        setSlashCommandState((prev) => ({
-          ...prev,
-          isActive: prev.openedViaButton ? prev.isActive : false,
-          matches: prev.openedViaButton ? prev.matches : [],
-        }));
+        setSlashCommandState((prev) => {
+          if (prev.openedViaButton) return prev;
+          if (!prev.isActive && prev.matches.length === 0) return prev;
+          return {
+            ...prev,
+            isActive: false,
+            matches: [],
+          };
+        });
       }
     },
     [detectSlashCommand, inputRef],
@@ -280,12 +284,13 @@ export function useSlashCommandDropdownState({
 
   const handleSlashCommandSelect = useCallback(
     (match: SlashCommandMatch) => {
+      const currentText = inputRef.current?.value ?? searchbarText;
       // Remove the slash command portion while keeping other text
-      const textBeforeCommand = searchbarText.substring(
+      const textBeforeCommand = currentText.substring(
         0,
         slashCommandState.commandStart,
       );
-      const textAfterCommand = searchbarText.substring(
+      const textAfterCommand = currentText.substring(
         slashCommandState.commandEnd,
       );
       const newText = textBeforeCommand + textAfterCommand;

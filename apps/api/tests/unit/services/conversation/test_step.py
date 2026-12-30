@@ -7,9 +7,16 @@ from dataclasses import dataclass
 
 import pytest
 
+from app.agents.core.comms_ledger import Closing
 from app.constants.chat import ConversationSource
 from app.constants.conversation import RUNNER_ALIVE_BEATS_PER_TTL, RUNNER_ALIVE_TTL_SECONDS
-from app.models.conversation_frame_models import ResponseEvent
+from app.constants.general import CALL_EXECUTOR_NAME
+from app.models.conversation_frame_models import (
+    ResponseEvent,
+    ToolDataEvent,
+    ToolOutputEvent,
+    ToolOutputPayload,
+)
 from app.models.conversation_log_models import (
     CommsPhase,
     Entry,
@@ -21,6 +28,7 @@ from app.models.conversation_log_models import (
     WorkOutcome,
     WorkStarted,
 )
+from app.models.conversation_screen_models import WorkItem
 from app.services.conversation import step
 from app.services.conversation.log import accept
 from app.services.conversation.ports import (
@@ -30,14 +38,18 @@ from app.services.conversation.ports import (
     Replied,
     Streamed,
 )
+from app.services.conversation.screen import project_screen
+from app.services.conversation.tool_cards import TOOL_CALLS_CARD
+from app.utils.artifact_utils import FILE_LINKS
 from app.utils.liveness import keep_proving
-from shared.py.conversation_wire import ReplyOutcome
+from shared.py.conversation_wire import ReplyOutcome, ToolDataEntry
 from tests.helpers import captured_wide_event
 from tests.unit.services.conversation.log_helpers import fired, todo_run, user
 from tests.unit.services.conversation.runtime_doubles import (
     CONVERSATION,
     STEP_LIMIT_SECONDS,
     USER,
+    Close,
     Do,
     EffectCall,
     Runtime,
@@ -436,3 +448,39 @@ async def test_a_pinned_message_rides_every_later_run() -> None:
     await send(rt, user("u1"))
     await run(rt)
     assert rt.runner.pinned == [("u0",), ("u0",)]
+
+
+@pytest.mark.regression
+async def test_a_run_ending_after_its_answer_keeps_the_output_of_the_hand_off_it_logged() -> None:
+    """Regression: the run's cards were logged again without outputs, so running work left the screen."""
+    rt = Runtime()
+    work = WorkStarted(id="w", task_id="t1", cause_through=1, answers=("u1",), handoff="call-1")
+    handoff: ToolDataEntry = {
+        "tool_name": TOOL_CALLS_CARD,
+        "data": {"tool_name": CALL_EXECUTOR_NAME, "tool_call_id": "call-1"},
+    }
+    rt.runner.script(
+        [
+            Do(lambda: send(rt, work)),
+            Streamed(payload=ToolDataEvent(tool_data=handoff)),
+            Streamed(
+                payload=ToolOutputEvent(
+                    tool_output=ToolOutputPayload(tool_call_id="call-1", output="handed over")
+                )
+            ),
+            text("On it."),
+            Close(Closing.ANSWERED, (1,)),
+            ModelOutput(False),
+            Finished(Replied("", tool_data=(handoff,))),
+        ]
+    )
+    await send(rt, user("u1"))
+    await run(rt)
+
+    screen = project_screen(CONVERSATION, await rt.entries(), FILE_LINKS)
+
+    [item] = [item for item in screen if isinstance(item, WorkItem)]
+    assert item.handoff is not None
+    assert item.handoff["data"]["output"] == "handed over"
+    replies = [logged.entry for logged in await rt.entries() if isinstance(logged.entry, Reply)]
+    assert [reply.text for reply in replies] == ["On it."], "the hand-off is logged once"

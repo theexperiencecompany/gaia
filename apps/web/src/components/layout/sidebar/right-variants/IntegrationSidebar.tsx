@@ -4,7 +4,6 @@ import { Skeleton } from "@heroui/react";
 import type { MyIntegrationItem } from "@shared/api/generated";
 import { surfaceVariants } from "@shared/cards/surface";
 import { isSettingUpTools } from "@shared/integrations";
-import nextDynamic from "next/dynamic";
 import { useState } from "react";
 import { SidebarContent, SidebarHeader } from "@/components/ui/sidebar";
 import { InstanceSetupCallout } from "@/features/integrations/components/InstanceSetupNotice";
@@ -19,6 +18,7 @@ import type {
   ConnectIntegrationOutcome,
   IntegrationConnectOptions,
 } from "@/features/integrations/types";
+import { clientLazy } from "@/lib/clientLazy";
 import { ConnectorDetails } from "./integration-sidebar/ConnectorDetails";
 import { ConnectorToolList } from "./integration-sidebar/ConnectorToolList";
 import { IntegrationAccounts } from "./integration-sidebar/IntegrationAccounts";
@@ -29,12 +29,10 @@ import { ToolChip } from "./integration-sidebar/ToolChip";
 
 // Only needed when the instructions modal opens; keeps KaTeX/Streamdown CSS
 // out of the app shell's blocking stylesheets.
-const IntegrationInstructionsEditor = nextDynamic(
-  () =>
-    import(
-      "@/features/integrations/components/IntegrationInstructionsEditor"
-    ).then((mod) => ({ default: mod.IntegrationInstructionsEditor })),
-  { ssr: false },
+const IntegrationInstructionsEditor = clientLazy(() =>
+  import(
+    "@/features/integrations/components/IntegrationInstructionsEditor"
+  ).then((mod) => ({ default: mod.IntegrationInstructionsEditor })),
 );
 
 // Placeholder chip widths shown while an integration's tools load (on-demand

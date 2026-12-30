@@ -544,7 +544,7 @@ const EnvGroupConfigStep: React.FC<{
     setValues(initial);
     setActiveIndex(0);
     setError(null);
-  }, [category.name]);
+  }, [category.name, category.variables]);
 
   useInput((_input, key) => {
     if (key.tab || key.downArrow) {
@@ -1019,12 +1019,6 @@ const EnvConfigStep: React.FC<{
   const [value, setValue] = useState(currentVar.defaultValue || "");
   const [error, setError] = useState<string | null>(null);
 
-  // Reset value when currentVar changes
-  useEffect(() => {
-    setValue(currentVar.defaultValue || "");
-    setError(null);
-  }, [currentVar.name]);
-
   useInput((_input, key) => {
     if (key.escape) {
       if (currentVar.required && !value.trim()) {
@@ -1129,6 +1123,7 @@ export const EnvironmentStep: React.FC<{
   <>
     {state.inputRequest?.id === "env_var" && state.data.currentEnvVar && (
       <EnvConfigStep
+        key={`${state.data.currentEnvVar.name}:${state.data.currentEnvVar.defaultValue ?? ""}`}
         currentVar={state.data.currentEnvVar}
         currentIndex={state.data.envVarIndex || 0}
         totalCount={state.data.envVarTotal || 0}

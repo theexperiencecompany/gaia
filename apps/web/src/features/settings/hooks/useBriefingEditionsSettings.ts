@@ -10,8 +10,8 @@ import { useRef } from "react";
 import {
   briefingApi,
   briefingEditionsQuery,
-  briefingKeys,
-} from "@/features/briefing";
+} from "@/features/briefing/api/briefingApi";
+import { briefingKeys } from "@/features/briefing/api/queryKeys";
 import { toast } from "@/lib/toast";
 
 interface UseBriefingEditionsSettings {

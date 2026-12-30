@@ -1,7 +1,18 @@
 "use client";
 
+import { Input, Label, Modal, TextField } from "@heroui/react";
 import { conversationSections } from "@shared/conversation/live";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
+import { GaiaButton } from "@/components/shared/GaiaButton";
 import {
   Accordion,
   AccordionContent,
@@ -11,10 +22,48 @@ import {
 import { useInfiniteConversations } from "@/features/chat/hooks/useInfiniteConversations";
 import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import { useSyncStatus } from "@/hooks/useBackgroundSync";
+import { conversationActions } from "@/services/syncService";
 import { useChatStore } from "@/stores/chatStore";
 import { ChatTab } from "./ChatTab";
 
+/** Mounted only while confirming a chat deletion so ChatsList needs no router subscription or eager dialog. */
+function DeleteChatDialog({
+  chatId,
+  onClose,
+}: Readonly<{ chatId: string; onClose: () => void }>) {
+  const router = useRouter();
+  const handleConfirm = useCallback(async () => {
+    onClose();
+    try {
+      router.push("/c");
+      await conversationActions.remove(chatId);
+    } catch (error) {
+      console.error("Failed to delete chat", error);
+    }
+  }, [chatId, onClose, router]);
+
+  return (
+    <ConfirmationDialog
+      isOpen
+      title="Delete Chat"
+      message="Are you sure you want to delete this chat? This action cannot be undone."
+      confirmText="Delete"
+      cancelText="Cancel"
+      variant="destructive"
+      onConfirm={handleConfirm}
+      onCancel={onClose}
+    />
+  );
+}
+
 export default function ChatsList() {
+  const pathname = usePathname();
+  const [renamingChat, setRenamingChat] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [deletingChatId, setDeletingChatId] = useState<string | null>(null);
+  const [newName, setNewName] = useState("");
   const { initialSyncCompleted } = useSyncStatus();
   const { loadMoreConversations, isLoadingMore, hasMore, totalPages } =
     useInfiniteConversations();
@@ -28,21 +77,67 @@ export default function ChatsList() {
     [conversations],
   );
 
+  // Derive active conversation id once for the whole list so switching chats
+  // re-renders only the 2 rows whose isActive changed instead of all N rows.
+  const activeConvoId = useMemo(() => {
+    if (!pathname) return null;
+    const match = pathname.match(
+      /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?c\/([^/?#]+)/,
+    );
+    return match ? match[1] : null;
+  }, [pathname]);
+
+  const handleRequestRename = useCallback(
+    (chatId: string, chatName: string) => {
+      setRenamingChat({ id: chatId, name: chatName });
+      setNewName(chatName);
+    },
+    [],
+  );
+
+  const closeRenameModal = useCallback(() => {
+    setRenamingChat(null);
+    setNewName("");
+  }, []);
+
+  const handleSaveRename = useCallback(async () => {
+    if (!renamingChat || !newName) return;
+    try {
+      await conversationActions.rename(renamingChat.id, newName);
+      closeRenameModal();
+    } catch (error) {
+      console.error("Failed to update chat name", error);
+    }
+  }, [renamingChat, newName, closeRenameModal]);
+
+  const handleRequestDelete = useCallback((chatId: string) => {
+    setDeletingChatId(chatId);
+  }, []);
+
+  const closeDeleteModal = useCallback(() => {
+    setDeletingChatId(null);
+  }, []);
+
   // Show loading only when there are no cached conversations and hydration hasn't completed
   const isLoading = conversations.length === 0 && !initialSyncCompleted;
 
   // Every section starts expanded; only the ones the user closed stay closed.
   const [collapsedSections, setCollapsedSections] = useState<string[]>([]);
-  const collapsed = new Set(collapsedSections);
-  const openAccordions = sections.flatMap(({ label }) =>
-    collapsed.has(label) ? [] : [label],
-  );
-  const setOpenAccordions = (open: string[]) => {
-    const opened = new Set(open);
-    setCollapsedSections(
-      sections.flatMap(({ label }) => (opened.has(label) ? [] : [label])),
+  const openAccordions = useMemo(() => {
+    const collapsed = new Set(collapsedSections);
+    return sections.flatMap(({ label }) =>
+      collapsed.has(label) ? [] : [label],
     );
-  };
+  }, [collapsedSections, sections]);
+  const setOpenAccordions = useCallback(
+    (open: string[]) => {
+      const opened = new Set(open);
+      setCollapsedSections(
+        sections.flatMap(({ label }) => (opened.has(label) ? [] : [label])),
+      );
+    },
+    [sections],
+  );
 
   // Direct scroll listener for infinite scroll - throttled with requestAnimationFrame
   useEffect(() => {
@@ -122,12 +217,17 @@ export default function ChatsList() {
                         id={conversation.id}
                         name={conversation.description || conversation.title}
                         starred={conversation.starred ?? false}
+                        selection={
+                          conversation.id === activeConvoId ? "active" : "idle"
+                        }
                         isSystemGenerated={
                           conversation.isSystemGenerated ?? false
                         }
                         systemPurpose={conversation.systemPurpose ?? undefined}
                         isUnread={conversation.isUnread ?? false}
                         hasPendingApproval={conversation.awaitingApproval}
+                        onRequestRename={handleRequestRename}
+                        onRequestDelete={handleRequestDelete}
                       />
                     ))}
                   </div>
@@ -153,6 +253,53 @@ export default function ChatsList() {
             </div>
           )}
         </>
+      )}
+
+      {/* One shared rename modal and delete dialog for the entire list, mounted only when active. */}
+      {renamingChat && (
+        <Modal isOpen onOpenChange={closeRenameModal}>
+          <Modal.Backdrop>
+            <Modal.Container>
+              <Modal.Dialog>
+                <Modal.CloseTrigger aria-label="Close" />
+                <Modal.Header>
+                  <Modal.Heading>Rename Conversation</Modal.Heading>
+                </Modal.Header>
+                <Modal.Body>
+                  <TextField value={newName} onChange={setNewName}>
+                    <Label>
+                      <div className="space-x-1 text-xs">
+                        <span>Previous Name:</span>
+                        <span className="text-danger">{renamingChat.name}</span>
+                      </div>
+                    </Label>
+                    <Input
+                      placeholder="Enter new chat name"
+                      type="text"
+                      variant="secondary"
+                      onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
+                        if (e.nativeEvent.isComposing) return;
+                        if (e.key === "Enter") void handleSaveRename();
+                      }}
+                    />
+                  </TextField>
+                </Modal.Body>
+                <Modal.Footer>
+                  <GaiaButton variant="ghost" onPress={closeRenameModal}>
+                    Cancel
+                  </GaiaButton>
+                  <GaiaButton onPress={handleSaveRename} variant="primary">
+                    Save
+                  </GaiaButton>
+                </Modal.Footer>
+              </Modal.Dialog>
+            </Modal.Container>
+          </Modal.Backdrop>
+        </Modal>
+      )}
+
+      {deletingChatId && (
+        <DeleteChatDialog chatId={deletingChatId} onClose={closeDeleteModal} />
       )}
     </>
   );

@@ -1,17 +1,17 @@
 "use client";
 
 import { Spinner } from "@heroui/react";
-import dynamic from "next/dynamic";
 import { memo } from "react";
 import { AgentCursor } from "@/features/browser/components/AgentCursor";
 import { PageControls } from "@/features/browser/components/PageControls";
 import { PressRing } from "@/features/browser/components/PressRing";
 import type { LiveBrowser } from "@/features/browser/hooks/useLiveBrowser";
+import { clientLazy } from "@/lib/clientLazy";
 
-const PageQuestionDialog = dynamic(() =>
-  import("@/features/browser/components/PageQuestionDialog").then(
-    (module) => module.PageQuestionDialog,
-  ),
+const PageQuestionDialog = clientLazy(() =>
+  import("@/features/browser/components/PageQuestionDialog").then((module) => ({
+    default: module.PageQuestionDialog,
+  })),
 );
 
 interface LiveScreenProps {

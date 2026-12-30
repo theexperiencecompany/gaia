@@ -3,7 +3,7 @@ import { Alert01Icon, RedoIcon } from "@icons";
 import { renderToolCard } from "@shared/cards/renderers";
 import { getEmojiCount, isOnlyEmojis } from "@shared/utils";
 import * as m from "motion/react-m";
-import { useId } from "react";
+import { memo, useId, useMemo } from "react";
 import { Press } from "@/components/card-kit/press";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { useGrownBubble } from "@/features/chat/gaia/growing";
@@ -212,21 +212,31 @@ interface TextPartProps {
   loading: ChatBubbleBotProps["loading"];
   disclaimer: ChatBubbleBotProps["disclaimer"];
   replyToMessage: ChatBubbleBotProps["replyToMessage"];
-  partTransition: PartTransition;
+  transitionDurationSeconds: number;
+  transitionDelaySeconds: number;
 }
 
 /** Pure-markdown part — normal iMessage bubble. */
-function MarkdownPartBubble({
+const MarkdownPartBubble = memo(function MarkdownPartBubble({
   part,
   isFirst,
   isLast,
   loading,
   disclaimer,
   replyToMessage,
-  partTransition,
+  transitionDurationSeconds,
+  transitionDelaySeconds,
   turn,
 }: Readonly<TextPartProps & { part: string; turn: BubbleTurn }>) {
   const grown = useGrownBubble(turn !== "earlier" && isFirst);
+  const partTransition = useMemo<PartTransition>(
+    () => ({
+      duration: transitionDurationSeconds,
+      ease: MESSAGE_BREAK_EASE_OUT_QUART,
+      delay: transitionDelaySeconds,
+    }),
+    [transitionDurationSeconds, transitionDelaySeconds],
+  );
   const isEmojiOnly = isOnlyEmojis(part);
   const emojiCount = isEmojiOnly ? getEmojiCount(part) : 0;
   const { bubbleClassName, groupedClasses, textClass } =
@@ -259,18 +269,27 @@ function MarkdownPartBubble({
       </div>
     </m.div>
   );
-}
+});
 
 /** Mixed part: OpenUI segments render OUTSIDE the bubble. */
-function MixedPart({
+const MixedPart = memo(function MixedPart({
   part,
   isFirst,
   isLast,
   loading,
   disclaimer,
   replyToMessage,
-  partTransition,
+  transitionDurationSeconds,
+  transitionDelaySeconds,
 }: Readonly<TextPartProps & { part: string }>) {
+  const partTransition = useMemo<PartTransition>(
+    () => ({
+      duration: transitionDurationSeconds,
+      ease: MESSAGE_BREAK_EASE_OUT_QUART,
+      delay: transitionDelaySeconds,
+    }),
+    [transitionDurationSeconds, transitionDelaySeconds],
+  );
   return (
     <m.div
       className="flex flex-col"
@@ -302,7 +321,7 @@ function MixedPart({
       />
     </m.div>
   );
-}
+});
 
 const NO_BUBBLES: readonly string[] = [];
 
@@ -409,11 +428,8 @@ export default function TextBubble({
                   const isLast = visibleIndex === visibleParts.length - 1;
                   const hasOpenUI = part.includes(":::openui");
                   const partKey = `${baseId}-text-part-${originalIndex}`;
-                  const partTransition: PartTransition = {
-                    duration: partChoreography.durationSeconds,
-                    ease: MESSAGE_BREAK_EASE_OUT_QUART,
-                    delay: visibleIndex * partChoreography.staggerSeconds,
-                  };
+                  const transitionDelaySeconds =
+                    visibleIndex * partChoreography.staggerSeconds;
 
                   return hasOpenUI ? (
                     <MixedPart
@@ -426,7 +442,10 @@ export default function TextBubble({
                       loading={loading}
                       disclaimer={disclaimer}
                       replyToMessage={replyToMessage}
-                      partTransition={partTransition}
+                      transitionDurationSeconds={
+                        partChoreography.durationSeconds
+                      }
+                      transitionDelaySeconds={transitionDelaySeconds}
                     />
                   ) : (
                     <MarkdownPartBubble
@@ -440,7 +459,10 @@ export default function TextBubble({
                       loading={loading}
                       disclaimer={disclaimer}
                       replyToMessage={replyToMessage}
-                      partTransition={partTransition}
+                      transitionDurationSeconds={
+                        partChoreography.durationSeconds
+                      }
+                      transitionDelaySeconds={transitionDelaySeconds}
                     />
                   );
                 })}

@@ -22,30 +22,47 @@ import { useMovingHost } from "./useMovingHost";
 const without = (closed: Slot) => (slots: readonly Slot[]) =>
   slots.filter(({ element }) => element !== closed.element);
 
+interface StageState {
+  slots: readonly Slot[];
+  last: Slot | undefined;
+}
+
+const withNextSlots = (
+  prev: StageState,
+  nextSlots: readonly Slot[],
+): StageState => ({
+  slots: nextSlots,
+  last: chosenSlot(nextSlots) ?? prev.last,
+});
+
 /** The one living GAIA of the chat on screen, in the place it belongs now. */
 function useStage() {
-  const [slots, setSlots] = useState<readonly Slot[]>([]);
   // Between two places it waits in the last one, so it never has to wake again.
-  const [last, setLast] = useState<Slot>();
-  const slot = chosenSlot(slots) ?? last;
-  if (slot !== last) setLast(slot);
+  const [state, setState] = useState<StageState>({
+    slots: [],
+    last: undefined,
+  });
+  const slot = chosenSlot(state.slots) ?? state.last;
   const { host, remember } = useMovingHost(slot?.element);
   const places = useMemo<Slots>(
     () => ({
       open: (opened) => {
-        setSlots((now) => [...now, opened]);
+        setState((prev) => withNextSlots(prev, [...prev.slots, opened]));
         return () => {
           remember();
-          setSlots(without(opened));
+          setState((prev) => withNextSlots(prev, without(opened)(prev.slots)));
         };
       },
       update: (element, act) =>
-        setSlots((now) =>
-          now.some((one) => one.element === element && one.act !== act)
-            ? now.map((one) =>
-                one.element === element ? { ...one, act } : one,
+        setState((prev) =>
+          prev.slots.some((one) => one.element === element && one.act !== act)
+            ? withNextSlots(
+                prev,
+                prev.slots.map((one) =>
+                  one.element === element ? { ...one, act } : one,
+                ),
               )
-            : now,
+            : prev,
         ),
     }),
     [remember],
@@ -55,8 +72,8 @@ function useStage() {
 
 const EMPTY_HANDED: MascotActivity = { state: "idle" };
 
-/** Everything of a chat that has a place for GAIA goes in here. */
-export function GaiaStage({ children }: Readonly<{ children: ReactNode }>) {
+/** Portal-only mascot leaf so live SSE conversation updates never re-render GaiaStage itself. */
+function StageMascot({ slot }: Readonly<{ slot: Slot }>) {
   const look = useChatLook();
   const conversationId = useChatStore((state) => state.activeConversationId);
   const { view, sends } = useLiveConversation(conversationId);
@@ -65,10 +82,9 @@ export function GaiaStage({ children }: Readonly<{ children: ReactNode }>) {
     view,
     withoutFinishedCall(sendingLoadingRow(view, sends), view),
   );
-  const { slot, host, places } = useStage();
   // Put away until the page is loaded again.
   const [putAway, setPutAway] = useState<ReadonlySet<MascotState>>(new Set());
-  const own = slot?.act?.activity;
+  const own = slot.act?.activity;
   const thing = own && HELD_THINGS[own.state];
   const isPutAway = own !== undefined && putAway.has(own.state);
   const held = own &&
@@ -83,28 +99,30 @@ export function GaiaStage({ children }: Readonly<{ children: ReactNode }>) {
           return next;
         }),
     };
+
+  return (
+    <MascotMenu held={held || undefined}>
+      <FeelingMascot
+        look={look}
+        size={slot.size}
+        isAlive
+        activity={isPutAway ? EMPTY_HANDED : (own ?? activity)}
+        gaze={slot.act?.gaze}
+        // Beside a line it works, and is not to be played with.
+        pokeLabel={slot.name === "work" ? undefined : `Say hi to ${look.name}`}
+      />
+    </MascotMenu>
+  );
+}
+
+/** Everything of a chat that has a place for GAIA goes in here. */
+export function GaiaStage({ children }: Readonly<{ children: ReactNode }>) {
+  const { slot, host, places } = useStage();
   return (
     <MascotMenuProvider>
       <SlotsProvider value={places}>
         {children}
-        {slot &&
-          host &&
-          createPortal(
-            <MascotMenu held={held || undefined}>
-              <FeelingMascot
-                look={look}
-                size={slot.size}
-                isAlive
-                activity={isPutAway ? EMPTY_HANDED : (own ?? activity)}
-                gaze={slot.act?.gaze}
-                // Beside a line it works, and is not to be played with.
-                pokeLabel={
-                  slot.name === "work" ? undefined : `Say hi to ${look.name}`
-                }
-              />
-            </MascotMenu>,
-            host,
-          )}
+        {slot && host && createPortal(<StageMascot slot={slot} />, host)}
       </SlotsProvider>
     </MascotMenuProvider>
   );

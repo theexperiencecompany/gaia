@@ -4,10 +4,14 @@ import { Spinner } from "@heroui/react";
 import { ActivityIcon, CanvasIcon } from "@icons";
 import type React from "react";
 import { useRef, useState } from "react";
-import MarkdownViewerModal from "@/components/common/MarkdownViewerModal";
 import { PanelRow } from "@/components/shared/PanelRow";
 import { getTodoCanvas, type TodoNotes } from "@/features/todo/api/todoApi";
 import { activityMarkdown } from "@/features/todo/utils/activityEntries";
+import { clientLazy } from "@/lib/clientLazy";
+
+const MarkdownViewerModal = clientLazy(
+  () => import("@/components/common/MarkdownViewerModal"),
+);
 
 interface CanvasViewerProps {
   todoId: string;
@@ -38,6 +42,7 @@ const FILES: {
 
 const CanvasViewer: React.FC<CanvasViewerProps> = ({ todoId, todoTitle }) => {
   const [openFile, setOpenFile] = useState<NotesFile | null>(null);
+  const [hasOpened, setHasOpened] = useState(false);
   const [notes, setNotes] = useState<TodoNotes | null>(null);
   // Which todo the notes above were fetched for. Compared at render time so
   // a late response for the previous todo can never render under the current
@@ -55,6 +60,7 @@ const CanvasViewer: React.FC<CanvasViewerProps> = ({ todoId, todoTitle }) => {
   const requestId = useRef(0);
 
   const handleOpen = async (file: NotesFile) => {
+    setHasOpened(true);
     setOpenFile(file);
     // Always refetch on open so the viewer never shows a stale or wrong todo's
     // notes (the sidebar keeps this component mounted across selections).
@@ -97,17 +103,19 @@ const CanvasViewer: React.FC<CanvasViewerProps> = ({ todoId, todoTitle }) => {
         />
       ))}
 
-      <MarkdownViewerModal
-        isOpen={openFile !== null}
-        onClose={() => setOpenFile(null)}
-        title={`${openFile ?? "canvas.md"}: ${todoTitle}`}
-        content={
-          notes && open && notesTodoId === todoId ? open.pick(notes) : null
-        }
-        isLoading={isLoading}
-        hasError={hasError}
-        errorMessage={`Couldn't load ${openFile ?? "the notes"}. Close and reopen to try again.`}
-      />
+      {hasOpened && (
+        <MarkdownViewerModal
+          isOpen={openFile !== null}
+          onClose={() => setOpenFile(null)}
+          title={`${openFile ?? "canvas.md"}: ${todoTitle}`}
+          content={
+            notes && open && notesTodoId === todoId ? open.pick(notes) : null
+          }
+          isLoading={isLoading}
+          hasError={hasError}
+          errorMessage={`Couldn't load ${openFile ?? "the notes"}. Close and reopen to try again.`}
+        />
+      )}
     </>
   );
 };

@@ -1,5 +1,5 @@
 import Fuse from "fuse.js";
-import { useCallback, useMemo } from "react";
+import { useCallback } from "react";
 
 import type { ToolInfo } from "@/features/chat/api/toolsApi";
 import { useToolsQuery } from "./useToolsQuery";
@@ -27,88 +27,90 @@ export interface UseSlashCommandsReturn {
   getAllTools: () => ToolInfo[];
 }
 
+interface SearchableTool {
+  tool: ToolInfo;
+  nameSpaced: string;
+  category: string;
+  categoryDisplayName: string;
+}
+
+// Cache the Fuse index and empty-query sort per tools array reference so
+// switching chats never rebuilds the fuzzy search index from scratch.
+const fuseCache = new WeakMap<ToolInfo[], Fuse<SearchableTool>>();
+const sortedSuggestionsCache = new WeakMap<ToolInfo[], SlashCommandMatch[]>();
+
+function getFuseForTools(tools: ToolInfo[]): Fuse<SearchableTool> {
+  const existing = fuseCache.get(tools);
+  if (existing) return existing;
+
+  const searchableTools: SearchableTool[] = tools.map((tool) => ({
+    tool,
+    nameSpaced: tool.name.replace(/_/g, " "),
+    category: tool.category,
+    categoryDisplayName:
+      tool.display_name?.replace(/_/g, " ") || tool.category.replace(/_/g, " "),
+  }));
+
+  const instance = new Fuse(searchableTools, {
+    keys: [
+      { name: "nameSpaced", weight: 4 },
+      { name: "tool.name", weight: 2 },
+      { name: "categoryDisplayName", weight: 1.5 },
+      { name: "category", weight: 1 },
+    ],
+    threshold: 0.35,
+    distance: 100,
+    includeScore: true,
+    minMatchCharLength: 1,
+    ignoreLocation: true,
+    useExtendedSearch: false,
+    shouldSort: true,
+    findAllMatches: true,
+  });
+  fuseCache.set(tools, instance);
+  return instance;
+}
+
+function getAllSortedSuggestions(tools: ToolInfo[]): SlashCommandMatch[] {
+  const existing = sortedSuggestionsCache.get(tools);
+  if (existing) return existing;
+
+  const sorted = tools
+    .map((tool) => ({
+      tool,
+      matchedText: tool.name,
+    }))
+    .sort((a, b) => {
+      if (a.tool.locked !== b.tool.locked) {
+        return a.tool.locked ? 1 : -1;
+      }
+      if (a.tool.category !== b.tool.category) {
+        return a.tool.category.localeCompare(b.tool.category);
+      }
+      return a.tool.name.localeCompare(b.tool.name);
+    });
+  sortedSuggestionsCache.set(tools, sorted);
+  return sorted;
+}
+
 export const useSlashCommands = (): UseSlashCommandsReturn => {
   // Use React Query hook for fetching tools with caching
   const { tools, isLoading: isLoadingTools, error } = useToolsQuery();
 
-  // Create Fuse instance with optimized config for fuzzy search
-  const fuse = useMemo(() => {
-    const searchableTools = tools.map((tool) => {
-      return {
-        tool,
-        // Create searchable strings
-        nameSpaced: tool.name.replace(/_/g, " "),
-        category: tool.category,
-        // Add display_name with spaces for better category searching
-        categoryDisplayName:
-          tool.display_name?.replace(/_/g, " ") ||
-          tool.category.replace(/_/g, " "),
-      };
-    });
-
-    return new Fuse(searchableTools, {
-      keys: [
-        {
-          name: "nameSpaced",
-          weight: 4, // Highest priority for spaced name matches
-        },
-        {
-          name: "tool.name",
-          weight: 2,
-        },
-        {
-          name: "categoryDisplayName",
-          weight: 1.5, // Category display name (e.g., "Google Calendar")
-        },
-        {
-          name: "category",
-          weight: 1, // Raw category ID (e.g., "google_calendar")
-        },
-      ],
-      threshold: 0.35, // Lower = more strict, higher = more fuzzy (0-1)
-      distance: 100, // Maximum distance for fuzzy matching
-      includeScore: true,
-      minMatchCharLength: 1,
-      ignoreLocation: true, // Match anywhere in string
-      useExtendedSearch: false,
-      shouldSort: true,
-      findAllMatches: true, // Find all pattern matches
-    });
-  }, [tools]);
-
   const getSlashCommandSuggestions = useCallback(
     (query: string): SlashCommandMatch[] => {
-      // If no query, show all tools sorted by unlock status, category and name
-      if (!query.trim()) {
-        return tools
-          .map((tool) => ({
-            tool,
-            matchedText: tool.name,
-          }))
-          .sort((a, b) => {
-            // Unlocked tools first
-            if (a.tool.locked !== b.tool.locked) {
-              return a.tool.locked ? 1 : -1;
-            }
-
-            // Then sort by category, then by name
-            if (a.tool.category !== b.tool.category) {
-              return a.tool.category.localeCompare(b.tool.category);
-            }
-            return a.tool.name.localeCompare(b.tool.name);
-          });
+      const trimmed = query.trim();
+      if (!trimmed) {
+        return getAllSortedSuggestions(tools);
       }
 
-      // Use Fuse.js for fuzzy search
-      const results = fuse.search(query.trim());
-
-      // Convert Fuse results to SlashCommandMatch[]
+      const results = getFuseForTools(tools).search(trimmed);
       return results.map((result) => ({
         tool: result.item.tool,
         matchedText: result.item.tool.name,
       }));
     },
-    [tools, fuse],
+    [tools],
   );
 
   const detectSlashCommand = useCallback(

@@ -66,6 +66,12 @@ export function createConversationPersistence<Send extends QueuedSend>({
 
   /** Show what the device saved; a conversation already live keeps what it has. */
   async function restore(conversationId: string): Promise<void> {
+    if (
+      useLiveConversationStore.getState().conversations[conversationId] !==
+      undefined
+    ) {
+      return;
+    }
     const begun = generation;
     const saved = (await read(conversationId)) ?? NOTHING_SAVED;
     if (begun !== generation) return;

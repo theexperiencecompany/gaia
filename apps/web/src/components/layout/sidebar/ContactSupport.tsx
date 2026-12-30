@@ -2,11 +2,22 @@
 
 import { Tooltip, useOverlayState } from "@heroui/react";
 import { BubbleChatQuestionIcon } from "@icons";
+import { useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import ContactSupportModal from "@/features/support/components/ContactSupportModal";
+import { clientLazy } from "@/lib/clientLazy";
+
+const ContactSupportModal = clientLazy(
+  () => import("@/features/support/components/ContactSupportModal"),
+);
 
 export default function ContactSupport() {
   const { isOpen, setOpen, open } = useOverlayState();
+  const [hasOpened, setHasOpened] = useState(false);
+
+  const handleOpen = () => {
+    setHasOpened(true);
+    open();
+  };
 
   return (
     <>
@@ -18,7 +29,7 @@ export default function ContactSupport() {
             tone="body"
             className="text-left flex justify-center h-7"
             size="sm"
-            onPress={open}
+            onPress={handleOpen}
           >
             <BubbleChatQuestionIcon width={17} height={17} />
             Contact Support
@@ -29,10 +40,12 @@ export default function ContactSupport() {
         </Tooltip>
       </div>
 
-      <ContactSupportModal
-        isOpen={isOpen}
-        onOpenChange={() => setOpen(false)}
-      />
+      {hasOpened && (
+        <ContactSupportModal
+          isOpen={isOpen}
+          onOpenChange={() => setOpen(false)}
+        />
+      )}
     </>
   );
 }

@@ -4,7 +4,7 @@ import { changeLine, type Deck, dealFrom } from "@shared/mascot/suggestionDeck";
 import { useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
-import { useInputText } from "@/stores/composerStore";
+import { useIsTyping } from "@/stores/composerStore";
 
 /** One line becomes another this often, while nobody writes or reaches for one. */
 const CHANGE_MS = 7000;
@@ -12,7 +12,7 @@ const CHANGE_MS = 7000;
 /** The suggestions on screen: the moment's own first, then the usual ones for what this person does. */
 export function useSuggestionDeck(first: readonly Suggestion[]) {
   const profession = useCurrentUser()?.onboarding?.preferences?.profession;
-  const isWriting = useInputText().length > 0;
+  const isWriting = useIsTyping();
   const isStill = useReducedMotion() ?? false;
   const [isTouched, setIsTouched] = useState(false);
   const usual = useMemo(() => shuffleStarterPrompts(profession), [profession]);

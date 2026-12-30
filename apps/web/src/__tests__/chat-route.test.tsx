@@ -39,13 +39,13 @@ beforeEach(() => {
 });
 
 describe("ChatRoute", () => {
-  it("remounts the chat when the conversation changes", () => {
+  it("keeps the chat shell and composer mounted across conversation switches", () => {
     params = { id: "a" };
     const { rerender } = render(<ChatRoute />);
     params = { id: "b" };
     rerender(<ChatRoute />);
 
-    expect(screen.getByText("mount 2")).toBeTruthy();
+    expect(screen.getByText("mount 1")).toBeTruthy();
   });
 
   it("keeps the one GAIA through the switch, so it flies there instead of jumping", () => {

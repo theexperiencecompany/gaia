@@ -1,0 +1,13 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Subscribing to usePathname() inside a provider root or a list row re-renders
+// the entire subtree (or all N rows) on every navigation. Compute the active id
+// once in the parent list or isolate route-sensitive effects into a leaf component.
+`usePathname()` as $node where {
+  register_diagnostic(
+    span = $node,
+    message = "Avoid usePathname() in shell roots or list rows: it re-renders the whole subtree or all N rows on every navigation. Pass active state from the parent or isolate into a leaf.",
+    severity = "error"
+  )
+}

@@ -1,6 +1,7 @@
 "use client";
 
 import { CONNECT_ACTION_LABEL, getSimpleTimeGreeting } from "@shared/utils";
+import { useMemo } from "react";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { useCalendarsQuery } from "@/features/calendar/hooks/useCalendarsQuery";
 import { useUpcomingEventsQuery } from "@/features/calendar/hooks/useUpcomingEventsQuery";
@@ -9,9 +10,14 @@ import { useUnreadEmailsQuery } from "@/features/mail/hooks/useUnreadEmailsQuery
 import { useTodoData } from "@/features/todo/hooks/useTodoData";
 import { useWorkflows } from "@/features/workflows/hooks/useWorkflows";
 
+// Shared filter object matching InboxTodosView so both views dedupe onto one request.
+const INCOMPLETE_TODO_FILTERS = { completed: false } as const;
+
 export function useHomePage() {
   const user = useCurrentUser();
-  const { counts: todoCounts, loading: todosLoading } = useTodoData();
+  const { counts: todoCounts, loading: todosLoading } = useTodoData({
+    filters: INCOMPLETE_TODO_FILTERS,
+  });
   const { getIntegrationStatus } = useIntegrations();
 
   // Check integrations. The state (not just the boolean) drives the CTA verb, so
@@ -39,27 +45,34 @@ export function useHomePage() {
     hasNextPage: hasMoreEmails,
     isFetchingNextPage: emailsFetchingMore,
   } = useUnreadEmailsQuery(10, { enabled: isGmailConnected });
-  const unreadEmails = unreadEmailsData?.pages.flatMap((p) => p.messages) ?? [];
+  const unreadEmails = useMemo(
+    () => unreadEmailsData?.pages.flatMap((p) => p.messages) ?? [],
+    [unreadEmailsData],
+  );
   const { workflows, isLoading: workflowsLoading } = useWorkflows(true);
 
-  // Calculate today's data
-  const today = new Date().toDateString();
-  const todaysMeetings =
-    events?.filter((e) => {
+  const todaysMeetings = useMemo(() => {
+    if (!events?.length) return 0;
+    const today = new Date().toDateString();
+    let count = 0;
+    for (const e of events) {
       const startDate = e.start.dateTime || e.start.date;
-      if (!startDate) return false;
-      const eventDate = new Date(startDate);
-      return eventDate.toDateString() === today;
-    }).length || 0;
+      if (startDate && new Date(startDate).toDateString() === today) {
+        count += 1;
+      }
+    }
+    return count;
+  }, [events]);
 
-  // Filter active workflows and calculate counts
-  const activeWorkflows =
-    workflows?.filter((w) => w.activated === true).length || 0;
+  const activeWorkflows = useMemo(
+    () => workflows?.filter((w) => w.activated === true).length || 0,
+    [workflows],
+  );
   const tasksDue = todoCounts?.today || 0;
   const overdueTodosCount = todoCounts?.overdue || 0;
-  const unreadEmailsCount = unreadEmails?.length || 0;
+  const unreadEmailsCount = unreadEmails.length;
 
-  const simpleGreeting = getSimpleTimeGreeting();
+  const simpleGreeting = useMemo(() => getSimpleTimeGreeting(), []);
   const isLoading =
     todosLoading ||
     eventsLoading ||

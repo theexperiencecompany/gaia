@@ -73,6 +73,73 @@ interface IntegrationsListProps {
   selectedCategory: string;
   setSelectedCategory: (category: string) => void;
   clearFilters: () => void;
+  firstIntegrationIdRef?: React.RefObject<string | null>;
+}
+
+function IntegrationsListHeader({
+  view,
+  isMine,
+  isNavOpen,
+  categories,
+  selectedCategory,
+  onCategoryChange,
+  onAddMcpServer,
+  trailRef,
+}: Readonly<{
+  view: IntegrationsView;
+  isMine: boolean;
+  isNavOpen: boolean;
+  categories: ReturnType<typeof useMarketplaceCategories>;
+  selectedCategory: string;
+  onCategoryChange: (category: string) => void;
+  onAddMcpServer: () => void;
+  trailRef: React.RefObject<HTMLDivElement | null>;
+}>) {
+  return (
+    <>
+      <div className="my-8">
+        <IntegrationsBanner view={view} onAddMcpServer={onAddMcpServer} />
+      </div>
+      {!isMine && (
+        <div className="mb-6 scroll-mt-4" ref={trailRef}>
+          <MarketplaceTrail
+            category={selectedCategory}
+            onCategoryChange={onCategoryChange}
+          />
+          {/* The open nav lists the categories; a phone's nav is closed over the page. */}
+          <div className={`mt-4 ${isNavOpen ? "md:hidden" : ""}`}>
+            <CategoryFilter
+              categories={categories}
+              selectedCategory={selectedCategory}
+              onCategoryChange={onCategoryChange}
+            />
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function IntegrationsCatalogEmpty({
+  onAddMcpServer,
+}: Readonly<{ onAddMcpServer: () => void }>) {
+  return (
+    <EmptyState
+      pose="plug"
+      title="Nothing connected yet"
+      description="Connect an app and GAIA can start working in it."
+      className="min-h-[70vh] justify-center"
+    >
+      <div className="flex flex-wrap justify-center gap-2">
+        <LinkButton href={APP_MARKETPLACE_PATH} variant="primary">
+          Browse marketplace
+        </LinkButton>
+        <GaiaButton variant="default-soft" onPress={onAddMcpServer}>
+          Add MCP server
+        </GaiaButton>
+      </div>
+    </EmptyState>
+  );
 }
 
 export const IntegrationsList: React.FC<IntegrationsListProps> = ({
@@ -82,6 +149,7 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
   selectedCategory,
   setSelectedCategory,
   clearFilters,
+  firstIntegrationIdRef,
 }) => {
   const { openIntegrationModal } = useIntegrationModalActions();
   const isMine = view === "mine";
@@ -100,6 +168,12 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
     searchQuery,
     selectedCategory,
   });
+  const firstFilteredId = filteredIntegrations[0]?.id ?? null;
+  useEffect(() => {
+    if (firstIntegrationIdRef) {
+      firstIntegrationIdRef.current = firstFilteredId;
+    }
+  }, [firstIntegrationIdRef, firstFilteredId]);
   const addable = useAddableApps({
     enabled: !isMine,
     searchQuery,
@@ -116,33 +190,32 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
     trailRef.current?.scrollIntoView({ block: "start" });
   }, [selectedCategory]);
 
+  const trimmedSearch = searchQuery.trim();
+  const mineIntegrations = trimmedSearch
+    ? filteredIntegrations
+    : filteredIntegrations.toSorted(byConnectionStateThenName);
+  const builtInByCategory = Object.fromEntries(
+    searchOrderedCategories.map((category) => [
+      category,
+      integrationsByCategory[category] ?? [],
+    ]),
+  );
+  const showNoMatches =
+    showFilteredEmptyState && !addable.isSearching && addable.apps.length === 0;
+
   return (
     <div>
       {!showCatalogEmptyState && (
-        <>
-          <div className="my-8">
-            <IntegrationsBanner
-              view={view}
-              onAddMcpServer={openIntegrationModal}
-            />
-          </div>
-          {!isMine && (
-            <div className="mb-6 scroll-mt-4" ref={trailRef}>
-              <MarketplaceTrail
-                category={selectedCategory}
-                onCategoryChange={setSelectedCategory}
-              />
-              {/* The open nav lists the categories; a phone's nav is closed over the page. */}
-              <div className={`mt-4 ${isNavOpen ? "md:hidden" : ""}`}>
-                <CategoryFilter
-                  categories={categories}
-                  selectedCategory={selectedCategory}
-                  onCategoryChange={setSelectedCategory}
-                />
-              </div>
-            </div>
-          )}
-        </>
+        <IntegrationsListHeader
+          view={view}
+          isMine={isMine}
+          isNavOpen={isNavOpen}
+          categories={categories}
+          selectedCategory={selectedCategory}
+          onCategoryChange={setSelectedCategory}
+          onAddMcpServer={openIntegrationModal}
+          trailRef={trailRef}
+        />
       )}
 
       {/* The catalog is still loading — placeholders, never the empty state. */}
@@ -154,44 +227,23 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
         </div>
       )}
 
-      {/* No Results State */}
-      {showFilteredEmptyState &&
-        !addable.isSearching &&
-        addable.apps.length === 0 && (
-          <NoIntegrationsFound
-            searchQuery={searchQuery}
-            selectedCategory={selectedCategory}
-            clearFilters={clearFilters}
-            onAddMcpServer={openIntegrationModal}
-          />
-        )}
+      {showNoMatches && (
+        <NoIntegrationsFound
+          searchQuery={searchQuery}
+          selectedCategory={selectedCategory}
+          clearFilters={clearFilters}
+          onAddMcpServer={openIntegrationModal}
+        />
+      )}
 
       {showCatalogEmptyState && (
-        <EmptyState
-          pose="plug"
-          title="Nothing connected yet"
-          description="Connect an app and GAIA can start working in it."
-          className="min-h-[70vh] justify-center"
-        >
-          <div className="flex flex-wrap justify-center gap-2">
-            <LinkButton href={APP_MARKETPLACE_PATH} variant="primary">
-              Browse marketplace
-            </LinkButton>
-            <GaiaButton variant="default-soft" onPress={openIntegrationModal}>
-              Add MCP server
-            </GaiaButton>
-          </div>
-        </EmptyState>
+        <IntegrationsCatalogEmpty onAddMcpServer={openIntegrationModal} />
       )}
 
       {isMine && (
         <IntegrationSection
           title="Your apps"
-          integrations={
-            searchQuery.trim()
-              ? filteredIntegrations
-              : filteredIntegrations.toSorted(byConnectionStateThenName)
-          }
+          integrations={mineIntegrations}
           onConnect={handleConnect}
           onIntegrationClick={onIntegrationClick}
         />
@@ -200,18 +252,13 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
       {!isMine && !isPending && (
         <MarketplaceSections
           addable={addable}
-          builtInByCategory={Object.fromEntries(
-            searchOrderedCategories.map((category) => [
-              category,
-              integrationsByCategory[category] ?? [],
-            ]),
-          )}
+          builtInByCategory={builtInByCategory}
           builtInListed={
             isAllCategories
               ? filteredIntegrations
               : integrationsInSelectedCategory
           }
-          search={searchQuery.trim()}
+          search={trimmedSearch}
           category={isAllCategories ? null : selectedCategory}
           onCategoryChange={setSelectedCategory}
           onConnect={handleConnect}

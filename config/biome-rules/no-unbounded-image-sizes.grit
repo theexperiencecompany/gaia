@@ -1,0 +1,16 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// A large <Image width={>=500}> without a `sizes` attribute (when Next's image
+// optimizer is active) tells Next.js to serve up to w=1920 even for a small slot.
+JsxSelfClosingElement() as $node where {
+  $node <: includes "<Image",
+  $node <: r"<Image\b[\s\S]*\bwidth=\{(?:[5-9]\d{2}|[1-9]\d{3,})\}[\s\S]*",
+  not $node <: includes "sizes=",
+  not $node <: includes "unoptimized",
+  register_diagnostic(
+    span = $node,
+    message = "Add a sizes prop to <Image> when width >= 500 so Next.js does not download a 1920px image for a smaller slot.",
+    severity = "error"
+  )
+}

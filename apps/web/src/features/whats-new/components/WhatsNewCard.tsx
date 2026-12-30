@@ -64,6 +64,7 @@ export function WhatsNewCard() {
           alt={latest?.title ?? "What's new"}
           width={560}
           height={224}
+          sizes="260px"
           className="h-full w-full object-cover"
         />
         {/* Dismiss button */}

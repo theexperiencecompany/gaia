@@ -79,7 +79,10 @@ export const useLayoutStore = create<LayoutStore>()(
         partialize: (state) => ({ sidebarOpen: state.sidebarOpen }),
       },
     ),
-    { name: "layout-store" },
+    {
+      name: "layout-store",
+      enabled: process.env.NODE_ENV === "development",
+    },
   ),
 );
 
@@ -100,6 +103,8 @@ export const useLayoutHeader = () =>
       setHeader: state.setHeader,
     })),
   );
+
+export const useSetHeader = () => useLayoutStore((state) => state.setHeader);
 
 export const useRightSidebarState = () =>
   useLayoutStore(

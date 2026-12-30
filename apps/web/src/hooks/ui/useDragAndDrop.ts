@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 // Cache compiled RegExp patterns to avoid recreation on every file validation
 const mimeRegExpCache = new Map<string, RegExp>();
@@ -155,14 +155,19 @@ export function useDragAndDrop({
     [disabled, onDrop, validateFiles, accept, multiple],
   );
 
-  return {
-    isDragging,
-    dragHandlers: {
+  const dragHandlers = useMemo(
+    () => ({
       onDragEnter: handleDragEnter,
       onDragOver: handleDragOver,
       onDragLeave: handleDragLeave,
       onDrop: handleDrop,
-    },
+    }),
+    [handleDragEnter, handleDragOver, handleDragLeave, handleDrop],
+  );
+
+  return {
+    isDragging,
+    dragHandlers,
     setIsDragging,
   };
 }

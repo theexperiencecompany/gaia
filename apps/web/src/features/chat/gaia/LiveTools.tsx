@@ -3,7 +3,7 @@
 import type { ToolTimeline } from "@shared/api/generated";
 import { ToolThread } from "@shared/cards/thread/ToolThread";
 import { useReducedMotion } from "motion/react";
-import { type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { memo, type RefObject, useLayoutEffect, useRef, useState } from "react";
 
 /** A lively spring as CSS has it: a hint of overshoot on landing. */
 const SETTLE = "cubic-bezier(0.3, 1.35, 0.5, 1)";
@@ -51,7 +51,7 @@ function useGathering(
         },
       );
     }
-  });
+  }, [ref, isExpanded, isCalm]);
 }
 
 interface LiveToolsProps {
@@ -62,7 +62,7 @@ interface LiveToolsProps {
 }
 
 /** "Used N tools": open while GAIA works, closed onto its pile of icons when the answer comes, unless the reader has pressed it. */
-export function LiveTools({
+export const LiveTools = memo(function LiveTools({
   timeline,
   isStreaming,
   isWorking,
@@ -81,4 +81,4 @@ export function LiveTools({
       />
     </div>
   );
-}
+});

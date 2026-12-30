@@ -78,7 +78,7 @@ test.describe("todos", () => {
     await app.open("/todos");
     const row = screen.getByRole("button", `Open todo ${todo.title}`);
     await row.waitFor();
-    await screen.getByRole("button", "Inbox 2").waitFor();
+    await screen.getByRole("link", "Inbox 2").waitFor();
 
     await screen.getByRole("checkbox", `Mark ${todo.title} complete`).tap();
 
@@ -86,8 +86,8 @@ test.describe("todos", () => {
     await expect(
       screen.getByRole("button", `Open todo ${todo.neighborTitle}`),
     ).toBeVisible();
-    await expect(screen.getByRole("button", "Inbox 1")).toBeVisible();
-    await expect(screen.getByRole("button", "Completed 1")).toBeVisible();
+    await expect(screen.getByRole("link", "Inbox 1")).toBeVisible();
+    await expect(screen.getByRole("link", "Completed 1")).toBeVisible();
   });
 
   test("a todo completed from its open sidebar can be reopened from that sidebar", async ({
@@ -138,6 +138,6 @@ test.describe("todos", () => {
     await screen.getByRole("checkbox", `Mark ${todo.title} complete`).tap();
 
     await expect(row).toHaveCount(0);
-    await expect(screen.getByRole("button", "Completed 0")).toBeVisible();
+    await expect(screen.getByRole("link", "Completed 0")).toBeVisible();
   });
 });

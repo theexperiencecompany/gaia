@@ -55,7 +55,7 @@ describe("a file GAIA made", () => {
     api.fetchShareState.mockResolvedValue(null);
     renderArtifact();
 
-    const buttons = screen.getAllByRole("button");
+    const buttons = await screen.findAllByRole("button");
     expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual([
       `Open ${FILENAME}`,
       `Actions for ${FILENAME}`,

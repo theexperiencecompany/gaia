@@ -1,31 +1,28 @@
-import { useCallback, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useCallback } from "react";
 
 import type { PinCardProps } from "@/types/features/pinTypes";
 
 import { pinsApi } from "../api/pinsApi";
 
+const PINS_QUERY_KEY = ["pins"] as const;
+const EMPTY_PINS: PinCardProps[] = [];
+
 export const usePins = () => {
-  const [pins, setPins] = useState<PinCardProps[]>([]);
-  const [loading, setLoading] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: PINS_QUERY_KEY,
+    queryFn: () => pinsApi.fetchPins(),
+    staleTime: 60_000,
+  });
 
   const fetchPins = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const data = await pinsApi.fetchPins();
-      setPins(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to fetch pins");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    await refetch();
+  }, [refetch]);
 
   return {
-    pins,
-    loading,
-    error,
+    pins: data ?? EMPTY_PINS,
+    loading: isLoading,
+    error: error instanceof Error ? error.message : null,
     fetchPins,
   };
 };

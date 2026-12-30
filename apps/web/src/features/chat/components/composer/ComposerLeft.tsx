@@ -34,7 +34,7 @@ interface DropdownItemConfig {
   description?: string;
 }
 
-export default function ComposerLeft({
+const ComposerLeft = React.memo(function ComposerLeft({
   selectedMode,
   openFilePicker,
   handleSelectionChange,
@@ -157,4 +157,6 @@ export default function ComposerLeft({
       )}
     </div>
   );
-}
+});
+
+export default ComposerLeft;

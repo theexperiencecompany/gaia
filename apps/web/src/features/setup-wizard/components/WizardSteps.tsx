@@ -97,7 +97,7 @@ export function WizardSteps({
   };
 
   return (
-    <div className="fixed inset-0 z-nav flex flex-col bg-page backdrop-blur-2xl">
+    <div className="fixed inset-0 z-nav flex flex-col bg-page">
       <GlowBackdrop glow="bandsLow" className="opacity-40">
         <div
           aria-hidden

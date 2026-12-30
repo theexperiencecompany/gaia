@@ -89,11 +89,13 @@ async def test_a_queue_worker_shares_the_main_workers_redis_and_health_cadence(
         WorkerSettings, "redis_settings", RedisSettings(host="redis.worker", port=6390)
     )
     monkeypatch.setattr(WorkerSettings, "health_check_interval", 7)
+    monkeypatch.setattr(queue_workers, "worker_poll_delay", lambda: 1.75)
 
     worker = build_brief_worker()
 
     assert worker.redis_settings == RedisSettings(host="redis.worker", port=6390)
     assert worker.health_check_interval == 7
+    assert worker.poll_delay_s == 1.75
 
 
 async def test_building_a_queue_worker_leaves_the_processs_signals_to_the_main_worker() -> None:

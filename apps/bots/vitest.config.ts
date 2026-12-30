@@ -32,6 +32,10 @@ export default defineConfig({
         __dirname,
         "../../libs/shared/ts/src/bots/index.ts",
       ),
+      "@gaia/shared/chat/fixtures": path.resolve(
+        __dirname,
+        "../../libs/shared/ts/src/chat/fixtures.ts",
+      ),
       "@gaia/shared": path.resolve(
         __dirname,
         "../../libs/shared/ts/src/index.ts",

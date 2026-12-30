@@ -2,11 +2,18 @@
 
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { DESKTOP_LOGIN_PATH } from "@/features/auth/constants";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { useElectron } from "@/hooks/useElectron";
 import { usePathname } from "@/i18n/navigation";
+
+const noopUnsubscribe = () => {
+  /* static client-hydration signal never changes */
+};
+const emptySubscribe = () => noopUnsubscribe;
+const getClientSnapshot = () => true;
+const getServerSnapshot = () => false;
 
 interface ElectronRouteGuardProps {
   children: ReactNode;
@@ -20,14 +27,17 @@ interface ElectronRouteGuardProps {
  * IMPORTANT: We wait for user data to load before making redirect decisions
  * to avoid the double-redirect cascade ("/" -> "/login" -> "/c")
  */
-export function ElectronRouteGuard({
-  children,
-}: Readonly<ElectronRouteGuardProps>) {
-  const { isElectron, signalReady } = useElectron();
+function ElectronRouteGuardEffect({
+  signalReady,
+}: Readonly<{ signalReady: () => void }>) {
   const pathname = usePathname();
   const user = useCurrentUser();
   const signaledReadyRef = useRef(false);
-  const [isUserCheckComplete, setIsUserCheckComplete] = useState(false);
+  const isUserCheckComplete = useSyncExternalStore(
+    emptySubscribe,
+    getClientSnapshot,
+    getServerSnapshot,
+  );
 
   // Idempotent wrapper: `signalReady` is fire-and-forget IPC that must fire
   // once per window. The root-page gate below may re-execute after an
@@ -38,27 +48,33 @@ export function ElectronRouteGuard({
     signalReady();
   }, [signalReady]);
 
-  // Track when user check is complete — `useCurrentUser()` reads a persisted store
-  // that rehydrates synchronously on the client, so one pass after mount in
-  // Electron is enough before we commit to a redirect decision.
-  useEffect(() => {
-    if (isElectron) setIsUserCheckComplete(true);
-  }, [isElectron]);
-
   // Signal ready immediately for non-root pages
   useEffect(() => {
-    if (!isElectron || pathname === "/") return;
+    if (pathname === "/") return;
 
     signalReadyOnce();
-  }, [isElectron, pathname, signalReadyOnce]);
+  }, [pathname, signalReadyOnce]);
 
   // For root ("/"), redirect at render time (no landing-page flash) once the
   // user check completes — `redirect()` throws, so code after it is
   // unreachable; both calls are idempotent so a replayed render can't double-fire.
-  if (isElectron && pathname === "/" && isUserCheckComplete) {
+  if (pathname === "/" && isUserCheckComplete) {
     signalReadyOnce();
     redirect(user?.email ? "/c" : DESKTOP_LOGIN_PATH);
   }
 
-  return <>{children}</>;
+  return null;
+}
+
+export function ElectronRouteGuard({
+  children,
+}: Readonly<ElectronRouteGuardProps>) {
+  const { isElectron, signalReady } = useElectron();
+
+  return (
+    <>
+      {isElectron && <ElectronRouteGuardEffect signalReady={signalReady} />}
+      {children}
+    </>
+  );
 }

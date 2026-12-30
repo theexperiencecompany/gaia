@@ -15,9 +15,15 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
-import { MascotModal } from "@/features/mascot/components/MascotModal";
 import { useMascot } from "@/features/mascot/hooks/useMascot";
 import { preloadCustomiser } from "@/features/mascot/lib/customiserCode";
+import { clientLazy } from "@/lib/clientLazy";
+
+const MascotModal = clientLazy(() =>
+  import("@/features/mascot/components/MascotModal").then((m) => ({
+    default: m.MascotModal,
+  })),
+);
 
 const CustomiseContext = createContext<(() => void) | null>(null);
 
@@ -26,11 +32,17 @@ export function MascotMenuProvider({
   children,
 }: Readonly<{ children: ReactNode }>) {
   const [isOpen, setIsOpen] = useState(false);
-  const [open] = useState(() => () => setIsOpen(true));
+  const [hasOpened, setHasOpened] = useState(false);
+  const [open] = useState(() => () => {
+    setHasOpened(true);
+    setIsOpen(true);
+  });
   return (
     <CustomiseContext.Provider value={open}>
       {children}
-      <MascotModal isOpen={isOpen} onClose={() => setIsOpen(false)} />
+      {hasOpened && (
+        <MascotModal isOpen={isOpen} onClose={() => setIsOpen(false)} />
+      )}
     </CustomiseContext.Provider>
   );
 }

@@ -44,7 +44,7 @@
         "text": "1 task"
       },
       {
-        "role": "button",
+        "role": "link",
         "name": "Inbox 1",
         "text": "Inbox"
       }
@@ -65,7 +65,7 @@
         "text": "Renew the passport"
       },
       {
-        "role": "button",
+        "role": "link",
         "name": "Inbox 2",
         "text": "Inbox"
       },

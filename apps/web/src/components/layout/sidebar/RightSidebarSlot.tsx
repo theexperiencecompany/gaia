@@ -65,9 +65,7 @@ function Slot({
     <div
       id="right-sidebar-slot"
       className={className}
-      ref={(node) => {
-        setSlot?.(node);
-      }}
+      ref={setSlot ?? undefined}
     />
   );
 }

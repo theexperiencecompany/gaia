@@ -1,0 +1,13 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Unconditional mount refetches fire on every navigation and remount, creating
+// request storms and UI jitter. Set an explicit `staleTime` and invalidate on
+// mutation instead (auth session checks in useFetchUser.ts are explicitly exempted).
+`refetchOnMount: "always"` as $node where {
+  register_diagnostic(
+    span = $node,
+    message = "Avoid refetchOnMount 'always': it refetches on every navigation. Use an explicit staleTime and invalidate on mutations instead.",
+    severity = "error"
+  )
+}

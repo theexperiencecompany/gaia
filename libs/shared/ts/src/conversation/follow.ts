@@ -35,6 +35,11 @@ export interface ConversationFollowPorts {
   retitle: (conversationId: string, description: string) => void;
   /** Runs once before the first connection: restore saved state, resend what never landed. */
   prepare: (conversationId: string) => Promise<void>;
+  /**
+   * Optional cursor to resume from when reopening an already-hydrated conversation,
+   * so switching between warm chats only streams deltas instead of the whole screen.
+   */
+  initialAfter?: (conversationId: string) => number | null;
   onInvalidFrame: (conversationId: string, error: FrameParseError) => void;
   onReopen: (conversationId: string, gap: FrameGap) => void;
   onDrop: (conversationId: string, error: unknown) => void;
@@ -146,11 +151,21 @@ export function createConversationFollower(
       : "backoff";
   }
 
+  function seedInitialAfter(
+    conversationId: string,
+    connection: Connection,
+  ): void {
+    if (connection.after !== null || !ports.initialAfter) return;
+    const head = ports.initialAfter(conversationId);
+    if (head !== null && head > 0) connection.after = head;
+  }
+
   async function follow(
     conversationId: string,
     connection: Connection,
   ): Promise<void> {
     await ports.prepare(conversationId);
+    seedInitialAfter(conversationId, connection);
     let attempt = 0;
     let gap: FrameGap | null = null;
     while (!connection.closed) {

@@ -1,12 +1,11 @@
 "use client";
 import { Mail01Icon, StarIcon } from "@icons";
 import { DISPLAY_STATE } from "@shared/conversation";
-import React, { memo, useState } from "react";
+import React, { memo } from "react";
 import { GaiaIcon } from "@/components/shared/icons";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { SystemPurpose } from "@/features/chat/api/chatApi";
 import { useConversationDisplay } from "@/features/chat/live/useLiveChat";
-import { usePathname } from "@/i18n/navigation";
 import ChatOptionsDropdown from "./ChatOptionsDropdown";
 
 const ICON_WIDTH = "20";
@@ -16,39 +15,37 @@ interface ChatTabProps {
   name: string;
   id: string;
   starred: boolean | undefined;
+  selection?: "active" | "idle";
   isSystemGenerated?: boolean;
   systemPurpose?: SystemPurpose;
   isUnread?: boolean;
   // Persisted counterpart of the transient awaiting-approval pulse: a
   // background run's card survives reloads, where stream state does not.
   hasPendingApproval?: boolean;
+  onRequestRename?: (chatId: string, chatName: string) => void;
+  onRequestDelete?: (chatId: string) => void;
 }
 
-// Memoized: the sidebar lists every conversation, and a send reorders the list,
-// which re-rendered every row and its dropdown before the turn could paint.
+// Memoized: the sidebar lists every conversation, and a send or chat switch
+// must re-render only the rows whose props changed, never the whole list.
 export const ChatTab = memo(function ChatTab({
   name,
   id,
   starred,
+  selection = "idle",
   isSystemGenerated = false,
   systemPurpose,
   isUnread = false,
   hasPendingApproval = false,
+  onRequestRename,
+  onRequestDelete,
 }: ChatTabProps) {
-  const pathname = usePathname();
-  const [buttonHovered, setButtonHovered] = useState(false);
-
+  const isActive = selection === "active";
   // Live for a conversation open on this device; hasPendingApproval covers the rest.
   const display = useConversationDisplay(id);
   const showApprovalDot =
     display === DISPLAY_STATE.AWAITING_APPROVAL || hasPendingApproval;
   const isBusy = display !== DISPLAY_STATE.IDLE || showApprovalDot;
-
-  // Derive current conversation ID from pathname during render
-  const pathParts = pathname.split("/");
-  const currentConvoId = pathParts[pathParts.length - 1];
-
-  const isActive = currentConvoId === id;
 
   const getIcon = () => {
     const iconProps = {
@@ -68,16 +65,11 @@ export const ChatTab = memo(function ChatTab({
     return undefined;
   };
 
+  const icon = getIcon();
   const readTone = isActive ? "body" : "muted";
 
   return (
-    <div
-      className="relative z-0 flex"
-      onMouseOut={() => setButtonHovered(false)}
-      onMouseOver={() => setButtonHovered(true)}
-      onFocus={() => setButtonHovered(true)}
-      onBlur={() => setButtonHovered(false)}
-    >
+    <div className="group/chat-tab relative z-0 flex">
       <LinkButton
         href={`/c/${id}`}
         className={`w-full justify-start font-light text-sm ${isUnread ? "font-normal" : ""}`}
@@ -86,10 +78,9 @@ export const ChatTab = memo(function ChatTab({
         tone={isUnread ? "strong" : readTone}
         hoverTone={isUnread || isActive ? "none" : "body"}
         variant={isActive ? "nav-active" : "nav"}
-        onClick={() => setButtonHovered(false)}
       >
-        {getIcon() &&
-          React.cloneElement(getIcon()!, {
+        {icon &&
+          React.cloneElement(icon, {
             width: 18,
             height: 18,
           })}
@@ -114,13 +105,14 @@ export const ChatTab = memo(function ChatTab({
         </div>
       </LinkButton>
 
-      <div className={`absolute right-0`}>
+      <div className="absolute right-0">
         <ChatOptionsDropdown
-          buttonHovered={buttonHovered}
           chatId={id}
           chatName={name}
           starred={starred}
           isUnread={isUnread}
+          onRequestRename={onRequestRename}
+          onRequestDelete={onRequestDelete}
         />
       </div>
     </div>

@@ -3,7 +3,7 @@ import type {
   ToolTimeline,
   WeatherReport,
 } from "@shared/api/generated";
-import { TOOL_FIXTURES } from "@shared/chat";
+import { TOOL_FIXTURES } from "@shared/chat/fixtures";
 import type { MascotSky } from "@shared/mascot/activity";
 
 /** One tool GAIA uses, as the server words it, with the cards it has already put up. */

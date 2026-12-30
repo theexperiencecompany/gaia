@@ -4,15 +4,11 @@ export interface BlurLayer {
   zIndex: number;
 }
 
+// Two progressive layers approximate the feathered blur edge at 1/4th the GPU
+// framebuffer readback cost of the previous 8-pass (0.5..64px) stack.
 const DEFAULT_BLUR_CONFIG: BlurLayer[] = [
-  { blur: 0.5, maskStops: [0, 12.5, 25, 37.5], zIndex: 1 },
-  { blur: 1, maskStops: [12.5, 25, 37.5, 50], zIndex: 2 },
-  { blur: 2, maskStops: [25, 37.5, 50, 62.5], zIndex: 3 },
-  { blur: 4, maskStops: [37.5, 50, 62.5, 75], zIndex: 4 },
-  { blur: 8, maskStops: [50, 62.5, 75, 87.5], zIndex: 5 },
-  { blur: 16, maskStops: [62.5, 75, 87.5, 100], zIndex: 6 },
-  { blur: 32, maskStops: [75, 87.5, 100, 100], zIndex: 7 },
-  { blur: 64, maskStops: [87.5, 100, 100, 100], zIndex: 8 },
+  { blur: 4, maskStops: [0, 35, 65, 100], zIndex: 1 },
+  { blur: 12, maskStops: [45, 75, 100, 100], zIndex: 2 },
 ];
 
 export default function BlurStack({

@@ -8,6 +8,7 @@ import {
   applyConversationPages,
   isConversationOpen,
 } from "@/features/chat/live/connection";
+import { useLiveConversationStore } from "@/features/chat/live/liveConversationStore";
 import type { RequestOrigin } from "@/lib/api/typed.types";
 import { db } from "@/lib/db/chatDb";
 import { useChatStore } from "@/stores/chatStore";
@@ -16,8 +17,11 @@ import { useChatStore } from "@/stores/chatStore";
 const storage: ConversationStorage = {
   getAll: () => db.getAllConversations(),
   get: (id) => db.getConversation(id),
-  hasMessages: async (id) =>
-    ((await db.getConversationLog(id))?.items.length ?? 0) > 0,
+  hasMessages: async (id) => {
+    const live = useLiveConversationStore.getState().conversations[id];
+    if (live && live.view.items.length > 0) return true;
+    return ((await db.getConversationLog(id))?.items.length ?? 0) > 0;
+  },
   put: (conversations) => db.putConversationsBulk(conversations),
   update: (id, updates) => db.updateConversationFields(id, updates),
   remove: (ids) => db.deleteConversationsAndLogsBulk(ids),

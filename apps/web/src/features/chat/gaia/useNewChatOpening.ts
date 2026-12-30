@@ -10,6 +10,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { api } from "@/lib/api/typed";
@@ -19,15 +20,40 @@ import type { SlotAct } from "./slots.types";
 
 const A_MINUTE_MS = 60_000;
 
+// Shared minute clock store so mounting useNow() never triggers a synchronous
+// setState-in-effect extra render on /c and all listeners share one interval.
+let currentMinute = new Date();
+const minuteListeners = new Set<() => void>();
+let minuteTimer: ReturnType<typeof setInterval> | null = null;
+
+function subscribeMinute(listener: () => void): () => void {
+  if (minuteListeners.size === 0) {
+    currentMinute = new Date();
+    minuteTimer = setInterval(() => {
+      currentMinute = new Date();
+      for (const fn of minuteListeners) fn();
+    }, A_MINUTE_MS);
+  }
+  minuteListeners.add(listener);
+  return () => {
+    minuteListeners.delete(listener);
+    if (minuteListeners.size === 0 && minuteTimer !== null) {
+      clearInterval(minuteTimer);
+      minuteTimer = null;
+    }
+  };
+}
+
+const getMinuteSnapshot = () => currentMinute;
+const getServerMinuteSnapshot = () => null;
+
 /** The time, told again every minute; null until the page is the reader's own, whose clock the server does not know. */
 function useNow(): Date | null {
-  const [now, setNow] = useState<Date | null>(null);
-  useEffect(() => {
-    setNow(new Date());
-    const timer = setInterval(() => setNow(new Date()), A_MINUTE_MS);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
+  return useSyncExternalStore(
+    subscribeMinute,
+    getMinuteSnapshot,
+    getServerMinuteSnapshot,
+  );
 }
 
 /** How the user's new chat opens: by what is going on for them, or by the clock alone. */
@@ -37,8 +63,8 @@ export function useNewChatOpening(): Opening | null {
   const { data } = useQuery({
     queryKey: ["user", "moment"],
     queryFn: () => api.get("/api/v1/user/moment", { silent: true }),
+    staleTime: A_MINUTE_MS,
     refetchInterval: A_MINUTE_MS,
-    refetchOnMount: "always",
   });
   const name = user && firstNameOf(user);
   // Picked once for a visit: the next minute is no reason for other words.
@@ -64,8 +90,23 @@ export function useNewChatGaia(
   }, [draft, inputRef]);
   const rests = useSettling(activity);
   const writing = useWriting(draft, caret, activity);
-  // Compared as text: both are made anew on every render.
-  const does = JSON.stringify(writing ?? { activity: rests });
-  const act = useMemo(() => JSON.parse(does) as SlotAct, [does]);
+  const targetActivity = writing ? writing.activity : rests;
+  const activityState = targetActivity.state;
+  const activityMood =
+    "mood" in targetActivity ? targetActivity.mood : undefined;
+  const gazeX = writing?.gaze?.x;
+  const gazeY = writing?.gaze?.y;
+  const act = useMemo<SlotAct>(() => {
+    const resolvedActivity =
+      activityMood !== undefined
+        ? { state: activityState, mood: activityMood }
+        : { state: activityState };
+    return gazeX !== undefined && gazeY !== undefined
+      ? {
+          activity: resolvedActivity as SlotAct["activity"],
+          gaze: { x: gazeX, y: gazeY },
+        }
+      : { activity: resolvedActivity as SlotAct["activity"] };
+  }, [activityState, activityMood, gazeX, gazeY]);
   return { act, isWriting: draft.length > 0 };
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { create } from "zustand";
 
 import { wsManager } from "@/lib/websocket/WebSocketManager";
@@ -48,15 +48,10 @@ const useSyncStatusStore = create<SyncStatusState>((set) => ({
 /** Keep the local conversation cache in sync with the server while enabled: the list on mount, focus and reconnect, and each row a push names. */
 export const useBackgroundSync = (enabled: boolean) => {
   const lastSyncTimeRef = useRef(0);
-  const initialSyncCompleted = useSyncStatusStore(
-    (state) => state.initialSyncCompleted,
-  );
   const setInitialSyncCompleted = useSyncStatusStore(
     (state) => state.setInitialSyncCompleted,
   );
   const setSyncError = useSyncStatusStore((state) => state.setSyncError);
-  const [isSyncing, setIsSyncing] = useState(!initialSyncCompleted);
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (
@@ -78,8 +73,6 @@ export const useBackgroundSync = (enabled: boolean) => {
 
       try {
         lastSyncTimeRef.current = now;
-        setIsSyncing(true);
-        setError(null);
         setSyncError(null);
         // Mount, focus, reconnect and pushes all fire with no user action.
         await batchSyncConversations({ background: true });
@@ -88,11 +81,8 @@ export const useBackgroundSync = (enabled: boolean) => {
           err instanceof Error ? err.message : "Failed to sync conversations";
         console.error("[BackgroundSync] Sync failed:", err);
         setSyncError(errorMessage);
-        if (!cancelled) setError(errorMessage);
-      } finally {
-        if (!cancelled) setIsSyncing(false);
-        setInitialSyncCompleted(true);
       }
+      setInitialSyncCompleted(true);
     };
 
     // Initial sync on mount
@@ -152,8 +142,6 @@ export const useBackgroundSync = (enabled: boolean) => {
       wsManager.offConnect(runSync);
     };
   }, [enabled, setInitialSyncCompleted, setSyncError]);
-
-  return { isSyncing, error };
 };
 
 // Hook to check sync status without triggering sync - now reactive via Zustand

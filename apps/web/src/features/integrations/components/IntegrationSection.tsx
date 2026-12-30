@@ -4,6 +4,7 @@ import type { MyIntegrationItem } from "@shared/api/generated";
 import { READ_ISSUE_CHIPS, SIGNED_OUT_CHIP } from "@shared/integrations";
 import { CONNECT_ACTION_LABEL, formatRelativeTime } from "@shared/utils";
 import type React from "react";
+import { memo } from "react";
 import { Press } from "@/components/card-kit/press";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { TruncatedText } from "@/components/shared/TruncatedText";
@@ -50,7 +51,7 @@ const IntegrationRow: React.FC<{
   integration: MyIntegrationItem;
   onConnect: (id: string) => void;
   onClick?: (integration: MyIntegrationItem) => void;
-}> = ({ integration, onConnect, onClick }) => {
+}> = memo(function IntegrationRow({ integration, onConnect, onClick }) {
   const state = integration.connectionState;
   const isConnected = state === "connected";
   // How long the grant has been dead — the difference between "I never set this
@@ -122,7 +123,7 @@ const IntegrationRow: React.FC<{
       </div>
     </div>
   );
-};
+});
 
 interface IntegrationSectionProps {
   title: string;

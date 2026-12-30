@@ -19,7 +19,7 @@ vi.mock("@/lib/api/typed", () => ({
   },
 }));
 
-import { BriefingArchive } from "@/features/briefing";
+import { BriefingArchive } from "@/features/briefing/components/BriefingArchive";
 
 function renderArchive(children: ReactNode = <BriefingArchive />) {
   const client = new QueryClient({

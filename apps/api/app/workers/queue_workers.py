@@ -18,7 +18,7 @@ from arq.worker import Function, Worker
 
 from app.constants.log_tags import LogTag
 from app.utils.background_tasks import IfCut, spawn_background_task
-from app.workers.config.worker_settings import WorkerSettings
+from app.workers.config.worker_settings import WorkerSettings, worker_poll_delay
 from shared.py.wide_events import log
 
 #: Where the running queue workers live in the mapping shutdown stops them from.
@@ -64,6 +64,7 @@ def queue_worker(queue: str, functions: Sequence[Function], *, max_jobs: int) ->
         redis_settings=WorkerSettings.redis_settings,
         **_SIGNALS_STAY_WITH_UVICORN,
         max_jobs=max_jobs,
+        poll_delay=worker_poll_delay(),
         keep_result=0,
         health_check_interval=WorkerSettings.health_check_interval,
         health_check_key=queue_worker_health_key(queue),

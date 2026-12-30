@@ -2,7 +2,7 @@
 
 import { TodoRow, type TodoRowProps } from "@shared/cards/TodoRow";
 import { isTrackedTodo } from "@shared/todos";
-import { memo, useEffect, useRef } from "react";
+import { memo, useCallback, useEffect, useRef } from "react";
 
 /** How long the pointer must rest on a row before its workflow is worth fetching. */
 const HOVER_INTENT_MS = 150;
@@ -19,10 +19,10 @@ export const TodoItem = memo(function TodoItem({
   const { todo } = row;
   // A fast mouse pass over the list used to fire one request per row.
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const cancel = () => {
+  const cancel = useCallback(() => {
     if (hoverTimer.current) clearTimeout(hoverTimer.current);
-  };
-  useEffect(() => cancel, []);
+  }, []);
+  useEffect(() => cancel, [cancel]);
 
   const canPrefetch = onPrefetchWorkflow && !isTrackedTodo(todo);
   const prefetchSoon = () => {

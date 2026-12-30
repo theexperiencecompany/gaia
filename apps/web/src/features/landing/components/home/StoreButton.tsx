@@ -1,17 +1,16 @@
 "use client";
 
 import { Tooltip } from "@heroui/react";
-import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
 import { SiteLink } from "@/components/seo/SiteLink";
 import { buttonVariants } from "@/components/shared/buttonVariants";
 import { overlayVariants } from "@/components/shared/controlVariants";
 import { appConfig } from "@/config/appConfig";
+import { clientLazy } from "@/lib/clientLazy";
 
 // Only a pointer over a button needs the code that draws them.
-const GaiaQr = dynamic(
-  () => import("@/components/shared/GaiaQr").then((m) => m.GaiaQr),
-  { ssr: false },
+const GaiaQr = clientLazy(() =>
+  import("@/components/shared/GaiaQr").then((m) => ({ default: m.GaiaQr })),
 );
 
 const QR_SIZE = 164;

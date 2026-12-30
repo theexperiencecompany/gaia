@@ -1,6 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
   createContext,
@@ -14,11 +13,11 @@ import {
 } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 import { prepareNewChat } from "@/features/chat/utils/newChatNavigation";
-import { usePathname } from "@/i18n/navigation";
+import { stripLocalePrefix } from "@/i18n/config";
+import { clientLazy } from "@/lib/clientLazy";
 
-const KeyboardShortcutsModal = dynamic(
+const KeyboardShortcutsModal = clientLazy(
   () => import("../shared/KeyboardShortcutsModal"),
-  { ssr: false },
 );
 
 interface KeyboardShortcutsContextValue {
@@ -62,8 +61,8 @@ export default function KeyboardShortcutsProvider({
   children,
 }: Readonly<KeyboardShortcutsProviderProps>) {
   const router = useRouter();
-  const pathname = usePathname();
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [hasOpenedModal, setHasOpenedModal] = useState(false);
 
   const createActionRef = useRef<(() => void) | null>(null);
   const routerRef = useRef(router);
@@ -71,10 +70,17 @@ export default function KeyboardShortcutsProvider({
     routerRef.current = router;
   });
 
-  const openShortcutsModal = useCallback(() => setIsModalOpen(true), []);
+  const openShortcutsModal = useCallback(() => {
+    setHasOpenedModal(true);
+    setIsModalOpen(true);
+  }, []);
   const closeShortcutsModal = useCallback(() => setIsModalOpen(false), []);
 
   const triggerCreateAction = useCallback(() => {
+    const pathname =
+      typeof window !== "undefined"
+        ? stripLocalePrefix(window.location.pathname)
+        : "";
     const action = ROUTE_ACTIONS.find((a) => pathname.startsWith(a.prefix));
 
     if (action) {
@@ -86,7 +92,7 @@ export default function KeyboardShortcutsProvider({
       prepareNewChat();
       router.push("/c");
     }
-  }, [pathname, router]);
+  }, [router]);
 
   useEffect(() => {
     createActionRef.current = triggerCreateAction;
@@ -126,10 +132,12 @@ export default function KeyboardShortcutsProvider({
   return (
     <KeyboardShortcutsContext.Provider value={contextValue}>
       {children}
-      <KeyboardShortcutsModal
-        isOpen={isModalOpen}
-        onOpenChange={setIsModalOpen}
-      />
+      {hasOpenedModal && (
+        <KeyboardShortcutsModal
+          isOpen={isModalOpen}
+          onOpenChange={setIsModalOpen}
+        />
+      )}
     </KeyboardShortcutsContext.Provider>
   );
 }

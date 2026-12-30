@@ -246,6 +246,14 @@
       {
         "files": ["**/src/settings/memories.ts"],
         "rules": ["react-doctor/no-pass-live-state-to-parent"]
+      },
+      // Production builds run React Compiler (`reactCompiler: !isDev`), while
+      // `next dev` disables it for fast Turbopack rebuilds. Manual memoization
+      // stays load-bearing in dev and across existing components that depend on
+      // stable handler identity.
+      {
+        "files": ["apps/web/**", "src/**"],
+        "rules": ["react-doctor/react-compiler-no-manual-memoization"]
       }
     ]
   }

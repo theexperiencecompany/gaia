@@ -1,16 +1,16 @@
 "use client";
 
 import { ClipboardIcon, KeyboardIcon } from "@icons";
-import dynamic from "next/dynamic";
 import { useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import type { LiveBrowser } from "@/features/browser/hooks/useLiveBrowser";
+import { clientLazy } from "@/lib/clientLazy";
 import { readClipboardText } from "@/lib/clipboard";
 
-const PasteDialog = dynamic(() =>
-  import("@/features/browser/components/PasteDialog").then(
-    (module) => module.PasteDialog,
-  ),
+const PasteDialog = clientLazy(() =>
+  import("@/features/browser/components/PasteDialog").then((module) => ({
+    default: module.PasteDialog,
+  })),
 );
 
 interface LiveToolsProps {

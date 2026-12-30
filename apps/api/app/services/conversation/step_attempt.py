@@ -173,6 +173,7 @@ class Attempt:
 
 
 def waking_entry(logged: LoggedEntry) -> WakingEntry:
+    """Return the entry as one that wakes a step; raise for any other kind."""
     entry = logged.entry
     if isinstance(entry, UserMessage | WorkflowFired | WorkFinished | WaitMet):
         return entry
@@ -221,7 +222,8 @@ def final_reply(attempt: Attempt, outcome: RunOutcome) -> tuple[Reply, bool]:
         filled = filled.model_copy(
             update={
                 "text": ReplyText.kept(outcome.text).text,
-                "tool_data": outcome.tool_data,
+                # A later segment's run cards are already logged, and these lack their outputs.
+                "tool_data": outcome.tool_data if attempt.segment == 0 else (),
                 "follow_up_actions": outcome.follow_up_actions,
             }
         )
@@ -240,6 +242,7 @@ def settled_entry(
     quote: str | None,
     failure: FailureReason | None = None,
 ) -> ReplySettled:
+    """Return the settle of the current segment, answering exactly its covers."""
     return ReplySettled(
         id=_settle_id(attempt),
         reply_id=attempt.reply_id,
@@ -257,6 +260,7 @@ def settled_entry(
 def quote_in(
     answers: tuple[str, ...], reply_seq: int, entries: Sequence[LoggedEntry]
 ) -> str | None:
+    """Return the message a reply at reply_seq quotes, or None when it needs no quote."""
     settled = {
         logged.entry.reply_id: logged.entry.answers
         for logged in entries
@@ -296,10 +300,12 @@ def _visible(logged: LoggedEntry, settled: Mapping[str, tuple[str, ...]]) -> Vis
 
 
 def is_text(payload: StreamPayload) -> bool:
+    """Return True for a delta that carries words."""
     return isinstance(payload, ResponseEvent) and bool(payload.response)
 
 
 def is_visible(payload: StreamPayload) -> bool:
+    """Return True for a delta the reply itself shows: words or a card other than a hand-off."""
     if isinstance(payload, ToolDataEvent):
         return handoff_call_id(payload.tool_data) is None
     return is_text(payload)
@@ -337,6 +343,7 @@ def folded_reply(reply: Reply, payload: StreamPayload, text: ReplyText) -> Reply
 
 
 def empty_reply(attempt: Attempt) -> Reply:
+    """Return the current segment's reply before anything was folded into it."""
     return Reply(
         id=f"{attempt.attempt_id}:reply",
         reply_id=attempt.reply_id,
@@ -346,5 +353,6 @@ def empty_reply(attempt: Attempt) -> Reply:
 
 
 def base_reply(attempt: Attempt) -> Reply:
+    """Return the current segment's reply as folded so far."""
     progress = attempt.progress
     return progress.reply if isinstance(progress, Showing | Drafting) else empty_reply(attempt)

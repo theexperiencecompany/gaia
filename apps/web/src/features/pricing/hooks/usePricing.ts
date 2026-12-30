@@ -8,9 +8,13 @@ import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { type Plan, pricingApi } from "../api/pricingApi";
 import { subscriptionStatusQuery } from "../api/queries";
 
-export const usePricing = (initialPlans: Plan[] = []) => {
+export const usePricing = (
+  initialPlans: Plan[] = [],
+  options?: { fetchPlans?: boolean },
+) => {
   const [error, setError] = useState<string | null>(null);
   const user = useCurrentUser();
+  const fetchPlans = options?.fetchPlans ?? true;
 
   // Get all plans (no authentication required)
   const {
@@ -21,6 +25,7 @@ export const usePricing = (initialPlans: Plan[] = []) => {
   } = useQuery({
     queryKey: ["plans"],
     queryFn: () => pricingApi.getPlans(),
+    enabled: fetchPlans,
     staleTime: 5 * 60 * 1000, // 5 minutes
     initialData: initialPlans.length > 0 ? initialPlans : undefined,
     retry: 2, // Retry failed requests

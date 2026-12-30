@@ -68,6 +68,7 @@ export function LetterEnvelope({
             alt=""
             width={ENVELOPE_WIDTH}
             height={ENVELOPE_HEIGHT}
+            sizes="80px"
             className="block w-14 -rotate-3 sm:w-20"
           />
         </m.span>

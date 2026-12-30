@@ -39,12 +39,13 @@
 @source "../../../lib/canonicalLinks.ts";
 @source "../../../lib/chunkErrorRecovery.ts";
 @source "../../../lib/circularNeighbours.ts";
+@source "../../../lib/clientLazy.tsx";
 @source "../../../lib/clipboard.ts";
 @source "../../../lib/feature-data.ts";
 @source "../../../lib/firstInteraction.ts";
+@source "../../../lib/gaiaPoseDimensions.ts";
 @source "../../../lib/hubMetadata.ts";
 @source "../../../lib/hubPagination.ts";
-@source "../../../lib/imageDimensions.ts";
 @source "../../../lib/internalApiHeaders.ts";
 @source "../../../lib/marketingPages.ts";
 @source "../../../lib/queryClient.ts";
@@ -122,11 +123,11 @@
 @source "../../../components/shared/icons.tsx";
 @source "../../../components/shared/LinkButton.tsx";
 @source "../../../components/shared/LivingGaia.tsx";
+@source "../../../components/shared/LogoContextMenuPopover.tsx";
 @source "../../../components/shared/LogoWithContextMenu.tsx";
 @source "../../../components/shared/PageGaia.tsx";
 @source "../../../components/shared/RouteError.tsx";
 @source "../../../components/ui/blur-stack.tsx";
-@source "../../../components/ui/context-menu.tsx";
 @source "../../../components/ui/sheet.tsx";
 @source "../../../components/ui/Toaster.tsx";
 @source "../../../features/auth/constants.ts";

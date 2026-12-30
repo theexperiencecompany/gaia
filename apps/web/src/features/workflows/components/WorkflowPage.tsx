@@ -2,6 +2,7 @@
 
 import { useOverlayState } from "@heroui/react";
 import type { IconProps } from "@icons";
+import { useQuery } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import React, {
   type ReactElement,
@@ -19,7 +20,7 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LoadError } from "@/components/shared/LoadError";
 import UseCaseSection from "@/features/use-cases/components/UseCaseSection";
 import { useWorkflows } from "@/features/workflows/hooks/useWorkflows";
-import { useHeader } from "@/hooks/layout/useHeader";
+import { useSetHeader } from "@/hooks/layout/useHeader";
 import type { UseCase } from "@/types/features/workflowTypes";
 import {
   type CommunityWorkflow,
@@ -137,7 +138,7 @@ export default function WorkflowPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const workflowId = searchParams.get("id");
-  const { setHeader } = useHeader();
+  const setHeader = useSetHeader();
 
   const {
     isOpen: isEditOpen,
@@ -156,15 +157,37 @@ export default function WorkflowPage() {
   );
 
   const { workflows, isLoading, error, refetch } = useWorkflows();
-  const [exploreWorkflows, setExploreWorkflows] = useState<UseCase[]>([]);
-  const [exploreWorkflowsTotal, setExploreWorkflowsTotal] = useState(0);
-  const [isLoadingExplore, setIsLoadingExplore] = useState(false);
+  const { data: exploreData, isLoading: isLoadingExplore } = useQuery({
+    queryKey: ["workflows", "explore", 25, 0],
+    queryFn: async () => {
+      const response = await workflowApi.getExploreWorkflows(25, 0);
+      return {
+        useCases: response.workflows.map(convertToUseCase),
+        total: response.total,
+      };
+    },
+    staleTime: 5 * 60_000,
+  });
+  const exploreWorkflows = exploreData?.useCases ?? [];
+  const exploreWorkflowsTotal = exploreData?.total ?? 0;
 
-  const [communityWorkflows, setCommunityWorkflows] = useState<
-    CommunityWorkflow[]
-  >([]);
-  const [isLoadingCommunity, setIsLoadingCommunity] = useState(false);
-  const [communityError, setCommunityError] = useState<string | null>(null);
+  const {
+    data: communityData,
+    isLoading: isLoadingCommunity,
+    error: communityQueryError,
+    refetch: refetchCommunity,
+  } = useQuery({
+    queryKey: ["workflows", "community", 12, 0],
+    queryFn: () => workflowApi.getCommunityWorkflows(12, 0),
+    staleTime: 5 * 60_000,
+  });
+  const communityWorkflows = communityData?.workflows ?? [];
+  let communityError: string | null = null;
+  if (communityQueryError instanceof Error) {
+    communityError = communityQueryError.message;
+  } else if (communityQueryError) {
+    communityError = "Failed to load community workflows";
+  }
 
   // Memoize the header component to prevent recreating on every render
   const headerComponent = useMemo(() => <WorkflowsHeader />, []);
@@ -176,42 +199,10 @@ export default function WorkflowPage() {
     return () => setHeader(null);
   }, [headerComponent, setHeader]);
 
-  // Fetch explore and community workflows once on mount
   useEffect(() => {
-    const loadExploreWorkflows = async () => {
-      setIsLoadingExplore(true);
-      try {
-        const response = await workflowApi.getExploreWorkflows(25, 0);
-        const useCases = response.workflows.map(convertToUseCase);
-        setExploreWorkflows(useCases);
-        setExploreWorkflowsTotal(response.total);
-      } catch (error) {
-        console.error("Error loading explore workflows:", error);
-      } finally {
-        setIsLoadingExplore(false);
-      }
+    return () => {
+      if (clearTimeoutRef.current) clearTimeout(clearTimeoutRef.current);
     };
-
-    const loadCommunityWorkflows = async () => {
-      setIsLoadingCommunity(true);
-      setCommunityError(null);
-      try {
-        const response = await workflowApi.getCommunityWorkflows(12, 0);
-        setCommunityWorkflows(response.workflows);
-      } catch (error) {
-        console.error("Error loading community workflows:", error);
-        setCommunityError(
-          error instanceof Error
-            ? error.message
-            : "Failed to load community workflows",
-        );
-      } finally {
-        setIsLoadingCommunity(false);
-      }
-    };
-
-    void loadExploreWorkflows();
-    void loadCommunityWorkflows();
   }, []);
 
   // Open the modal from a deep link (`?id=`), reacting ONLY to a genuine
@@ -341,7 +332,7 @@ export default function WorkflowPage() {
               description:
                 "Be the first to publish a workflow to the community",
             },
-            onRefetch: () => window.location.reload(),
+            onRefetch: () => void refetchCommunity(),
             renderItem: (workflow) => (
               <UnifiedWorkflowCard
                 key={workflow.id}

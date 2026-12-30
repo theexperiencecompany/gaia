@@ -101,7 +101,13 @@
         "noUnusedFunctionParameters": "error",
         "noUnusedPrivateClassMembers": "error",
         "noUnusedLabels": "error",
-        "useExhaustiveDependencies": "off",
+        "useExhaustiveDependencies": {
+          "level": "error",
+          "options": {
+            "reportUnnecessaryDependencies": false,
+            "reportMissingDependenciesArray": false
+          }
+        },
         "useHookAtTopLevel": "error"
       },
       "style": {
@@ -629,6 +635,109 @@
         "rules": {
           "correctness": {
             "noComponentHookFactories": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/web/src/**",
+        "!**/__tests__/**",
+        "!**/*.test.*",
+        "!apps/web/src/features/auth/hooks/useFetchUser.ts"
+      ],
+      "plugins": ["./config/biome-rules/no-refetch-on-mount-always.grit"]
+    },
+    {
+      "includes": [
+        "apps/web/src/layouts/ProvidersLayout.tsx",
+        "apps/web/src/components/layout/sidebar/ChatTab.tsx",
+        "apps/web/src/features/integrations/components/IntegrationSection.tsx",
+        "apps/web/src/features/pins/components/PinCard.tsx",
+        "apps/web/src/features/todo/components/TodoItem.tsx",
+        "apps/web/src/features/briefing/components/FoldedBriefCard.tsx"
+      ],
+      "plugins": [
+        "./config/biome-rules/no-pathname-in-shell-or-row.grit",
+        "./config/biome-rules/no-modal-in-list-row.grit"
+      ]
+    },
+    {
+      "includes": [
+        "apps/web/src/features/**",
+        "!**/__tests__/**",
+        "!**/*.test.*",
+        "!apps/web/src/features/mascot/**",
+        "!apps/web/src/features/chat/live/**"
+      ],
+      "plugins": ["./config/biome-rules/no-raw-fetch-in-effect.grit"]
+    },
+    {
+      "includes": [
+        "apps/web/src/**",
+        "!**/__tests__/**",
+        "!**/*.test.*",
+        "!apps/web/src/app/*/dev/**"
+      ],
+      "plugins": ["./config/biome-rules/no-unbounded-image-sizes.grit"]
+    },
+    {
+      "includes": [
+        "apps/web/src/components/**",
+        "apps/web/src/features/**",
+        "apps/web/src/layouts/**",
+        "apps/web/src/config/**",
+        "!**/__tests__/**",
+        "!**/*.test.*",
+        "!apps/web/src/features/**/dev/**"
+      ],
+      "plugins": ["./config/biome-rules/no-next-dynamic-ssr-false.grit"]
+    },
+    {
+      "includes": ["apps/web/src/**", "!**/__tests__/**", "!**/*.test.*"],
+      "plugins": ["./config/biome-rules/no-syntax-highlighter-barrel.grit"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@openuidev/react-ui": "Importing the @openuidev/react-ui root barrel pulls recharts, react-markdown, react-syntax-highlighter, and react-day-picker (~1.5-2 MB). Use subpath imports (e.g. `@openuidev/react-ui/ThemeProvider`, `@openuidev/react-ui/genui-lib`).",
+                  "react-syntax-highlighter/dist/esm/styles/prism": "Importing the prism styles barrel bundles all 40+ themes. Import individual theme subpaths (e.g. `react-syntax-highlighter/dist/esm/styles/prism/vsc-dark-plus`)."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/web/src/components/layouts/**",
+        "apps/web/src/components/layout/**",
+        "apps/web/src/components/shared/**",
+        "apps/web/src/features/chat/**",
+        "apps/web/src/features/settings/**",
+        "apps/web/src/features/integrations/**",
+        "apps/web/src/features/todo/**",
+        "apps/web/src/features/workflows/**",
+        "apps/web/src/features/briefing/**",
+        "apps/web/src/features/pins/**",
+        "!**/__tests__/**",
+        "!**/*.test.*"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@/lib/imageDimensions": "imageDimensions pulls the 72 KB site-wide marketing image map into authenticated app routes. Use `@/lib/gaiaPoseDimensions` for /images/gaia/* poses or pass explicit width/height."
+                }
+              }
+            }
           }
         }
       }

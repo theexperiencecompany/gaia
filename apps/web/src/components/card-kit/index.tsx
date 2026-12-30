@@ -3,9 +3,6 @@
  * The phone half (apps/mobile/src/components/card-kit) exports the same names.
  */
 
-import { Skeleton } from "@heroui/react";
-import dynamic from "next/dynamic";
-import { ChatCodeBlock } from "@/features/chat/components/code-block/ChatCodeBlock";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 
 export {
@@ -25,20 +22,22 @@ export {
 export { LinkButton } from "@/components/shared/LinkButton";
 export { shapeVariants } from "@/components/shared/shape";
 export { TruncatedText } from "@/components/shared/TruncatedText";
-export { CompactMarkdown } from "@/components/ui/CompactMarkdown";
 export { default as CopyButton } from "@/components/ui/CopyButton";
 export { ShimmerText } from "@/features/chat/components/bubbles/bot/ShimmerText";
-export { FileCard } from "@/features/chat/components/files/FileCard";
-export { default as Markdown } from "@/features/chat/components/interface/MarkdownRenderer";
 export { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 export { TodoCheckbox } from "@/features/todo/components/shared/TodoCheckbox";
 export { ActionMenu } from "./ActionMenu";
 export { Button } from "./Button";
 export { Devicon } from "./Devicon";
-export { EmailBody } from "./EmailBody";
 export { Box, Heading, Paragraph, Text } from "./elements";
 export { Field, TextEntry } from "./fields";
 export { Hint } from "./Hint";
+export { Chart } from "./lazy/Chart";
+export { CodeBlock } from "./lazy/CodeBlock";
+export { CompactMarkdown } from "./lazy/CompactMarkdown";
+export { EmailBody } from "./lazy/EmailBody";
+export { FileCard } from "./lazy/FileCard";
+export { Markdown } from "./lazy/Markdown";
 export { Avatar, Picture } from "./media";
 export { Collapse, PopIn } from "./motion";
 export { OptionToggle } from "./OptionToggle";
@@ -56,18 +55,3 @@ export const toolkitIcon = (integration: string, size: number) =>
     height: size,
     showBackground: false,
   });
-
-/** Lazy: few replies carry one, and it brings recharts' wrappers with it. */
-export const Chart = dynamic(() => import("./Chart").then((m) => m.Chart), {
-  ssr: false,
-  loading: () => <Skeleton className="h-64 w-full rounded-2xl" />,
-});
-
-/** Highlighted code with its own copy button. */
-export const CodeBlock = ({
-  code,
-  language,
-}: {
-  code: string;
-  language: string;
-}) => <ChatCodeBlock className={`language-${language}`}>{code}</ChatCodeBlock>;

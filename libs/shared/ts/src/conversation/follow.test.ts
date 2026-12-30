@@ -16,7 +16,10 @@ import { applyFrame, EMPTY_CONVERSATION_VIEW } from "./view";
 const line = (frame: ConversationFrame) => JSON.stringify({ frame });
 
 /** A follower over scripted connections: each one hands over its lines, then closes. */
-function following(connections: readonly (readonly string[])[]) {
+function following(
+  connections: readonly (readonly string[])[],
+  initialAfter?: (conversationId: string) => number | null,
+) {
   const asked: (number | null)[] = [];
   let view = EMPTY_CONVERSATION_VIEW;
   const ports: ConversationFollowPorts = {
@@ -36,6 +39,7 @@ function following(connections: readonly (readonly string[])[]) {
     },
     retitle: vi.fn(),
     prepare: async () => undefined,
+    initialAfter,
     onInvalidFrame: vi.fn(),
     onReopen: vi.fn(),
     onDrop: vi.fn(),
@@ -121,6 +125,15 @@ describe("the head a follow reconnects after", () => {
     release();
 
     expect(asked).toEqual([null, null]);
+  });
+
+  it("resumes from initialAfter when reopening an already-hydrated conversation", async () => {
+    vi.useFakeTimers();
+    const { asked, release } = following([], () => 42);
+    await settle(1);
+    release();
+
+    expect(asked).toEqual([42]);
   });
 });
 

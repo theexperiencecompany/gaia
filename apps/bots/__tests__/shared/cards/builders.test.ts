@@ -4,16 +4,13 @@
  * fixtures where one exists, so a payload change breaks the web gallery and
  * these together.
  */
-import {
-  getFixture,
-  type IntegrationConnectionData,
-  type RateLimitData,
-} from "@gaia/shared";
+import type { IntegrationConnectionData, RateLimitData } from "@gaia/shared";
 import {
   type Card,
   expandTimelineCard,
   renderCardText,
 } from "@gaia/shared/bots";
+import { getFixture } from "@gaia/shared/chat/fixtures";
 import { describe, expect, it } from "vitest";
 import type { BotIntegrationConnectionData } from "../../../../../libs/shared/ts/src/bots/cards/builders/integration-connection";
 import {

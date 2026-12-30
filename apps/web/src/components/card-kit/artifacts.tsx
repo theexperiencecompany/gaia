@@ -1,6 +1,12 @@
 import { LazyArtifactRenderer } from "@/features/artifacts/LazyArtifactRenderer";
-import { ArtifactViewer } from "@/features/chat/components/artifacts/ArtifactViewer";
 import { useSidebarPreview } from "@/features/chat/hooks/useSidebarPreview";
+import { clientLazy } from "@/lib/clientLazy";
+
+const ArtifactViewer = clientLazy(() =>
+  import("@/features/chat/components/artifacts/ArtifactViewer").then((m) => ({
+    default: m.ArtifactViewer,
+  })),
+);
 
 export { useArtifact } from "@/features/artifacts/hooks/useArtifact";
 

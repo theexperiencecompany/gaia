@@ -1,13 +1,13 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { BriefingScheduleSettings } from "@/features/settings/components/BriefingScheduleSettings";
 import { SettingsPage } from "@/features/settings/components/ui/SettingsPage";
+import { clientLazy } from "@/lib/clientLazy";
 
 // The editions grid carries its own thumbnails; load it after the schedule has painted.
-const BriefingEditionsSettings = dynamic(() =>
+const BriefingEditionsSettings = clientLazy(() =>
   import("@/features/settings/components/BriefingEditionsSettings").then(
-    (m) => m.BriefingEditionsSettings,
+    (m) => ({ default: m.BriefingEditionsSettings }),
   ),
 );
 

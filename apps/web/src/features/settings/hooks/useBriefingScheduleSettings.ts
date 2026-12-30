@@ -12,7 +12,10 @@ import {
 } from "@shared/settings";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { briefingApi, briefingScheduleQuery } from "@/features/briefing";
+import {
+  briefingApi,
+  briefingScheduleQuery,
+} from "@/features/briefing/api/briefingApi";
 import { toast } from "@/lib/toast";
 
 interface UseBriefingScheduleSettings {

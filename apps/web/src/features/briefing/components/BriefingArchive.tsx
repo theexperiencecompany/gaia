@@ -13,6 +13,7 @@ import {
   startOfWeek,
   subWeeks,
 } from "date-fns";
+import { useMemo } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
@@ -113,7 +114,14 @@ export function BriefingArchive({ className }: Readonly<BriefingArchiveProps>) {
     fetchNextPage,
     isFetchingNextPage,
   } = useBriefingsQuery();
-  const briefings = data?.pages.flatMap((page) => page.briefings);
+  const briefings = useMemo(
+    () => data?.pages.flatMap((page) => page.briefings),
+    [data],
+  );
+  const weekGroups = useMemo(
+    () => (briefings && briefings.length > 0 ? groupByWeek(briefings) : []),
+    [briefings],
+  );
 
   if (isLoading) {
     return (
@@ -135,13 +143,13 @@ export function BriefingArchive({ className }: Readonly<BriefingArchiveProps>) {
     );
   }
 
-  if (!briefings || briefings.length === 0) {
+  if (weekGroups.length === 0) {
     return <ArchiveEmpty />;
   }
 
   return (
     <div className={cn("flex flex-col gap-10", className)}>
-      {groupByWeek(briefings).map((group) => (
+      {weekGroups.map((group) => (
         <section key={group.start.getTime()}>
           <WeekHeader start={group.start} />
           <ul className={GRID_CLASSES}>

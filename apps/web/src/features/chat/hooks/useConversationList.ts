@@ -11,9 +11,20 @@ const MESSAGE_KINDS: ReadonlySet<string> = new Set([
   SCREEN_ITEM_KIND.NOTICE,
 ]);
 
+const messageCountCache = new WeakMap<ConversationView, number>();
+
 /** The messages this device holds of a conversation's screen. */
-const messageCount = (view: ConversationView | undefined): number =>
-  view?.items.filter((item) => MESSAGE_KINDS.has(item.kind)).length ?? 0;
+const messageCount = (view: ConversationView | undefined): number => {
+  if (!view) return 0;
+  const cached = messageCountCache.get(view);
+  if (cached !== undefined) return cached;
+  let count = 0;
+  for (const item of view.items) {
+    if (MESSAGE_KINDS.has(item.kind)) count += 1;
+  }
+  messageCountCache.set(view, count);
+  return count;
+};
 
 const toConversationRow = (conv: IConversation, messageCount: number) => ({
   conversation_id: conv.id,

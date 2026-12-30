@@ -166,7 +166,9 @@ describe("IntegrationConnectionPrompt: inline token entry", () => {
     });
     renderCard([bearer], prompt(bearer));
 
-    fireEvent.change(tokenInput(), { target: { value: "sk-test-123" } });
+    fireEvent.change(await screen.findByPlaceholderText(TOKEN_PLACEHOLDER), {
+      target: { value: "sk-test-123" },
+    });
     fireEvent.click(screen.getByRole("button", { name: /connect/i }));
 
     await waitFor(() =>
@@ -184,7 +186,9 @@ describe("IntegrationConnectionPrompt: inline token entry", () => {
     );
     renderCard([bearer], prompt(bearer));
 
-    fireEvent.change(tokenInput(), { target: { value: "wrong" } });
+    fireEvent.change(await screen.findByPlaceholderText(TOKEN_PLACEHOLDER), {
+      target: { value: "wrong" },
+    });
     fireEvent.click(screen.getByRole("button", { name: /connect/i }));
 
     expect(await screen.findByText("bad token")).toBeDefined();
@@ -200,7 +204,9 @@ describe("IntegrationConnectionPrompt: inline token entry", () => {
     );
     renderCard([bearer], prompt(bearer));
 
-    fireEvent.change(tokenInput(), { target: { value: "sk-right" } });
+    fireEvent.change(await screen.findByPlaceholderText(TOKEN_PLACEHOLDER), {
+      target: { value: "sk-right" },
+    });
     fireEvent.click(screen.getByRole("button", { name: /connect/i }));
 
     await screen.findByText("TokenMCP took too long to answer");

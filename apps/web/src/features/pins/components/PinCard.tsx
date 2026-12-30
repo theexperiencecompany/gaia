@@ -3,10 +3,14 @@ import { itemText } from "@shared/conversation";
 import { formatMessageTime } from "@shared/utils";
 import Link from "next/link";
 import type React from "react";
+import { memo } from "react";
 import { track } from "@/lib/analytics";
 import type { PinCardProps } from "@/types/features/pinTypes";
 
-export const PinCard: React.FC<PinCardProps> = ({ item, conversation_id }) => {
+export const PinCard: React.FC<PinCardProps> = memo(function PinCard({
+  item,
+  conversation_id,
+}) {
   const text = itemText(item);
   return (
     <Link
@@ -37,4 +41,4 @@ export const PinCard: React.FC<PinCardProps> = ({ item, conversation_id }) => {
       </div>
     </Link>
   );
-};
+});

@@ -84,17 +84,17 @@ beforeEach(() => {
 });
 
 describe("choosing how to connect", () => {
-  it("offers no chooser for a connector with one way in", () => {
+  it("offers no chooser for a connector with one way in", async () => {
     renderCard(RESEND);
 
+    expect(await screen.findByLabelText("Resend API key")).toBeDefined();
     expect(screen.queryByRole("tablist")).toBeNull();
-    expect(screen.getByLabelText("Resend API key")).toBeDefined();
   });
 
   it("offers each way in, the best one open, and switches to the key", async () => {
     renderCard(GITHUB_CLI);
 
-    const signIn = screen.getByRole("tab", { name: "Sign in" });
+    const signIn = await screen.findByRole("tab", { name: "Sign in" });
     expect(signIn.getAttribute("aria-selected")).toBe("true");
     expect(
       screen.getByRole("button", { name: "Sign in with GitHub CLI" }),
@@ -113,11 +113,11 @@ describe("choosing how to connect", () => {
 });
 
 describe("a connector on the user's own host", () => {
-  it("names the host the key will also be sent to, as the user types it", () => {
+  it("names the host the key will also be sent to, as the user types it", async () => {
     renderCard(draftedGitlab("owner-1"));
 
     expect(
-      screen.getByText("Only sent to your GitLab host and gitlab.com"),
+      await screen.findByText("Only sent to your GitLab host and gitlab.com"),
     ).toBeDefined();
 
     fireEvent.change(screen.getByLabelText("GitLab host"), {
@@ -130,10 +130,12 @@ describe("a connector on the user's own host", () => {
     expect(screen.queryByText(/your GitLab host/)).toBeNull();
   });
 
-  it("names only the connector's own hosts when the key takes no host", () => {
+  it("names only the connector's own hosts when the key takes no host", async () => {
     renderCard(RESEND);
 
-    expect(screen.getByText("Only sent to api.resend.com")).toBeDefined();
+    expect(
+      await screen.findByText("Only sent to api.resend.com"),
+    ).toBeDefined();
   });
 });
 
@@ -158,6 +160,7 @@ describe("a key of several fields", () => {
     });
     renderCard(AWS_CLI);
 
+    await screen.findByLabelText("Access key ID");
     expect(connectButton().disabled).toBe(true);
     typeAwsKey("");
     expect(connectButton().disabled).toBe(true);
@@ -184,6 +187,7 @@ describe("a key of several fields", () => {
     );
     renderCard(AWS_CLI);
 
+    await screen.findByLabelText("Access key ID");
     typeAwsKey();
     fireEvent.click(connectButton());
 
@@ -211,8 +215,11 @@ describe("a file field", () => {
     const kubectl = draftedKubectl(null);
     const { container } = renderCard(kubectl);
 
-    const picker = container.querySelector("input[type=file]");
-    if (!picker) throw new Error("The file field has no upload");
+    const picker = await waitFor(() => {
+      const el = container.querySelector("input[type=file]");
+      if (!el) throw new Error("The file field has no upload");
+      return el;
+    });
     fireEvent.change(picker, {
       target: { files: [new File([kubeconfig], "config")] },
     });
@@ -238,7 +245,7 @@ describe("a CLI sign-in", () => {
     renderCard(GITHUB_CLI);
 
     expect(
-      screen.getByText("Signs in through GitHub CLI's own login"),
+      await screen.findByText("Signs in through GitHub CLI's own login"),
     ).toBeDefined();
     fireEvent.click(
       screen.getByRole("button", { name: "Sign in with GitHub CLI" }),

@@ -1,4 +1,4 @@
-import { trimTrailingSlashes } from "@shared/utils";
+import { trimTrailingSlashes } from "@shared/utils/trailingSlashes";
 
 /** The schema's own path prefix; every generated `paths` key carries it. */
 const SCHEMA_PREFIX = "/api/v1";

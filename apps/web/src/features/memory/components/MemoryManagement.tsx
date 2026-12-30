@@ -13,7 +13,6 @@ import {
 } from "@icons";
 import type { MemoryOverviewResponse } from "@shared/api/generated";
 import { surfaceVariants } from "@shared/cards/surface";
-import dynamic from "next/dynamic";
 import type { ComponentType } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { separatorVariants } from "@/components/shared/controlVariants";
@@ -28,19 +27,17 @@ import { MemoryTimeline } from "@/features/memory/components/MemoryTimeline";
 import { MemoryTree } from "@/features/memory/components/MemoryTree";
 import { useOnMemoriesImported } from "@/features/memory/hooks/useOnMemoriesImported";
 import { useMemoryImport } from "@/features/memory/stores/memoryImportStore";
+import { clientLazy } from "@/lib/clientLazy";
 
 // The graph view pulls @supermemory/memory-graph + d3 + dagre (~1 MB), but is
 // only shown when the "graph" tab is selected. Lazy-load it so the memory page
 // doesn't ship the graph stack to users who never open that tab.
-const MemoryGraphView = dynamic(
+const MemoryGraphView = clientLazy(
   () =>
     import("@/features/memory/components/MemoryGraphView").then((m) => ({
       default: m.MemoryGraphView,
     })),
-  {
-    ssr: false,
-    loading: () => <Skeleton className="h-100 w-full rounded-2xl" />,
-  },
+  <Skeleton className="h-100 w-full rounded-2xl" />,
 );
 
 export interface MemoryManagementProps {

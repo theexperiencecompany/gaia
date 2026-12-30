@@ -52,6 +52,7 @@ const ChatBubbleFilePreview: React.FC<ChatBubbleFilePreviewProps> = ({
               alt={file.filename}
               width={1000}
               height={1000}
+              sizes="300px"
               className="h-auto w-full object-cover"
             />
           </div>

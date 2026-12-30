@@ -159,27 +159,38 @@ export function createConversationSync<Origin = undefined>({
     await applySynced(conversations);
   }
 
+  let inflightSyncAll: Promise<void> | null = null;
+
   /** Bring every conversation up to date with the server's list. */
   async function syncAll(origin?: Origin): Promise<void> {
-    const [{ conversations: remote }, local] = await Promise.all([
-      fetchConversations(1, SYNC_WINDOW, origin),
-      storage.getAll(),
-    ]);
-    // An unlisted chat's news shows only when it is asked about by id.
-    const unlisted = local.flatMap((record) =>
-      record.listed === false
-        ? [
-            {
-              conversation_id: record.id,
-              last_updated: lastSeen(record).toISOString(),
-            },
-          ]
-        : [],
-    );
-    if (remote.length === 0 && unlisted.length === 0) return;
-    const deleted = deletedIds(local, remote);
-    if (deleted.length > 0) await storage.remove(deleted);
-    await syncItems([...staleItems(local, remote), ...unlisted], origin);
+    if (inflightSyncAll) return inflightSyncAll;
+    const run = (async () => {
+      const [{ conversations: remote }, local] = await Promise.all([
+        fetchConversations(1, SYNC_WINDOW, origin),
+        storage.getAll(),
+      ]);
+      // An unlisted chat's news shows only when it is asked about by id.
+      const unlisted = local.flatMap((record) =>
+        record.listed === false
+          ? [
+              {
+                conversation_id: record.id,
+                last_updated: lastSeen(record).toISOString(),
+              },
+            ]
+          : [],
+      );
+      if (remote.length === 0 && unlisted.length === 0) return;
+      const deleted = deletedIds(local, remote);
+      if (deleted.length > 0) await storage.remove(deleted);
+      await syncItems([...staleItems(local, remote), ...unlisted], origin);
+    })();
+    inflightSyncAll = run;
+    try {
+      await run;
+    } finally {
+      if (inflightSyncAll === run) inflightSyncAll = null;
+    }
   }
 
   /** Sync the rows a push named: only they changed. */

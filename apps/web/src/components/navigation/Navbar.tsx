@@ -1,16 +1,16 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useNavbar } from "@/hooks/ui/useNavbar";
+import { clientLazy } from "@/lib/clientLazy";
 import { LogoWithContextMenu } from "../shared/LogoWithContextMenu";
 import { NavbarActions } from "./NavbarActions";
 import { NavbarItems, NavbarNavLinks } from "./NavbarLinks";
 import { NavbarMenu } from "./NavbarMenu";
 
 // MobileMenu is lazy-loaded — it is only reachable on small screens.
-const MobileMenu = dynamic(() => import("@/components/navigation/MobileMenu"), {
-  ssr: false,
-});
+const MobileMenu = clientLazy(
+  () => import("@/components/navigation/MobileMenu"),
+);
 
 export default function Navbar() {
   const {

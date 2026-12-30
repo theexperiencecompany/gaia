@@ -2,11 +2,11 @@
 
 import { useEffect } from "react";
 import BriefingsHeader from "@/components/layout/headers/BriefingsHeader";
-import { BriefingArchive } from "@/features/briefing";
-import { useHeader } from "@/hooks/layout/useHeader";
+import { BriefingArchive } from "@/features/briefing/components/BriefingArchive";
+import { useSetHeader } from "@/hooks/layout/useHeader";
 
 export default function BriefingsPage() {
-  const { setHeader } = useHeader();
+  const setHeader = useSetHeader();
 
   useEffect(() => {
     setHeader(<BriefingsHeader />);

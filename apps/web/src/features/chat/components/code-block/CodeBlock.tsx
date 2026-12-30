@@ -1,36 +1,31 @@
 "use client";
 
 import { surfaceVariants } from "@shared/cards/surface";
-import dynamic from "next/dynamic";
 import type React from "react";
 import { type ReactNode, useState } from "react";
+import { clientLazy } from "@/lib/clientLazy";
 import { copyWithFeedback } from "@/lib/clipboard";
 import CopyButton from "./CopyButton";
 import DownloadButton from "./DownloadButton";
 
-// Dynamic imports keep heavy syntax/diagram deps out of the SSR bundle —
-// on Cloudflare Workers via OpenNext every server import lands in
-// handler.mjs, so ssr:false here keeps Prism/refractor/mermaid client-only.
-const StandardCodeBlock = dynamic(() => import("./StandardCodeBlock"), {
-  ssr: false,
-  loading: () => (
-    <pre
-      className={surfaceVariants({
-        tone: "inset",
-        className: "my-2 overflow-x-auto text-xs text-ink-muted",
-      })}
-    />
-  ),
-});
+// Client-only lazy imports keep heavy syntax/diagram deps out of the SSR
+// bundle and defer dev compilation until a code block actually renders.
+const StandardCodeBlock = clientLazy(
+  () => import("./StandardCodeBlock"),
+  <pre
+    className={surfaceVariants({
+      tone: "inset",
+      className: "my-2 overflow-x-auto text-xs text-ink-muted",
+    })}
+  />,
+);
 
-const MermaidTabs = dynamic(() => import("./MermaidTabs"), {
-  ssr: false,
-  loading: () => (
-    <div className="flex h-40 items-center justify-center text-sm text-ink-faint">
-      Loading diagram...
-    </div>
-  ),
-});
+const MermaidTabs = clientLazy(
+  () => import("./MermaidTabs"),
+  <div className="flex h-40 items-center justify-center text-sm text-ink-faint">
+    Loading diagram...
+  </div>,
+);
 
 interface CodeBlockProps extends React.HTMLAttributes<HTMLElement> {
   inline?: boolean;

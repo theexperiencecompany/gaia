@@ -1,0 +1,154 @@
+{
+  "/images/gaia/asleep.webp": {
+    "width": 400,
+    "height": 400
+  },
+  "/images/gaia/box.webp": {
+    "width": 385,
+    "height": 400
+  },
+  "/images/gaia/browser.webp": {
+    "width": 371,
+    "height": 400
+  },
+  "/images/gaia/brush.webp": {
+    "width": 420,
+    "height": 368
+  },
+  "/images/gaia/calendar.webp": {
+    "width": 369,
+    "height": 400
+  },
+  "/images/gaia/card.webp": {
+    "width": 364,
+    "height": 400
+  },
+  "/images/gaia/chats.webp": {
+    "width": 360,
+    "height": 400
+  },
+  "/images/gaia/coder.webp": {
+    "width": 364,
+    "height": 400
+  },
+  "/images/gaia/coffee.webp": {
+    "width": 366,
+    "height": 400
+  },
+  "/images/gaia/day-off.webp": {
+    "width": 420,
+    "height": 332
+  },
+  "/images/gaia/dev.webp": {
+    "width": 386,
+    "height": 400
+  },
+  "/images/gaia/dizzy.webp": {
+    "width": 400,
+    "height": 400
+  },
+  "/images/gaia/door.webp": {
+    "width": 400,
+    "height": 400
+  },
+  "/images/gaia/download.webp": {
+    "width": 366,
+    "height": 400
+  },
+  "/images/gaia/email.webp": {
+    "width": 365,
+    "height": 400
+  },
+  "/images/gaia/folder.webp": {
+    "width": 366,
+    "height": 400
+  },
+  "/images/gaia/gaia.webp": {
+    "width": 312,
+    "height": 312
+  },
+  "/images/gaia/glasses.webp": {
+    "width": 359,
+    "height": 400
+  },
+  "/images/gaia/idea.webp": {
+    "width": 420,
+    "height": 399
+  },
+  "/images/gaia/laptop.webp": {
+    "width": 364,
+    "height": 400
+  },
+  "/images/gaia/laurel.webp": {
+    "width": 420,
+    "height": 384
+  },
+  "/images/gaia/list.webp": {
+    "width": 366,
+    "height": 400
+  },
+  "/images/gaia/love.webp": {
+    "width": 400,
+    "height": 400
+  },
+  "/images/gaia/machine.webp": {
+    "width": 380,
+    "height": 400
+  },
+  "/images/gaia/monocle.webp": {
+    "width": 359,
+    "height": 400
+  },
+  "/images/gaia/party.webp": {
+    "width": 299,
+    "height": 420
+  },
+  "/images/gaia/pen.webp": {
+    "width": 356,
+    "height": 400
+  },
+  "/images/gaia/plane.webp": {
+    "width": 420,
+    "height": 341
+  },
+  "/images/gaia/plug.webp": {
+    "width": 420,
+    "height": 392
+  },
+  "/images/gaia/reading.webp": {
+    "width": 359,
+    "height": 400
+  },
+  "/images/gaia/research.webp": {
+    "width": 416,
+    "height": 400
+  },
+  "/images/gaia/ring.webp": {
+    "width": 391,
+    "height": 400
+  },
+  "/images/gaia/stuck.webp": {
+    "width": 400,
+    "height": 400
+  },
+  "/images/gaia/student.webp": {
+    "width": 321,
+    "height": 400
+  },
+  "/images/gaia/team.webp": {
+    "width": 420,
+    "height": 311
+  },
+  "/images/gaia/waiting.webp": {
+    "width": 360,
+    "height": 400
+  },
+  "/images/gaia/walk.webp": {
+    "width": 400,
+    "height": 400
+  },
+  "/images/gaia/wink.webp": {
+    "width": 420,
+    "height": 419
+  }
+}

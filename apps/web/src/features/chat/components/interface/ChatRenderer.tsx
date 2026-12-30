@@ -8,7 +8,6 @@ import {
 } from "@shared/conversation";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
-import nextDynamic from "next/dynamic";
 import { useParams } from "next/navigation";
 import {
   memo,
@@ -38,6 +37,7 @@ import {
 } from "@/features/chat/live/liveConversationStore";
 import { useActiveLiveLoading } from "@/features/chat/live/useLiveChat";
 import { TemporaryChatBanner } from "@/features/chat/temporary/TemporaryChatBanner";
+import { clientLazy } from "@/lib/clientLazy";
 import { useChatStore } from "@/stores/chatStore";
 import type {
   BubbleTurn,
@@ -59,9 +59,7 @@ interface ChatRendererProps {
 type Sends = LiveConversation["sends"];
 
 /** Compact-mode loader: the GAIA orb. */
-const GaiaOrbLazy = nextDynamic(() => import("@/components/ui/orb/GaiaOrb"), {
-  ssr: false,
-});
+const GaiaOrbLazy = clientLazy(() => import("@/components/ui/orb/GaiaOrb"));
 
 /**
  * Bubble keys that already played their entrance. Module-level so list

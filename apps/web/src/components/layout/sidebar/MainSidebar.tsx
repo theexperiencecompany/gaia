@@ -2,17 +2,26 @@
 
 import { Kbd, Tooltip } from "@heroui/react";
 import { BubbleChatAddIcon } from "@icons";
-import { Suspense } from "react";
+import { usePathname } from "next/navigation";
 import ChatsList from "@/components/layout/sidebar/ChatsList";
-
-import IntegrationsSidebar from "@/components/layout/sidebar/variants/IntegrationsSidebar";
-import SettingsSidebar from "@/components/layout/sidebar/variants/SettingsSidebar";
-import TodoSidebar from "@/components/layout/sidebar/variants/TodoSidebar";
-import WorkflowsSidebar from "@/components/layout/sidebar/variants/WorkflowsSidebar";
 import { LinkButton } from "@/components/shared/LinkButton";
 import SuspenseLoader from "@/components/shared/SuspenseLoader";
 import { prepareNewChat } from "@/features/chat/utils/newChatNavigation";
-import { usePathname } from "@/i18n/navigation";
+import { clientLazy } from "@/lib/clientLazy";
+
+const IntegrationsSidebar = clientLazy(
+  () => import("@/components/layout/sidebar/variants/IntegrationsSidebar"),
+);
+const SettingsSidebar = clientLazy(
+  () => import("@/components/layout/sidebar/variants/SettingsSidebar"),
+  <SuspenseLoader size="inline" />,
+);
+const TodoSidebar = clientLazy(
+  () => import("@/components/layout/sidebar/variants/TodoSidebar"),
+);
+const WorkflowsSidebar = clientLazy(
+  () => import("@/components/layout/sidebar/variants/WorkflowsSidebar"),
+);
 
 export default function Sidebar() {
   const pathname = usePathname();
@@ -20,12 +29,7 @@ export default function Sidebar() {
   // Determine which sidebar to show based on the current route
   if (pathname.startsWith("/todos")) return <TodoSidebar />;
   if (pathname.startsWith("/workflows")) return <WorkflowsSidebar />;
-  if (pathname.startsWith("/settings"))
-    return (
-      <Suspense fallback={<SuspenseLoader size="inline" />}>
-        <SettingsSidebar />
-      </Suspense>
-    );
+  if (pathname.startsWith("/settings")) return <SettingsSidebar />;
 
   // Dashboard - empty sidebar (no chats list)
   if (pathname.startsWith("/dashboard")) {

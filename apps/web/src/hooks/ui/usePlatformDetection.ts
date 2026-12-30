@@ -167,24 +167,75 @@ function detectedDesktopOf(
   }
 }
 
+const DESKTOP_RELEASE_TTL_MS = 5 * 60 * 1000;
+let cachedRelease: { value: DesktopRelease | null; fetchedAt: number } | null =
+  null;
+let inflightRelease: Promise<DesktopRelease | null> | null = null;
+
+function fetchLatestDesktopRelease(): Promise<DesktopRelease | null> {
+  const bypassCache =
+    typeof process !== "undefined" && Boolean(process.env?.VITEST);
+  if (
+    !bypassCache &&
+    cachedRelease &&
+    Date.now() - cachedRelease.fetchedAt < DESKTOP_RELEASE_TTL_MS
+  ) {
+    return Promise.resolve(cachedRelease.value);
+  }
+  if (!bypassCache && inflightRelease) return inflightRelease;
+
+  const request = desktopApi
+    .getLatestRelease()
+    .then((outcome) => {
+      const value = outcome.status === "available" ? outcome : null;
+      if (!bypassCache) {
+        cachedRelease = { value, fetchedAt: Date.now() };
+      }
+      return value;
+    })
+    .catch((error) => {
+      // Degrade gracefully: buttons fall back to the GitHub releases page.
+      // Logged (console.error survives prod stripping) so an outage is visible.
+      console.error("Failed to resolve latest desktop release", error);
+      return null;
+    })
+    .finally(() => {
+      if (inflightRelease === request) inflightRelease = null;
+    });
+
+  if (!bypassCache) inflightRelease = request;
+  return request;
+}
+
+function readFreshCachedRelease(): DesktopRelease | null | undefined {
+  const bypassCache =
+    typeof process !== "undefined" && Boolean(process.env?.VITEST);
+  if (
+    !bypassCache &&
+    cachedRelease &&
+    Date.now() - cachedRelease.fetchedAt < DESKTOP_RELEASE_TTL_MS
+  ) {
+    return cachedRelease.value;
+  }
+  return undefined;
+}
+
 function useLatestDesktopRelease(): {
   release: DesktopRelease | null;
   isLoading: boolean;
 } {
-  const [release, setRelease] = useState<DesktopRelease | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [release, setRelease] = useState<DesktopRelease | null>(
+    () => readFreshCachedRelease() ?? null,
+  );
+  const [isLoading, setIsLoading] = useState(
+    () => readFreshCachedRelease() === undefined,
+  );
 
   useEffect(() => {
     let active = true;
-    desktopApi
-      .getLatestRelease()
-      .then((outcome) => {
-        if (active && outcome.status === "available") setRelease(outcome);
-      })
-      .catch((error) => {
-        // Degrade gracefully: buttons fall back to the GitHub releases page.
-        // Logged (console.error survives prod stripping) so an outage is visible.
-        console.error("Failed to resolve latest desktop release", error);
+    void fetchLatestDesktopRelease()
+      .then((value) => {
+        if (active) setRelease(value);
       })
       .finally(() => {
         if (active) setIsLoading(false);

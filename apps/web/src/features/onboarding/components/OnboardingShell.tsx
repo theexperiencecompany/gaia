@@ -115,7 +115,7 @@ export function OnboardingShell({
   }, [fingerprint, composerHeight, isMobile, fillsScreen]);
 
   return (
-    <div className="fixed inset-0 z-nav flex flex-col bg-sky backdrop-blur-2xl">
+    <div className="fixed inset-0 z-nav flex flex-col bg-sky">
       <GlowBackdrop glow="bandsLow" className="opacity-50">
         <div
           aria-hidden

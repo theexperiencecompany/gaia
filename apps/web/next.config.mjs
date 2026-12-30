@@ -1,7 +1,8 @@
 import bundleAnalyzer from "@next/bundle-analyzer";
 import createMDX from "@next/mdx";
-import { withSentryConfig } from "@sentry/nextjs";
+import { withSentryConfig } from "@sentry/nextjs/config";
 import fs from "node:fs";
+import os from "node:os";
 import createNextIntlPlugin from "next-intl/plugin";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -91,8 +92,9 @@ const nextConfig = {
   // Browser source maps are uploaded to Sentry and checked by verify-page-bundles
   // in Cloudflare production builds; sampled web-screens and self-host images do not use them.
   productionBrowserSourceMaps:
-    process.env.PRERENDER_SAMPLE !== "true" &&
-    process.env.NEXT_PUBLIC_GAIA_SELFHOST !== "true",
+    process.env.FORCE_SOURCE_MAPS === "true" ||
+    (process.env.PRERENDER_SAMPLE !== "true" &&
+      process.env.NEXT_PUBLIC_GAIA_SELFHOST !== "true"),
   staticPageGenerationTimeout: STATIC_PAGE_GENERATION_TIMEOUT_SECONDS,
   // OpenNext file-traces every public/*.wasm into the Worker (even in unrelated
   // routes' .nft.json), collecting the desktop-only ~12MiB wake-word WASM past
@@ -112,6 +114,10 @@ const nextConfig = {
   // managed block's text differs; the docs pointer lives there as plain text instead.
   agentRules: false,
   reactStrictMode: true,
+  // Auto-memoize React components, callbacks, and JSX in production builds via
+  // Turbopack's native Rust React Compiler (kept off in `next dev` where it adds
+  // ~1.7 GB of retained dev-server RAM with no HMR benefit).
+  ...(process.env.NODE_ENV === "production" ? { reactCompiler: true } : {}),
   // Enable standalone output for Electron desktop app bundling
   // This creates a minimal production server with all dependencies
   output: "standalone",
@@ -185,24 +191,40 @@ const nextConfig = {
     // protocol (as of @opennextjs/cloudflare 1.20.2 it doesn't — /_tree gets the
     // full build-time RSC payload, no x-nextjs-postponed header). With inlining on, the client marks the route cache stale and refetches at ~5 req/s per visible <Link> (observed heygaia.io /signup, 2026-08-18).
     prefetchInlining: false,
+    // Use Next 16's native Rust React Compiler inside Turbopack in production builds.
+    ...(process.env.NODE_ENV === "production"
+      ? { turbopackRustReactCompiler: true }
+      : {}),
+    // Warm-start new git/Conductor worktrees from the main checkout's Turbopack
+    // dev cache instead of cold-compiling from scratch.
+    turbopackSeedCacheFromWorktree: true,
+    // Skip extracting hundreds of MB of third-party node_modules input source
+    // maps during `next dev`; production builds keep full maps.
+    ...(process.env.NODE_ENV === "development"
+      ? { turbopackInputSourceMaps: false }
+      : {}),
+    // Size static-generation workers conservatively on developer laptops (instead
+    // of spawning one worker per CPU core) and keep Turbopack's multi-GB build
+    // disk cache opt-in locally (enabled in CI) so local `next build` never spikes RAM.
+    memoryBasedWorkersCount: true,
+    ...(!process.env.CI
+      ? { cpus: Math.min(4, Math.max(2, Math.floor(os.cpus().length / 2))) }
+      : {}),
+    turbopackFileSystemCacheForBuild:
+      process.env.TURBOPACK_BUILD_CACHE === "true" || Boolean(process.env.CI),
     // optimizeCss stays OFF: (1) crashes the Cloudflare/OpenNext bundle (unconditional
     // cpSync of .next/static/css, which Turbopack doesn't emit → ENOENT); (2) tested
     // on webpack it does NOT inline critical CSS (render-blocking <link>s remain) — no FCP benefit, only added critters risk.
     optimizePackageImports: [
       "mermaid",
       "react-syntax-highlighter",
-      "cytoscape",
       "@theexperiencecompany/gaia-icons/solid-rounded",
-      "@heroui/button",
-      "@heroui/chip",
-      "@heroui/modal",
-      "@heroui/system",
-      "@heroui/tooltip",
-      "@heroui/select",
-      "@heroui/scroll-shadow",
       "@heroui/react",
-      "@heroui/skeleton",
-      "@heroui/spinner",
+      "react-aria",
+      "react-aria-components",
+      "@tanstack/react-query",
+      "recharts",
+      "d3",
       "lucide-react",
       "@radix-ui/react-icons",
       "@radix-ui/react-visually-hidden",
@@ -362,9 +384,13 @@ const withMDX = createMDX({
   // Add markdown plugins here, as desired
 });
 
-export default withSentryConfig(
-  withNextIntl(withBundleAnalyzer(withMDX(nextConfig))),
-  {
+const baseConfig = withNextIntl(withBundleAnalyzer(withMDX(nextConfig)));
+
+// Skip Sentry's build-time config wrapper in `next dev`: dev doesn't upload
+// source maps or need debugIds / route-manifest scanning / value-injection loaders.
+export default process.env.NODE_ENV === "development"
+  ? baseConfig
+  : withSentryConfig(baseConfig, {
   // For all available options, see:
   // https://www.npmjs.com/package/@sentry/webpack-plugin#options
 

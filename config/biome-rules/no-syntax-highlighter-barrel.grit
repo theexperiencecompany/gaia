@@ -1,0 +1,25 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Importing from the `react-syntax-highlighter` root barrel statically pulls in
+// all 190 highlight.js languages (~2.9 MB) and full refractor (~2.5 MB). Import
+// the direct subpath `react-syntax-highlighter/dist/esm/prism-async-light`
+// instead (`import type` from the root remains allowed).
+or {
+  JsImport() as $node where {
+    $node <: includes "react-syntax-highlighter",
+    $node <: or {
+      `import { $_ } from "react-syntax-highlighter"`,
+      `import * as $_ from "react-syntax-highlighter"`,
+      `import $_ from "react-syntax-highlighter"`
+    },
+    not $node <: includes `import type`
+  },
+  `import("react-syntax-highlighter")` as $node
+} where {
+  register_diagnostic(
+    span = $node,
+    message = "Do not import from the `react-syntax-highlighter` barrel (pulls highlight.js + full refractor). Use `react-syntax-highlighter/dist/esm/prism-async-light`.",
+    severity = "error"
+  )
+}

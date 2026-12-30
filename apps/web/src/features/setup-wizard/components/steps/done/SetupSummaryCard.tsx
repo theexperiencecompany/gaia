@@ -3,14 +3,12 @@
 import { Tick02Icon } from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
 import * as m from "motion/react-m";
-import nextDynamic from "next/dynamic";
 import type { ReactNode } from "react";
 import type { CatalogProvider } from "@/features/settings/utils/providerCatalog";
+import { clientLazy } from "@/lib/clientLazy";
 import { CARD_TRANSITION, CARD_VARIANTS } from "./doneMotion";
 
-const ConnectedAppsCount = nextDynamic(() => import("../ConnectedAppsCount"), {
-  ssr: false,
-});
+const ConnectedAppsCount = clientLazy(() => import("../ConnectedAppsCount"));
 
 interface SetupSummaryCardProps {
   connectedLlmCards: CatalogProvider[];
