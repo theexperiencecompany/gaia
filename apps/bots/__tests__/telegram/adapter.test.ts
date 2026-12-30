@@ -266,6 +266,18 @@ function makeCtx(
   };
 }
 
+/** An API that names the account behind a code to an unlinked sender and links it on a yes. */
+function linkingGaia() {
+  return {
+    checkAuthStatus: vi.fn().mockResolvedValue({ authenticated: false }),
+    offerLinkCode: vi
+      .fn()
+      .mockResolvedValue({ account_email: "di***@example.com" }),
+    redeemLinkCode: vi.fn().mockResolvedValue({ linked: true }),
+    getFrontendUrl: () => "https://gaia.test",
+  };
+}
+
 /** Asserts postAndFollow received a request carrying these fields, a surface and an auth handler. */
 function expectPosted(request: Record<string, unknown>): void {
   expect(postAndFollowSpy).toHaveBeenCalledWith(
@@ -893,7 +905,7 @@ describe("TelegramAdapter - registerCommands command routing", () => {
     expect(helpExecute).toHaveBeenCalled();
   });
 
-  it("redeems a /start deep-link payload and sends the whole first contact", async () => {
+  it("asks before linking a /start deep-link payload", async () => {
     const helpExecute = vi.fn().mockResolvedValue(undefined);
     const helpCommand = {
       name: "help",
@@ -905,13 +917,8 @@ describe("TelegramAdapter - registerCommands command routing", () => {
       "help",
       helpCommand,
     );
-    const redeemLinkCode = vi
-      .fn()
-      .mockResolvedValue({ linked: true, delivered: true, first_contact: [] });
-    (adapter as unknown as { gaia: unknown }).gaia = {
-      redeemLinkCode,
-      getFrontendUrl: () => "https://gaia.test",
-    };
+    const gaia = linkingGaia();
+    (adapter as unknown as { gaia: unknown }).gaia = gaia;
 
     await (
       adapter as unknown as {
@@ -928,32 +935,50 @@ describe("TelegramAdapter - registerCommands command routing", () => {
     const sendMessageFn = vi.fn().mockResolvedValue({ message_id: 55 });
     await startHandler(makeCtx({ match: LINK_CODE, sendMessageFn }));
 
-    expect(redeemLinkCode).toHaveBeenCalledWith(
+    expect(gaia.offerLinkCode).toHaveBeenCalledExactlyOnceWith(
       "telegram",
       "999",
       LINK_CODE,
-      expect.objectContaining({ username: "aliceuser", displayName: "Alice" }),
+      expect.objectContaining({ username: "aliceuser" }),
       // A deep link is a tap, not a message: no opening turn is invented.
       undefined,
     );
-    // The API composes the first contact and delivers it on the outbound queue
-    // when the link completes, so /start sends nothing of its own — a bubble
-    // from here would arrive alongside the server's and duplicate it.
-    expect(sendMessageFn).not.toHaveBeenCalled();
-    // No model turn runs behind it either: the opener turn skipped the per-pick
-    // promises and lost the connect links.
+    expect(sendMessageFn).toHaveBeenCalledTimes(1);
+    expect(String(sendMessageFn.mock.calls[0][1])).toContain(
+      "Link this chat to the GAIA account di***@example.com?",
+    );
+    expect(gaia.redeemLinkCode).not.toHaveBeenCalled();
     expect(postAndFollowSpy).not.toHaveBeenCalled();
     expect(helpExecute).not.toHaveBeenCalled();
   });
 
-  it("does not chat when the /start payload fails to redeem", async () => {
-    const redeemLinkCode = vi
-      .fn()
-      .mockRejectedValue(new GaiaApiError("expired", 400));
-    (adapter as unknown as { gaia: unknown }).gaia = {
-      redeemLinkCode,
-      getFrontendUrl: () => "https://gaia.test",
-    };
+  it("links no group: a /start payload there is never offered", async () => {
+    const gaia = linkingGaia();
+    (adapter as unknown as { gaia: unknown }).gaia = gaia;
+    await (
+      adapter as unknown as {
+        registerCommands: (c: unknown[]) => Promise<void>;
+      }
+    ).registerCommands([]);
+    const startHandler = vi
+      .mocked(mockBotCommand)
+      .mock.calls.find((c) => c[0] === "start")![1] as (
+      ctx: ReturnType<typeof makeCtx>,
+    ) => Promise<void>;
+
+    const sendMessageFn = vi.fn().mockResolvedValue({ message_id: 55 });
+    await startHandler(
+      makeCtx({ match: LINK_CODE, chatType: "group", sendMessageFn }),
+    );
+
+    expect(gaia.offerLinkCode).not.toHaveBeenCalled();
+    expect(String(sendMessageFn.mock.calls[0][1])).toContain("private chat");
+  });
+
+  it("does not chat when the /start payload is refused", async () => {
+    const gaia = linkingGaia();
+    gaia.offerLinkCode.mockRejectedValue(new GaiaApiError("expired", 400));
+    (adapter as unknown as { gaia: unknown }).gaia = gaia;
 
     await (
       adapter as unknown as {
@@ -1152,6 +1177,49 @@ describe("TelegramAdapter - /gaia command", () => {
 // ---------------------------------------------------------------------------
 // Unauthenticated / unknown chat edge case
 // ---------------------------------------------------------------------------
+
+describe("TelegramAdapter - answers to a link offer", () => {
+  async function sendText(text: string, chatType: "private" | "group") {
+    vi.clearAllMocks();
+    const adapter = makeAdapter();
+    const gaia = linkingGaia();
+    (adapter as unknown as { gaia: unknown }).gaia = gaia;
+    await (
+      adapter as unknown as { registerEvents: () => Promise<void> }
+    ).registerEvents();
+    const onText = vi
+      .mocked(mockBotOn)
+      .mock.calls.find((c) => c[0] === "message:text")![1] as (
+      ctx: unknown,
+    ) => Promise<void>;
+    await onText(makeCtx({ text, chatType }));
+    return gaia;
+  }
+
+  it("links on a yes in the private chat, and does not chat it", async () => {
+    const gaia = await sendText("Yes", "private");
+
+    expect(gaia.redeemLinkCode).toHaveBeenCalledExactlyOnceWith(
+      "telegram",
+      "999",
+    );
+    expect(postAndFollowSpy).not.toHaveBeenCalled();
+  });
+
+  it("chats any other message without asking the API who sent it", async () => {
+    const gaia = await sendText("what's up", "private");
+
+    expect(gaia.checkAuthStatus).not.toHaveBeenCalled();
+    expectPosted({ message: "what's up" });
+  });
+
+  it("never links on a yes said in a group", async () => {
+    const gaia = await sendText("@gaiabot yes", "group");
+
+    expect(gaia.redeemLinkCode).not.toHaveBeenCalled();
+    expectPosted({ message: "yes" });
+  });
+});
 
 describe("TelegramAdapter - unauthenticated / unknown chat handling", () => {
   it("skips event handler when ctx.from is missing (no userId)", async () => {

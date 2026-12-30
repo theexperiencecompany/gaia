@@ -4,59 +4,71 @@
  * These pin the two things that break silently in production: the trailing
  * `#<code>` regex (too loose and it eats a real hashtag; too tight and linking
  * never fires) and the unlinked-vs-linked branching that decides whether a
- * redemption is attempted at all.
+ * offer is made at all, and that nothing links without a yes.
  */
 
-import type { MessageTarget } from "@gaia/shared/bots";
+import type {
+  LinkCodeSender,
+  LinkState,
+  MessageTarget,
+  PlatformName,
+} from "@gaia/shared/bots";
 import {
+  answerLinkOffer,
   buildLinkCodeFailureMessage,
   consumeInboundLinkCode,
   GaiaApiError,
   GaiaClient,
   LINK_CODE_LENGTH,
+  openLinkCode,
   parseTrailingLinkCode,
-  redeemLinkCode,
+  renderForPlatform,
 } from "@gaia/shared/bots";
 import { describe, expect, it, vi } from "vitest";
-import { captureBotEvents } from "./helpers/capture-bot-event";
 
 /** A real-shaped code: 22 urlsafe-base64 characters. */
 const CODE = "Ab3-_xY9zQ1234567890wE";
 const FIRST_MESSAGE =
   "Hi! I'm a founder. I could use help with my inbox. Who are you?";
 const FRONTEND_URL = "https://gaia.test";
-/** The API delivered GAIA's first contact itself, so the bot owes nothing. */
-const okRedeem = () =>
-  vi.fn(async () => ({ linked: true, delivered: true, first_contact: [] }));
-/** The bubbles the API hands back when the outbound publish did not take them. */
-const FIRST_CONTACT = [
-  "Hey Aryan, I'm with you on Telegram now.",
-  "From here, every morning your inbox comes sorted with replies drafted.",
-  "That starts with your inbox, which I can't see yet.",
-];
+const EMAIL = "di***@example.com";
+const QUESTION =
+  `Link this chat to the GAIA account ${EMAIL}?\n\n` +
+  "Reply YES to link or NO to cancel. If you didn't ask for this, reply NO.";
 
-function fakeTarget(): MessageTarget & { sent: string[] } {
+/** An unlinked person in a private chat, with an API that has their offer waiting. */
+function setup(overrides: { state?: LinkState; known?: boolean } = {}) {
   const sent: string[] = [];
-  return {
-    sent,
+  const target = {
     platform: "whatsapp",
+    userId: "WA1",
+    isDm: true,
     send: vi.fn(async (text: string) => {
       sent.push(text);
       return { id: "1", edit: async () => undefined };
     }),
-    sendEphemeral: vi.fn(async (text: string) => {
-      sent.push(text);
-      return { id: "1", edit: async () => undefined };
-    }),
-    startTyping: vi.fn(async () => () => undefined),
-  } as unknown as MessageTarget & { sent: string[] };
-}
-
-function fakeGaia(redeem: unknown): GaiaClient {
-  return {
-    redeemLinkCode: redeem,
-    getFrontendUrl: () => FRONTEND_URL,
-  } as unknown as GaiaClient;
+  } as unknown as MessageTarget;
+  const api = {
+    offerLinkCode: vi.fn(
+      async (): Promise<{ account_email: string | null }> => ({
+        account_email: EMAIL,
+      }),
+    ),
+    // The API delivers GAIA's first contact itself, so the bot owes nothing.
+    redeemLinkCode: vi.fn(async () => ({ linked: true })),
+    declineLinkCode: vi.fn(async () => ({ declined: true })),
+  };
+  const linkState = vi.fn(async () => overrides.state ?? "unlinked");
+  const sender: LinkCodeSender = {
+    gaia: {
+      ...api,
+      getFrontendUrl: () => FRONTEND_URL,
+    } as unknown as GaiaClient,
+    target,
+    linkState,
+    knownLinked: () => overrides.known ?? false,
+  };
+  return { sender, target, sent, linkState, ...api };
 }
 
 describe("parseTrailingLinkCode", () => {
@@ -103,447 +115,340 @@ describe("parseTrailingLinkCode", () => {
   });
 });
 
-describe("redeemLinkCode", () => {
-  it("reports success and sends nothing itself: the API delivers the first contact", async () => {
-    const redeem = okRedeem();
-    const target = fakeTarget();
+describe("consumeInboundLinkCode", () => {
+  it("asks before linking: a code alone names the account and links nothing", async () => {
+    const { sender, sent, offerLinkCode, redeemLinkCode } = setup();
 
-    const result = await redeemLinkCode(
-      fakeGaia(redeem),
-      "telegram",
-      "TG42",
-      CODE,
-      target,
-      { username: "tg_user" },
+    const result = await consumeInboundLinkCode(
+      sender,
+      `${FIRST_MESSAGE} #${CODE}`,
     );
 
-    expect(result).toBe(true);
-    expect(redeem).toHaveBeenCalledWith(
-      "telegram",
-      "TG42",
+    expect(result).toBeNull();
+    // The wa.me prefill is editable, so the text travels as their real opening turn.
+    expect(offerLinkCode).toHaveBeenCalledExactlyOnceWith(
+      "whatsapp",
+      "WA1",
+      CODE,
+      undefined,
+      FIRST_MESSAGE,
+    );
+    expect(sent).toEqual([QUESTION]);
+    expect(redeemLinkCode).not.toHaveBeenCalled();
+  });
+
+  it("passes a codeless message straight through and never calls the API", async () => {
+    const { sender, sent, linkState, offerLinkCode } = setup();
+
+    await expect(
+      consumeInboundLinkCode(sender, "what's on my calendar?"),
+    ).resolves.toBe("what's on my calendar?");
+
+    expect(linkState).not.toHaveBeenCalled();
+    expect(offerLinkCode).not.toHaveBeenCalled();
+    expect(sent).toEqual([]);
+  });
+
+  // Backtracking over the spaces froze the whole bot for seconds.
+  it("reads a very long run of spaces without stalling the bot", async () => {
+    const { sender } = setup();
+    const message = `no${" ".repeat(65_536)}x`;
+    const started = performance.now();
+
+    await expect(consumeInboundLinkCode(sender, message)).resolves.toBe(
+      message,
+    );
+
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  it("links on the yes that follows, leaving no turn to run", async () => {
+    const { sender, sent, redeemLinkCode } = setup();
+
+    await expect(consumeInboundLinkCode(sender, "YES")).resolves.toBeNull();
+
+    expect(redeemLinkCode).toHaveBeenCalledExactlyOnceWith("whatsapp", "WA1");
+    expect(sent).toEqual([]);
+  });
+
+  it("chats a yes that answers nothing", async () => {
+    const { sender, redeemLinkCode } = setup();
+    redeemLinkCode.mockRejectedValue(new GaiaApiError("API error: 404", 404));
+
+    await expect(consumeInboundLinkCode(sender, "yes")).resolves.toBe("yes");
+  });
+
+  // A failed check used to read as "unlinked", which answered a real message
+  // with "that link has expired".
+  it.each(["linked", "unknown"] as const)(
+    "strips a stray code from a sender whose link state is %s",
+    async (state) => {
+      const { sender, sent, offerLinkCode } = setup({ state });
+
+      await expect(
+        consumeInboundLinkCode(sender, `remind me tomorrow #${CODE}`),
+      ).resolves.toBe("remind me tomorrow");
+      await expect(
+        consumeInboundLinkCode(sender, `#${CODE}`),
+      ).resolves.toBeNull();
+
+      expect(offerLinkCode).not.toHaveBeenCalled();
+      expect(sent).toEqual([]);
+    },
+  );
+
+  it("chats the message when the API says the sender is already linked", async () => {
+    const { sender, sent, offerLinkCode } = setup();
+    offerLinkCode.mockResolvedValue({ account_email: null });
+
+    await expect(
+      consumeInboundLinkCode(sender, `remind me tomorrow #${CODE}`),
+    ).resolves.toBe("remind me tomorrow");
+
+    expect(sent).toEqual([]);
+  });
+
+  it("stops the turn when the code is refused", async () => {
+    const { sender, sent, offerLinkCode } = setup();
+    offerLinkCode.mockRejectedValue(new GaiaApiError("API error: 409", 409));
+
+    await expect(
+      consumeInboundLinkCode(sender, `${FIRST_MESSAGE} #${CODE}`),
+    ).resolves.toBeNull();
+
+    expect(sent).toEqual([
+      buildLinkCodeFailureMessage("conflict", FRONTEND_URL),
+    ]);
+  });
+});
+
+describe("openLinkCode", () => {
+  it("asks about the account the code names, with the sender's profile", async () => {
+    const { sender, sent, target, offerLinkCode, redeemLinkCode } = setup();
+    target.profile = { username: "tg_user" };
+
+    await openLinkCode(sender, CODE);
+
+    // A deep link is a tap, not a message: no opening turn is invented.
+    expect(offerLinkCode).toHaveBeenCalledExactlyOnceWith(
+      "whatsapp",
+      "WA1",
       CODE,
       { username: "tg_user" },
       undefined,
     );
-    expect(target.sent).toEqual([]);
+    expect(sent).toEqual([QUESTION]);
+    expect(redeemLinkCode).not.toHaveBeenCalled();
   });
 
-  it("sends the first contact itself when the queue did not take it", async () => {
-    // Nothing retries the API's outbound publish, so a bot that ignores this
-    // leaves the user on a freshly linked platform that never said a word.
-    const redeem = vi.fn(async () => ({
-      linked: true,
-      delivered: false,
-      first_contact: FIRST_CONTACT,
-    }));
-    const target = fakeTarget();
+  it("offers when the link check failed: the tap still gets its answer", async () => {
+    const { sender, sent } = setup({ state: "unknown" });
 
-    const result = await redeemLinkCode(
-      fakeGaia(redeem),
-      "telegram",
-      "TG42",
-      CODE,
-      target,
-    );
+    await openLinkCode(sender, CODE);
 
-    expect(result).toBe(true);
-    expect(target.sent).toEqual(FIRST_CONTACT);
+    expect(sent).toEqual([QUESTION]);
   });
 
-  it("never tells a user whose link succeeded that it failed when the first contact does not send", async () => {
-    const redeem = vi.fn(async () => ({
-      linked: true,
-      delivered: false,
-      first_contact: FIRST_CONTACT,
-    }));
-    const target = fakeTarget();
-    const blocked = Object.assign(
-      new Error("Forbidden: bot was blocked by the user"),
-      { name: "GrammyError", error_code: 403 },
-    );
-    vi.mocked(target.send)
-      .mockImplementationOnce(async (text: string) => {
-        target.sent.push(text);
-        return { id: "1", edit: async () => undefined };
-      })
-      .mockRejectedValueOnce(blocked);
+  it("tells a linked sender so, whoever noticed", async () => {
+    const seen = setup({ state: "linked" });
+    const told = setup();
+    told.offerLinkCode.mockResolvedValue({ account_email: null });
 
-    let result: boolean | undefined;
-    const [event] = await captureBotEvents("link_code_redemption", async () => {
-      result = await redeemLinkCode(
-        fakeGaia(redeem),
-        "telegram",
-        "TG42",
-        CODE,
-        target,
-      );
-    });
+    await openLinkCode(seen.sender, CODE);
+    await openLinkCode(told.sender, CODE);
 
-    expect(result).toBe(true);
-    expect(target.sent).toEqual([FIRST_CONTACT[0]]);
-    expect(event).toMatchObject({
-      link_result: "linked",
-      outcome: "failed",
-      reason: "destination_blocked",
-      first_contact_sent: 1,
-    });
-    expect(event.errors).toEqual([
-      expect.objectContaining({ msg: "link_first_contact_undelivered" }),
+    expect(seen.offerLinkCode).not.toHaveBeenCalled();
+    expect(seen.sent).toEqual([
+      "This chat is already connected to GAIA. Just send me a message.",
+    ]);
+    expect(told.sent).toEqual(seen.sent);
+  });
+
+  it("never links a group: it sends the person to a private chat", async () => {
+    const { sender, sent, target, offerLinkCode } = setup();
+    target.isDm = false;
+
+    await openLinkCode(sender, CODE);
+
+    expect(offerLinkCode).not.toHaveBeenCalled();
+    expect(sent).toEqual([
+      "I can only link a private chat. Open a direct chat with me and tap the link there.",
     ]);
   });
 
-  it("explains an expired code instead of throwing", async () => {
-    const redeem = vi.fn(async () => {
-      throw new GaiaApiError("API error: 400", 400);
-    });
-    const target = fakeTarget();
-
-    const result = await redeemLinkCode(
-      fakeGaia(redeem),
-      "whatsapp",
-      "WA1",
-      CODE,
-      target,
-    );
-
-    expect(result).toBe(false);
-    expect(target.sent).toEqual([
-      buildLinkCodeFailureMessage("expired", FRONTEND_URL),
-    ]);
-    expect(target.sent[0]).toContain("expired");
-    // Settings, the one page that leads back for an existing user and a new one.
-    expect(target.sent[0]).toContain(
-      `${FRONTEND_URL}/settings/linked-accounts`,
-    );
-  });
-
-  it("explains an account already linked elsewhere", async () => {
-    const redeem = vi.fn(async () => {
-      throw new GaiaApiError("API error: 409", 409);
-    });
-    const target = fakeTarget();
-
-    const result = await redeemLinkCode(
-      fakeGaia(redeem),
-      "whatsapp",
-      "WA1",
-      CODE,
-      target,
-    );
-
-    expect(result).toBe(false);
-    expect(target.sent).toEqual([
-      buildLinkCodeFailureMessage("conflict", FRONTEND_URL),
-    ]);
-    expect(target.sent[0]).toContain("already connected to someone else");
-  });
-
-  it("points a free user at pricing instead of throwing on a paid platform", async () => {
-    const redeem = vi.fn(async () => {
-      throw new GaiaApiError("API error: 429", 429, { plan_required: "pro" });
-    });
-    const target = fakeTarget();
-
-    const result = await redeemLinkCode(
-      fakeGaia(redeem),
-      "whatsapp",
-      "WA1",
-      CODE,
-      target,
-    );
-
-    expect(result).toBe(false);
-    expect(target.sent).toEqual([
-      buildLinkCodeFailureMessage("plan", FRONTEND_URL),
-    ]);
-    expect(target.sent[0]).toContain(`${FRONTEND_URL}/pricing`);
-  });
-
-  it("does not pitch Pro at a plain rate limit", async () => {
-    const redeem = vi.fn(async () => {
-      throw new GaiaApiError("API error: 429", 429);
-    });
-    const target = fakeTarget();
-
-    const result = await redeemLinkCode(
-      fakeGaia(redeem),
-      "whatsapp",
-      "WA1",
-      CODE,
-      target,
-    );
-
-    expect(result).toBe(false);
-    expect(target.sent[0]).not.toContain(`${FRONTEND_URL}/pricing`);
-  });
-
-  it("tells a user holding a different handle to fix their own account", async () => {
-    const redeem = vi.fn(async () => {
-      throw new GaiaApiError("API error: 409", 409, {
+  it.each([
+    ["an expired code", new GaiaApiError("400", 400), "expired"],
+    ["a chat linked elsewhere", new GaiaApiError("409", 409), "conflict"],
+    [
+      "an account holding another handle",
+      new GaiaApiError("409", 409, {
         code: "account_has_other_platform_account",
-      });
-    });
-    const target = fakeTarget();
+      }),
+      "account-has-other",
+    ],
+    [
+      "a free user on a paid platform",
+      new GaiaApiError("429", 429, { plan_required: "pro" }),
+      "plan",
+    ],
+    // A plain rate limit is something to wait out, never a Pro pitch.
+    ["a plain rate limit", new GaiaApiError("429", 429), "expired"],
+    // The adapters only log a thrown error, so rethrowing would be silence.
+    ["an API blip", new GaiaApiError("500", 500), "failed"],
+    ["a dropped socket", new Error("socket hang up"), "failed"],
+  ] as const)(
+    "explains %s instead of throwing",
+    async (_case, error, reason) => {
+      const { sender, sent, offerLinkCode } = setup();
+      offerLinkCode.mockRejectedValue(error);
 
-    const result = await redeemLinkCode(
-      fakeGaia(redeem),
-      "whatsapp",
-      "WA1",
-      CODE,
-      target,
-    );
+      await openLinkCode(sender, CODE);
 
-    expect(result).toBe(false);
-    expect(target.sent).toEqual([
-      buildLinkCodeFailureMessage("account-has-other", FRONTEND_URL),
-    ]);
-    expect(target.sent[0]).not.toContain("someone else");
-  });
+      expect(sent).toEqual([buildLinkCodeFailureMessage(reason, FRONTEND_URL)]);
+    },
+  );
 
-  it("answers an API blip instead of leaving the user in silence", async () => {
-    // This is the user's first-ever message to GAIA. The adapters only log a
-    // thrown error, so propagating one answered a 500 with nothing at all.
-    const redeem = vi.fn(async () => {
-      throw new GaiaApiError("API error: 500", 500);
-    });
-    const target = fakeTarget();
+  it.each(["telegram", "whatsapp", "imessage"] satisfies PlatformName[])(
+    "keeps the masked email readable once rendered for %s",
+    async (platform) => {
+      const { sender, sent } = setup();
 
-    const result = await redeemLinkCode(
-      fakeGaia(redeem),
-      "whatsapp",
-      "WA1",
-      CODE,
-      target,
-    );
+      await openLinkCode(sender, CODE);
 
-    expect(result).toBe(false);
-    expect(target.sent).toEqual([
-      buildLinkCodeFailureMessage("failed", FRONTEND_URL),
-    ]);
-    expect(target.sent[0]).not.toContain("expired");
-  });
-
-  it("answers a failure that is not an API error at all", async () => {
-    const redeem = vi.fn(async () => {
-      throw new Error("socket hang up");
-    });
-    const target = fakeTarget();
-
-    const result = await redeemLinkCode(
-      fakeGaia(redeem),
-      "whatsapp",
-      "WA1",
-      CODE,
-      target,
-    );
-
-    expect(result).toBe(false);
-    expect(target.sent).toEqual([
-      buildLinkCodeFailureMessage("failed", FRONTEND_URL),
-    ]);
-  });
-
-  it.each(["account-has-other", "conflict"] as const)(
-    "sends a %s user to Linked Accounts, where Disconnect lives",
-    (reason) => {
-      const message = buildLinkCodeFailureMessage(reason, FRONTEND_URL);
-
-      expect(message).toContain(`${FRONTEND_URL}/settings/linked-accounts`);
-      expect(message).not.toContain("/settings/notifications");
+      expect(renderForPlatform(sent[0], platform)).toContain(EMAIL);
     },
   );
 });
 
-describe("consumeInboundLinkCode", () => {
-  const base = (overrides: Record<string, unknown>) => ({
-    platform: "whatsapp" as const,
-    platformUserId: "WA1",
-    target: fakeTarget(),
-    ...overrides,
+describe("answerLinkOffer", () => {
+  it.each(["yes", "YES", " Yes. ", "y", "yes!"])(
+    "links on %j",
+    async (text) => {
+      const { sender, sent, redeemLinkCode, declineLinkCode } = setup();
+
+      await expect(answerLinkOffer(sender, text)).resolves.toBe(true);
+
+      expect(redeemLinkCode).toHaveBeenCalledExactlyOnceWith("whatsapp", "WA1");
+      expect(declineLinkCode).not.toHaveBeenCalled();
+      expect(sent).toEqual([]);
+    },
+  );
+
+  it.each(["no", "NO", "n", "Cancel", "no."])(
+    "declines on %j",
+    async (text) => {
+      const { sender, sent, redeemLinkCode, declineLinkCode } = setup();
+
+      await expect(answerLinkOffer(sender, text)).resolves.toBe(true);
+
+      expect(declineLinkCode).toHaveBeenCalledExactlyOnceWith(
+        "whatsapp",
+        "WA1",
+      );
+      expect(redeemLinkCode).not.toHaveBeenCalled();
+      expect(sent).toEqual(["Okay, I won't link this chat."]);
+    },
+  );
+
+  it.each(["yes please book it", "no idea", "yesterday", "ok", "", "/yes"])(
+    "leaves %j to the chat without a request",
+    async (text) => {
+      const { sender, linkState, redeemLinkCode, declineLinkCode } = setup();
+
+      await expect(answerLinkOffer(sender, text)).resolves.toBe(false);
+
+      expect(linkState).not.toHaveBeenCalled();
+      expect(redeemLinkCode).not.toHaveBeenCalled();
+      expect(declineLinkCode).not.toHaveBeenCalled();
+    },
+  );
+
+  it("costs a known-linked sender's yes no request", async () => {
+    const { sender, linkState, redeemLinkCode } = setup({ known: true });
+
+    await expect(answerLinkOffer(sender, "yes")).resolves.toBe(false);
+
+    expect(linkState).not.toHaveBeenCalled();
+    expect(redeemLinkCode).not.toHaveBeenCalled();
   });
 
-  it("passes a codeless message straight through and never calls the API", async () => {
-    const redeem = vi.fn();
-    const linkState = vi.fn(async () => "unlinked" as const);
+  it("ignores a yes said in a group", async () => {
+    const { sender, target, linkState } = setup();
+    target.isDm = false;
 
-    const result = await consumeInboundLinkCode(
-      base({
-        gaia: fakeGaia(redeem),
-        text: "what's on my calendar?",
-        linkState,
-      }),
-    );
+    await expect(answerLinkOffer(sender, "yes")).resolves.toBe(false);
 
-    expect(result).toBe("what's on my calendar?");
-    expect(redeem).not.toHaveBeenCalled();
     expect(linkState).not.toHaveBeenCalled();
   });
 
-  it("redeems for an unlinked sender and leaves no turn to run", async () => {
-    // The bundle IS the reply. Returning the stripped text here would answer the
-    // user's own prewritten opener a second time, underneath a reply that
-    // already covers everything they picked.
-    const redeem = okRedeem();
-    const target = fakeTarget();
+  it.each(["linked", "unknown"] as const)(
+    "links nothing for a sender whose link state is %s",
+    async (state) => {
+      const { sender, redeemLinkCode } = setup({ state });
 
-    const result = await consumeInboundLinkCode(
-      base({
-        gaia: fakeGaia(redeem),
-        text: `${FIRST_MESSAGE} #${CODE}`,
-        linkState: async () => "unlinked" as const,
-        target,
-      }),
-    );
+      await expect(answerLinkOffer(sender, "yes")).resolves.toBe(false);
 
-    expect(result).toBeNull();
-    expect(redeem).toHaveBeenCalledOnce();
-    expect(target.sent).toEqual([]);
+      expect(redeemLinkCode).not.toHaveBeenCalled();
+    },
+  );
+
+  it("treats a yes or no with nothing waiting as chat", async () => {
+    const { sender, sent, redeemLinkCode, declineLinkCode } = setup();
+    redeemLinkCode.mockRejectedValue(new GaiaApiError("API error: 404", 404));
+    declineLinkCode.mockResolvedValue({ declined: false });
+
+    await expect(answerLinkOffer(sender, "yes")).resolves.toBe(false);
+    await expect(answerLinkOffer(sender, "no")).resolves.toBe(false);
+
+    expect(sent).toEqual([]);
   });
 
-  it("carries the text the user actually typed into the redemption", async () => {
-    // The wa.me prefill is editable, so this is their real first question. It
-    // is stored as their opening turn; without it the canned line was stored
-    // as theirs and the question was dropped.
-    const redeem = okRedeem();
-    const edited = "actually, can you sort my inbox before monday?";
+  it("explains a code that died between the question and the yes", async () => {
+    const { sender, sent, redeemLinkCode } = setup();
+    redeemLinkCode.mockRejectedValue(new GaiaApiError("API error: 400", 400));
 
-    await consumeInboundLinkCode(
-      base({
-        gaia: fakeGaia(redeem),
-        text: `${edited} #${CODE}`,
-        linkState: async () => "unlinked" as const,
-      }),
-    );
+    await expect(answerLinkOffer(sender, "yes")).resolves.toBe(true);
 
-    expect(redeem).toHaveBeenCalledWith(
-      "whatsapp",
-      "WA1",
-      CODE,
-      undefined,
-      edited,
-    );
-  });
-
-  it("sends no first message when the code arrived on its own", async () => {
-    const redeem = okRedeem();
-
-    await consumeInboundLinkCode(
-      base({
-        gaia: fakeGaia(redeem),
-        text: `#${CODE}`,
-        linkState: async () => "unlinked" as const,
-      }),
-    );
-
-    expect(redeem).toHaveBeenCalledWith("whatsapp", "WA1", CODE, undefined, "");
-  });
-
-  it("does not greet when the inbound redemption fails", async () => {
-    const redeem = vi.fn(async () => {
-      throw new GaiaApiError("API error: 409", 409);
-    });
-    const target = fakeTarget();
-
-    await consumeInboundLinkCode(
-      base({
-        gaia: fakeGaia(redeem),
-        text: `${FIRST_MESSAGE} #${CODE}`,
-        linkState: async () => "unlinked" as const,
-        target,
-      }),
-    );
-
-    expect(target.sent).toEqual([
-      buildLinkCodeFailureMessage("conflict", FRONTEND_URL),
+    expect(sent).toEqual([
+      buildLinkCodeFailureMessage("expired", FRONTEND_URL),
     ]);
   });
 
-  it("redeems even when the user edited the prewritten text, and sends nothing itself", async () => {
-    const target = fakeTarget();
+  it("says a no did not go through when the API fails", async () => {
+    const { sender, sent, declineLinkCode } = setup();
+    declineLinkCode.mockRejectedValue(new GaiaApiError("API error: 500", 500));
 
-    const result = await consumeInboundLinkCode(
-      base({
-        gaia: fakeGaia(okRedeem()),
-        text: `hi #${CODE}`,
-        linkState: async () => "unlinked" as const,
-        target,
-      }),
-    );
+    await expect(answerLinkOffer(sender, "no")).resolves.toBe(true);
 
-    expect(result).toBeNull();
-    expect(target.sent).toEqual([]);
+    expect(sent).toEqual([
+      "Something went wrong on our end. Nothing was linked. Reply NO again in a moment.",
+    ]);
   });
+});
 
-  it("answers the message instead of redeeming when the link check failed", async () => {
-    const redeem = vi.fn();
-    const target = fakeTarget();
+describe("buildLinkCodeFailureMessage", () => {
+  it.each(["expired", "account-has-other", "conflict", "failed"] as const)(
+    "sends a %s user to Linked Accounts, the one page that leads back",
+    (reason) => {
+      expect(buildLinkCodeFailureMessage(reason, FRONTEND_URL)).toContain(
+        `${FRONTEND_URL}/settings/linked-accounts`,
+      );
+    },
+  );
 
-    const result = await consumeInboundLinkCode(
-      base({
-        gaia: fakeGaia(redeem),
-        text: `remind me tomorrow #${CODE}`,
-        linkState: async () => "unknown" as const,
-        target,
-      }),
+  it("pitches Pro only for a paid platform, and blames someone else only for a conflict", () => {
+    expect(buildLinkCodeFailureMessage("plan", FRONTEND_URL)).toContain(
+      `${FRONTEND_URL}/pricing`,
     );
-
-    // A failed check used to read as "unlinked", which spent a stale code and
-    // answered a real message with "that link has expired".
-    expect(result).toBe("remind me tomorrow");
-    expect(redeem).not.toHaveBeenCalled();
-    expect(target.sent).toEqual([]);
-  });
-
-  it("strips a stray code from a linked sender without redeeming or replying", async () => {
-    const redeem = vi.fn();
-    const target = fakeTarget();
-
-    const result = await consumeInboundLinkCode(
-      base({
-        gaia: fakeGaia(redeem),
-        text: `remind me tomorrow #${CODE}`,
-        linkState: async () => "linked" as const,
-        target,
-      }),
+    expect(buildLinkCodeFailureMessage("expired", FRONTEND_URL)).not.toContain(
+      "/pricing",
     );
-
-    expect(result).toBe("remind me tomorrow");
-    expect(redeem).not.toHaveBeenCalled();
-    expect(target.sent).toEqual([]);
-  });
-
-  it("stops the turn when redemption fails", async () => {
-    const redeem = vi.fn(async () => {
-      throw new GaiaApiError("API error: 400", 400);
-    });
-
-    const result = await consumeInboundLinkCode(
-      base({
-        gaia: fakeGaia(redeem),
-        text: `${FIRST_MESSAGE} #${CODE}`,
-        linkState: async () => "unlinked" as const,
-      }),
+    expect(
+      buildLinkCodeFailureMessage("account-has-other", FRONTEND_URL),
+    ).not.toContain("someone else");
+    expect(buildLinkCodeFailureMessage("conflict", FRONTEND_URL)).toContain(
+      "someone else",
     );
-
-    expect(result).toBeNull();
-  });
-
-  it("redeems a message that was nothing but a code, and sends nothing itself", async () => {
-    const redeem = okRedeem();
-    const target = fakeTarget();
-
-    const result = await consumeInboundLinkCode(
-      base({
-        gaia: fakeGaia(redeem),
-        text: `#${CODE}`,
-        linkState: async () => "unlinked" as const,
-        target,
-      }),
-    );
-
-    expect(result).toBeNull();
-    expect(redeem).toHaveBeenCalledOnce();
-    expect(target.sent).toEqual([]);
   });
 });
 
@@ -561,7 +466,7 @@ describe("GaiaClient link requests", () => {
       "bot-key",
       "http://web.test",
     );
-    const post = vi.fn(async () => ({ data }));
+    const post = vi.fn(async (..._args: unknown[]) => ({ data }));
     (gaia as unknown as { client: unknown }).client = { post };
     return { gaia, post };
   }
@@ -584,14 +489,52 @@ describe("GaiaClient link requests", () => {
     );
   });
 
-  it("names the account when redeeming a code", async () => {
-    const { gaia, post } = clientPosting({ linked: true });
+  it("names the account when offering a code, with only the details it has", async () => {
+    const { gaia, post } = clientPosting({ account_email: EMAIL });
 
-    await gaia.redeemLinkCode("telegram", "TG42", CODE);
+    await expect(
+      gaia.offerLinkCode(
+        "telegram",
+        "TG42",
+        CODE,
+        { username: "dhruv", displayName: "Dhruv M" },
+        "hi",
+      ),
+    ).resolves.toEqual({ account_email: EMAIL });
+    await gaia.offerLinkCode("telegram", "TG42", CODE, undefined, "");
+
+    const account = { platform: "telegram", platform_user_id: "TG42" };
+    expect(post.mock.calls).toEqual([
+      [
+        "/api/v1/bot/offer-link-code",
+        {
+          ...account,
+          code: CODE,
+          username: "dhruv",
+          display_name: "Dhruv M",
+          first_message: "hi",
+        },
+        { headers: HEADERS },
+      ],
+      [
+        "/api/v1/bot/offer-link-code",
+        { ...account, code: CODE },
+        { headers: HEADERS },
+      ],
+    ]);
+  });
+
+  it.each([
+    ["redeemLinkCode", "/api/v1/bot/redeem-link-code"],
+    ["declineLinkCode", "/api/v1/bot/decline-link-code"],
+  ] as const)("names only the account in %s", async (method, route) => {
+    const { gaia, post } = clientPosting({});
+
+    await gaia[method]("telegram", "TG42");
 
     expect(post).toHaveBeenCalledExactlyOnceWith(
-      "/api/v1/bot/redeem-link-code",
-      { platform: "telegram", platform_user_id: "TG42", code: CODE },
+      route,
+      { platform: "telegram", platform_user_id: "TG42" },
       { headers: HEADERS },
     );
   });

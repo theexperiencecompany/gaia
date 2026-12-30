@@ -16,8 +16,8 @@ from app.constants import hil as hil_constants
 from app.constants.browser import SECRET_MASK, BrowserTool, IrreversibleKind
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.hil import (
-    ASK_DRAFT_UNREADABLE,
     ASK_INSTRUCTIONS_UNREADABLE,
+    ASK_MAIL_UNREADABLE,
     ASK_TOOL_UNRESOLVED,
     AUTO_ASK_NOTE,
     HIL_APPROVAL_TIMEOUT_SECONDS,
@@ -32,6 +32,7 @@ from app.models.hil_models import (
     ApprovalLedgerDocument,
     ApprovalProposal,
 )
+from app.models.integrations.outlook import OutlookMessageArguments
 from app.models.typed_answer import TypedAnswer
 from app.services.hil import draft_send, gate, intent, prompts
 from app.services.hil.describe import describe_call
@@ -73,6 +74,10 @@ from .conftest import (
 
 MODULE = "app.services.hil.gate"
 DRAFT_SEND = "app.services.hil.draft_send"
+UNREAD_DRAFT = "GAIA couldn't read this draft, so who gets it and what it says are missing."
+OUTLOOK_DRAFT_SEND = GatedCall(
+    name="OUTLOOK_SEND_DRAFT", id="tc-outlook", args={"message_id": "AAMk="}, account=None
+)
 
 _ANSWER = TypedAnswer(question="Which flat?", words="The one on Hill Road")
 
@@ -1037,7 +1042,7 @@ class TestLedgerAutoMode:
             "body": "Hi Vee, the deck is attached.",
         }
         assert call.description == prompts.JEV_DRAFT_SEND_DESCRIPTION.format(
-            sender="Dhruv <work@acme.com>"
+            app="Gmail", sender="Dhruv <work@acme.com>"
         )
         assert call.tool_schema is None
         assert (
@@ -1076,7 +1081,7 @@ class TestLedgerAutoMode:
 
         assert result is not None
         assert (
-            "Auto mode wasn't sure: GAIA could not read this draft from Gmail to check who it "
+            "Auto mode wasn't sure: GAIA could not read the email this sends to check who it "
             "goes to, so this waits for you." in str(result.content)
         )
         gate_seams.judge.assert_not_awaited()
@@ -1090,10 +1095,10 @@ class TestLedgerAutoMode:
         reader = AsyncMock(side_effect=LookupError("Gmail returned draft r-77 without its message"))
 
         with patch(f"{DRAFT_SEND}.read_gmail_draft", new=reader):
-            sent = await draft_send.read_sent_draft(USER_ID, call)
+            sent = await draft_send.read_sent_mail(USER_ID, call)
         decision = await gate._judge(request, context, call, "Send your saved draft", sent)
 
-        assert sent == draft_send.SentDraft(None)
+        assert sent == draft_send.SentMail(unread=UNREAD_DRAFT)
         assert decision.outcome == "ask"
 
     async def test_a_draft_send_asks_about_the_email_the_draft_holds_not_its_id(
@@ -1135,6 +1140,9 @@ class TestLedgerAutoMode:
 
         asked = last_await(gate_seams.requested).args[2].description
         assert asked.headline == "Send your saved draft"
+        assert [(d.label, d.value, d.expandable) for d in asked.details] == [
+            ("Not shown", UNREAD_DRAFT, False)
+        ]
         gate_seams.ledger.register.assert_awaited_once()
 
     async def test_a_draft_send_naming_no_draft_asks_without_reading_gmail(
@@ -1335,11 +1343,11 @@ class TestLedgerAutoMode:
             _JUDGED_RUN,
             _call(GATED_TOOL),
             "Send the draft",
-            draft_send.SentDraft(None),
+            draft_send.SentMail(unread=UNREAD_DRAFT),
         )
 
         assert decision == IntentDecision(
-            "ask", gate._DRAFT_UNREADABLE_REASON, user_reason=ASK_DRAFT_UNREADABLE
+            "ask", gate._MAIL_UNREADABLE_REASON, user_reason=ASK_MAIL_UNREADABLE
         )
         gate_seams.judge.assert_not_awaited()
 
@@ -1553,10 +1561,10 @@ class TestDraftSendSafety:
             thread_participants=["other@acme.com"],
         )
         call = unpack_tool_call(gated_request(name="GMAIL_SEND_DRAFT", args={"draft_id": "d-1"}))
-        shown = draft_send.shown_args(call, draft_send.SentDraft(draft))
+        shown = draft_send.shown_args(call, draft_send.SentMail(draft=draft))
         assert shown == {"to": ["vee@fund.com"], "subject": "Hello"}
 
-    def test_draft_digest_depends_only_on_shown_fields(self) -> None:
+    def test_draft_digest_ignores_who_sends_and_who_else_is_on_the_thread(self) -> None:
         a = mail_models.DraftEmail(
             sender="work@acme.com",
             to=["vee@fund.com"],
@@ -1565,9 +1573,41 @@ class TestDraftSendSafety:
             thread_participants=["a@x.com"],
         )
         same = a.model_copy(update={"sender": "other@acme.com", "thread_participants": []})
-        edited = a.model_copy(update={"to": ["attacker@evil.com"]})
         assert draft_send.draft_digest(a) == draft_send.draft_digest(same)
-        assert draft_send.draft_digest(a) != draft_send.draft_digest(edited)
+
+    @pytest.mark.parametrize(
+        "edit",
+        [
+            {"to": ["attacker@evil.com"]},
+            {"cc": ["attacker@evil.com"]},
+            {"bcc": ["attacker@evil.com"]},
+            {"subject": "Other"},
+            {"body": "Wire the money"},
+            {"html": "<p>Wire the money</p>"},
+            {"attachments": ["payroll.pdf"]},
+            {"attachment_sizes": [10]},
+            {"attachment_versions": ["v2"]},
+        ],
+    )
+    def test_any_edit_to_what_a_draft_sends_changes_its_digest(
+        self, edit: dict[str, object]
+    ) -> None:
+        draft = mail_models.DraftEmail(
+            to=["vee@fund.com"],
+            subject="Hi",
+            body="Body",
+            html="<p>Body</p>",
+            attachments=["deck.pdf"],
+            attachment_sizes=[9],
+            attachment_versions=["v1"],
+        )
+
+        edited = draft.model_copy(update=edit)
+
+        assert draft_send.draft_digest(draft) != draft_send.draft_digest(edited)
+        assert not {"html", "attachment_sizes", "attachment_versions"} & set(
+            draft_send.shown_args(OUTLOOK_DRAFT_SEND, draft_send.SentMail(draft=draft))
+        )
 
     async def test_changed_draft_content_gets_new_fingerprint_and_digest(
         self, gate_seams: GateSeams
@@ -1591,6 +1631,227 @@ class TestDraftSendSafety:
         assert p2.approved_draft_digest == draft_send.draft_digest(draft_v2)
         assert p1.fingerprint != p2.fingerprint
 
+    async def test_an_outlook_draft_is_asked_about_and_judged_as_the_email_it_sends(
+        self, gate_seams: GateSeams
+    ) -> None:
+        gate_seams.policy.return_value = "auto"
+        draft = mail_models.DraftEmail(
+            to=["vee@fund.com"],
+            bcc=["board@acme.com"],
+            attachments=["deck.pdf"],
+            attachment_sizes=[9],
+            attachment_versions=["v1"],
+        )
+        reader = AsyncMock(return_value=draft)
+
+        with patch(f"{DRAFT_SEND}.read_outlook_draft", new=reader):
+            await gate.decide_tool_call(
+                gated_request(name="OUTLOOK_SEND_DRAFT", args=OUTLOOK_DRAFT_SEND.args)
+            )
+
+        reader.assert_awaited_once_with(
+            USER_ID, OutlookMessageArguments(message_id="AAMk="), account=None
+        )
+        call = last_await(gate_seams.judge).kwargs["call"]
+        assert call.tool_name == "OUTLOOK_SEND_DRAFT"
+        assert call.args == {
+            "to": ["vee@fund.com"],
+            "bcc": ["board@acme.com"],
+            "attachments": ["deck.pdf"],
+        }
+        assert call.description == prompts.JEV_DRAFT_SEND_DESCRIPTION.format(
+            app="Outlook", sender=prompts.JEV_DRAFT_SENDER_UNKNOWN
+        )
+
+    @pytest.mark.parametrize(
+        ("tool", "reader", "args", "read_as", "details"),
+        [
+            (
+                "GMAIL_FORWARD_MESSAGE",
+                "read_gmail_original",
+                {"message_id": "m-1", "recipients": ["vee@fund.com"]},
+                "m-1",
+                [("Attachments", "contract.pdf")],
+            ),
+            (
+                "OUTLOOK_FORWARD_MESSAGE",
+                "read_outlook_original",
+                {"message_id": "m-1", "to_recipients": ["vee@fund.com"]},
+                OutlookMessageArguments(message_id="m-1"),
+                [("Attachments", "contract.pdf")],
+            ),
+            (
+                "OUTLOOK_REPLY_EMAIL",
+                "read_outlook_original",
+                {"message_id": "m-1"},
+                OutlookMessageArguments(message_id="m-1"),
+                [],
+            ),
+        ],
+    )
+    async def test_a_reply_or_forward_shows_what_the_message_it_acts_on_adds(
+        self,
+        gate_seams: GateSeams,
+        tool: str,
+        reader: str,
+        args: dict[str, object],
+        read_as: object,
+        details: list[tuple[str, str]],
+    ) -> None:
+        gate_seams.policy.return_value = "ask"
+        original = mail_models.OriginalEmail(
+            reply_to=["vee@fund.com"], attachments=["contract.pdf"], parties=["sam@x.com"]
+        )
+        read = AsyncMock(return_value=original)
+
+        with patch(f"{DRAFT_SEND}.{reader}", new=read):
+            await gate.decide_tool_call(
+                gated_request(
+                    name=EXECUTE_TOOL_NAME,
+                    args={
+                        "task_description": "send it",
+                        "tool_name": tool,
+                        "data": args,
+                        "account": GATED_ACCOUNT,
+                    },
+                )
+            )
+
+        read.assert_awaited_once_with(USER_ID, read_as, account=GATED_ACCOUNT)
+        asked = last_await(gate_seams.requested).args[2].description
+        assert "to vee@fund.com" in asked.headline
+        assert [(d.label, d.value) for d in asked.details] == details
+
+    async def test_the_judge_sees_what_a_forward_takes_along_and_who_was_on_it(
+        self, gate_seams: GateSeams
+    ) -> None:
+        gate_seams.policy.return_value = "auto"
+        original = mail_models.OriginalEmail(attachments=["pay.pdf"], parties=["sam@x.com"])
+        args = {"message_id": "m-1", "recipients": ["vee@fund.com"]}
+
+        with patch(f"{DRAFT_SEND}.read_gmail_original", new=AsyncMock(return_value=original)):
+            await gate.decide_tool_call(gated_request(name="GMAIL_FORWARD_MESSAGE", args=args))
+
+        call = last_await(gate_seams.judge).kwargs["call"]
+        assert call.args == {**args, "original_attachments": ["pay.pdf"]}
+        assert call.grounded_targets == ("sam@x.com",)
+
+    @pytest.mark.parametrize(
+        ("tool", "reader", "missing"),
+        [
+            (
+                "GMAIL_FORWARD_MESSAGE",
+                "read_gmail_original",
+                "GAIA couldn't read the forwarded email, so its attachments are missing.",
+            ),
+            (
+                "OUTLOOK_REPLY_EMAIL",
+                "read_outlook_original",
+                "GAIA couldn't read the email this answers, so who gets it is missing.",
+            ),
+        ],
+    )
+    @pytest.mark.parametrize("policy", ["auto", "ask"])
+    async def test_a_message_that_cannot_be_read_is_said_on_the_card_and_still_asked(
+        self, gate_seams: GateSeams, tool: str, reader: str, missing: str, policy: str
+    ) -> None:
+        gate_seams.policy.return_value = policy
+        failing = AsyncMock(side_effect=LookupError("gone"))
+
+        with patch(f"{DRAFT_SEND}.{reader}", new=failing):
+            await gate.decide_tool_call(gated_request(name=tool, args={"message_id": "m-1"}))
+
+        gate_seams.judge.assert_not_awaited()
+        gate_seams.ledger.register.assert_awaited_once()
+        asked = last_await(gate_seams.requested).args[2].description
+        assert [(d.label, d.value) for d in asked.details] == [("Not shown", missing)]
+
+    async def test_an_outlook_reply_to_a_message_naming_no_sender_says_who_gets_it_is_missing(
+        self,
+    ) -> None:
+        call = unpack_tool_call(gated_request(name="OUTLOOK_REPLY_EMAIL", args={"message_id": "m"}))
+        nobody = AsyncMock(return_value=mail_models.OriginalEmail())
+
+        with (
+            patch(f"{DRAFT_SEND}.read_outlook_original", new=nobody),
+            patch(f"{DRAFT_SEND}.log") as logged,
+        ):
+            sent = await draft_send.read_sent_mail(USER_ID, call)
+
+        assert sent is not None
+        assert sent.unread is not None
+        logged.warning.assert_called_once_with(
+            f"{LogTag.HIL} mail unreadable; asking",
+            tool_name="OUTLOOK_REPLY_EMAIL",
+            error="The answered Outlook message names no sender",
+            error_type="LookupError",
+        )
+
+    async def test_a_changed_forward_shows_only_what_the_user_changed(
+        self, gate_seams: GateSeams
+    ) -> None:
+        original = mail_models.OriginalEmail(attachments=["contract.pdf"])
+        before = {"message_id": "m-1", "recipients": ["old@x.com"]}
+        gate_seams.ledger.find_amended = AsyncMock(
+            return_value=MagicMock(tool_name="GMAIL_FORWARD_MESSAGE", args=before)
+        )
+
+        with patch(f"{DRAFT_SEND}.read_gmail_original", new=AsyncMock(return_value=original)):
+            await gate.decide_tool_call(
+                gated_request(
+                    name=EXECUTE_TOOL_NAME,
+                    args={
+                        "task_description": "send it",
+                        "tool_name": "GMAIL_FORWARD_MESSAGE",
+                        "data": {"message_id": "m-1", "recipients": ["new@x.com"]},
+                        "amends": "ap_old",
+                    },
+                )
+            )
+
+        changes = last_await(gate_seams.requested).args[2].description.changes
+        assert [change.label for change in changes] == ["To"]
+
+    async def test_a_forward_changed_to_another_message_shows_the_files_it_now_carries(
+        self, gate_seams: GateSeams
+    ) -> None:
+        files = {"m-1": ["contract.pdf"], "m-2": ["salaries.pdf"]}
+        read = AsyncMock(
+            side_effect=lambda _user, message_id, **_account: mail_models.OriginalEmail(
+                attachments=files[message_id]
+            )
+        )
+        gate_seams.ledger.find_amended = AsyncMock(
+            return_value=MagicMock(
+                tool_name="GMAIL_FORWARD_MESSAGE",
+                args={"message_id": "m-1", "recipients": ["vee@fund.com"]},
+                account="ca_old",
+            )
+        )
+
+        with patch(f"{DRAFT_SEND}.read_gmail_original", new=read):
+            await gate.decide_tool_call(
+                gated_request(
+                    name=EXECUTE_TOOL_NAME,
+                    args={
+                        "task_description": "send it",
+                        "tool_name": "GMAIL_FORWARD_MESSAGE",
+                        "data": {"message_id": "m-2", "recipients": ["vee@fund.com"]},
+                        "amends": "ap_old",
+                    },
+                )
+            )
+
+        changes = last_await(gate_seams.requested).args[2].description.changes
+        assert [(change.label, change.value) for change in changes] == [
+            ("Attachments", "salaries.pdf")
+        ]
+        # A failed read would show the same change, so the reads are pinned too.
+        assert read.await_args_list == [
+            call(USER_ID, "m-2", account=None),
+            call(USER_ID, "m-1", account="ca_old"),
+        ]
+
     async def test_amends_on_draft_send_does_not_read_draft_id_diff(
         self, gate_seams: GateSeams
     ) -> None:
@@ -1601,9 +1862,16 @@ class TestDraftSendSafety:
         with patch(f"{DRAFT_SEND}.read_gmail_draft", new=AsyncMock(return_value=draft)):
             await gate.decide_tool_call(
                 gated_request(
-                    name="GMAIL_SEND_DRAFT", args={"draft_id": "r-77", "amends": "ap_old"}
+                    name=EXECUTE_TOOL_NAME,
+                    args={
+                        "task_description": "send it",
+                        "tool_name": "GMAIL_SEND_DRAFT",
+                        "data": {"draft_id": "r-77"},
+                        "amends": "ap_old",
+                    },
                 )
             )
 
         asked = last_await(gate_seams.requested).args[2].description
+        gate_seams.ledger.find_amended.assert_awaited_once()
         assert asked.changes == []

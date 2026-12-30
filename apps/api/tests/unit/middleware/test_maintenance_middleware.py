@@ -18,9 +18,10 @@ from app.api.v1.middleware.maintenance import (
     WEBSOCKET_TRY_AGAIN_LATER,
     MaintenanceMiddleware,
 )
+from app.config.origins import get_allowed_origins
 from app.config.settings import settings
 from app.constants.error_codes import MAINTENANCE
-from app.core.middleware import configure_middleware, get_allowed_origins
+from app.core.middleware import configure_middleware
 from tests.factories import make_authenticated_user
 
 pytestmark = pytest.mark.unit

@@ -137,8 +137,12 @@ SETTLED_AS: Mapping[ApprovalOutcome, str] = MappingProxyType(
 #: Names the cards finished work put on the app screen; one WORK_CARD_LINE per card kind follows.
 WORK_CARDS_NOTE = (
     "[The work above already shows the user these cards:\n{cards}\n"
-    "They show its raw items, so do not re-type them row by row or rebuild them as a component. "
-    "They are not your reply: still tell the user what the work found and what matters in it.]"
+    "Everything on a card is in front of them, so never write it out again, row by row or as a "
+    "component. Something the work made that has its card here, like a draft (email_compose_data "
+    "holds its recipients, subject and whole text), gets one short line: what it is, who it is for "
+    "and where it stands ('Drafted the reply to Sam, not sent yet.'), never its subject or text. "
+    "Cards of what the work looked up are not your reply: still tell the user what it found and "
+    "what matters in it. What has no card here is told in full.]"
 )
 #: Names the files finished work wrote, which reach the user only when the reply attaches them.
 WORK_FILES_NOTE = (
@@ -203,6 +207,12 @@ STEP_TICK_SECONDS = 0.25
 SWEEP_BATCH = 200
 # Conversations one active-conversations read returns to a restarting bot.
 ACTIVE_BOT_CONVERSATIONS_LIMIT = 500
+#: The Redis channel a platform's bot hears its conversations to follow on; Postgres keeps what each is owed.
+BOT_WAKE_CHANNEL = "bot_wake:{platform}"
+#: Names the stream that connected last for a platform's bot: the only one still given conversations.
+BOT_STREAM_KEY = "bot_stream:{platform}"
+#: How long the stream of conversations to follow stays silent before it proves it is alive.
+BOT_WAKE_KEEPALIVE_SECONDS = 15.0
 # A reaction no follow placed in a day is dropped: its message is past the bot's screen, or old news.
 OWED_REACTION_MAX_AGE = timedelta(hours=24)
 SWEEP_SECONDS = frozenset({0, 15, 30, 45})

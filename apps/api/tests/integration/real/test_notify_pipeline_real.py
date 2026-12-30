@@ -1,6 +1,6 @@
 """Everything GAIA tells a user on its own goes through one retry-safe pipeline, against real Postgres and Redis.
 
-The seams are the transports: the RabbitMQ publisher, Expo's HTTP endpoint and the
+The seams are the transports: the bot wake, Expo's HTTP endpoint and the
 websocket. Routing, the notification record, the
 per-channel claims, the bot DM session and its conversation log are real.
 """
@@ -34,8 +34,10 @@ from app.db.repositories.todos import todo_repository
 from app.db.repositories.users import user_repository
 from app.db.repositories.waits import wait_repository
 from app.db.repositories.workflows import workflow_repository
+from app.models.bot_models import BotSessionDocument
 from app.models.chat_models import ConversationSource, SystemPurpose
 from app.models.conversation_models import ConversationDocument
+from app.models.conversation_send_models import ActiveBotConversation
 from app.models.device_token_models import PlatformType
 from app.models.hil_models import ApprovalDescription, ApprovalProposal
 from app.models.mobile_device_models import MobileDeviceLink
@@ -52,7 +54,6 @@ from app.models.todo_models import TodoDocument, TodoUpdate
 from app.models.user_models import UserDocument
 from app.models.wait_models import WaitDocument, WaitKey, WaitUpdate
 from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowDocument
-from app.schemas.outbound import OutboundMessageEnvelope
 from app.services.conversation import tell, tell_writer
 from app.services.conversation.bot_wake import BotWakingFrames
 from app.services.conversation.log_store import ConversationLogStore
@@ -100,7 +101,7 @@ DEVICE_TOKEN = "ExponentPushToken[notify-pipeline]"
 class Delivered:
     """What reached the user, per transport."""
 
-    bot_messages: list[dict[str, object]] = field(default_factory=list)
+    bot_messages: list[ActiveBotConversation] = field(default_factory=list)
     pushes: list[list[dict[str, object]]] = field(default_factory=list)
     #: What Expo says of each push.
     expo_answer: dict[str, object] = field(
@@ -131,8 +132,9 @@ class _StoredNotice(TypedDict):
 def delivered() -> Iterator[Delivered]:
     seen = Delivered()
 
-    async def publish_outbound(queue: str, body: bytes, expiration: int) -> None:
-        seen.bot_messages.append(json.loads(body))
+    async def wake_bot(session: BotSessionDocument) -> None:
+        assert session.delivery is not None
+        seen.bot_messages.append(ActiveBotConversation.of(session, session.delivery))
 
     def expo(request: httpx.Request) -> httpx.Response:
         seen.pushes.append(json.loads(request.content))
@@ -150,10 +152,7 @@ def delivered() -> Iterator[Delivered]:
             seen.socket_events.append(message)
 
     with (
-        patch(
-            "app.services.outbound_delivery.get_rabbitmq_publisher",
-            AsyncMock(return_value=MagicMock(publish_outbound=publish_outbound)),
-        ),
+        patch("app.services.conversation.bot_wake.wake_bot", wake_bot),
         patch(
             "app.services.notification.expo_push.httpx.AsyncClient",
             lambda **kw: real_client(transport=httpx.MockTransport(expo), **kw),
@@ -268,13 +267,11 @@ async def test_a_retried_reminder_sends_one_notification_one_bot_notice_and_no_p
     assert notice["text"] == "Stretch\nStand up for a minute"
     # The bot hears it as one wake to follow the DM, where its follower renders the notice.
     (wake,) = delivered.bot_messages
-    envelope = OutboundMessageEnvelope.model_validate(wake)
-    assert envelope.destination_id == TELEGRAM_USER_ID
-    assert envelope.follow is not None
-    assert envelope.follow.conversation_id == notice["conversation_id"]
+    assert wake.platform_user_id == TELEGRAM_USER_ID
+    assert wake.conversation_id == notice["conversation_id"]
     notice_seq = notice["seq"]
     assert isinstance(notice_seq, int)
-    assert envelope.follow.after_seq == notice_seq - 1
+    assert wake.after_seq == notice_seq - 1
     # No phone of theirs has notifications on.
     assert delivered.pushes == []
     assert delivered.socket_event_types() == ["notification.delivered"]
@@ -333,7 +330,7 @@ async def test_a_phone_that_only_the_old_app_registered_leaves_the_news_in_the_c
 
     await _deliver_reminder(await _stored_reminder(LINKED_OID))
 
-    assert [sent["destination_id"] for sent in delivered.bot_messages] == [TELEGRAM_USER_ID]
+    assert [sent.platform_user_id for sent in delivered.bot_messages] == [TELEGRAM_USER_ID]
     assert delivered.pushes == []
 
 
@@ -362,7 +359,7 @@ async def test_a_reminder_for_a_phone_that_uninstalled_the_app_goes_to_the_chat_
     await _deliver_reminder(await _stored_reminder(LINKED_OID))
 
     (wake,) = delivered.bot_messages
-    assert OutboundMessageEnvelope.model_validate(wake).destination_id == TELEGRAM_USER_ID
+    assert wake.platform_user_id == TELEGRAM_USER_ID
     assert await phones_in_reach(LINKED_OID) == []
     assert len(await _notifications(LINKED_OID)) == 1
 
@@ -380,7 +377,7 @@ async def test_a_reminder_set_in_telegram_reaches_the_users_first_chat_app_only(
     await _deliver_reminder(reminder)
 
     (wake,) = delivered.bot_messages
-    assert OutboundMessageEnvelope.model_validate(wake).destination_id == IMESSAGE_USER_ID
+    assert wake.platform_user_id == IMESSAGE_USER_ID
     assert conversation_id not in [n["conversation_id"] for n in await _notices(pg_engine)]
 
 
@@ -426,9 +423,7 @@ async def test_a_workflow_result_is_delivered_once_on_the_users_channel(
     assert [n["text"] for n in await _notices(pg_engine)] == [
         "Three meetings today."
     ] * bot_messages
-    assert [w["destination_id"] for w in delivered.bot_messages] == [
-        TELEGRAM_USER_ID
-    ] * bot_messages
+    assert [w.platform_user_id for w in delivered.bot_messages] == [TELEGRAM_USER_ID] * bot_messages
     assert len(delivered.socket_events) == 1
 
 
@@ -461,9 +456,7 @@ async def test_a_todo_run_result_is_delivered_once_on_the_users_channel(
     assert [n["text"] for n in await _notices(pg_engine)] == [
         "Fares to Lisbon dropped 12%."
     ] * bot_messages
-    assert [w["destination_id"] for w in delivered.bot_messages] == [
-        TELEGRAM_USER_ID
-    ] * bot_messages
+    assert [w.platform_user_id for w in delivered.bot_messages] == [TELEGRAM_USER_ID] * bot_messages
 
 
 async def _telegram_chat_its_bot_follows(conversation_id: str) -> None:
@@ -622,9 +615,7 @@ async def test_an_approval_asked_in_a_todos_chat_reaches_the_chat_app_once_with_
     assert [(n["text"], n["links"]) for n in await _notices(pg_engine)] == [
         ("Written by the model", [])
     ] * bot_messages
-    assert [w["destination_id"] for w in delivered.bot_messages] == [
-        TELEGRAM_USER_ID
-    ] * bot_messages
+    assert [w.platform_user_id for w in delivered.bot_messages] == [TELEGRAM_USER_ID] * bot_messages
     assert delivered.pushes == []
     assert len(await _notifications(str(oid))) == 1
 
@@ -664,7 +655,7 @@ async def test_a_question_asked_in_a_todos_chat_reaches_the_chat_app_once_answer
 
     # The model's words alone: a reply in that chat answers it, so there is no link.
     assert [n["text"] for n in await _notices(pg_engine)] == ["Written by the model"]
-    assert [w["destination_id"] for w in delivered.bot_messages] == [TELEGRAM_USER_ID]
+    assert [w.platform_user_id for w in delivered.bot_messages] == [TELEGRAM_USER_ID]
     # A reply in that Telegram chat answers it.
     assert [q.id for q in await questions_sent_to(str(LINKED_OID), f"telegram:{LINKED_OID}")] == [
         asked.id
@@ -732,7 +723,7 @@ async def test_an_integration_expiry_raises_one_notification(
     assert stored.original_request.source == NotificationSourceEnum.INTEGRATION_EXPIRED
     # Founder: a lost sign-in reached only the in-app inbox; it reaches the chat app too, once.
     (wake,) = delivered.bot_messages
-    assert OutboundMessageEnvelope.model_validate(wake).destination_id == TELEGRAM_USER_ID
+    assert wake.platform_user_id == TELEGRAM_USER_ID
     (notice,) = await _notices(pg_engine)
     assert notice["text"] == "I've lost access to your Gmail account until you reconnect."
     assert len(delivered.socket_events) == 1

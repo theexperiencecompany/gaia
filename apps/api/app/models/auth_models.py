@@ -99,7 +99,10 @@ class LocalInviteUpdate(BaseModel):
 
 
 class SignupRequest(BaseModel):
-    """Body of POST /api/v1/auth/signup; invite is the token from an invite link."""
+    """Body of POST /api/v1/auth/signup; invite is the token from an invite link.
+
+    setup_token is SETUP_TOKEN, which a self-host asks its first account for.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -110,6 +113,7 @@ class SignupRequest(BaseModel):
     password: BcryptLimitedPassword = Field(min_length=MIN_PASSWORD_LENGTH)
     name: str | None = Field(None, max_length=100)
     invite: str | None = Field(None, min_length=1, max_length=128)
+    setup_token: str | None = Field(None, min_length=1, max_length=128)
 
 
 class LoginRequest(BaseModel):

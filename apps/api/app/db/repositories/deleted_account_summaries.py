@@ -19,12 +19,14 @@ from sqlalchemy import (
     literal,
     select,
     text,
+    true,
     union_all,
 )
 from sqlalchemy.orm import InstrumentedAttribute
 
 from app.constants.account_deletion import USAGE_TREND_WINDOW, SummaryFeature
 from app.constants.chat import ConversationSource
+from app.constants.files import BlobKind
 from app.db.repositories.postgres_base import PostgresRepository
 from app.db.tables.automation import WorkflowRow
 from app.db.tables.briefings import BriefingRow
@@ -59,6 +61,10 @@ _FEATURE_TABLES: dict[SummaryFeature, tuple[_Owner, InstrumentedAttribute[dateti
     SummaryFeature.NOTES: (NoteRow.user_id, NoteRow.created_at),
     SummaryFeature.FILES: (FileRow.user_id, FileRow.created_at),
     SummaryFeature.LINKS: (ShortLinkRow.user_id, ShortLinkRow.created_at),
+}
+#: The rows that are a feature's use, where its table holds others: an image GAIA made is no upload.
+_COUNTED: dict[SummaryFeature, ColumnElement[bool]] = {
+    SummaryFeature.FILES: FileRow.kind == BlobKind.CHAT_UPLOAD
 }
 #: A snapshot whose used count reached a feature's limit; a limit of 0 is a feature the plan lacks.
 _AT_A_LIMIT = text(
@@ -155,7 +161,7 @@ class DeletedAccountSummariesRepository(
                     sql_cast(literal(feature.value), String).label("feature"),
                     func.count().label("count"),
                     func.min(created_at).label("first_at"),
-                ).where(owner == user_id)
+                ).where(owner == user_id, _COUNTED.get(feature, true()))
                 for feature, (owner, created_at) in _FEATURE_TABLES.items()
             )
         ).subquery()

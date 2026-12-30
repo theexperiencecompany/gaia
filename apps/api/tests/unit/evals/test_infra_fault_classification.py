@@ -161,7 +161,6 @@ def test_real_journal_faults_are_recognised_as_outages(exc: Exception) -> None:
     ("message", "raised_by"),
     [
         ("PostgreSQL engine not available", "app/db/postgresql.py:147"),
-        ("Failed to establish RabbitMQ connection", "app/db/rabbitmq.py:85"),
     ],
 )
 def test_the_datastore_messages_the_app_actually_raises_are_recognised(

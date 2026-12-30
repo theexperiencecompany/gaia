@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 import io
+from types import MappingProxyType
 
 from botocore.exceptions import ClientError
 
@@ -42,7 +43,13 @@ class FakeS3Client:
             raise s3_client_error("NoSuchBucket", operation)
 
     def put_object(
-        self, *, Bucket: str, Key: str, Body: bytes, ContentType: str, Metadata: Mapping[str, str]
+        self,
+        *,
+        Bucket: str,
+        Key: str,
+        Body: bytes,
+        ContentType: str,
+        Metadata: Mapping[str, str] = MappingProxyType({}),
     ) -> object:
         self.calls.append(
             (

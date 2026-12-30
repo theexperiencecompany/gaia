@@ -69,10 +69,7 @@ import { type CLIStore, createStore } from "../../src/ui/store.js";
 const mockedExeca = vi.mocked(execa);
 const TOKEN = "123:telegram-token"; // pragma: allowlist secret
 
-const API_ENV = [
-  "FRONTEND_URL=https://gaia.example.com",
-  "RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/", // pragma: allowlist secret
-].join("\n");
+const API_ENV = ["FRONTEND_URL=https://gaia.example.com"].join("\n");
 
 let repo: string;
 let store: CLIStore;

@@ -23,6 +23,9 @@ exclude-newer-package = { certifi = false, tla-python = false }
 # (CVE-2026-111182, -111189, -120506). langsmith, langgraph and litellm import it, so
 # meteorjson[orjson], Trail of Bits' patched fork (maintained to 2027-05-31), serves those imports.
 exclude-dependencies = ["patchright", "unclecode-litellm", "orjson"]
+# Compiled here, from the locked source: they have no 3.15 build yet, and their pure-Python wheel
+# would be installed instead, which makes every database row and websocket frame slower.
+no-binary-package = ["frozenlist", "sqlalchemy", "websockets", "wrapt"]
 # browser-use 1.0.9 pins pillow==12.3.0, but nine pillow 12.x CVEs are fixed only
 # in 13.0.0. The browser sandbox installs it under these settings, so lift the pin.
 # livekit-agents 1.7-1.8.6 caps opentelemetry <1.45, but CVE-2026-114603
@@ -818,7 +821,7 @@ lint = [
   "bandit==1.9.4",
   "interrogate==1.7.0",
   "xenon==0.9.3",
-  "import-linter==2.6",
+  "import-linter==2.18",
   "pip-audit==2.10.1",
   "ty==1.5.0",
   "vulture==2.16",

@@ -53,7 +53,7 @@ function readEnv(repo: string, app: "api" | "bots"): Record<string, string> {
 }
 
 describe("writeBotsEnv", () => {
-  it("copies the bot key, public URL and broker from apps/api/.env", () => {
+  it("copies the bot key and public URL from apps/api/.env", () => {
     const repo = makeRepo();
 
     writeBotsEnv(repo, { set: { TELEGRAM_BOT_TOKEN: "123:abc" } });
@@ -62,8 +62,9 @@ describe("writeBotsEnv", () => {
       TELEGRAM_BOT_TOKEN: "123:abc",
       GAIA_BOT_API_KEY: "bot-api-key",
       FRONTEND_URL: "https://gaia.example.com",
-      RABBITMQ_URL: "amqp://guest:guest@rabbitmq:5672/", // pragma: allowlist secret
     });
+    // An older apps/api/.env still names the broker the bots no longer read from.
+    expect(readEnv(repo, "bots")).not.toHaveProperty("RABBITMQ_URL");
   });
 
   it("is owner-only: it holds platform tokens", () => {

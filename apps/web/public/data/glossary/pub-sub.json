@@ -13,7 +13,7 @@
     "event pub-sub pattern"
   ],
   "category": "development",
-  "howGaiaUsesIt": "GAIA uses pub-sub messaging through RabbitMQ to coordinate its agent workflows. When an email arrives, the email intake service publishes an event to the broker.",
+  "howGaiaUsesIt": "GAIA uses pub-sub messaging through Redis to coordinate its agent workflows. When an email arrives, the email intake service publishes an event to the broker.",
   "relatedTerms": [
     "event-driven-architecture",
     "message-queue",
@@ -27,7 +27,7 @@
     },
     {
       "question": "What message broker does GAIA use?",
-      "answer": "GAIA uses RabbitMQ as its message broker for pub-sub messaging. RabbitMQ provides reliable message delivery, queue durability, and flexible routing that GAIA's multi-agent architecture requires for processing events across its tool integrations."
+      "answer": "GAIA uses Redis for pub-sub messaging. Anything that must not be lost is stored in PostgreSQL first, and the Redis message only says that something new is there, so a missed message loses nothing."
     }
   ]
 }

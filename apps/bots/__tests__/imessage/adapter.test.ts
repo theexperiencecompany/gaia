@@ -776,6 +776,49 @@ describe("multi-part (group) content", () => {
   });
 });
 
+describe("handleIncomingMessage link codes", () => {
+  it("asks before linking a trailing #code, then links on the yes and says nothing itself", async () => {
+    const { adapter, priv } = makeAdapter();
+    const space = makeSpace();
+    const gaia = {
+      checkAuthStatus: vi.fn().mockResolvedValue({ authenticated: false }),
+      offerLinkCode: vi
+        .fn()
+        .mockResolvedValue({ account_email: "di***@example.com" }),
+      redeemLinkCode: vi.fn().mockResolvedValue({ linked: true }),
+    };
+    (adapter as unknown as { gaia: unknown }).gaia = gaia;
+    const code = "Ab3-_xY9zQ1234567890wE";
+
+    await priv.handleIncomingMessage(
+      "+15550100",
+      space,
+      RECEIVED_AT,
+      `hey gaia #${code}`,
+    );
+
+    expect(gaia.offerLinkCode).toHaveBeenCalledExactlyOnceWith(
+      "imessage",
+      "+15550100",
+      code,
+      undefined,
+      "hey gaia",
+    );
+    expect(gaia.redeemLinkCode).not.toHaveBeenCalled();
+    expect(space.send).toHaveBeenCalledTimes(1);
+    expect(space.send.mock.calls[0][0]).toContain("di***@example.com?");
+
+    await priv.handleIncomingMessage("+15550100", space, RECEIVED_AT, "Yes");
+
+    expect(gaia.redeemLinkCode).toHaveBeenCalledExactlyOnceWith(
+      "imessage",
+      "+15550100",
+    );
+    expect(space.send).toHaveBeenCalledTimes(1);
+    expect(postAndFollowSpy).not.toHaveBeenCalled();
+  });
+});
+
 describe("handleIncomingMessage commands", () => {
   it("/gaia with text posts the rest", async () => {
     const { priv } = makeAdapter();

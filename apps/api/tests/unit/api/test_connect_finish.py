@@ -12,6 +12,7 @@ from app.api.v1.dependencies.oauth_dependencies import get_current_user, get_opt
 from app.config.settings import settings
 from app.constants.auth import MOBILE_CONNECT_RETURN_PATH
 from app.constants.integrations import AccountConnectOutcome, ConnectEntry
+from app.constants.log_tags import LogTag
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
 from app.models.oauth_models import ConnectStart
 from app.models.user_models import AuthenticatedUser
@@ -28,8 +29,8 @@ HANDBACK = "/api/v1/integrations/connect-handback"
 
 
 @pytest.fixture(autouse=True)
-def check_is_on(monkeypatch: pytest.MonkeyPatch, fake_redis: object) -> None:
-    monkeypatch.setattr(settings, "CONNECT_STARTER_CHECK", True)
+def redis(fake_redis: object) -> None:
+    """Keep every state and hand-back in the in-memory Redis."""
 
 
 @pytest.fixture
@@ -161,6 +162,25 @@ async def test_a_refused_sign_in_is_removed_at_composio(
     assert kwargs == {"user_id": STARTER}
 
 
+@pytest.mark.parametrize("error", ["", "&error=access_denied"])
+async def test_a_sign_in_reported_as_failed_is_removed_at_composio(
+    client: AsyncClient,
+    recorded: AsyncMock,
+    signed_in: dict[str, AuthenticatedUser | None],
+    owed: SimpleNamespace,
+    error: str,
+) -> None:
+    signed_in["user"] = FAKE_USER
+    state = await _started()
+
+    await client.get(f"{CALLBACK}?status=failed&state={state}{error}", follow_redirects=False)
+
+    recorded.assert_not_awaited()
+    ((sent,), kwargs) = owed.add.await_args
+    assert [(o.key, o.payload.connected_account_id) for o in sent] == [(ACCOUNT, ACCOUNT)]
+    assert kwargs == {"user_id": STARTER}
+
+
 async def test_a_refusal_leaves_an_account_gaia_already_holds(
     unauthed_client: AsyncClient,
     recorded: AsyncMock,
@@ -215,40 +235,24 @@ async def test_another_browsers_link_cookie_is_refused(
     recorded.assert_not_awaited()
 
 
-async def test_with_the_check_off_everyone_finishes_and_it_is_noted(
+async def test_a_refusal_is_noted_with_the_way_in(
     unauthed_client: AsyncClient,
     recorded: AsyncMock,
     signed_in: dict[str, AuthenticatedUser | None],
-    owed: SimpleNamespace,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(settings, "CONNECT_STARTER_CHECK", False)
     with patch("app.services.oauth.connect_finish.log.warning") as noted:
         state = await _started(start=ConnectStart(entry=ConnectEntry.DESKTOP))
-        location = await _arrive(unauthed_client, state)
+        await _arrive(unauthed_client, state)
 
-    assert "oauth_success=true" in location
-    owed.add.assert_not_awaited()
+    recorded.assert_not_awaited()
+    assert noted.call_args.args == (
+        f"{LogTag.OAUTH} Connection refused to an unrecognised browser",
+    )
     assert noted.call_args.kwargs == {
         "connect_entry": "desktop",
         "integration_id": "gmail",
         "signed_in": False,
-        "refused": False,
     }
-
-
-async def test_with_the_check_off_a_phone_finishes_and_is_not_noted(
-    unauthed_client: AsyncClient,
-    recorded: AsyncMock,
-    signed_in: dict[str, AuthenticatedUser | None],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(settings, "CONNECT_STARTER_CHECK", False)
-    with patch("app.services.oauth.connect_finish.log.warning") as noted:
-        location = await _arrive(unauthed_client, await _started(MOBILE_CONNECT_RETURN_PATH))
-
-    assert location.startswith("gaiamobile://integrations/connected?oauth_success=true")
-    noted.assert_not_called()
 
 
 async def test_a_sign_in_that_was_never_authorized_is_not_recorded(
@@ -327,5 +331,4 @@ async def test_another_persons_phone_cannot_finish_it(
         "connect_entry": "phone",
         "integration_id": "gmail",
         "signed_in": True,
-        "refused": True,
     }

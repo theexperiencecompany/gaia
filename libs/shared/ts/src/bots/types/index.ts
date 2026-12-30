@@ -81,12 +81,6 @@ export interface BotConfig {
    * disables analytics (safe for local development).
    */
   posthogProjectToken?: string;
-  /**
-   * RabbitMQ connection URL for consuming backend-originated outbound
-   * messages. Optional — the outbound consumer is disabled when absent (safe
-   * for local development without a broker).
-   */
-  rabbitmqUrl?: string;
 }
 
 /** Whether a platform user is linked to a GAIA account. */

@@ -25,12 +25,12 @@ from app.db.repositories.conversation_sweep import ConversationSweepRepository
 from app.db.repositories.conversation_temporary import OverChat, temporary_chat_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.notifications import notification_repository
+from app.db.repositories.outbox import outbox_repository
 from app.db.tables.conversations import ConversationRow
 from app.db.tables.notifications import NotificationRow
 from app.db.vector import memory_chats
 from app.models.agent_config import ExecutorRunItem
 from app.models.conversation_log_models import LiveWork
-from app.services import conversation_service
 from app.services.conversation import temporary
 from app.services.conversation.log_store import ConversationLogStore
 from app.utils.errors import NotATemporaryChatError, TemporaryChatEndedError
@@ -76,13 +76,10 @@ async def chats(pg_engine: AsyncEngine) -> AsyncEngine:
 
 @pytest.fixture
 def outside() -> Iterator[dict[str, AsyncMock]]:
-    """Stand in for the stores beside Postgres and Redis that hold something of a chat."""
-    stores = ("delete_blobs_at", "delete_session_dir", "delete_checkpoint_threads")
-    mocks = {name: AsyncMock() for name in (*stores, "stop_conversation")}
-    with (
-        patch.multiple(conversation_service, **{name: mocks[name] for name in stores}),
-        patch.object(temporary, "stop_conversation", mocks["stop_conversation"]),
-    ):
+    """Stand in for the two calls of a deletion that leave Postgres and Redis."""
+    names = ("stop_conversation", "revoke_conversation_links")
+    mocks = {name: AsyncMock() for name in names}
+    with patch.multiple(temporary, **mocks):
         yield mocks
 
 
@@ -149,9 +146,8 @@ async def test_an_ended_one_goes_with_its_live_copies_and_the_rest_stays(
     assert await redis_cache.client.exists(f"conv:events:{KEPT}") == 1
     assert await lost_run(TEMP, "t1") is None
     assert [await claim.take() is None for claim in claims] == [True, False]
-    outside["delete_blobs_at"].assert_awaited_once_with(UID, set())
-    outside["delete_session_dir"].assert_awaited_once_with(UID, TEMP)
-    outside["delete_checkpoint_threads"].assert_awaited_once_with([TEMP])
+    [owed] = await outbox_repository.unfinished_deleted_chats(UID)
+    assert owed.conversation_ids == [TEMP]
 
 
 async def test_its_notifications_go_with_it_and_no_others(chats: AsyncEngine) -> None:
@@ -215,7 +211,7 @@ async def test_a_deletion_that_failed_halfway_is_finished_by_the_next_run(
     chats: AsyncEngine, outside: dict[str, AsyncMock]
 ) -> None:
     await _set(chats, TEMP, temporary_ended_at=datetime.now(UTC))
-    outside["delete_blobs_at"].side_effect = [RuntimeError("store is down"), None]
+    outside["revoke_conversation_links"].side_effect = [RuntimeError("links are down"), None]
 
     assert await temporary.delete_over_temporary_chats(datetime.now(UTC)) == 0
     assert await _exists(TEMP)

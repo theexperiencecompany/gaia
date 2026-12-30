@@ -430,6 +430,7 @@ def _openrouter_wire_configurables(llm: ChatOpenRouter) -> LanguageModelLike:
     required_keys=[],
     validate_values_func=partial(provider_configured, LLMProviderName.GEMINI),
     strategy=MissingKeyStrategy.WARN,
+    warmup=False,
     warning_message="Google API key not configured. Models provided by Google Gemini will not work.",
 )
 def init_gemini_llm() -> LanguageModelLike:
@@ -489,6 +490,7 @@ def _app_attribution() -> _AppAttribution:
     required_keys=[],
     validate_values_func=partial(provider_configured, LLMProviderName.OPENROUTER),
     strategy=MissingKeyStrategy.WARN,
+    warmup=False,
     warning_message="OpenRouter API key not configured. Models provided via OpenRouter (Grok, etc.) will not work.",
 )
 def init_openrouter_llm() -> LanguageModelLike:
@@ -538,6 +540,7 @@ def init_openrouter_llm() -> LanguageModelLike:
     required_keys=[],
     validate_values_func=partial(provider_configured, LLMProviderName.OLLAMA),
     strategy=MissingKeyStrategy.WARN,
+    warmup=False,
     warning_message="Ollama endpoint not configured. Models provided by Ollama will not work.",
 )
 def init_ollama_llm() -> LanguageModelLike:
@@ -568,6 +571,7 @@ def init_ollama_llm() -> LanguageModelLike:
     required_keys=[],
     validate_values_func=partial(provider_configured, LLMProviderName.CUSTOM),
     strategy=MissingKeyStrategy.WARN,
+    warmup=False,
     warning_message="DEV_LLM_BASE_URL / DEV_LLM_API_KEY / DEV_LLM_MODEL not configured. The custom dev LLM endpoint will not work.",
 )
 def init_custom_llm() -> LanguageModelLike:

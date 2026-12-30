@@ -40,6 +40,9 @@ _WORD = re.compile(r"\S+")
 ISO_DATE_LAYOUT = "%Y-%m-%d"
 ISO_DATETIME_LAYOUT = "%Y-%m-%dT%H:%M:%S%:z"
 
+#: The directives that stand for a UTC offset, not a z after an escaped percent sign.
+_OFFSET = re.compile(r"(?<!%)(?:%%)*%:?z")
+
 #: strptime reads +05:30 and +0530 with %z alike, but strftime writes %z without
 #: the colon, so an offset written with one is kept as %:z.
 _COLON_OFFSET = re.compile(r"[+-]\d{2}:\d{2}$")
@@ -133,11 +136,8 @@ def slot_layout(value: object, named: str | None) -> str | None:
 def _renders_back(value: str, layout: str) -> bool:
     """Whether layout reads value and writes it again unchanged; %z reads a Z but writes +0000."""
     text = value.strip()
-    try:
-        moment = datetime.strptime(text, layout.replace("%:z", "%z"))  # noqa: DTZ007 -- probes zoneless layouts too
-    except ValueError:
-        return False
-    return moment.strftime(layout) == text
+    moment = _read(text, layout)
+    return moment is not None and moment.strftime(layout) == text
 
 
 def renders_in_utc(layout: str) -> bool:
@@ -145,11 +145,21 @@ def renders_in_utc(layout: str) -> bool:
     return _UTC_DESIGNATOR.search(layout) is not None
 
 
+def _read(text: str, layout: str) -> datetime | None:
+    """Return the moment text writes in layout, or None when it is not written so.
+
+    Python 3.15 lets %z and %:z match nothing; a layout with an offset still needs one in the text.
+    """
+    try:
+        moment = datetime.strptime(text, layout)  # noqa: DTZ007 -- probes zoneless layouts too
+    except ValueError:
+        return None
+    return None if _OFFSET.search(layout) and moment.tzinfo is None else moment
+
+
 def _layout_of(text: str) -> str | None:
     for layout in KNOWN_TIME_LAYOUTS:
-        try:
-            datetime.strptime(text, layout)  # noqa: DTZ007 -- probes zoneless layouts too
-        except ValueError:
+        if _read(text, layout) is None:
             continue
         if layout.endswith("%z") and _COLON_OFFSET.search(text):
             return layout.removesuffix("%z") + "%:z"

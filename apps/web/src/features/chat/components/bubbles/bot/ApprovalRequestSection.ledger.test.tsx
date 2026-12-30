@@ -67,6 +67,23 @@ describe("ApprovalRequestSection ledger UX", () => {
     expect(screen.getByText("th_42")).toBeDefined();
   });
 
+  it("shows the whole email without a tap, since nothing else in the chat repeats it", () => {
+    const body = "Hi Priya,\n\nI can't make Monday.";
+    render(
+      <ApprovalRequestCard
+        data={card({
+          description: {
+            action: "Send an email",
+            headline: "Email priya@x",
+            details: [{ label: "Message", value: body, expandable: true }],
+          },
+        })}
+      />,
+    );
+
+    expect(screen.getByText(/I can't make Monday/).textContent).toBe(body);
+  });
+
   it("shows every argument when the server has no labelled details", () => {
     render(
       <ApprovalRequestCard

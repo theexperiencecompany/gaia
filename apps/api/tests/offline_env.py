@@ -65,7 +65,6 @@ if os.environ.setdefault("POSTGRES_URL", os.environ["DATABASE_URL"]) != os.envir
         "POSTGRES_URL and DATABASE_URL name different databases; the app would not see "
         "the fixtures' data. Export one of them, or both equal."
     )
-os.environ.setdefault("RABBITMQ_URL", "amqp://localhost:5672")
 os.environ.setdefault("E2B_DOMAIN", "e2b.local")
 os.environ.setdefault("BOT_SESSION_TOKEN_SECRET", "test-bot-session-secret-" + "x" * 16)
 # Forced: a shell that exports it blank or short would fail Settings at import, before any fixture.

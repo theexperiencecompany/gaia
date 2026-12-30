@@ -6,9 +6,10 @@ A tool is listed when some call of it cannot be taken back, because it:
   3. deletes for good, past any trash;
   4. pays.
 Cleaning up mail in bulk is listed too. Read/unread and labels on one message are not.
-A list (destructive_tools= in app/config/oauth_config.py) means the app is reviewed: exactly
-its names ask, every other tool counts as safe. So each tool that does a listed thing is
-listed under every name it has. Users override per tool via HIL tool_overrides.
+A list (destructive_tools= in app/config/oauth_config.py) means the app is reviewed: its names
+ask, and hil_tool_names.py decides every other tool by its name, an unknown write by asking.
+List what those rules would let through, under every name it has.
+Users override per tool via HIL tool_overrides.
 """
 
 from collections.abc import Mapping

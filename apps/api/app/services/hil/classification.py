@@ -87,9 +87,7 @@ async def is_tool_destructive(
 def curated_flag(tool_name: str) -> bool | None:
     """Return the reviewed verdict for a Composio slug, or None when its integration is uncurated."""
     integration = get_integration_by_tool_slug(tool_name)
-    if integration is None or integration.destructive_tools is None:
-        return None
-    return tool_name in integration.destructive_tools
+    return integration.asks_first(tool_name) if integration else None
 
 
 def mcp_destructive_hint(tool: BaseTool | None) -> bool | None:

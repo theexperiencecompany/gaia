@@ -65,15 +65,8 @@ import type { CheckResult } from "./types";
  * expected. One-shot jobs like seed-models are intentionally excluded.
  */
 export const EXPECTED_SERVICES: Record<ComposeProject, readonly string[]> = {
-  "gaia-selfhost": [
-    "postgres",
-    "redis",
-    "rabbitmq",
-    "gaia-backend",
-    "gaia-web",
-    "proxy",
-  ],
-  "gaia-dev": ["postgres", "redis", "rabbitmq"],
+  "gaia-selfhost": ["postgres", "redis", "gaia-backend", "gaia-web", "proxy"],
+  "gaia-dev": ["postgres", "redis"],
 };
 
 export function classifyContainerState(

@@ -1,8 +1,4 @@
-"""Slack notification channel adapter.
-
-Publishes the message to the Slack outbound queue; the Slack bot process
-consumes it, converts to Slack mrkdwn, and posts to the user's DM.
-"""
+"""Slack notification channel adapter: posts into the user's Slack chat, which the Slack bot delivers."""
 
 from typing import override
 
@@ -11,7 +7,7 @@ from app.services.notification.channels.external import ExternalPlatformAdapter
 
 
 class SlackChannelAdapter(ExternalPlatformAdapter):
-    """Publishes notifications to the user's linked Slack account's queue."""
+    """Publishes notifications to the user's linked Slack account."""
 
     @property
     @override

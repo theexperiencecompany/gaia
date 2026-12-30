@@ -1,6 +1,5 @@
 import axios, { type AxiosInstance } from "axios";
 import type {
-  ActiveBotConversation,
   BotCardActionRequest,
   BotCardActionResult,
   BotCardPrepareRequest,
@@ -9,10 +8,15 @@ import type {
   BotDeliveryReport,
   BotMessageAccepted,
   BotSettingsResponse,
+  BotToFollow,
   ConversationListResponse,
   ConversationStopResponse,
   CreateWorkflowRequest,
+  DeclineLinkCodeResponse,
   DeliveryFailureReport,
+  LinkOfferAnswerRequest,
+  OfferLinkCodeRequest,
+  OfferLinkCodeResponse,
   RedeemLinkCodeResponse,
   ResetSessionResponse,
   TemporaryChat,
@@ -38,7 +42,10 @@ import type {
 import { getErrorReason, getHttpStatus } from "../utils/logger";
 import { isOwnApiUrl } from "../utils/own-api";
 import { wideLog } from "../utils/wide-events";
-import { readConversationEvents } from "./conversation-events";
+import {
+  readConversationEvents,
+  readConversationsToFollow,
+} from "./conversation-events";
 import {
   downloadApiBinaryRequest,
   downloadArtifactRequest,
@@ -249,23 +256,23 @@ export class GaiaClient {
     );
   }
 
-  /** The platform's conversations still answering or working, for a restarted bot to follow again. */
-  async listActiveConversations(
+  /** The conversations the platform's bot owes something, then each one as something is logged there. */
+  conversationsToFollow(
     platform: string,
-  ): Promise<ActiveBotConversation[]> {
-    return this.request(async () => {
-      const { data } = await this.client.get<ActiveBotConversation[]>(
-        "/api/v1/bot/conversations/active",
-        {
-          params: { platform },
-          headers: {
-            "X-Bot-API-Key": this.apiKey,
-            "X-Bot-Platform": platform,
-          },
-        },
-      );
-      return data;
-    });
+    signal: AbortSignal,
+    onOpen: () => void,
+  ): AsyncGenerator<BotToFollow> {
+    const headers = {
+      "X-Bot-API-Key": this.apiKey,
+      "X-Bot-Platform": platform,
+    };
+    return readConversationsToFollow(
+      this.client,
+      headers,
+      platform,
+      signal,
+      onOpen,
+    );
   }
 
   /** Records how far the platform's follower delivered a conversation, the cursor a restart resumes from. */
@@ -819,41 +826,72 @@ export class GaiaClient {
   }
 
   /**
-   * Redeems a one-tap link code the web minted during onboarding — the reverse of
-   * {@link createLinkToken}: the code, not this request, decides which GAIA user gets linked.
-   * The API delivers GAIA's first contact itself on the outbound queue once linked, so this
-   * only returns whether the link succeeded.
+   * Presents a one-tap link code the web minted during onboarding — the reverse of
+   * {@link createLinkToken}: the code, not this request, decides which GAIA account it names.
+   * Links nothing: the API keeps the offer until {@link redeemLinkCode} or {@link declineLinkCode}.
    *
+   * @returns the masked email to ask about, or null when this sender is already linked.
    * @throws {@link GaiaApiError} status 400 (expired/used), 409 (handle linked elsewhere), 429 (needs paid plan).
    */
-  async redeemLinkCode(
+  async offerLinkCode(
     platform: string,
     platformUserId: string,
     code: string,
     profile?: { username?: string; displayName?: string },
     firstMessage?: string,
+  ): Promise<OfferLinkCodeResponse> {
+    return this.postLinkCode("offer-link-code", {
+      platform,
+      platform_user_id: platformUserId,
+      code,
+      ...(profile?.username && { username: profile.username }),
+      ...(profile?.displayName && { display_name: profile.displayName }),
+      // Absent, not empty: an empty string is "they sent only the code",
+      // and a blank turn in the thread is worse than no turn.
+      ...(firstMessage && { first_message: firstMessage }),
+    });
+  }
+
+  /**
+   * Accepts the sender's waiting offer. Once linked, the API logs GAIA's first contact in the
+   * chat, where the bot follows it.
+   *
+   * @throws {@link GaiaApiError} status 404 when no offer is waiting, else as {@link offerLinkCode}.
+   */
+  async redeemLinkCode(
+    platform: string,
+    platformUserId: string,
   ): Promise<RedeemLinkCodeResponse> {
+    return this.postLinkCode("redeem-link-code", {
+      platform,
+      platform_user_id: platformUserId,
+    });
+  }
+
+  /** Drops the sender's waiting offer; `declined` is false when there was none. */
+  async declineLinkCode(
+    platform: string,
+    platformUserId: string,
+  ): Promise<DeclineLinkCodeResponse> {
+    return this.postLinkCode("decline-link-code", {
+      platform,
+      platform_user_id: platformUserId,
+    });
+  }
+
+  /** Posts one link-code step as the platform account it is about. */
+  private async postLinkCode<T>(
+    route: "offer-link-code" | "redeem-link-code" | "decline-link-code",
+    body: LinkOfferAnswerRequest & Partial<OfferLinkCodeRequest>,
+  ): Promise<T> {
     return this.request(async () => {
-      const { data } = await this.client.post<RedeemLinkCodeResponse>(
-        "/api/v1/bot/redeem-link-code",
-        {
-          platform,
-          platform_user_id: platformUserId,
-          code,
-          ...(profile?.username && { username: profile.username }),
-          ...(profile?.displayName && { display_name: profile.displayName }),
-          // Absent, not empty: an empty string is "they sent only the code",
-          // and a blank turn in the thread is worse than no turn.
-          ...(firstMessage && { first_message: firstMessage }),
+      const { data } = await this.client.post<T>(`/api/v1/bot/${route}`, body, {
+        headers: {
+          "X-Bot-API-Key": this.apiKey,
+          "X-Bot-Platform": body.platform,
+          "X-Bot-Platform-User-Id": body.platform_user_id,
         },
-        {
-          headers: {
-            "X-Bot-API-Key": this.apiKey,
-            "X-Bot-Platform": platform,
-            "X-Bot-Platform-User-Id": platformUserId,
-          },
-        },
-      );
+      });
       return data;
     });
   }

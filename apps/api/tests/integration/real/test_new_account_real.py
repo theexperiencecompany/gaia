@@ -18,10 +18,8 @@ from arq.worker import Function, Worker
 import pytest
 
 from app.agents.core.background.platform_chat import ProactiveMessage, post_to_platform_chat
-from app.api.v1.endpoints.bot_links import _persist_first_contact
 from app.constants.notifications import ProactiveMessageClass
 from app.db.repositories.users import user_repository
-from app.models.bot_models import RedeemLinkCodeRequest
 from app.models.chat_models import ConversationSource
 from app.models.conversation_log_models import UserMessage
 from app.models.user_models import AuthenticatedUser
@@ -30,7 +28,8 @@ from app.services.conversation_service import get_conversations
 from app.services.delivery.chat_channel import ChatChannel
 from app.services.oauth.oauth_service import store_user_info
 from app.services.onboarding.onboarding_service import get_own_onboarding_status
-from app.services.platform_link_service import PlatformLinkService, open_platform_chat
+from app.services.platform_link_completion import FirstContact, complete_platform_link
+from app.services.platform_link_service import open_platform_chat
 from app.worker import TASK_FUNCTIONS
 
 pytestmark = pytest.mark.service
@@ -88,14 +87,12 @@ async def test_linking_a_chat_app_first_leaves_them_new_until_they_write(
     newcomer: str, conversation_runtime: ConversationLogStore
 ) -> None:
     user = AuthenticatedUser(user_id=newcomer)
-    await PlatformLinkService.link_account(newcomer, "telegram", TELEGRAM_ID)
-    opener = RedeemLinkCodeRequest(
-        platform="telegram",
-        platform_user_id=TELEGRAM_ID,
-        code="c" * 32,
-        first_message="Hi GAIA",
+    await complete_platform_link(
+        newcomer,
+        "telegram",
+        TELEGRAM_ID,
+        first_contact=FirstContact(["Hey, it's GAIA."], user_message="Hi GAIA"),
     )
-    await _persist_first_contact(newcomer, opener, ["Hey, it's GAIA."])
     await post_to_platform_chat(
         user=user,
         channel=ChatChannel(ConversationSource.TELEGRAM, TELEGRAM_ID),

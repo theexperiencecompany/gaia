@@ -18,6 +18,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # git gives up on a download that stalls for 20 s, so checkout's own retry runs.
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "20"
+
 jobs:
   # Builds both images from the checkout (`gaia up --build`) unless image_tag
   # names a published tag. The stub runs on the runner's private address.
@@ -30,8 +35,14 @@ jobs:
       E2E_OUT: ${{ github.workspace }}/selfhost-e2e
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &selfhost-e2e-checkout
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome == 'failure'
+        with: *selfhost-e2e-checkout
 
       - name: Prepare the runner and record this checkout as the install
         id: prepare

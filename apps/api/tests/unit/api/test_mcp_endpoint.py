@@ -245,7 +245,6 @@ class TestMCPOAuthCallbackFromAnotherBrowser:
             "connect_entry": "browser",
             "integration_id": "github",
             "signed_in": False,
-            "refused": True,
         }
 
     @pytest.mark.usefixtures("fake_redis")

@@ -21,6 +21,8 @@ import app.services.connect_link_service as svc
 from app.services.connect_link_service import (
     ConnectLinkBinding,
     build_connect_link_url,
+    consume_confirmation,
+    issue_confirmation,
     preview_connect_code,
     resolve_and_consume_connect_code,
 )
@@ -28,6 +30,7 @@ from app.services.integrations.integration_resolver import (
     IntegrationResolver,
     ResolvedIntegration,
 )
+from app.utils.errors import AppError
 from tests.helpers import captured_wide_event
 
 
@@ -145,6 +148,37 @@ class TestConnectLinkCode:
             assert await build_connect_link_url("user1", "notion") is None
 
 
+class TestConfirmation:
+    async def test_a_token_confirms_only_its_own_link_and_once(
+        self, fake_store: dict[str, object]
+    ) -> None:
+        token = await issue_confirmation("link")
+        assert len(token) >= 32
+        assert not await consume_confirmation("other-link", token)
+        assert await consume_confirmation("link", token)
+        assert not await consume_confirmation("link", token)
+
+    async def test_a_token_lives_as_long_as_a_link(self, fake_store: dict[str, object]) -> None:
+        with patch.object(svc, "set_cache", AsyncMock(return_value=True)) as stored:
+            await issue_confirmation("link")
+        assert stored.await_args is not None
+        assert stored.await_args.kwargs["ttl"] == CONNECT_LINK_TTL_MINUTES * 60
+
+    async def test_a_token_that_cannot_be_stored_fails_loud(self) -> None:
+        with (
+            patch.object(svc, "set_cache", AsyncMock(return_value=False)),
+            pytest.raises(AppError) as raised,
+        ):
+            await issue_confirmation("link")
+        assert raised.value.status_code == 503
+        assert raised.value.to_dict() == {
+            "code": "connect_link_unavailable",
+            "message": "This link can't be opened right now",
+            "why": "The confirmation token could not be stored in Redis",
+            "fix": "Reload the page to try again",
+        }
+
+
 _OWNER = "owner-id"
 
 
@@ -181,11 +215,15 @@ def _lookups(resolved: ResolvedIntegration | None, owner: UserDocument | None) -
 
 class TestConnectLinkPreview:
     @pytest.mark.parametrize(
-        ("visitor", "signed_in_as"),
+        ("visitor", "signed_in_as", "can_confirm"),
         [
-            (None, None),
-            (AuthenticatedUser(user_id=_OWNER, email="aryan@heygaia.io"), None),
-            (AuthenticatedUser(user_id="someone-else", email="b@example.com"), "b@example.com"),
+            (None, None, True),
+            (AuthenticatedUser(user_id=_OWNER, email="aryan@heygaia.io"), None, True),
+            (
+                AuthenticatedUser(user_id="someone-else", email="b@example.com"),
+                "b@example.com",
+                False,
+            ),
         ],
         ids=["signed_out", "the_owner", "another_account"],
     )
@@ -194,19 +232,26 @@ class TestConnectLinkPreview:
         fake_store: dict[str, object],
         visitor: AuthenticatedUser | None,
         signed_in_as: str | None,
+        can_confirm: bool,
     ) -> None:
         code = _code_from_url(await build_connect_link_url(_OWNER, "dodo"))
         owner = UserDocument(email="aryan@heygaia.io", name="Aryan")
         with _lookups(_resolved("https://dodo.example/icon.png"), owner):
             preview = await preview_connect_code(code, visitor)
 
+        assert preview is not None
+        token = preview.confirm_token
+        assert (token is not None) is can_confirm
         assert preview == ConnectLinkPreviewResponse(
             integration_id="dodo",
             integration_name="Dodo Payments",
             icon_url="https://dodo.example/icon.png",
             account_email="ar***@heygaia.io",
             signed_in_as=signed_in_as,
+            confirm_token=token,
         )
+        if token is not None:
+            assert await consume_confirmation(code, token)
         assert await resolve_and_consume_connect_code(code) is not None
 
     async def test_an_integration_that_no_longer_resolves_has_no_preview(

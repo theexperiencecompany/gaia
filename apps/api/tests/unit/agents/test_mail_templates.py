@@ -1069,7 +1069,7 @@ class TestDecodePartPayload:
         assert _decode_part_payload(part) == b"Plain body"
 
     def test_a_malformed_part_is_skipped_and_the_failure_is_named(self):
-        # An empty part claiming base64 makes the stdlib raise UnboundLocalError.
+        # An empty part claiming base64 makes the stdlib raise AttributeError.
         # The warning is the only trace the message came back short, so the
         # exception type has to reach it — "something failed" is not a diagnosis.
         part = email.message.Message()
@@ -1081,7 +1081,7 @@ class TestDecodePartPayload:
         warnings = log.get()["warnings"]
         assert len(warnings) == 1
         assert warnings[0]["msg"] == "Skipping malformed MIME part during content extraction"
-        assert warnings[0]["error_type"] == "UnboundLocalError"
+        assert warnings[0]["error_type"] == "AttributeError"
 
     def test_a_healthy_part_is_decoded_without_warning(self):
         part = email.message.Message()
@@ -1383,12 +1383,15 @@ class TestDraftEmail:
             attachments=["deck.pdf"],
             body="Hi Vee, the deck is attached.",
             thread_participants=["vee@fund.com"],
+            attachment_sizes=[9],
+            attachment_versions=["m1"],
         )
 
     def test_a_draft_with_no_recipients_yet_names_none(self) -> None:
         draft = mail_templates.draft_email(_mime_message({"Subject": "idea"}, _TEXT_PART), [])
 
         assert (draft.to, draft.cc, draft.bcc, draft.attachments) == ([], [], [], [])
+        assert draft.attachment_versions == []
 
     def test_a_message_is_between_its_sender_recipients_and_copies(self) -> None:
         message = _mime_message(

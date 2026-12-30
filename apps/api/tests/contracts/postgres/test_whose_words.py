@@ -181,7 +181,35 @@ def _no_brief_to_miss(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(service, "release_on_tell_me_now", _nothing)
 
 
-async def _make(created_via: WorkflowOrigin, chat: str | None = None) -> str:
+async def _publish(
+    title: str,
+    description: str,
+    owner: str | None = OTHER,
+    is_public: bool = True,
+    is_explore: bool = False,
+    created_at: datetime = NOW,
+) -> str:
+    published = await workflow_repository.create(
+        WorkflowDocument(
+            user_id=owner,
+            title=title,
+            description=description,
+            prompt="p",
+            steps=[STEP],
+            trigger_config=MANUAL,
+            delivery=WorkflowDelivery.NOW,
+            is_public=is_public,
+            is_explore=is_explore,
+            activated=not is_explore,
+            created_at=created_at,
+        )
+    )
+    return published.id
+
+
+async def _make(
+    created_via: WorkflowOrigin, chat: str | None = None, copied_from: str | None = None
+) -> str:
     made = await WorkflowService.create_workflow(
         CreateWorkflowRequest(
             title="Digest",
@@ -190,6 +218,7 @@ async def _make(created_via: WorkflowOrigin, chat: str | None = None) -> str:
             steps=[STEP],
             trigger_config=MANUAL,
             delivery=WorkflowDelivery.NOW,
+            copied_from=copied_from,
         ),
         ME,
         created_via=created_via,
@@ -234,6 +263,66 @@ class TestWhoWordedAWorkflow:
         assert (await words_for_workflow(made, ME)).typed == (
             "Scheduled workflow: My digest. Mail me",
         )
+
+    async def test_a_new_name_from_them_leaves_gaias_description_gaias(self, say: Say) -> None:
+        made = await _make(WorkflowOrigin.CHAT_AGENT, "chat")
+
+        await _edit(made, title="My digest")
+        assert (await words_for_workflow(made, ME)).typed == ()
+
+        # GAIA named this one, and only the description is now theirs.
+        other = await _make(WorkflowOrigin.CHAT_AGENT, "chat")
+        await _edit(other, description="Mail me")
+        assert (await words_for_workflow(other, ME)).typed == ("Scheduled workflow: Mail me",)
+
+    @pytest.mark.regression
+    async def test_one_copied_from_the_community_says_nothing_until_they_word_it(
+        self, say: Say
+    ) -> None:
+        """Regression: another user's published title and description were read as this user's request."""
+        await _publish("Digest", "Mail me the news")
+        copied = await _make(WorkflowOrigin.USER_CREATED)
+        assert (await words_for_workflow(copied, ME)).typed == ()
+
+        await _edit(copied, title="My digest", prompt="p2")
+        assert (await words_for_workflow(copied, ME)).typed == ()
+        await _edit(copied, description="Mail Bob")
+        assert (await words_for_workflow(copied, ME)).typed == (
+            "Scheduled workflow: My digest. Mail Bob",
+        )
+
+    async def test_a_copied_title_takes_only_the_title(self, say: Say) -> None:
+        await _publish("Digest", "Something else")
+        made = await _make(WorkflowOrigin.USER_CREATED)
+        assert (await words_for_workflow(made, ME)).typed == (
+            "Scheduled workflow: Mail me the news",
+        )
+
+    @pytest.mark.parametrize(
+        ("owner", "is_public", "is_explore", "typed"),
+        [
+            (OTHER, True, False, ()),
+            (OTHER, False, False, ()),
+            (None, True, True, THEIRS),
+            (ME, True, False, THEIRS),
+        ],
+    )
+    async def test_a_copy_that_names_its_source_is_theirs_only_when_it_is_theirs_or_codes(
+        self,
+        say: Say,
+        owner: str | None,
+        is_public: bool,
+        is_explore: bool,
+        typed: tuple[str, ...],
+    ) -> None:
+        """The author reworded or unpublished it once the card had loaded, so no text matches."""
+        source = await _publish("Now", "Reworded", owner, is_public, is_explore)
+        made = await _make(WorkflowOrigin.USER_CREATED, copied_from=source)
+        assert (await words_for_workflow(made, ME)).typed == typed
+
+    async def test_a_copy_of_one_deleted_since_is_not_theirs(self, say: Say) -> None:
+        made = await _make(WorkflowOrigin.USER_CREATED, copied_from="wf_gone")
+        assert (await words_for_workflow(made, ME)).typed == ()
 
     async def test_a_title_gaia_rewords_takes_only_the_title_from_them(self, say: Say) -> None:
         """Regression: "rename it" in a chat dropped their own description, and it asked every week."""
@@ -346,3 +435,42 @@ async def test_what_was_there_before_is_placed_once_migrated(
         }
     placed = {each: (await todo_repository.get(each, user_id=ME)) for each in (todo.id, earlier.id)}
     assert [each.worded_through_seq for each in placed.values() if each] == [typed, None]
+
+
+@pytest.mark.usefixtures("_no_brief_to_miss")
+async def test_what_was_copied_before_is_no_longer_theirs_once_migrated(
+    pg_engine: AsyncEngine, say: Say
+) -> None:
+    copied = await _make(WorkflowOrigin.USER_CREATED)
+    in_chat = await _make(WorkflowOrigin.CHAT_AGENT, "chat")
+    await _publish("Digest", "Mail me the news", created_at=NOW - timedelta(days=1))
+    # Published after theirs was made: this one copied them.
+    later = datetime.now(UTC) + timedelta(days=1)
+    kept = await _publish("Other", "Other words", ME, is_public=False)
+    await _publish("Other", "Other words", created_at=later)
+    migration = importlib.import_module("app.db.migrations.versions.0051_copied_words")
+    async with pg_engine.begin() as connection:
+        await connection.execute(
+            text(
+                "UPDATE workflows SET titled_by_gaia = false, created_via = 'user_created'"
+                " WHERE id = :kept"
+            ),
+            {"kept": kept},
+        )
+        await connection.execute(
+            text("UPDATE workflows SET titled_by_gaia = false WHERE id = :id"), {"id": in_chat}
+        )
+        await connection.execute(text(migration.TITLED_BY_GAIA))
+        await connection.execute(text(migration.COPIED_TITLES))
+        await connection.execute(text(migration.COPIED_DESCRIPTIONS))
+        found = await connection.execute(
+            text(
+                "SELECT id, worded_through_seq, titled_by_gaia FROM workflows WHERE user_id = :me"
+            ),
+            {"me": ME},
+        )
+        assert {row.id: (row.worded_through_seq, row.titled_by_gaia) for row in found} == {
+            copied: (0, True),
+            in_chat: (0, True),
+            kept: (None, False),
+        }

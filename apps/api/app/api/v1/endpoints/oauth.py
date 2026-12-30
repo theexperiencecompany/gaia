@@ -42,6 +42,7 @@ from app.schemas.errors import error_responses
 from app.services.oauth.composio_callback import ConnectionCompleted, ConnectionRejected
 from app.services.oauth.connect_finish import (
     HandedBack,
+    discard_sign_in,
     finish_composio,
     hand_back,
     starter_may_finish,
@@ -660,7 +661,7 @@ async def _finish_composio_sign_in(
     """Record a sign-in the provider completed, or answer where a browser that may not finish it goes."""
     redirect_path = state["redirect_path"]
     try:
-        if settings.CONNECT_STARTER_CHECK and redirect_path == MOBILE_CONNECT_RETURN_PATH:
+        if redirect_path == MOBILE_CONNECT_RETURN_PATH:
             held = HandedBack(
                 user_id=state["user_id"],
                 integration_id=state["integration_id"],
@@ -728,6 +729,7 @@ async def composio_callback(
             error=error,
             connected_account_id=connected_account_id,
         )
+        await discard_sign_in(state_data)
         if error == "access_denied":
             return _composio_failure(redirect_path, "cancelled", OAuthCallbackOutcome.CANCELLED)
         return _composio_failure(redirect_path, "failed")

@@ -127,7 +127,7 @@ class ApprovalDetail(BaseModel):
 
     label: str
     value: str
-    # Long text (an email body): the web card keeps it behind its details toggle.
+    # Long text (an email body): shown below the facts, in its own scroll or quote.
     expandable: bool = False
     # A command line or a script: the web card sets it in monospace.
     code: bool = False
@@ -175,7 +175,7 @@ class ApprovalProposal(BaseModel):
     # resumes goes on with it, and no other run does.
     answered: TypedAnswer | None = None
     proposing_run_id: str | None = None
-    # Hash of the shown draft fields when GMAIL_SEND_DRAFT was read at ask time;
+    # Hash of the whole draft when a draft send was read at ask time;
     # verified again at redeem so edits after approval cannot slip through.
     approved_draft_digest: str | None = None
     # The logged live work the approval holds; its request and every ending are log entries.

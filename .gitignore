@@ -18,6 +18,7 @@ venv/
 .venv
 .venv-voice-agent
 .venv/
+.venv-models/
 .venv311/
 
 .VSCodeCounter/

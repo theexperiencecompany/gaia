@@ -83,6 +83,14 @@ PASSWORD_MULTIBYTE_OVER_LIMIT = "🔐" * 19
 
 BodyT = TypeVar("BodyT", SignupRequest, LoginRequest)
 
+SETUP_TOKEN = "ab" * 32
+
+
+@pytest.fixture(autouse=True)
+def _setup_token(monkeypatch) -> None:
+    """Give the self-host this suite runs as the token its first signup must present."""
+    monkeypatch.setattr(settings, "SETUP_TOKEN", SETUP_TOKEN, raising=False)
+
 
 @pytest.fixture
 def _instance_secret(monkeypatch):
@@ -434,7 +442,12 @@ class TestSignup:
         async with client:
             response = await client.post(
                 "/api/v1/auth/signup",
-                json={"email": "admin@gaia.dev", "password": TEST_PASSWORD, "name": "Admin"},
+                json={
+                    "email": "admin@gaia.dev",
+                    "password": TEST_PASSWORD,
+                    "name": "Admin",
+                    "setup_token": SETUP_TOKEN,
+                },
             )
 
         assert response.status_code == 201, response.text
@@ -495,7 +508,11 @@ class TestSignup:
         async with client:
             response = await client.post(
                 "/api/v1/auth/signup",
-                json={"email": "admin@gaia.dev", "password": PASSWORD_AT_BCRYPT_LIMIT},
+                json={
+                    "email": "admin@gaia.dev",
+                    "password": PASSWORD_AT_BCRYPT_LIMIT,
+                    "setup_token": SETUP_TOKEN,
+                },
             )
 
         assert response.status_code == 201, response.text
@@ -545,7 +562,11 @@ class TestSignup:
         async with client:
             response = await client.post(
                 "/api/v1/auth/signup",
-                json={"email": "adopted@gaia.dev", "password": TEST_PASSWORD},
+                json={
+                    "email": "adopted@gaia.dev",
+                    "password": TEST_PASSWORD,
+                    "setup_token": SETUP_TOKEN,
+                },
             )
 
         assert response.status_code == 403, response.text
@@ -561,7 +582,11 @@ class TestSignup:
         async with client:
             response = await client.post(
                 "/api/v1/auth/signup",
-                json={"email": "Admin@EXAMPLE.COM", "password": TEST_PASSWORD},
+                json={
+                    "email": "Admin@EXAMPLE.COM",
+                    "password": TEST_PASSWORD,
+                    "setup_token": SETUP_TOKEN,
+                },
             )
 
         assert response.status_code == 201, response.text
@@ -589,13 +614,87 @@ class TestSignup:
 # ---------------------------------------------------------------------------
 
 
-async def _signup(email: str, invite: str | None = None) -> httpx.Response:
+async def _signup(
+    email: str, invite: str | None = None, setup_token: str | None = None
+) -> httpx.Response:
     body: dict[str, str] = {"email": email, "password": TEST_PASSWORD}
     if invite is not None:
         body["invite"] = invite
+    if setup_token is not None:
+        body["setup_token"] = setup_token
     client = await _client(_build_router_app())
     async with client:
         return await client.post("/api/v1/auth/signup", json=body)
+
+
+@pytest.mark.integration
+class TestFirstSignupSetupToken:
+    """On a self-host, the account that becomes the owner proves it runs the server."""
+
+    async def test_the_servers_token_creates_the_admin(
+        self, patched_repos, _instance_secret
+    ) -> None:
+        response = await _signup("owner@gaia.dev", setup_token=SETUP_TOKEN)
+
+        assert response.status_code == 201, response.text
+        assert patched_repos.created[0].role is InstanceRole.ADMIN
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize("presented", [None, "cd" * 32, SETUP_TOKEN[:-1]])
+    async def test_a_missing_or_wrong_token_is_refused_before_any_write(
+        self, patched_repos, _instance_secret, presented: str | None
+    ) -> None:
+        async with captured_wide_event() as live:
+            response = await _signup("stranger@gaia.dev", setup_token=presented)
+            audit = list(live.get("audit", []))
+
+        assert response.status_code == 403
+        assert response.json()["code"] == "setup_token_invalid"
+        assert response.json()["message"] == (
+            "That setup token doesn't match this server's SETUP_TOKEN"
+        )
+        assert audit == [
+            {
+                "msg": "first signup rejected — setup token",
+                "actor": AUDIT_ACTOR_UNAUTHENTICATED,
+                "email": "stranger@gaia.dev",
+            }
+        ]
+        assert patched_repos.created == []
+
+    @pytest.mark.parametrize("configured", [None, ""])
+    async def test_a_server_with_no_token_set_refuses_and_names_the_setting(
+        self, patched_repos, _instance_secret, monkeypatch, configured: str | None
+    ) -> None:
+        monkeypatch.setattr(settings, "SETUP_TOKEN", configured)
+
+        response = await _signup("stranger@gaia.dev", setup_token=SETUP_TOKEN)
+
+        assert response.status_code == 403
+        assert response.json()["code"] == "setup_token_invalid"
+        assert response.json()["message"] == (
+            "Set SETUP_TOKEN in this server's settings and start GAIA again to create the first account"
+        )
+        assert patched_repos.created == []
+
+    async def test_development_creates_its_first_account_without_a_token(
+        self, patched_repos, _instance_secret, monkeypatch
+    ) -> None:
+        monkeypatch.setattr(settings, "ENV", "development")
+
+        response = await _signup("dev@gaia.dev")
+
+        assert response.status_code == 201, response.text
+
+    async def test_a_member_joining_a_claimed_server_needs_no_token(
+        self, patched_repos, credential_store, invite_store, settings_store, _instance_secret
+    ) -> None:
+        seed_admin(patched_repos, credential_store, "admin@gaia.dev")
+        invite_store.add("welcome")
+
+        response = await _signup("member@gaia.dev", invite="welcome")
+
+        assert response.status_code == 201, response.text
 
 
 @pytest.mark.integration
@@ -863,7 +962,9 @@ class TestBcryptValueErrorGuards:
     @staticmethod
     def _unvalidated_body(model: type[BodyT], password: str) -> BodyT:
         """Build a request model that skipped validation."""
-        return model.model_construct(email="admin@gaia.dev", password=password, name=None)
+        return model.model_construct(
+            email="admin@gaia.dev", password=password, name=None, setup_token=SETUP_TOKEN
+        )
 
     async def test_signup_refused_hash_is_422_without_orphan(self, patched_repos, credential_store):
         import app.api.v1.endpoints.auth_local as auth_local_module
@@ -1154,7 +1255,11 @@ class TestSessionCookies:
         async with client:
             response = await client.post(
                 "/api/v1/auth/signup",
-                json={"email": "admin@example.com", "password": TEST_PASSWORD},
+                json={
+                    "email": "admin@example.com",
+                    "password": TEST_PASSWORD,
+                    "setup_token": SETUP_TOKEN,
+                },
             )
 
         assert response.status_code == 201, response.text
@@ -1174,14 +1279,22 @@ class TestSessionCookies:
         async with client:
             plain = await client.post(
                 "/api/v1/auth/signup",
-                json={"email": "admin@gaia.dev", "password": TEST_PASSWORD},
+                json={
+                    "email": "admin@gaia.dev",
+                    "password": TEST_PASSWORD,
+                    "setup_token": SETUP_TOKEN,
+                },
             )
             # Registration closes after the first account — reset the store so
             # the second signup exercises the cookie path again.
             credential_store.store.clear()
             tls = await client.post(
                 "/api/v1/auth/signup",
-                json={"email": "tls@gaia.dev", "password": TEST_PASSWORD},
+                json={
+                    "email": "tls@gaia.dev",
+                    "password": TEST_PASSWORD,
+                    "setup_token": SETUP_TOKEN,
+                },
                 headers={"X-Forwarded-Proto": "https"},
             )
 
@@ -1499,7 +1612,8 @@ class TestSignupTrail:
         self, patched_repos, credential_store, _instance_secret
     ):
         response, event = await _post_as_router(
-            "/api/v1/auth/signup", {"email": "owner@gaia.dev", "password": TEST_PASSWORD}
+            "/api/v1/auth/signup",
+            {"email": "owner@gaia.dev", "password": TEST_PASSWORD, "setup_token": SETUP_TOKEN},
         )
 
         assert response.status_code == 201, response.text
@@ -1548,7 +1662,8 @@ class TestSignupTrail:
         )
 
         response, event = await _post_as_router(
-            "/api/v1/auth/signup", {"email": "adopted@gaia.dev", "password": TEST_PASSWORD}
+            "/api/v1/auth/signup",
+            {"email": "adopted@gaia.dev", "password": TEST_PASSWORD, "setup_token": SETUP_TOKEN},
         )
 
         assert response.status_code == 403
@@ -1567,7 +1682,8 @@ class TestSignupTrail:
         credential_store.try_create.return_value = None
 
         response, event = await _post_as_router(
-            "/api/v1/auth/signup", {"email": "loser@gaia.dev", "password": TEST_PASSWORD}
+            "/api/v1/auth/signup",
+            {"email": "loser@gaia.dev", "password": TEST_PASSWORD, "setup_token": SETUP_TOKEN},
         )
 
         assert response.status_code == 403
@@ -1594,6 +1710,7 @@ class TestSignupTrail:
                         password=PASSWORD_OVER_BCRYPT_LIMIT,
                         name=None,
                         invite=None,
+                        setup_token=SETUP_TOKEN,
                     )
                 ),
             )

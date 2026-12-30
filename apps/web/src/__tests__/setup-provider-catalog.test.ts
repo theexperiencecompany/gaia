@@ -93,6 +93,7 @@ const CATALOG: ProviderCatalog = {
 
 const statusWith = (configured: string[]): SetupStatus => ({
   auth_mode: "local",
+  setup_token_required: false,
   deployment: selfhostDeployment(),
   has_admin_account: true,
   registration_policy: "invite_only",

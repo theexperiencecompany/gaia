@@ -21,6 +21,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped
 from sqlalchemy.sql.elements import ColumnElement
 
+from app.constants.files import FILE_KINDS, BlobKind
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import own_handle
 from app.db.tables.columns import (
@@ -90,12 +91,15 @@ _SNAPSHOT_OPTIONAL = (
 
 
 class FileRow(Base):
-    """A file a user uploaded, addressed by its file_id."""
+    """A file of a chat, addressed by its file_id: one the user uploaded, or an image GAIA made there."""
 
     __tablename__ = "files"
 
     user_id: Mapped[str] = user_id_column()
     file_id: Mapped[str] = mapped_column(Text, nullable=False)
+    kind: Mapped[str] = mapped_column(
+        Text, nullable=False, server_default=BlobKind.CHAT_UPLOAD.value
+    )
     filename: Mapped[str] = mapped_column(Text, nullable=False)
     type: Mapped[str] = mapped_column(Text, nullable=False)
     size: Mapped[int] = mapped_column(BigInteger, nullable=False)
@@ -117,6 +121,7 @@ class FileRow(Base):
     __table_args__ = (
         not_blank("description"),
         media_type("type"),
+        one_of("kind", (kind.value for kind in FILE_KINDS)),
         UniqueConstraint("public_id"),
         owner_key("file_id"),
         owned_reference(

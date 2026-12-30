@@ -218,9 +218,9 @@ rules:
     status: "covered-by:apps/bots/__tests__/shared/conversation/follower-send-failure.test.ts:502"
 
   - id: bots_shared.startup_resume_delivers_once
-    rule: "After a restart the bot delivers a result that landed meanwhile exactly once, keeps asking on a capped backoff while the API is down, and stops on a refusal or shutdown."
+    rule: "After a restart the bot delivers a result that landed meanwhile exactly once, keeps asking on a capped backoff while the API is down or refuses it, and stops on shutdown."
     source: "apps/bots/__tests__/shared/adapter/resume-follows.test.ts:122"
-    code: "libs/shared/ts/src/bots/adapter/resume-list.ts:20"
+    code: "libs/shared/ts/src/bots/adapter/base.ts"
     kind: failure-path
     tool: tla-ts async harness
     harm: "high: answers lost across every deploy"
@@ -282,8 +282,8 @@ rules:
 
   - id: bots_shared.link_code_exact
     rule: "Only a trailing #code of the exact width and alphabet is read as a link code; a real hashtag is never one."
-    source: "libs/shared/ts/src/bots/link-codes.ts:43"
-    code: "libs/shared/ts/src/bots/link-codes.ts:53"
+    source: "libs/shared/ts/src/bots/link-codes.ts:47"
+    code: "libs/shared/ts/src/bots/link-codes.ts:56"
     kind: boundary
     tool: unit-level
     harm: "medium: a user's hashtag eaten, or a code sent to the model"
@@ -291,8 +291,8 @@ rules:
 
   - id: bots_shared.link_success_never_called_failure
     rule: "A user whose link succeeded is never told it failed, even when the first contact does not send; the API, not the bot, delivers that first contact."
-    source: "apps/bots/__tests__/shared/link-codes.test.ts:152"
-    code: "libs/shared/ts/src/bots/link-codes.ts:67"
+    source: "apps/bots/__tests__/shared/link-codes.test.ts:442"
+    code: "libs/shared/ts/src/bots/link-codes.ts:244"
     kind: failure-path
     tool: unit-level
     harm: "medium: a linked user retries and hits 'already linked'"
@@ -300,20 +300,29 @@ rules:
 
   - id: bots_shared.link_failure_explained
     rule: "A failed link names why: an expired code, an account linked elsewhere, a free user on a paid platform (pricing, not a rate-limit pitch), or our own error."
-    source: "apps/bots/__tests__/shared/link-codes.test.ts:257"
-    code: "libs/shared/ts/src/bots/link-codes.ts:97"
+    source: "apps/bots/__tests__/shared/link-codes.test.ts:489"
+    code: "libs/shared/ts/src/bots/link-codes.ts:126"
     kind: failure-path
     tool: unit-level
     harm: "medium: silence or a wrong upsell at sign-up"
     status: "covered-by:apps/bots/__tests__/shared/link-codes.test.ts"
 
   - id: bots_shared.linked_sender_code_stripped
-    rule: "A stray code from an already-linked sender is stripped without redeeming or replying, and a failed link check answers the message instead of redeeming."
-    source: "apps/bots/__tests__/shared/link-codes.test.ts:492"
-    code: "libs/shared/ts/src/bots/link-codes.ts:67"
+    rule: "A stray code from an already-linked sender is stripped without offering it or replying, and a failed link check answers the message instead of offering."
+    source: "apps/bots/__tests__/shared/link-codes.test.ts:199"
+    code: "libs/shared/ts/src/bots/link-codes.ts:73"
     kind: permission
     tool: unit-level
     harm: "medium: a linked account re-linked to whoever forwarded a code"
+    status: "covered-by:apps/bots/__tests__/shared/link-codes.test.ts"
+
+  - id: bots_shared.link_answer_only_when_asked
+    rule: "Only an unlinked sender's plain yes or no in a private chat answers an offer; with nothing waiting it is ordinary chat, and a code or a yes in a group links nothing."
+    source: "apps/bots/__tests__/shared/link-codes.test.ts:322"
+    code: "libs/shared/ts/src/bots/link-codes.ts:113"
+    kind: permission
+    tool: unit-level
+    harm: "high: a group linked to one person's account, or a user's yes swallowed"
     status: "covered-by:apps/bots/__tests__/shared/link-codes.test.ts"
 
   - id: bots_shared.unlink_forgets_identity
@@ -343,69 +352,23 @@ rules:
     harm: "low: silence after a command"
     status: "covered-by:apps/bots/__tests__/shared/utils/commands.test.ts"
 
-  - id: bots_shared.outbound_chat_order
-    rule: "One chat's queued messages are delivered in published order while other chats proceed."
-    source: "apps/bots/__tests__/shared/consumer/outbound-consumer.test.ts:752"
-    code: "libs/shared/ts/src/bots/consumer/outbound-consumer.ts:270"
+  - id: bots_shared.owed_survives_a_lost_wake
+    rule: "What a bot owes a chat is delivered though no bot heard the wake: a bot is given everything it owes each time it connects."
+    source: "apps/api/app/services/conversation/bot_followers.py"
+    code: "apps/api/app/services/conversation/bot_followers.py"
     kind: sequence
-    tool: tla-ts model
-    harm: "medium: reminders arriving out of order"
-    status: "covered-by:apps/bots/__tests__/shared/consumer/outbound-consumer.test.ts"
+    tool: unit-level
+    harm: "high: a reminder that never arrives"
+    status: "covered-by:apps/api/tests/unit/services/conversation/test_bot_stream.py"
 
-  - id: bots_shared.partial_send_never_requeued
-    rule: "A queued message that was partly sent is dead-lettered, never requeued, so its first bubbles are never sent twice; only a transient failure that sent nothing is requeued, once."
-    source: "libs/shared/ts/src/bots/consumer/outbound-consumer.ts:533"
-    code: "libs/shared/ts/src/bots/consumer/outbound-consumer.ts:536"
-    kind: failure-path
-    tool: tla-ts model
-    harm: "high: duplicated notification bubbles"
-    status: "covered-by:apps/bots/__tests__/shared/consumer/outbound-consumer.test.ts:693"
-
-  - id: bots_shared.outbound_at_most_once
-    rule: "A queued message the broker redelivers after it was already sent is not sent again."
-    source: "libs/shared/ts/src/bots/consumer/outbound-consumer.ts:283"
-    code: "libs/shared/ts/src/bots/consumer/outbound-consumer.ts:509"
+  - id: bots_shared.one_bot_per_platform_is_woken
+    rule: "Of two bots of one platform connected at once, as in a deploy, only the one that connected last is given a conversation."
+    source: "apps/api/app/services/conversation/bot_followers.py"
+    code: "apps/api/app/services/conversation/bot_followers.py"
     kind: sequence
-    tool: tla-ts model
-    harm: "medium: a reminder or brief delivered twice"
-    status: unchecked
-    note: "lead: the consumer documents at-least-once delivery (outbound-consumer.ts:283-284) and logs redelivered, but keeps no record of envelope ids already delivered"
-
-  - id: bots_shared.rate_limit_resend_only
-    rule: "A rate-limited send is sent again only after the platform's wait, the one failure where the platform provably accepted nothing."
-    source: "libs/shared/ts/src/bots/consumer/outbound-consumer.ts:618"
-    code: "libs/shared/ts/src/bots/consumer/outbound-consumer.ts:623"
-    kind: failure-path
     tool: unit-level
-    harm: "medium: a duplicate after a non-rate-limit retry"
-    status: "covered-by:apps/bots/__tests__/shared/consumer/outbound-consumer.test.ts:659"
-
-  - id: bots_shared.empty_render_dead_lettered
-    rule: "Non-empty text that renders to nothing is dead-lettered for inspection, never acked away as delivered."
-    source: "apps/bots/__tests__/shared/consumer/outbound-consumer.test.ts:470"
-    code: "libs/shared/ts/src/bots/consumer/outbound-consumer.ts:513"
-    kind: failure-path
-    tool: unit-level
-    harm: "medium: a notification marked delivered that the user never saw"
-    status: "covered-by:apps/bots/__tests__/shared/consumer/outbound-consumer.test.ts"
-
-  - id: bots_shared.file_wins_over_text
-    rule: "An envelope with both text and an attachment goes through the file path only, so its text is never sent twice."
-    source: "apps/bots/__tests__/shared/consumer/outbound-consumer.test.ts:721"
-    code: "libs/shared/ts/src/bots/consumer/outbound-consumer.ts:308"
-    kind: boundary
-    tool: unit-level
-    harm: "low: a duplicated caption"
-    status: "covered-by:apps/bots/__tests__/shared/consumer/outbound-consumer.test.ts"
-
-  - id: bots_shared.envelope_http_only_own_api
-    rule: "A queued attachment over plain http is accepted only from GAIA's own API origin, exactly, and every http URL is refused when none is configured."
-    source: "apps/bots/__tests__/shared/consumer/envelope.test.ts:82"
-    code: "libs/shared/ts/src/bots/consumer/envelope.ts:42"
-    kind: permission
-    tool: unit-level
-    harm: "high: the bot fetching arbitrary internal URLs"
-    status: "covered-by:apps/bots/__tests__/shared/consumer/envelope.test.ts"
+    harm: "high: every message in a deploy sent twice"
+    status: "covered-by:apps/api/tests/unit/services/conversation/test_bot_stream.py"
 
   - id: bots_shared.public_fetch_no_private_hosts
     rule: "The bot fetches a public file only over https to a public address, refuses userinfo, private ranges and redirects onto them, and caps size and time."

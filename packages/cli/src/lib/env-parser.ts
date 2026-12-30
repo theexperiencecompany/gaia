@@ -23,13 +23,10 @@ const INFRASTRUCTURE_DEFAULTS: Record<SetupMode, Record<string, string>> = {
   selfhost: {
     REDIS_URL: "redis://redis:6379",
     POSTGRES_URL: "postgresql://postgres:postgres@postgres:5432/langgraph", // pragma: allowlist secret
-    // Docker-internal broker on the compose network; RabbitMQ there serves no TLS listener
-    RABBITMQ_URL: "amqp://guest:guest@rabbitmq:5672/", // NOSONAR typescript:S5332 (pragma: allowlist secret)
   },
   developer: {
     REDIS_URL: "redis://localhost:6379",
     POSTGRES_URL: "postgresql://postgres:postgres@localhost:5432/postgres", // pragma: allowlist secret
-    RABBITMQ_URL: "amqp://guest:guest@localhost:5672/", // pragma: allowlist secret
   },
 };
 
@@ -158,7 +155,6 @@ export function getCoreVariables(categories: EnvCategory[]): EnvVar[] {
   const coreGroupNames = new Set([
     "Redis Connection",
     "PostgreSQL Connection",
-    "RabbitMQ Connection",
     "WorkOS Authentication",
   ]);
 

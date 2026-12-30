@@ -34,6 +34,7 @@ export async function SelfhostSignup({
       ) : (
         <SignupForm
           invite={invite}
+          needsSetupToken={status.setup_token_required}
           redirectTo={mode === "first_account" ? "/setup" : "/redirect"}
         />
       )}

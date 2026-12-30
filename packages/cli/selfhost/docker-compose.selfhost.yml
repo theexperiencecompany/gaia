@@ -62,23 +62,6 @@ services:
     networks:
       - gaia_network
 
-  rabbitmq:
-    image: rabbitmq:4.1.8-management
-    logging: *default_logging
-    volumes:
-      - rabbitmq_data:/var/lib/rabbitmq
-    restart: always
-    healthcheck:
-      # A TCP probe: rabbitmqctl boots an Erlang VM per check (~10s CPU).
-      test: ["CMD", "bash", "-c", "echo > /dev/tcp/127.0.0.1/5672"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 60s
-      start_interval: 2s
-    networks:
-      - gaia_network
-
   # ─── Application ───
 
   gaia-backend:
@@ -146,8 +129,6 @@ services:
         postgres:
           condition: service_healthy
         redis:
-          condition: service_healthy
-        rabbitmq:
           condition: service_healthy
       migrate:
         condition: service_completed_successfully
@@ -254,7 +235,6 @@ services:
 volumes:
   pgdata:
   redis_data:
-  rabbitmq_data:
   models_cache:
   # Pinned: the API names it to the Docker daemon when it creates a sandbox.
   workspace:

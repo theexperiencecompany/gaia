@@ -196,6 +196,28 @@ def test_a_failed_browser_check_fails(smoke: Smoke) -> None:
     assert "the browser check failed" in result.stdout
 
 
+def test_a_failed_browser_check_shows_what_the_worker_said(smoke: Smoke) -> None:
+    smoke.respond(ROUTE, 200, RENDERED)
+
+    result = smoke.run(e2e_exit=1)
+
+    assert f"Ready on http://127.0.0.1:{smoke.port}" in result.stdout
+    assert "the worker is no longer running" not in result.stdout
+
+
+def test_a_worker_that_died_during_the_browser_check_is_named(smoke: Smoke) -> None:
+    smoke.respond(ROUTE, 200, RENDERED)
+    # Its wrapper exits with it, as wrangler does when workerd goes.
+    _executable(
+        smoke.root / "bin" / "pnpm",
+        '#!/usr/bin/env bash\nkill -KILL "$(cat "$FAKE_STATE/workerd.pid")"; sleep 1; exit 1\n',
+    )
+
+    result = smoke.run()
+
+    assert "the worker is no longer running" in result.stdout
+
+
 def test_the_worker_and_its_children_stop_with_the_script(smoke: Smoke) -> None:
     smoke.respond(ROUTE, 200, RENDERED)
 

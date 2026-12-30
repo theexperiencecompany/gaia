@@ -2726,6 +2726,17 @@
           "code": {
             "title": "Code",
             "type": "string"
+          },
+          "confirm_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm Token"
           }
         },
         "required": [
@@ -3332,6 +3343,30 @@
           "connected_integrations"
         ],
         "title": "BotSettingsResponse",
+        "type": "object"
+      },
+      "BotToFollow": {
+        "description": "One event of the stream a platform's bot reads: first everything it owes, then each conversation woken.\n\nNone ends the stream: another process of the same bot connected after this one and took over.",
+        "properties": {
+          "conversations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ActiveBotConversation"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversations"
+          }
+        },
+        "required": [
+          "conversations"
+        ],
+        "title": "BotToFollow",
         "type": "object"
       },
       "BriefAction": {
@@ -7790,6 +7825,18 @@
             "description": "The GAIA account's email, masked",
             "title": "Account Email"
           },
+          "confirm_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Posted back once by Continue; null for a visitor the link is not for",
+            "title": "Confirm Token"
+          },
           "icon_url": {
             "anyOf": [
               {
@@ -7827,7 +7874,8 @@
           "integration_name",
           "icon_url",
           "account_email",
-          "signed_in_as"
+          "signed_in_as",
+          "confirm_token"
         ],
         "title": "ConnectLinkPreviewResponse",
         "type": "object"
@@ -9607,6 +9655,18 @@
       "CreateWorkflowRequest": {
         "description": "Request model for creating a new workflow.",
         "properties": {
+          "copied_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The published workflow whose title and description these are.",
+            "title": "Copied From"
+          },
           "delivery": {
             "$ref": "#/components/schemas/WorkflowDelivery",
             "description": "How a finished run's result reaches the user. Required: every creator (the user, the agent from the user's intent, a system definition) decides it explicitly."
@@ -10130,6 +10190,21 @@
         "title": "DecisionRefusal",
         "type": "string"
       },
+      "DeclineLinkCodeResponse": {
+        "description": "What declining a link found.",
+        "properties": {
+          "declined": {
+            "description": "Whether a link was waiting for this account's answer",
+            "title": "Declined",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "declined"
+        ],
+        "title": "DeclineLinkCodeResponse",
+        "type": "object"
+      },
       "DegradedHealthResponse": {
         "description": "The 503 body returned when the event loop is lagged past the threshold.",
         "properties": {
@@ -10267,10 +10342,7 @@
         "enum": [
           "platform_rejected",
           "send_failed",
-          "envelope_rejected",
-          "reply_failed",
-          "enqueue_failed",
-          "expired"
+          "reply_failed"
         ],
         "title": "DeliveryFailureKind",
         "type": "string"
@@ -13277,7 +13349,7 @@
         "type": "object"
       },
       "FileDocument": {
-        "description": "An uploaded file's metadata as stored in the ``files`` table.\n\nUser-scoped and addressed by the business ``file_id`` (a UUID), which keys the\nrow. The touch_updated_at trigger stamps ``updated_at`` on every write.",
+        "description": "A file of a chat as stored in the ``files`` table: an upload, or an image GAIA made there.\n\nUser-scoped and addressed by the business ``file_id`` (a UUID), which keys the\nrow. The touch_updated_at trigger stamps ``updated_at`` on every write.",
         "properties": {
           "conversation_id": {
             "anyOf": [
@@ -13313,6 +13385,15 @@
           },
           "filename": {
             "title": "Filename",
+            "type": "string"
+          },
+          "kind": {
+            "default": "chat_upload",
+            "enum": [
+              "chat_upload",
+              "generated_image"
+            ],
+            "title": "Kind",
             "type": "string"
           },
           "page_wise_summary": {
@@ -16803,6 +16884,28 @@
           "owner_target"
         ],
         "title": "LinkEnvelope",
+        "type": "object"
+      },
+      "LinkOfferAnswerRequest": {
+        "description": "Names the platform account that answered GAIA's question about linking it.",
+        "properties": {
+          "platform": {
+            "description": "Platform name (discord, telegram, etc.)",
+            "title": "Platform",
+            "type": "string"
+          },
+          "platform_user_id": {
+            "description": "User's ID on the platform",
+            "minLength": 1,
+            "title": "Platform User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "platform",
+          "platform_user_id"
+        ],
+        "title": "LinkOfferAnswerRequest",
         "type": "object"
       },
       "LinkPlatformRequest": {
@@ -21767,6 +21870,92 @@
           "response_types"
         ],
         "title": "OAuthClientMetadataResponse",
+        "type": "object"
+      },
+      "OfferLinkCodeRequest": {
+        "description": "A web-minted one-tap code as a platform account presented it; kept until that account answers.",
+        "properties": {
+          "code": {
+            "description": "Single-use code minted by the web",
+            "title": "Code",
+            "type": "string"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Display name on the platform",
+            "title": "Display Name"
+          },
+          "first_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the user actually sent alongside the code, with the code stripped. Absent on Telegram, where the deep link carries no text: a tap is not a message and none is stored.",
+            "title": "First Message"
+          },
+          "platform": {
+            "description": "Platform name (discord, telegram, etc.)",
+            "title": "Platform",
+            "type": "string"
+          },
+          "platform_user_id": {
+            "description": "User's ID on the platform",
+            "minLength": 1,
+            "title": "Platform User Id",
+            "type": "string"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Username on the platform",
+            "title": "Username"
+          }
+        },
+        "required": [
+          "platform",
+          "platform_user_id",
+          "code"
+        ],
+        "title": "OfferLinkCodeRequest",
+        "type": "object"
+      },
+      "OfferLinkCodeResponse": {
+        "description": "Which GAIA account a code would link, for the bot to ask about.",
+        "properties": {
+          "account_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Masked email of the GAIA account the code belongs to. Null when this platform account is already linked, so there is nothing to ask.",
+            "title": "Account Email"
+          }
+        },
+        "required": [
+          "account_email"
+        ],
+        "title": "OfferLinkCodeResponse",
         "type": "object"
       },
       "OnboardingAnswers": {
@@ -26915,86 +27104,9 @@
         "title": "RedditSearchCard",
         "type": "object"
       },
-      "RedeemLinkCodeRequest": {
-        "description": "Request model for redeeming a web-minted one-tap link code.",
-        "properties": {
-          "code": {
-            "description": "Single-use code minted by the web",
-            "title": "Code",
-            "type": "string"
-          },
-          "display_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Display name on the platform",
-            "title": "Display Name"
-          },
-          "first_message": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "What the user actually sent alongside the code, with the code stripped. Absent on Telegram, where the deep link carries no text: a tap is not a message and none is stored.",
-            "title": "First Message"
-          },
-          "platform": {
-            "description": "Platform name (discord, telegram, etc.)",
-            "title": "Platform",
-            "type": "string"
-          },
-          "platform_user_id": {
-            "description": "User's ID on the platform",
-            "minLength": 1,
-            "title": "Platform User Id",
-            "type": "string"
-          },
-          "username": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Username on the platform",
-            "title": "Username"
-          }
-        },
-        "required": [
-          "platform",
-          "platform_user_id",
-          "code"
-        ],
-        "title": "RedeemLinkCodeRequest",
-        "type": "object"
-      },
       "RedeemLinkCodeResponse": {
         "description": "Response model for a redeemed one-tap link code.",
         "properties": {
-          "delivered": {
-            "description": "Whether GAIA's first contact is on its way on the outbound queue. When false the bot owes the user the bubbles in first_contact.",
-            "title": "Delivered",
-            "type": "boolean"
-          },
-          "first_contact": {
-            "description": "Ordered bubbles the bot must send itself because delivery failed. Empty whenever delivered is true, because sending them then would say everything twice.",
-            "items": {
-              "type": "string"
-            },
-            "title": "First Contact",
-            "type": "array"
-          },
           "linked": {
             "description": "Whether the platform account is now linked",
             "title": "Linked",
@@ -27002,9 +27114,7 @@
           }
         },
         "required": [
-          "linked",
-          "delivered",
-          "first_contact"
+          "linked"
         ],
         "title": "RedeemLinkCodeResponse",
         "type": "object"
@@ -29518,6 +29628,11 @@
             "$ref": "#/components/schemas/RegistrationPolicy",
             "description": "Who may sign up once the administrator exists"
           },
+          "setup_token_required": {
+            "description": "Whether creating the administrator account needs the server's SETUP_TOKEN",
+            "title": "Setup Token Required",
+            "type": "boolean"
+          },
           "wizard_dismissed": {
             "description": "Whether the administrator skipped the wizard, which then stops opening itself",
             "title": "Wizard Dismissed",
@@ -29527,6 +29642,7 @@
         "required": [
           "auth_mode",
           "has_admin_account",
+          "setup_token_required",
           "registration_policy",
           "needs_setup",
           "wizard_dismissed",
@@ -29702,7 +29818,7 @@
       },
       "SignupRequest": {
         "additionalProperties": false,
-        "description": "Body of POST /api/v1/auth/signup; invite is the token from an invite link.",
+        "description": "Body of POST /api/v1/auth/signup; invite is the token from an invite link.\n\nsetup_token is SETUP_TOKEN, which a self-host asks its first account for.",
         "properties": {
           "email": {
             "format": "email",
@@ -29739,6 +29855,19 @@
             "minLength": 8,
             "title": "Password",
             "type": "string"
+          },
+          "setup_token": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setup Token"
           }
         },
         "required": [
@@ -39505,7 +39634,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -39557,7 +39686,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -39617,7 +39746,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -39691,7 +39820,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -39764,7 +39893,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -39827,7 +39956,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -39886,7 +40015,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -39956,7 +40085,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -40047,7 +40176,7 @@
     },
     "/api/v1/auth/signup": {
       "post": {
-        "description": "Create an account and open a session.\n\nThe first account administers the instance. Its gate is an ATOMIC CLAIM (a\npartial unique index on slot=admin), not check-then-create: two concurrent\nfirst signups both read no admin, Postgres lets precisely one insert land, and\nthe loser gets 403 registration_closed. The account's rows and the invite it\nspends are one transaction, so a refused or failed signup leaves nothing behind.\n\nEvery later account is a member, admitted by a valid invite or, when the\nadministrator has opened signup, by anyone; otherwise 403 registration_closed.\n\nA pre-existing user row with the same email is NOT claimed \u2014 knowledge of\nan email address is not proof of ownership, and a migrated WorkOS-era row\nmust not be attachable by an attacker (Greptile finding). Such signups are\nrefused as closed before any invite is spent.",
+        "description": "Create an account and open a session.\n\nThe first account administers the instance, so outside development it must\npresent SETUP_TOKEN; otherwise 403 setup_token_invalid. Its gate is an ATOMIC CLAIM (a\npartial unique index on slot=admin), not check-then-create: two concurrent\nfirst signups both read no admin, Postgres lets precisely one insert land, and\nthe loser gets 403 registration_closed. The account's rows and the invite it\nspends are one transaction, so a refused or failed signup leaves nothing behind.\n\nEvery later account is a member, admitted by a valid invite or, when the\nadministrator has opened signup, by anyone; otherwise 403 registration_closed.\n\nA pre-existing user row with the same email is NOT claimed \u2014 knowledge of\nan email address is not proof of ownership, and a migrated WorkOS-era row\nmust not be attachable by an attacker (Greptile finding). Such signups are\nrefused as closed before any invite is spent.",
         "operationId": "auth_signup",
         "requestBody": {
           "content": {
@@ -40141,7 +40270,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -40213,7 +40342,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -40275,7 +40404,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -40337,7 +40466,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -40366,10 +40495,10 @@
         ]
       }
     },
-    "/api/v1/bot/conversations/active": {
+    "/api/v1/bot/conversations/to-follow": {
       "get": {
-        "description": "The platform's conversations still answering or working, with the seq to follow after.",
-        "operationId": "bot_list_active_conversations",
+        "description": "SSE: every conversation the platform's bot owes something, then each one as something is logged there.",
+        "operationId": "bot_stream_conversations_to_follow",
         "parameters": [
           {
             "in": "query",
@@ -40385,13 +40514,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ActiveBotConversation"
-                  },
-                  "title": "Response Bot List Active Conversations",
-                  "type": "array"
+                  "$ref": "#/components/schemas/BotToFollow"
                 }
-              }
+              },
+              "text/event-stream": {}
             },
             "description": "Successful Response"
           },
@@ -40403,7 +40529,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -40426,7 +40552,7 @@
             "description": "Server Error"
           }
         },
-        "summary": "List Active Bot Conversations",
+        "summary": "Stream Bot Conversations To Follow",
         "tags": [
           "Bot"
         ]
@@ -40476,7 +40602,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -40548,7 +40674,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -40572,6 +40698,78 @@
           }
         },
         "summary": "Create Platform Link Token",
+        "tags": [
+          "Bot"
+        ]
+      }
+    },
+    "/api/v1/bot/decline-link-code": {
+      "post": {
+        "description": "Drop the link this platform account was asked about.",
+        "operationId": "bot_decline_link_code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkOfferAnswerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeclineLinkCodeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Decline Platform Link Code",
         "tags": [
           "Bot"
         ]
@@ -40620,7 +40818,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -40693,7 +40891,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -40756,7 +40954,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -40818,7 +41016,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -40847,15 +41045,15 @@
         ]
       }
     },
-    "/api/v1/bot/redeem-link-code": {
+    "/api/v1/bot/offer-link-code": {
       "post": {
-        "description": "Link a platform account using a one-tap code minted by the web.",
-        "operationId": "bot_redeem_link_code",
+        "description": "Name the GAIA account a one-tap code would link, and hold the code for an answer.",
+        "operationId": "bot_offer_link_code",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RedeemLinkCodeRequest"
+                "$ref": "#/components/schemas/OfferLinkCodeRequest"
               }
             }
           },
@@ -40866,7 +41064,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RedeemLinkCodeResponse"
+                  "$ref": "#/components/schemas/OfferLinkCodeResponse"
                 }
               }
             },
@@ -40900,7 +41098,109 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Platform requires a plan the user does not have"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Offer Platform Link Code",
+        "tags": [
+          "Bot"
+        ]
+      }
+    },
+    "/api/v1/bot/redeem-link-code": {
+      "post": {
+        "description": "Link the platform account that said yes to the one-tap code it was offered.",
+        "operationId": "bot_redeem_link_code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkOfferAnswerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedeemLinkCodeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Code expired or already used"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No link is waiting for this account's answer"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Platform account linked to another GAIA user"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
           },
           "429": {
             "content": {
@@ -40972,7 +41272,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -41044,7 +41344,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -41106,7 +41406,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -41226,7 +41526,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -41288,7 +41588,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -41382,7 +41682,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -41435,7 +41735,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -41496,7 +41796,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -41586,7 +41886,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -41639,7 +41939,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -41692,7 +41992,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -41763,7 +42063,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -41833,7 +42133,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -41907,7 +42207,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -41981,7 +42281,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -42043,7 +42343,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -42095,7 +42395,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -42168,7 +42468,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -42224,7 +42524,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -42269,7 +42569,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -42323,7 +42623,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -42379,7 +42679,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -42442,7 +42742,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -42505,7 +42805,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -42570,7 +42870,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -42640,7 +42940,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -42696,7 +42996,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -42758,7 +43058,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -42828,7 +43128,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -42898,7 +43198,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -43047,7 +43347,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -43119,7 +43419,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -43189,7 +43489,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -43259,7 +43559,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -43341,7 +43641,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -43403,7 +43703,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -43465,7 +43765,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -43535,7 +43835,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -43666,7 +43966,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -43738,7 +44038,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -43801,7 +44101,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -43864,7 +44164,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -43916,7 +44216,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -43972,7 +44272,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -44043,7 +44343,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -44095,7 +44395,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -44175,7 +44475,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -44235,7 +44535,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -44297,7 +44597,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -44360,7 +44660,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -44421,7 +44721,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -44494,7 +44794,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -44567,7 +44867,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -44656,7 +44956,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -44733,7 +45033,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -44806,7 +45106,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -44888,7 +45188,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -44951,7 +45251,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -45024,7 +45324,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -45097,7 +45397,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -45160,7 +45460,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -45223,7 +45523,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -45290,7 +45590,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -45352,7 +45652,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -45404,7 +45704,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -45476,7 +45776,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -45548,7 +45848,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -45610,7 +45910,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -45672,7 +45972,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -45744,7 +46044,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -45818,7 +46118,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -45891,7 +46191,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -45963,7 +46263,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -46046,7 +46346,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -46098,7 +46398,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -46171,7 +46471,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -46233,7 +46533,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -46296,7 +46596,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -46546,7 +46846,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -46618,7 +46918,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -46690,7 +46990,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -46745,7 +47045,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -46807,7 +47107,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -46890,7 +47190,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -46991,7 +47291,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -47109,7 +47409,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -47175,7 +47475,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -47367,7 +47667,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -47429,7 +47729,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -47491,7 +47791,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -47522,7 +47822,7 @@
     },
     "/api/v1/integrations/connect-link": {
       "post": {
-        "description": "Login-free entry point for bot / non-UI users: spend the code, 303 into OAuth.\n\nPOST-only because spending the code is a state change: link-preview\ncrawlers (Telegram, Slack) GET every link in a message and would burn it\nbefore the user taps. The web /connect/<code> page posts here from a button.\nExcluded from auth (the code is the credential) and per-IP rate limited\nso the short code can't be brute forced online.",
+        "description": "Login-free entry point for bot / non-UI users: spend the code, 303 into OAuth.\n\nPOST-only because spending the code is a state change: link-preview\ncrawlers (Telegram, Slack) GET every link in a message and would burn it\nbefore the user taps. Only GAIA's own confirmation page may open it, with the\none-time token its preview was given; a refusal there leaves the code unspent.",
         "operationId": "integrations_connect_link_endpoint",
         "requestBody": {
           "content": {
@@ -47546,7 +47846,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -47618,7 +47918,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -47711,7 +48011,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -47782,7 +48082,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -47864,7 +48164,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -47964,7 +48264,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -48036,7 +48336,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -48108,7 +48408,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -48187,7 +48487,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -48269,7 +48569,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -48321,7 +48621,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -48373,7 +48673,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -48446,7 +48746,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -48539,7 +48839,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -48632,7 +48932,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -48705,7 +49005,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -48787,7 +49087,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -48870,7 +49170,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -48963,7 +49263,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -49035,7 +49335,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -49106,7 +49406,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -49185,7 +49485,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -49289,7 +49589,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -49391,7 +49691,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -49486,7 +49786,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -49600,7 +49900,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -49663,7 +49963,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -49735,7 +50035,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -49797,7 +50097,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -49859,7 +50159,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -49962,7 +50262,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -50043,7 +50343,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -50146,7 +50446,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -50245,7 +50545,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -50308,7 +50608,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -50411,7 +50711,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -50510,7 +50810,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -50616,7 +50916,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -50689,7 +50989,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -50764,7 +51064,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -50829,7 +51129,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -50957,7 +51257,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -51029,7 +51329,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -51111,7 +51411,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -51193,7 +51493,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -51275,7 +51575,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -51367,7 +51667,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -51460,7 +51760,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -51512,7 +51812,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -51565,7 +51865,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -51622,7 +51922,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -51685,7 +51985,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -51742,7 +52042,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -51795,7 +52095,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -51893,7 +52193,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -51953,7 +52253,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -52005,7 +52305,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -52077,7 +52377,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -52179,7 +52479,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -52231,7 +52531,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -52293,7 +52593,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -52367,7 +52667,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -52419,7 +52719,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -52500,7 +52800,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -52552,7 +52852,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -52626,7 +52926,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -52708,7 +53008,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -52772,7 +53072,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -52824,7 +53124,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -52897,7 +53197,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -52949,7 +53249,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -53023,7 +53323,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -53086,7 +53386,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -53139,7 +53439,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -53212,7 +53512,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -53269,7 +53569,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -53329,7 +53629,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -53385,7 +53685,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -53446,7 +53746,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -53517,7 +53817,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -53651,7 +53951,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -53743,7 +54043,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -53842,7 +54142,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -53914,7 +54214,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -53994,7 +54294,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -54066,7 +54366,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -54136,7 +54436,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -54201,7 +54501,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -54256,7 +54556,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -54329,7 +54629,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -54402,7 +54702,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -54487,7 +54787,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -54593,7 +54893,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -54688,7 +54988,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -54779,7 +55079,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -54858,7 +55158,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -54910,7 +55210,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -55007,7 +55307,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -55062,7 +55362,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "429": {
             "content": {
@@ -55144,7 +55444,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "429": {
             "content": {
@@ -55226,7 +55526,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "429": {
             "content": {
@@ -55338,7 +55638,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -55405,7 +55705,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -55485,7 +55785,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -55573,7 +55873,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -55652,7 +55952,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -55731,7 +56031,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -55810,7 +56110,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -55872,7 +56172,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -55944,7 +56244,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -56006,7 +56306,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -56078,7 +56378,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -56150,7 +56450,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -56212,7 +56512,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -56274,7 +56574,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -56346,7 +56646,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -56408,7 +56708,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -56480,7 +56780,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -56562,7 +56862,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -56654,7 +56954,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -56736,7 +57036,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -56808,7 +57108,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -56860,7 +57160,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -56922,7 +57222,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -56978,7 +57278,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -57056,7 +57356,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -57134,7 +57434,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -57196,7 +57496,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -57268,7 +57568,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -57330,7 +57630,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -57402,7 +57702,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -57514,7 +57814,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -57635,7 +57935,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -57750,7 +58050,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -57845,7 +58145,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -57907,7 +58207,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -57982,7 +58282,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -58065,7 +58365,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -58156,7 +58456,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -58292,7 +58592,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -58348,7 +58648,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -58408,7 +58708,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -58464,7 +58764,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -58535,7 +58835,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -58638,7 +58938,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -58712,7 +59012,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -58777,7 +59077,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -58833,7 +59133,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -58894,7 +59194,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -58965,7 +59265,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -59028,7 +59328,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -59091,7 +59391,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -59164,7 +59464,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -59237,7 +59537,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -59311,7 +59611,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -59374,7 +59674,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -59447,7 +59747,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -59524,7 +59824,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -59609,7 +59909,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -59712,7 +60012,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -59789,7 +60089,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -59874,7 +60174,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -59936,7 +60236,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -59989,7 +60289,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -60160,7 +60460,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -60217,7 +60517,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -60279,7 +60579,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -60351,7 +60651,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -60404,7 +60704,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -60471,7 +60771,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -60546,7 +60846,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -60672,7 +60972,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -60725,7 +61025,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -60810,7 +61110,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -60862,7 +61162,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -60939,7 +61239,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -61058,7 +61358,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -61120,7 +61420,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -61172,7 +61472,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -61228,7 +61528,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -61289,7 +61589,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -61360,7 +61660,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -61423,7 +61723,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -61486,7 +61786,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -61538,7 +61838,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -61620,7 +61920,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -61730,7 +62030,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -61802,7 +62102,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -61884,7 +62184,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -62189,7 +62489,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -62249,7 +62549,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -62317,7 +62617,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -62377,7 +62677,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -62445,7 +62745,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -62507,7 +62807,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -62573,7 +62873,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -62641,7 +62941,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -62697,7 +62997,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -62758,7 +63058,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -62829,7 +63129,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -62892,7 +63192,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -62955,7 +63255,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -63037,7 +63337,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -63110,7 +63410,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -63182,7 +63482,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -63262,7 +63562,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -63334,7 +63634,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -63409,7 +63709,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -63472,7 +63772,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -63578,7 +63878,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -63640,7 +63940,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -63706,7 +64006,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -63789,7 +64089,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -63935,7 +64235,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -63991,7 +64291,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -64071,7 +64371,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -64139,7 +64439,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -64249,7 +64549,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -64311,7 +64611,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -64373,7 +64673,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -64433,7 +64733,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -64488,7 +64788,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -64538,7 +64838,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -64618,7 +64918,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -64670,7 +64970,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -64732,7 +65032,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -64784,7 +65084,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -64866,7 +65166,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -64959,7 +65259,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -65049,7 +65349,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -65121,7 +65421,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -65187,7 +65487,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -65256,7 +65556,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -65308,7 +65608,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -65380,7 +65680,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -65442,7 +65742,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -65502,7 +65802,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -65574,7 +65874,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -65636,7 +65936,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -65698,7 +65998,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -65772,7 +66072,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -65824,7 +66124,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -65876,7 +66176,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -65950,7 +66250,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -66024,7 +66324,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -66098,7 +66398,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -66174,7 +66474,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -66236,7 +66536,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -66299,7 +66599,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -66362,7 +66662,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -66423,7 +66723,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -66506,7 +66806,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -66581,7 +66881,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -66656,7 +66956,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -66729,7 +67029,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -66812,7 +67112,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -66875,7 +67175,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -66948,7 +67248,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -67011,7 +67311,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -67074,7 +67374,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -67137,7 +67437,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -67200,7 +67500,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -67271,7 +67571,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -67331,7 +67631,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {
@@ -67393,7 +67693,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "4XX": {
             "content": {

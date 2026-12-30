@@ -1,11 +1,11 @@
 /**
  * Prometheus series every bot exports on `GET /metrics` (see {@link BotServer}).
- * Recorded only by `BaseBotAdapter` and the shared outbound consumer, so all
+ * Recorded only by `BaseBotAdapter` and its conversation followers, so all
  * five bots read one definition.
  */
 import { Counter, collectDefaultMetrics, Gauge, Registry } from "prom-client";
-import { OUTBOUND_QUEUES } from "./consumer/topology";
 import type { PlatformName } from "./types";
+import { PLATFORM_LIMITS } from "./utils/text";
 
 export const BOT_OUTCOME = {
   OK: "ok",
@@ -14,8 +14,8 @@ export const BOT_OUTCOME = {
 
 export type BotOutcome = (typeof BOT_OUTCOME)[keyof typeof BOT_OUTCOME];
 
-// OUTBOUND_QUEUES is a Record<PlatformName, …>, so its keys are exactly the platforms.
-const PLATFORMS = Object.keys(OUTBOUND_QUEUES) as PlatformName[];
+// PLATFORM_LIMITS is a Record<PlatformName, …>, so its keys are exactly the platforms.
+const PLATFORMS = Object.keys(PLATFORM_LIMITS) as PlatformName[];
 const OUTCOMES = Object.values(BOT_OUTCOME);
 
 export const botRegistry = new Registry();
@@ -38,6 +38,13 @@ const outboundTotal = new Counter({
 const platformConnected = new Gauge({
   name: "gaia_bot_platform_connected",
   help: "1 while the platform connection is established, 0 otherwise.",
+  labelNames: ["platform"] as const,
+  registers: [botRegistry],
+});
+
+const following = new Gauge({
+  name: "gaia_bot_following",
+  help: "1 while the API's stream of conversations to follow is open, 0 otherwise.",
   labelNames: ["platform"] as const,
   registers: [botRegistry],
 });
@@ -86,4 +93,8 @@ export function setPlatformConnected(
   connected: boolean,
 ): void {
   platformConnected.set({ platform }, connected ? 1 : 0);
+}
+
+export function setFollowing(platform: PlatformName, open: boolean): void {
+  following.set({ platform }, open ? 1 : 0);
 }

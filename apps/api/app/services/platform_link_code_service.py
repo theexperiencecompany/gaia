@@ -3,8 +3,7 @@
 The mirror image of platform_link_token (endpoints/bot.py), which the
 BOT mints and the WEB redeems: here the WEB mints a code bound to the user, the
 user carries it to the platform (invisibly in a Telegram deep link, visibly as a
-trailing #code in the WhatsApp/iMessage message they send), and the BOT
-redeems it on first contact. Nobody has to type /auth.
+trailing #code in the WhatsApp/iMessage message), and the BOT links only after a yes.
 
 Security properties match connect_link_service (128-bit opaque code, the
 binding lives server-side, bounded TTL) except for how the code is spent: a
@@ -30,9 +29,18 @@ from app.constants.cache import (
     PLATFORM_LINK_CODE_CLAIM_TTL,
     PLATFORM_LINK_CODE_PREFIX,
     PLATFORM_LINK_CODE_TTL,
+    PLATFORM_LINK_OFFER_PREFIX,
+    PLATFORM_LINK_OFFER_TTL,
 )
 from app.constants.platform_links import Platform
-from app.db.redis import delete_cache, get_cache, redis_cache, set_cache
+from app.db.redis import (
+    delete_cache,
+    get_and_delete_cache,
+    get_cache,
+    redis_cache,
+    set_cache,
+)
+from app.models.bot_models import OfferLinkCodeRequest
 from app.models.user_models import OnboardingPreferences
 from app.utils.errors import create_error
 from shared.py.wide_events import log
@@ -71,6 +79,10 @@ def _code_key(code: str) -> str:
 
 def _claim_key(code: str) -> str:
     return f"{PLATFORM_LINK_CODE_PREFIX}:claim:{code}"
+
+
+def _offer_key(platform: str, platform_user_id: str) -> str:
+    return f"{PLATFORM_LINK_OFFER_PREFIX}:{platform}:{platform_user_id}"
 
 
 def build_handoff_text(first_message: str, code: str) -> str:
@@ -127,6 +139,39 @@ async def mint_platform_link_code(user_id: str, preferences: OnboardingPreferenc
             status_code=503,
         )
     return code
+
+
+async def read_platform_link_code(code: str) -> PlatformLinkCodePayload | None:
+    """Read what a code resolves to without taking or spending it."""
+    return await get_cache(_code_key(code), PlatformLinkCodePayload)
+
+
+async def store_link_offer(offer: OfferLinkCodeRequest) -> None:
+    """Hold a presented code until its platform account answers; a newer one replaces it."""
+    stored = await set_cache(
+        _offer_key(offer.platform, offer.platform_user_id),
+        offer,
+        ttl=PLATFORM_LINK_OFFER_TTL,
+        model=OfferLinkCodeRequest,
+    )
+    if not stored:
+        raise create_error(
+            message="Could not start platform linking. Please retry.",
+            why="the link offer could not be stored (Redis unavailable)",
+            fix="tap the link again in a moment; the code is still valid",
+            status_code=503,
+        )
+
+
+async def get_link_offer(platform: str, platform_user_id: str) -> OfferLinkCodeRequest | None:
+    """Return the code this platform account was asked about, if it is still waiting for an answer."""
+    return await get_cache(_offer_key(platform, platform_user_id), OfferLinkCodeRequest)
+
+
+async def drop_link_offer(platform: str, platform_user_id: str) -> bool:
+    """Forget the pending question; False when none was waiting."""
+    offer = await get_and_delete_cache(_offer_key(platform, platform_user_id))
+    return offer is not None
 
 
 async def claim_platform_link_code(code: str) -> LinkCodeClaim:

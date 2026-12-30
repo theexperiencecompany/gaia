@@ -104,7 +104,7 @@ export default async function MarketplacePage() {
               Connect the apps you already use, and hand GAIA the work in them.
             </p>
           </header>
-          <MarketplaceBrowser integrations={[...native, ...community]} />
+          <MarketplaceBrowser integrations={native} />
           <aside className="mt-16 flex flex-col items-start justify-between gap-6 rounded-5xl bg-panel p-6 sm:flex-row sm:items-center sm:p-9">
             <p className="max-w-xl text-pretty text-xl leading-snug font-semibold tracking-tight text-ink-faint">
               <span className="text-ink-strong">Missing your app?</span> Nearly

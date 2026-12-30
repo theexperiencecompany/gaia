@@ -235,7 +235,8 @@ export interface paths {
          * Signup
          * @description Create an account and open a session.
          *
-         *     The first account administers the instance. Its gate is an ATOMIC CLAIM (a
+         *     The first account administers the instance, so outside development it must
+         *     present SETUP_TOKEN; otherwise 403 setup_token_invalid. Its gate is an ATOMIC CLAIM (a
          *     partial unique index on slot=admin), not check-then-create: two concurrent
          *     first signups both read no admin, Postgres lets precisely one insert land, and
          *     the loser gets 403 registration_closed. The account's rows and the invite it
@@ -356,7 +357,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/bot/conversations/active": {
+    "/api/v1/bot/conversations/to-follow": {
         parameters: {
             query?: never;
             header?: never;
@@ -364,10 +365,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Active Bot Conversations
-         * @description The platform's conversations still answering or working, with the seq to follow after.
+         * Stream Bot Conversations To Follow
+         * @description SSE: every conversation the platform's bot owes something, then each one as something is logged there.
          */
-        get: operations["bot_list_active_conversations"];
+        get: operations["bot_stream_conversations_to_follow"];
         put?: never;
         post?: never;
         delete?: never;
@@ -390,6 +391,26 @@ export interface paths {
          * @description Generate a secure, time-limited token for platform account linking.
          */
         post: operations["bot_create_link_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bot/decline-link-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decline Platform Link Code
+         * @description Drop the link this platform account was asked about.
+         */
+        post: operations["bot_decline_link_code"];
         delete?: never;
         options?: never;
         head?: never;
@@ -476,6 +497,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/bot/offer-link-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Offer Platform Link Code
+         * @description Name the GAIA account a one-tap code would link, and hold the code for an answer.
+         */
+        post: operations["bot_offer_link_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bot/redeem-link-code": {
         parameters: {
             query?: never;
@@ -487,7 +528,7 @@ export interface paths {
         put?: never;
         /**
          * Redeem Platform Link Code
-         * @description Link a platform account using a one-tap code minted by the web.
+         * @description Link the platform account that said yes to the one-tap code it was offered.
          */
         post: operations["bot_redeem_link_code"];
         delete?: never;
@@ -2291,9 +2332,8 @@ export interface paths {
          *
          *     POST-only because spending the code is a state change: link-preview
          *     crawlers (Telegram, Slack) GET every link in a message and would burn it
-         *     before the user taps. The web /connect/<code> page posts here from a button.
-         *     Excluded from auth (the code is the credential) and per-IP rate limited
-         *     so the short code can't be brute forced online.
+         *     before the user taps. Only GAIA's own confirmation page may open it, with the
+         *     one-time token its preview was given; a refusal there leaves the code unspent.
          */
         post: operations["integrations_connect_link_endpoint"];
         delete?: never;
@@ -8289,6 +8329,8 @@ export interface components {
         Body_integrations_connect_link_endpoint: {
             /** Code */
             code: string;
+            /** Confirm Token */
+            confirm_token?: string | null;
         };
         /** Body_notification_unsubscribe_from_emails */
         Body_notification_unsubscribe_from_emails: {
@@ -8572,6 +8614,16 @@ export interface components {
              * @description User's display name (null if not set)
              */
             user_name: string | null;
+        };
+        /**
+         * BotToFollow
+         * @description One event of the stream a platform's bot reads: first everything it owes, then each conversation woken.
+         *
+         *     None ends the stream: another process of the same bot connected after this one and took over.
+         */
+        BotToFollow: {
+            /** Conversations */
+            conversations: components["schemas"]["ActiveBotConversation"][] | null;
         };
         /**
          * BriefAction
@@ -10625,6 +10677,11 @@ export interface components {
              * @description The GAIA account's email, masked
              */
             account_email: string | null;
+            /**
+             * Confirm Token
+             * @description Posted back once by Continue; null for a visitor the link is not for
+             */
+            confirm_token: string | null;
             /** Icon Url */
             icon_url: string | null;
             /** Integration Id */
@@ -11325,6 +11382,11 @@ export interface components {
          * @description Request model for creating a new workflow.
          */
         CreateWorkflowRequest: {
+            /**
+             * Copied From
+             * @description The published workflow whose title and description these are.
+             */
+            copied_from?: string | null;
             /** @description How a finished run's result reaches the user. Required: every creator (the user, the agent from the user's intent, a system definition) decides it explicitly. */
             delivery: components["schemas"]["WorkflowDelivery"];
             /** @description Where a 'now' result is sent when the user named a place for it (WhatsApp, Telegram, ...); None sends it where the user is reached. The one owner of where results go: a workflow's prompt never names a channel. */
@@ -11567,6 +11629,17 @@ export interface components {
          */
         DecisionRefusal: "already_decided" | "not_found" | "forbidden" | "error";
         /**
+         * DeclineLinkCodeResponse
+         * @description What declining a link found.
+         */
+        DeclineLinkCodeResponse: {
+            /**
+             * Declined
+             * @description Whether a link was waiting for this account's answer
+             */
+            declined: boolean;
+        };
+        /**
          * DegradedHealthResponse
          * @description The 503 body returned when the event loop is lagged past the threshold.
          */
@@ -11656,7 +11729,7 @@ export interface components {
          * @description Where in the pipeline a message was lost.
          * @enum {string}
          */
-        DeliveryFailureKind: "platform_rejected" | "send_failed" | "envelope_rejected" | "reply_failed" | "enqueue_failed" | "expired";
+        DeliveryFailureKind: "platform_rejected" | "send_failed" | "reply_failed";
         /**
          * DeliveryFailureReport
          * @description A bot's report of a message it could not deliver.
@@ -13009,7 +13082,7 @@ export interface components {
         };
         /**
          * FileDocument
-         * @description An uploaded file's metadata as stored in the ``files`` table.
+         * @description A file of a chat as stored in the ``files`` table: an upload, or an image GAIA made there.
          *
          *     User-scoped and addressed by the business ``file_id`` (a UUID), which keys the
          *     row. The touch_updated_at trigger stamps ``updated_at`` on every write.
@@ -13028,6 +13101,12 @@ export interface components {
             file_id: string;
             /** Filename */
             filename: string;
+            /**
+             * Kind
+             * @default chat_upload
+             * @enum {string}
+             */
+            kind?: "chat_upload" | "generated_image";
             /** Page Wise Summary */
             page_wise_summary?: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -14685,6 +14764,22 @@ export interface components {
             target_type: components["schemas"]["ShortLinkTargetType"];
             /** View */
             view: components["schemas"]["PublicTodoDeliverable"] | components["schemas"]["PublicBriefing"] | components["schemas"]["PublicWorkspaceFile"] | components["schemas"]["PublicWorkflowRun"] | components["schemas"]["PublicOpenUIArtifact"];
+        };
+        /**
+         * LinkOfferAnswerRequest
+         * @description Names the platform account that answered GAIA's question about linking it.
+         */
+        LinkOfferAnswerRequest: {
+            /**
+             * Platform
+             * @description Platform name (discord, telegram, etc.)
+             */
+            platform: string;
+            /**
+             * Platform User Id
+             * @description User's ID on the platform
+             */
+            platform_user_id: string;
         };
         /**
          * LinkPlatformRequest
@@ -16824,6 +16919,53 @@ export interface components {
              * @constant
              */
             token_endpoint_auth_method?: "none";
+        };
+        /**
+         * OfferLinkCodeRequest
+         * @description A web-minted one-tap code as a platform account presented it; kept until that account answers.
+         */
+        OfferLinkCodeRequest: {
+            /**
+             * Code
+             * @description Single-use code minted by the web
+             */
+            code: string;
+            /**
+             * Display Name
+             * @description Display name on the platform
+             */
+            display_name?: string | null;
+            /**
+             * First Message
+             * @description What the user actually sent alongside the code, with the code stripped. Absent on Telegram, where the deep link carries no text: a tap is not a message and none is stored.
+             */
+            first_message?: string | null;
+            /**
+             * Platform
+             * @description Platform name (discord, telegram, etc.)
+             */
+            platform: string;
+            /**
+             * Platform User Id
+             * @description User's ID on the platform
+             */
+            platform_user_id: string;
+            /**
+             * Username
+             * @description Username on the platform
+             */
+            username?: string | null;
+        };
+        /**
+         * OfferLinkCodeResponse
+         * @description Which GAIA account a code would link, for the bot to ask about.
+         */
+        OfferLinkCodeResponse: {
+            /**
+             * Account Email
+             * @description Masked email of the GAIA account the code belongs to. Null when this platform account is already linked, so there is nothing to ask.
+             */
+            account_email: string | null;
         };
         /**
          * OnboardingAnswers
@@ -19186,56 +19328,10 @@ export interface components {
             type: "search";
         };
         /**
-         * RedeemLinkCodeRequest
-         * @description Request model for redeeming a web-minted one-tap link code.
-         */
-        RedeemLinkCodeRequest: {
-            /**
-             * Code
-             * @description Single-use code minted by the web
-             */
-            code: string;
-            /**
-             * Display Name
-             * @description Display name on the platform
-             */
-            display_name?: string | null;
-            /**
-             * First Message
-             * @description What the user actually sent alongside the code, with the code stripped. Absent on Telegram, where the deep link carries no text: a tap is not a message and none is stored.
-             */
-            first_message?: string | null;
-            /**
-             * Platform
-             * @description Platform name (discord, telegram, etc.)
-             */
-            platform: string;
-            /**
-             * Platform User Id
-             * @description User's ID on the platform
-             */
-            platform_user_id: string;
-            /**
-             * Username
-             * @description Username on the platform
-             */
-            username?: string | null;
-        };
-        /**
          * RedeemLinkCodeResponse
          * @description Response model for a redeemed one-tap link code.
          */
         RedeemLinkCodeResponse: {
-            /**
-             * Delivered
-             * @description Whether GAIA's first contact is on its way on the outbound queue. When false the bot owes the user the bubbles in first_contact.
-             */
-            delivered: boolean;
-            /**
-             * First Contact
-             * @description Ordered bubbles the bot must send itself because delivery failed. Empty whenever delivered is true, because sending them then would say everything twice.
-             */
-            first_contact: string[];
             /**
              * Linked
              * @description Whether the platform account is now linked
@@ -20343,6 +20439,11 @@ export interface components {
             /** @description Who may sign up once the administrator exists */
             registration_policy: components["schemas"]["RegistrationPolicy"];
             /**
+             * Setup Token Required
+             * @description Whether creating the administrator account needs the server's SETUP_TOKEN
+             */
+            setup_token_required: boolean;
+            /**
              * Wizard Dismissed
              * @description Whether the administrator skipped the wizard, which then stops opening itself
              */
@@ -20409,6 +20510,8 @@ export interface components {
         /**
          * SignupRequest
          * @description Body of POST /api/v1/auth/signup; invite is the token from an invite link.
+         *
+         *     setup_token is SETUP_TOKEN, which a self-host asks its first account for.
          */
         SignupRequest: {
             /**
@@ -20422,6 +20525,8 @@ export interface components {
             name?: string | null;
             /** Password */
             password: string;
+            /** Setup Token */
+            setup_token?: string | null;
         };
         /**
          * SimilarApp
@@ -24750,6 +24855,7 @@ export type BotDeliveryReport = components['schemas']['BotDeliveryReport'];
 export type BotMessageAccepted = components['schemas']['BotMessageAccepted'];
 export type BotSessionRequest = components['schemas']['BotSessionRequest'];
 export type BotSettingsResponse = components['schemas']['BotSettingsResponse'];
+export type BotToFollow = components['schemas']['BotToFollow'];
 export type BriefAction = components['schemas']['BriefAction'];
 export type BriefCard = components['schemas']['BriefCard'];
 export type BriefChannel = components['schemas']['BriefChannel'];
@@ -24921,6 +25027,7 @@ export type DailyForecast = components['schemas']['DailyForecast'];
 export type DataSeries = components['schemas']['DataSeries'];
 export type DeactivationReason = components['schemas']['DeactivationReason'];
 export type DecisionRefusal = components['schemas']['DecisionRefusal'];
+export type DeclineLinkCodeResponse = components['schemas']['DeclineLinkCodeResponse'];
 export type DegradedHealthResponse = components['schemas']['DegradedHealthResponse'];
 export type DeleteAccountRequest = components['schemas']['DeleteAccountRequest'];
 export type DeleteAllConversationsResponse = components['schemas']['DeleteAllConversationsResponse'];
@@ -25104,6 +25211,7 @@ export type LinkDenial = components['schemas']['LinkDenial'];
 export type LinkDenialEnvelope = components['schemas']['LinkDenialEnvelope'];
 export type LinkedUsersResponse = components['schemas']['LinkedUsersResponse'];
 export type LinkEnvelope = components['schemas']['LinkEnvelope'];
+export type LinkOfferAnswerRequest = components['schemas']['LinkOfferAnswerRequest'];
 export type LinkPlatformRequest = components['schemas']['LinkPlatformRequest'];
 export type LinkPlatformResponse = components['schemas']['LinkPlatformResponse'];
 export type LinkPreviewMeta = components['schemas']['LinkPreviewMeta'];
@@ -25232,6 +25340,8 @@ export type NotionNewPageInDbConfig = components['schemas']['NotionNewPageInDbCo
 export type NotionPageContentUpdatedConfig = components['schemas']['NotionPageContentUpdatedConfig'];
 export type NotionPageUpdatedConfig = components['schemas']['NotionPageUpdatedConfig'];
 export type OAuthClientMetadataResponse = components['schemas']['OAuthClientMetadataResponse'];
+export type OfferLinkCodeRequest = components['schemas']['OfferLinkCodeRequest'];
+export type OfferLinkCodeResponse = components['schemas']['OfferLinkCodeResponse'];
 export type OnboardingAnswers = components['schemas']['OnboardingAnswers'];
 export type OnboardingDraft = components['schemas']['OnboardingDraft'];
 export type OnboardingNeed = components['schemas']['OnboardingNeed'];
@@ -25362,7 +25472,6 @@ export type RedditDataGroupCard = components['schemas']['RedditDataGroupCard'];
 export type RedditPostCard = components['schemas']['RedditPostCard'];
 export type RedditPostCreatedCard = components['schemas']['RedditPostCreatedCard'];
 export type RedditSearchCard = components['schemas']['RedditSearchCard'];
-export type RedeemLinkCodeRequest = components['schemas']['RedeemLinkCodeRequest'];
 export type RedeemLinkCodeResponse = components['schemas']['RedeemLinkCodeResponse'];
 export type RedirectConfig = components['schemas']['RedirectConfig'];
 export type RegenerateStepsRequest = components['schemas']['RegenerateStepsRequest'];
@@ -25685,7 +25794,7 @@ export interface operations {
                     "application/json": components["schemas"]["FileDocument"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -25734,7 +25843,7 @@ export interface operations {
                     "application/json": components["schemas"]["FileDeletedResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -25787,7 +25896,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApprovalDecisionResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -25838,7 +25947,7 @@ export interface operations {
                     "application/json": components["schemas"]["BatchApprovalDecisionResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -25885,7 +25994,7 @@ export interface operations {
                     "application/json": components["schemas"]["HILPreferencesResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -25936,7 +26045,7 @@ export interface operations {
                     "application/json": components["schemas"]["HILPreferencesResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -25989,7 +26098,7 @@ export interface operations {
                     "application/json": components["schemas"]["HILPreferencesResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -26038,7 +26147,7 @@ export interface operations {
                     "application/json": components["schemas"]["OpenUIArtifactResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -26087,7 +26196,7 @@ export interface operations {
                     "application/pdf": unknown;
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -26147,7 +26256,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -26297,7 +26406,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -26347,7 +26456,7 @@ export interface operations {
                     "application/json": components["schemas"]["BotAuthStatusResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -26398,7 +26507,7 @@ export interface operations {
                     "application/json": components["schemas"]["BotCardActionResult"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -26449,7 +26558,7 @@ export interface operations {
                     "application/json": components["schemas"]["BotCardPrepareResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -26502,7 +26611,7 @@ export interface operations {
                     "application/json": components["schemas"]["BotDeliveryRecorded"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -26513,7 +26622,7 @@ export interface operations {
             };
         };
     };
-    bot_list_active_conversations: {
+    bot_stream_conversations_to_follow: {
         parameters: {
             query: {
                 platform: components["schemas"]["ConversationSource"];
@@ -26548,10 +26657,11 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ActiveBotConversation"][];
+                    "application/json": components["schemas"]["BotToFollow"];
+                    "text/event-stream": unknown;
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -26611,7 +26721,67 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    bot_decline_link_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkOfferAnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeclineLinkCodeResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -26671,7 +26841,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -26729,7 +26899,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -26778,7 +26948,7 @@ export interface operations {
                     "application/json": components["schemas"]["LinkedUsersResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -26829,8 +26999,86 @@ export interface operations {
                     "application/json": components["schemas"]["BotMessageAccepted"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    bot_offer_link_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfferLinkCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfferLinkCodeResponse"];
+                };
+            };
+            /** @description Code expired or already used */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Platform account linked to another GAIA user */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Platform requires a plan the user does not have */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -26849,7 +27097,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RedeemLinkCodeRequest"];
+                "application/json": components["schemas"]["LinkOfferAnswerRequest"];
             };
         };
         responses: {
@@ -26889,6 +27137,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description No link is waiting for this account's answer */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Platform account linked to another GAIA user */
             409: {
                 headers: {
@@ -26898,7 +27155,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -26958,7 +27215,7 @@ export interface operations {
                     "application/json": components["schemas"]["ResetSessionResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -27008,7 +27265,7 @@ export interface operations {
                     "application/json": components["schemas"]["BotSettingsResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -27059,7 +27316,7 @@ export interface operations {
                     "application/json": components["schemas"]["ConversationStopResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -27148,7 +27405,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -27204,7 +27461,7 @@ export interface operations {
                     "application/json": components["schemas"]["UnlinkAccountResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -27264,7 +27521,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -27322,7 +27579,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -27369,7 +27626,7 @@ export interface operations {
                     "application/json": components["schemas"]["BriefingEditions"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -27420,7 +27677,7 @@ export interface operations {
                     "application/json": components["schemas"]["BriefingEditions"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -27483,7 +27740,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -27530,7 +27787,7 @@ export interface operations {
                     "application/json": components["schemas"]["PostmarksResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -27577,7 +27834,7 @@ export interface operations {
                     "application/json": components["schemas"]["BriefingScheduleState"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -27637,7 +27894,7 @@ export interface operations {
                     "application/json": components["schemas"]["BriefDeliveryWorkflowsConflict"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -27695,7 +27952,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -27748,7 +28005,7 @@ export interface operations {
                     "application/json": components["schemas"]["HandoffDecisionResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -27799,7 +28056,7 @@ export interface operations {
                     "application/json": components["schemas"]["BrowserImportResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -27846,7 +28103,7 @@ export interface operations {
                     "application/json": components["schemas"]["ImportTokenResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -27899,7 +28156,7 @@ export interface operations {
                     "application/json": components["schemas"]["HandoffDecisionResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -27946,7 +28203,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -27993,7 +28250,7 @@ export interface operations {
                     "application/json": components["schemas"]["BrowserLoginResponse"][];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -28038,7 +28295,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -28085,7 +28342,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -28134,7 +28391,7 @@ export interface operations {
                     "application/json": components["schemas"]["BrowserReplayResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -28183,7 +28440,7 @@ export interface operations {
                     "application/json": components["schemas"]["LiveViewTokenResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -28231,7 +28488,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -28280,7 +28537,7 @@ export interface operations {
                     "application/json": components["schemas"]["BrowserTaskResponse"][];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -28327,7 +28584,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -28389,7 +28646,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -28449,7 +28706,7 @@ export interface operations {
                     "application/json": components["schemas"]["GoogleCalendarEventResource"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -28509,7 +28766,7 @@ export interface operations {
                     "application/json": components["schemas"]["GoogleCalendarEventResource"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -28569,7 +28826,7 @@ export interface operations {
                     "application/json": components["schemas"]["EventDeleteResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -28641,7 +28898,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -28701,7 +28958,7 @@ export interface operations {
                     "application/json": components["schemas"]["BatchEventUpdateResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -28761,7 +29018,7 @@ export interface operations {
                     "application/json": components["schemas"]["BatchEventCreateResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -28821,7 +29078,7 @@ export interface operations {
                     "application/json": components["schemas"]["BatchEventDeleteResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -28890,7 +29147,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -28946,7 +29203,7 @@ export interface operations {
                     "application/json": components["schemas"]["CalendarListResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -29002,7 +29259,7 @@ export interface operations {
                     "application/json": components["schemas"]["CalendarPreferencesResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -29062,7 +29319,7 @@ export interface operations {
                     "application/json": components["schemas"]["CalendarPreferencesUpdateResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -29122,7 +29379,7 @@ export interface operations {
                     "application/json": components["schemas"]["ConsentRedirectResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -29171,7 +29428,7 @@ export interface operations {
                     "application/json": components["schemas"]["ConsentPromptResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -29220,7 +29477,7 @@ export interface operations {
                     "application/json": components["schemas"]["ConsentRedirectResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -29267,7 +29524,7 @@ export interface operations {
                     "application/json": components["schemas"]["ConnectedAppListResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -29314,7 +29571,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -29367,7 +29624,7 @@ export interface operations {
                     "application/json": components["schemas"]["ConnectedAppResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -29419,7 +29676,7 @@ export interface operations {
                     "application/json": components["schemas"]["ConversationListResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -29470,7 +29727,7 @@ export interface operations {
                     "application/json": components["schemas"]["CreateConversationResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -29517,7 +29774,7 @@ export interface operations {
                     "application/json": components["schemas"]["DeleteAllConversationsResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -29566,7 +29823,7 @@ export interface operations {
                     "application/json": components["schemas"]["LoadedConversation"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -29615,7 +29872,7 @@ export interface operations {
                     "application/json": components["schemas"]["ConversationActionResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -29668,7 +29925,7 @@ export interface operations {
                     "application/json": components["schemas"]["BargeInAccepted"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -29721,7 +29978,7 @@ export interface operations {
                     "application/json": components["schemas"]["UpdateDescriptionResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -29775,7 +30032,7 @@ export interface operations {
                     "application/json": components["schemas"]["ConversationEntriesPage"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -29828,7 +30085,7 @@ export interface operations {
                     "text/event-stream": unknown;
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -29881,7 +30138,7 @@ export interface operations {
                     "application/json": components["schemas"]["MessageAccepted"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -29935,7 +30192,7 @@ export interface operations {
                     "application/json": components["schemas"]["PinMessageResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -29984,7 +30241,7 @@ export interface operations {
                     "application/json": components["schemas"]["ConversationActionResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -30037,7 +30294,7 @@ export interface operations {
                     "application/json": components["schemas"]["MessageAccepted"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -30090,7 +30347,7 @@ export interface operations {
                     "application/json": components["schemas"]["StarConversationResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -30139,7 +30396,7 @@ export interface operations {
                     "application/json": components["schemas"]["ConversationStopResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -30188,7 +30445,7 @@ export interface operations {
                     "application/json": components["schemas"]["ConversationActionResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -30239,7 +30496,7 @@ export interface operations {
                     "application/json": components["schemas"]["BatchSyncResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -30286,7 +30543,7 @@ export interface operations {
                     "application/json": components["schemas"]["DesktopReleaseResponse"] | components["schemas"]["DesktopReleaseUnavailable"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -30337,7 +30594,7 @@ export interface operations {
                     "application/json": components["schemas"]["DesktopToolResultResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -30395,7 +30652,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -30442,7 +30699,7 @@ export interface operations {
                     "application/json": components["schemas"]["DeviceListResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -30502,7 +30759,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -30562,7 +30819,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -30613,7 +30870,7 @@ export interface operations {
                     "application/json": components["schemas"]["PollPairingResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -30664,7 +30921,7 @@ export interface operations {
                     "application/json": components["schemas"]["StartPairingResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -30724,7 +30981,7 @@ export interface operations {
                     "application/json": components["schemas"]["SelfPairResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -30777,7 +31034,7 @@ export interface operations {
                     "application/json": components["schemas"]["RegisterServerResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -30828,7 +31085,7 @@ export interface operations {
                     "application/json": components["schemas"]["DeregisterServerResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -30888,7 +31145,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -30944,7 +31201,7 @@ export interface operations {
                     "application/json": components["schemas"]["UserFeatureFlagListResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -30997,7 +31254,7 @@ export interface operations {
                     "application/json": components["schemas"]["UserFeatureFlagResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -31048,7 +31305,7 @@ export interface operations {
                     "application/json": components["schemas"]["MultiURLResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -31097,7 +31354,7 @@ export interface operations {
                     "application/json": components["schemas"]["SendDraftResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -31166,7 +31423,7 @@ export interface operations {
                     "application/json": components["schemas"]["GmailMessagesResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -31226,7 +31483,7 @@ export interface operations {
                     "application/json": components["schemas"]["SendEmailWithAttachmentsResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -31286,7 +31543,7 @@ export interface operations {
                     "application/json": components["schemas"]["ImageData"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -31335,7 +31592,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -31386,7 +31643,7 @@ export interface operations {
                     "application/json": components["schemas"]["ImageToTextResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -31453,7 +31710,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -31533,7 +31790,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -31600,7 +31857,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -31658,7 +31915,7 @@ export interface operations {
                     "application/json": components["schemas"]["IntegrationAccountsResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -31708,7 +31965,7 @@ export interface operations {
                     "application/json": components["schemas"]["IntegrationAccountsResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -31762,7 +32019,7 @@ export interface operations {
                     "application/json": components["schemas"]["IntegrationAccountsResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -31811,7 +32068,7 @@ export interface operations {
                     "application/json": (components["schemas"]["CliLoginStarting"] | components["schemas"]["CliLoginWaiting"] | components["schemas"]["CliLoginCompleting"] | components["schemas"]["CliLoginConnected"] | components["schemas"]["CliLoginFailed"] | components["schemas"]["CliLoginTimedOut"] | components["schemas"]["CliLoginCancelled"]) | null;
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -31860,7 +32117,7 @@ export interface operations {
                     "application/json": components["schemas"]["CliLoginStarting"] | components["schemas"]["CliLoginWaiting"] | components["schemas"]["CliLoginCompleting"] | components["schemas"]["CliLoginConnected"] | components["schemas"]["CliLoginFailed"] | components["schemas"]["CliLoginTimedOut"] | components["schemas"]["CliLoginCancelled"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -31909,7 +32166,7 @@ export interface operations {
                     "application/json": (components["schemas"]["CliLoginStarting"] | components["schemas"]["CliLoginWaiting"] | components["schemas"]["CliLoginCompleting"] | components["schemas"]["CliLoginConnected"] | components["schemas"]["CliLoginFailed"] | components["schemas"]["CliLoginTimedOut"] | components["schemas"]["CliLoginCancelled"]) | null;
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -31962,7 +32219,7 @@ export interface operations {
                     "application/json": (components["schemas"]["CliLoginStarting"] | components["schemas"]["CliLoginWaiting"] | components["schemas"]["CliLoginCompleting"] | components["schemas"]["CliLoginConnected"] | components["schemas"]["CliLoginFailed"] | components["schemas"]["CliLoginTimedOut"] | components["schemas"]["CliLoginCancelled"]) | null;
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -32011,7 +32268,7 @@ export interface operations {
                     "application/json": components["schemas"]["IntegrationToolsResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -32066,7 +32323,7 @@ export interface operations {
                     "application/json": components["schemas"]["AddableAppsResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -32178,7 +32435,7 @@ export interface operations {
                     "application/json": components["schemas"]["AddableAppCategoriesResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -32231,7 +32488,7 @@ export interface operations {
                     "application/json": components["schemas"]["CommunityListResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -32287,7 +32544,7 @@ export interface operations {
                     "application/json": components["schemas"]["IntegrationsConfigResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -32338,7 +32595,7 @@ export interface operations {
                     "application/json": components["schemas"]["ConnectHandbackResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -32387,7 +32644,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -32447,7 +32704,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -32518,7 +32775,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -32578,7 +32835,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -32645,7 +32902,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -32725,7 +32982,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -32783,7 +33040,7 @@ export interface operations {
                     "application/json": components["schemas"]["PublishIntegrationResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -32841,7 +33098,7 @@ export interface operations {
                     "application/json": components["schemas"]["UnpublishIntegrationResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -32899,7 +33156,7 @@ export interface operations {
                     "application/json": components["schemas"]["MarketplaceResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -32966,7 +33223,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -33013,7 +33270,7 @@ export interface operations {
                     "application/json": components["schemas"]["MyIntegrationsResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -33060,7 +33317,7 @@ export interface operations {
                     "application/json": components["schemas"]["WrittenPagesResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -33118,7 +33375,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -33179,7 +33436,7 @@ export interface operations {
                     "application/json": components["schemas"]["PublicWorkflowsResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -33250,7 +33507,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -33308,7 +33565,7 @@ export interface operations {
                     "application/json": components["schemas"]["SearchIntegrationsResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -33377,7 +33634,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -33444,7 +33701,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -33513,7 +33770,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -33598,7 +33855,7 @@ export interface operations {
                     "application/json": components["schemas"]["LinkDenialEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -33660,7 +33917,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -33745,7 +34002,7 @@ export interface operations {
                     "application/json": components["schemas"]["LinkDenialEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -33830,7 +34087,7 @@ export interface operations {
                     "application/json": components["schemas"]["LinkDenialEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -33879,7 +34136,7 @@ export interface operations {
                     "application/json": components["schemas"]["LinkPreviewMeta"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -33964,7 +34221,7 @@ export interface operations {
                     "application/json": components["schemas"]["LinkDenialEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -34049,7 +34306,7 @@ export interface operations {
                     "application/json": components["schemas"]["LinkDenialEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -34136,7 +34393,7 @@ export interface operations {
                     "application/json": components["schemas"]["LinkDenialEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -34194,7 +34451,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -34245,7 +34502,7 @@ export interface operations {
                     "application/json": components["schemas"]["ShortLinkShareState"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -34296,7 +34553,7 @@ export interface operations {
                     "application/json": components["schemas"]["StopSharingResult"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -34351,7 +34608,7 @@ export interface operations {
                     "application/json": components["schemas"]["LabEventResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -34401,7 +34658,7 @@ export interface operations {
                     "application/json": components["schemas"]["URLResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -34456,7 +34713,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -34516,7 +34773,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -34585,7 +34842,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -34654,7 +34911,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -34723,7 +34980,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -34801,7 +35058,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -34877,7 +35134,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -34924,7 +35181,7 @@ export interface operations {
                     "application/json": components["schemas"]["MembersOverviewResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -34971,7 +35228,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -35018,7 +35275,7 @@ export interface operations {
                     "application/json": components["schemas"]["InviteCreatedResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -35065,7 +35322,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -35116,7 +35373,7 @@ export interface operations {
                     "application/json": components["schemas"]["RegistrationPolicyResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -35170,7 +35427,7 @@ export interface operations {
                     "application/json": components["schemas"]["MemoryListResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -35221,7 +35478,7 @@ export interface operations {
                     "application/json": components["schemas"]["CreateMemoryResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -35268,7 +35525,7 @@ export interface operations {
                     "application/json": components["schemas"]["DeleteMemoryResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -35326,7 +35583,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -35388,7 +35645,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -35437,7 +35694,7 @@ export interface operations {
                     "application/json": components["schemas"]["MemorySearchResult"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -35484,7 +35741,7 @@ export interface operations {
                     "application/json": components["schemas"]["MemoryDocumentsResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -35537,7 +35794,7 @@ export interface operations {
                     "application/json": components["schemas"]["MemoryDocument"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -35598,7 +35855,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -35645,7 +35902,7 @@ export interface operations {
                     "application/json": components["schemas"]["MemoryGraphResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -35696,7 +35953,7 @@ export interface operations {
                     "application/json": components["schemas"]["MemoryImportResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -35754,7 +36011,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -35801,7 +36058,7 @@ export interface operations {
                     "application/json": components["schemas"]["MemoryOverviewResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -35853,7 +36110,7 @@ export interface operations {
                     "application/json": components["schemas"]["MemorySearchResult"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -35900,7 +36157,7 @@ export interface operations {
                     "application/json": components["schemas"]["MemoryTreeResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -35953,7 +36210,7 @@ export interface operations {
                     "application/json": components["schemas"]["MessageFeedbackResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -36000,7 +36257,7 @@ export interface operations {
                     "application/json": components["schemas"]["PinnedMessagesResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -36047,7 +36304,7 @@ export interface operations {
                     "application/json": components["schemas"]["QrDevicesResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -36105,7 +36362,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -36156,7 +36413,7 @@ export interface operations {
                     "application/json": components["schemas"]["PhoneLinkResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -36203,7 +36460,7 @@ export interface operations {
                     "application/json": components["schemas"]["QrCreateResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -36263,7 +36520,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -36310,7 +36567,7 @@ export interface operations {
                     "application/json": components["schemas"]["NoteResponse"][];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -36361,7 +36618,7 @@ export interface operations {
                     "application/json": components["schemas"]["NoteResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -36410,7 +36667,7 @@ export interface operations {
                     "application/json": components["schemas"]["NoteResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -36463,7 +36720,7 @@ export interface operations {
                     "application/json": components["schemas"]["NoteResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -36510,7 +36767,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -36575,7 +36832,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -36652,7 +36909,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -36731,7 +36988,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -36808,7 +37065,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -36886,7 +37143,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -36954,7 +37211,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -37019,7 +37276,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -37088,7 +37345,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -37153,7 +37410,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -37213,7 +37470,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -37271,7 +37528,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -37320,7 +37577,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -37378,7 +37635,7 @@ export interface operations {
                     "text/html": string;
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -37438,7 +37695,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -37498,7 +37755,7 @@ export interface operations {
                     "text/html": string;
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -37558,7 +37815,7 @@ export interface operations {
                     "text/html": string;
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -37605,7 +37862,7 @@ export interface operations {
                     "application/json": components["schemas"]["OAuthClientMetadataResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -37655,7 +37912,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -37715,7 +37972,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -37764,7 +38021,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -37833,7 +38090,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -37902,7 +38159,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -37969,7 +38226,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -38017,7 +38274,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -38075,7 +38332,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -38123,7 +38380,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -38171,7 +38428,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -38219,7 +38476,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -38270,7 +38527,7 @@ export interface operations {
                     "application/json": components["schemas"]["OnboardingResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -38330,7 +38587,7 @@ export interface operations {
                     "application/json": components["schemas"]["OnboardingResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -38381,7 +38638,7 @@ export interface operations {
                     "application/json": components["schemas"]["OnboardingResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -38446,7 +38703,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -38506,7 +38763,7 @@ export interface operations {
                     "application/json": components["schemas"]["OnboardingPhaseUpdateResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -38557,7 +38814,7 @@ export interface operations {
                     "application/json": components["schemas"]["OnboardingResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -38613,7 +38870,7 @@ export interface operations {
                     "application/json": components["schemas"]["OnboardingResetResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -38673,7 +38930,7 @@ export interface operations {
                     "application/json": components["schemas"]["SaveSocialProfilesResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -38729,7 +38986,7 @@ export interface operations {
                     "application/json": components["schemas"]["OwnOnboardingStatus"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -38789,7 +39046,7 @@ export interface operations {
                     "application/json": components["schemas"]["SaveWritingStyleResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -38858,7 +39115,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -38936,7 +39193,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -39005,7 +39262,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -39065,7 +39322,7 @@ export interface operations {
                     "application/json": components["schemas"]["CreateSubscriptionResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -39112,7 +39369,7 @@ export interface operations {
                     "application/json": components["schemas"]["CustomerPortalLink"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -39168,7 +39425,7 @@ export interface operations {
                     "application/json": components["schemas"]["DiscountCodesResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -39215,7 +39472,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -39273,7 +39530,7 @@ export interface operations {
                     "application/json": components["schemas"]["PaymentHistoryEntry"][];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -39331,7 +39588,7 @@ export interface operations {
                     "application/json": components["schemas"]["PlanResponse"][];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -39387,7 +39644,7 @@ export interface operations {
                     "application/json": components["schemas"]["UserSubscriptionStatus"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -39447,7 +39704,7 @@ export interface operations {
                     "application/json": components["schemas"]["CreateSubscriptionResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -39503,7 +39760,7 @@ export interface operations {
                     "application/json": components["schemas"]["UserSubscriptionStatus"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -39563,7 +39820,7 @@ export interface operations {
                     "application/json": components["schemas"]["PaymentVerificationResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -39659,7 +39916,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -39746,7 +40003,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -39813,7 +40070,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -39862,7 +40119,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -39918,7 +40175,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -39989,7 +40246,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -40056,7 +40313,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -40158,7 +40415,7 @@ export interface operations {
                     "application/json": components["schemas"]["PlatformConversationResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -40217,7 +40474,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -40264,7 +40521,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProjectResponse"][];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -40315,7 +40572,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProjectResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -40368,7 +40625,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProjectResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -40415,7 +40672,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -40469,7 +40726,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReminderResponse"][];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -40523,7 +40780,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReminderResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -40572,7 +40829,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReminderResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -40625,7 +40882,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReminderResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -40672,7 +40929,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -40721,7 +40978,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReminderResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -40770,7 +41027,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReminderResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -40823,7 +41080,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReminderResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -40873,7 +41130,7 @@ export interface operations {
                     "application/json": components["schemas"]["CronValidationResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -40926,7 +41183,7 @@ export interface operations {
                     "application/json": components["schemas"]["SandboxExecuteResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -40979,7 +41236,7 @@ export interface operations {
                     "application/json": components["schemas"]["ToolContract"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -41028,7 +41285,7 @@ export interface operations {
                     "application/json": components["schemas"]["SearchResultsResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -41086,7 +41343,7 @@ export interface operations {
                     "application/json": components["schemas"]["EmailSearchResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -41144,7 +41401,7 @@ export interface operations {
                     "application/json": components["schemas"]["ArtifactInfo"][];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -41210,7 +41467,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -41290,7 +41547,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -41348,7 +41605,7 @@ export interface operations {
                     "application/json": components["schemas"]["ArtifactInfo"][];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -41414,7 +41671,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -41470,7 +41727,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProviderCatalogResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -41517,7 +41774,7 @@ export interface operations {
                     "application/json": components["schemas"]["ComposioSetupResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -41621,7 +41878,7 @@ export interface operations {
                     "application/json": components["schemas"]["ComposioCatalogResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -41670,7 +41927,7 @@ export interface operations {
                     "application/json": components["schemas"]["ComposioToolkitDetailResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -41723,7 +41980,7 @@ export interface operations {
                     "application/json": components["schemas"]["EnableComposioToolkitResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -41770,7 +42027,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -41817,7 +42074,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProviderListResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -41872,7 +42129,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -41923,7 +42180,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -42023,7 +42280,7 @@ export interface operations {
                     "application/json": components["schemas"]["SetupStatusResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -42070,7 +42327,7 @@ export interface operations {
                     "application/json": components["schemas"]["SetupWizardResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -42122,7 +42379,7 @@ export interface operations {
                     "application/json": components["schemas"]["SkillListResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -42171,7 +42428,7 @@ export interface operations {
                     "application/json": components["schemas"]["Skill"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -42224,7 +42481,7 @@ export interface operations {
                     "application/json": components["schemas"]["Skill"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -42271,7 +42528,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -42320,7 +42577,7 @@ export interface operations {
                     "application/json": components["schemas"]["SkillToggleResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -42369,7 +42626,7 @@ export interface operations {
                     "application/json": components["schemas"]["SkillToggleResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -42416,7 +42673,7 @@ export interface operations {
                     "application/json": components["schemas"]["BuiltinSkillsResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -42468,7 +42725,7 @@ export interface operations {
                     "application/json": components["schemas"]["DiscoverSkillsResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -42524,7 +42781,7 @@ export interface operations {
                     "application/json": components["schemas"]["Skill"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -42575,7 +42832,7 @@ export interface operations {
                     "application/json": components["schemas"]["Skill"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -42622,7 +42879,7 @@ export interface operations {
                     "application/json": components["schemas"]["SkillTargetsResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -42669,7 +42926,7 @@ export interface operations {
                     "application/json": components["schemas"]["SupportRateLimitStatusResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -42738,7 +42995,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -42801,7 +43058,7 @@ export interface operations {
                     "application/json": components["schemas"]["SupportRequestListResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -42861,7 +43118,7 @@ export interface operations {
                     "application/json": components["schemas"]["SupportRequestSubmissionResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -42930,7 +43187,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -43009,7 +43266,7 @@ export interface operations {
                     "application/json": components["schemas"]["TodoListResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -43060,7 +43317,7 @@ export interface operations {
                     "application/json": components["schemas"]["TodoResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -43109,7 +43366,7 @@ export interface operations {
                     "application/json": components["schemas"]["TodoResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -43162,7 +43419,7 @@ export interface operations {
                     "application/json": components["schemas"]["TodoResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -43209,7 +43466,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -43258,7 +43515,7 @@ export interface operations {
                     "application/json": components["schemas"]["TodoCanvasResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -43307,7 +43564,7 @@ export interface operations {
                     "application/json": components["schemas"]["TodoConversationResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -43361,7 +43618,7 @@ export interface operations {
                     "application/json": components["schemas"]["TodoResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -43414,7 +43671,7 @@ export interface operations {
                     "application/json": components["schemas"]["TodoResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -43468,7 +43725,7 @@ export interface operations {
                     "application/json": components["schemas"]["TodoResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -43518,7 +43775,7 @@ export interface operations {
                     "application/json": components["schemas"]["TodoResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -43568,7 +43825,7 @@ export interface operations {
                     "application/json": components["schemas"]["TodoResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -43620,7 +43877,7 @@ export interface operations {
                     "application/json": components["schemas"]["TodoWorkflowGenerationResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -43669,7 +43926,7 @@ export interface operations {
                     "application/json": components["schemas"]["TodoWorkflowStatusResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -43720,7 +43977,7 @@ export interface operations {
                     "application/json": components["schemas"]["BulkOperationResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -43771,7 +44028,7 @@ export interface operations {
                     "application/json": components["schemas"]["BulkOperationResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -43822,7 +44079,7 @@ export interface operations {
                     "application/json": components["schemas"]["BulkOperationResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -43873,7 +44130,7 @@ export interface operations {
                     "application/json": components["schemas"]["BulkOperationResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -43923,7 +44180,7 @@ export interface operations {
                     "application/json": components["schemas"]["TodoCounts"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -43972,7 +44229,7 @@ export interface operations {
                     "application/json": components["schemas"]["TodoLabelCount"][];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -44040,7 +44297,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -44096,7 +44353,7 @@ export interface operations {
                     "application/json": components["schemas"]["ToolsListResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -44154,7 +44411,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -44221,7 +44478,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -44299,7 +44556,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -44346,7 +44603,7 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowTriggerResponse"][];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -44399,7 +44656,7 @@ export interface operations {
                     "application/json": components["schemas"]["FileData"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -44449,7 +44706,7 @@ export interface operations {
                     "application/json": components["schemas"]["UsageActivityResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -44519,7 +44776,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -44575,7 +44832,7 @@ export interface operations {
                     "application/json": components["schemas"]["UsageSummary"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -44631,7 +44888,7 @@ export interface operations {
                     "application/json": components["schemas"]["ChatChannelOrder"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -44682,7 +44939,7 @@ export interface operations {
                     "application/json": components["schemas"]["ChatChannelOrder"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -44729,7 +44986,7 @@ export interface operations {
                     "application/json": components["schemas"]["AccountDeletionStatus"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -44798,7 +45055,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -44852,7 +45109,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -44899,7 +45156,7 @@ export interface operations {
                     "application/json": components["schemas"]["FirstStepsResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -44950,7 +45207,7 @@ export interface operations {
                     "application/json": components["schemas"]["FirstStepsResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -44997,7 +45254,7 @@ export interface operations {
                     "application/json": components["schemas"]["PhoneFirstStepsResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -45064,7 +45321,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -45142,7 +45399,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -45209,7 +45466,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -45269,7 +45526,7 @@ export interface operations {
                     "application/json": components["schemas"]["Mascot"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -45319,7 +45576,7 @@ export interface operations {
                     "application/json": components["schemas"]["AuthenticatedUserResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -45379,7 +45636,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -45426,7 +45683,7 @@ export interface operations {
                     "application/json": components["schemas"]["MomentResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -45486,7 +45743,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -45542,7 +45799,7 @@ export interface operations {
                     "application/json": components["schemas"]["QuietHours"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -45593,7 +45850,7 @@ export interface operations {
                     "application/json": components["schemas"]["QuietHours"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -45653,7 +45910,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -45709,7 +45966,7 @@ export interface operations {
                     "application/json": components["schemas"]["VoiceListResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -45762,7 +46019,7 @@ export interface operations {
                     "application/json": components["schemas"]["StarredVoicesResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -45813,7 +46070,7 @@ export interface operations {
                     "application/json": components["schemas"]["VoiceSelectionResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -45860,7 +46117,7 @@ export interface operations {
                     "application/json": components["schemas"]["ComposioWebhookAckResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -45907,7 +46164,7 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowListResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -45961,7 +46218,7 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -46010,7 +46267,7 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -46066,7 +46323,7 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -46115,7 +46372,7 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowMessageResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -46167,7 +46424,7 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -46219,7 +46476,7 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -46272,7 +46529,7 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowExecutionResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -46324,7 +46581,7 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowExecutionsResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -46373,7 +46630,7 @@ export interface operations {
                     "application/json": components["schemas"]["PublishWorkflowResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -46426,7 +46683,7 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -46475,7 +46732,7 @@ export interface operations {
                     "application/json": components["schemas"]["ResetWorkflowResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -46524,7 +46781,7 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowStatusResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -46573,7 +46830,7 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowMessageResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -46623,7 +46880,7 @@ export interface operations {
                     "application/json": components["schemas"]["PublicWorkflowsResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -46673,7 +46930,7 @@ export interface operations {
                     "application/json": components["schemas"]["PublicWorkflowsResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -46727,7 +46984,7 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -46778,7 +47035,7 @@ export interface operations {
                     "application/json": components["schemas"]["GenerateWorkflowPromptResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -46827,7 +47084,7 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -46874,7 +47131,7 @@ export interface operations {
                     "application/json": components["schemas"]["HealthResponse"] | components["schemas"]["DegradedHealthResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -46930,7 +47187,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReadinessResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;

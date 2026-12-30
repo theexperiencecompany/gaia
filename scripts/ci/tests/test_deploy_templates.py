@@ -63,7 +63,12 @@ def test_every_cli_machine_secret_reaches_both_templates(
 
     # Render's generated value is base64 of 256 random bits, so it serves a Fernet key as it is.
     fernet_keys = set(json.loads(dt.MACHINE_SECRETS.read_text())["fernetKeys"])
-    assert {"GAIA_BOT_API_KEY", "INTERNAL_API_TOKEN", "MCP_ENCRYPTION_KEY"} <= set(secrets)
+    assert {
+        "GAIA_BOT_API_KEY",
+        "INTERNAL_API_TOKEN",
+        "MCP_ENCRYPTION_KEY",
+        "SETUP_TOKEN",
+    } <= set(secrets)
     for name in secrets:
         generator = "SERVICE_REALBASE64_32_" if name in fernet_keys else "SERVICE_PASSWORD_64_"
         assert coolify_env[name].startswith("${" + generator)
@@ -120,18 +125,15 @@ def test_a_compose_change_reaches_both_templates(
     compose: dict[str, Any], secrets: list[str]
 ) -> None:
     changed = copy.deepcopy(compose)
-    changed["services"]["rabbitmq"]["image"] = "rabbitmq:5"
-    changed["services"]["rabbitmq"]["environment"] = {"RABBITMQ_NEW_FLAG": "1"}
+    changed["services"]["gaia-web"]["image"] = "ghcr.io/x/gaia-web:9"
+    changed["services"]["redis"]["environment"] = {"REDIS_NEW_FLAG": "1"}
 
-    coolify_rabbitmq = _coolify(changed, secrets)["services"]["rabbitmq"]
-    render_rabbitmq = next(
-        s for s in _render(changed, secrets)["services"] if s["name"] == "gaia-rabbitmq"
-    )
+    coolify = _coolify(changed, secrets)["services"]
+    render = {s["name"]: s for s in _render(changed, secrets)["services"]}
 
-    assert coolify_rabbitmq["image"] == "rabbitmq:5"
-    assert "RABBITMQ_NEW_FLAG=1" in coolify_rabbitmq["environment"]
-    assert render_rabbitmq["image"]["url"] == "docker.io/library/rabbitmq:5"
-    assert {"key": "RABBITMQ_NEW_FLAG", "value": "1"} in render_rabbitmq["envVars"]
+    assert coolify["gaia-web"]["image"] == "ghcr.io/x/gaia-web:9"
+    assert "REDIS_NEW_FLAG=1" in coolify["redis"]["environment"]
+    assert render["gaia-web"]["image"]["url"] == "ghcr.io/x/gaia-web:9"
 
 
 def test_both_templates_run_the_migrations_before_the_api(

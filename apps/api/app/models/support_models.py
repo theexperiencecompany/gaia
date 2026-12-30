@@ -147,6 +147,10 @@ class SupportEmailNotification(BaseModel):
 
     user_name: str
     user_email: str
+    is_account_email: bool = Field(
+        ...,
+        description="Whether user_email is the requester's own account address, not a typed one",
+    )
     ticket_id: str
     type: SupportRequestType
     title: str

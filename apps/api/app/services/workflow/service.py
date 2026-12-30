@@ -137,19 +137,46 @@ class ByGaia(NamedTuple):
     conversation_id: str | None
 
 
+class _Wording(NamedTuple):
+    """What a new workflow keeps about who wrote its description and its title."""
+
+    worded_through_seq: int | None
+    titled_by_gaia: bool
+
+
+async def _whose_wording(
+    request: CreateWorkflowRequest,
+    user_id: str,
+    created_via: WorkflowOrigin,
+    source_conversation_id: str | None,
+) -> _Wording:
+    """Say who worded a new workflow: GAIA in a chat, the workflow it was copied from, or the user."""
+    if created_via is WorkflowOrigin.CHAT_AGENT:
+        return _Wording(await words_end_at(source_conversation_id, user_id), titled_by_gaia=True)
+    if created_via is not WorkflowOrigin.USER_CREATED:
+        return _Wording(None, titled_by_gaia=False)
+    if request.copied_from is not None:
+        source = await workflow_repository.get(request.copied_from)
+        # Its author may have changed or unpublished it since, so its text is not compared.
+        if source is None or not (source.is_explore or source.user_id == user_id):
+            return _Wording(0, titled_by_gaia=True)
+    repeated = await workflow_repository.wording_repeated_in_community(
+        user_id, title=request.title, description=request.description or ""
+    )
+    return _Wording(0 if repeated.description else None, titled_by_gaia=repeated.title)
+
+
 async def _note_whose_wording(
     update: WorkflowUpdate, current: Workflow, user_id: str, by_gaia: ByGaia | None
 ) -> None:
     """Record who an update leaves the title and description worded by; one that changes neither leaves that be."""
-    sent = update.model_dump(include={"title", "description"}, exclude_unset=True)
-    if all(text == getattr(current, name) for name, text in sent.items()):
+    if update.title not in (None, current.title):
+        update.titled_by_gaia = by_gaia is not None
+    # The description is what the work was asked in: a rename leaves its words, and whose, alone.
+    if update.description in (None, current.description):
         return
     if by_gaia is None:
-        update.worded_through_seq, update.titled_by_gaia = None, False
-        return
-    if update.description in (None, current.description):
-        # The description is what the work was asked in: a rename leaves its words, and whose, alone.
-        update.titled_by_gaia = True
+        update.worded_through_seq = None
         return
     update.source_conversation_id = by_gaia.conversation_id
     update.worded_through_seq = await words_end_at(by_gaia.conversation_id, user_id)
@@ -267,11 +294,7 @@ class WorkflowService:
             compute_required_integrations(steps, trigger_config), user_id
         )
         # Read before any trigger is registered: only the insert below takes those back.
-        worded_through_seq = (
-            await words_end_at(source_conversation_id, user_id)
-            if created_via is WorkflowOrigin.CHAT_AGENT
-            else None
-        )
+        wording = await _whose_wording(request, user_id, created_via, source_conversation_id)
         activated = not missing_integrations
         trigger_ids: list[str] = []
         if activated:
@@ -306,7 +329,8 @@ class WorkflowService:
             integration_ids=await filter_existing_integration_ids(request.integration_ids),
             created_via=created_via,
             source_conversation_id=source_conversation_id,
-            worded_through_seq=worded_through_seq,
+            worded_through_seq=wording.worded_through_seq,
+            titled_by_gaia=wording.titled_by_gaia,
         )
         try:
             created: Workflow = await workflow_repository.create(document)

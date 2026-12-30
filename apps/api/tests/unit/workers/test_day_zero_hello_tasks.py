@@ -14,6 +14,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 import time_machine
 
+from app.agents.core.background.platform_chat import ChatPost
 from app.constants import platform_links
 from app.constants.briefing import DailyBriefDays
 from app.constants.chat import ConversationSource
@@ -30,7 +31,6 @@ from app.models.user_models import UserDocument
 from app.services.briefing.goals import StatedGoal
 from app.services.conversation.runtime import _Installed
 from app.services.delivery.chat_channel import ChatChannel
-from app.services.outbound_delivery import OutboundResult
 from app.utils.errors import ConversationNotFoundError
 from app.workers.brief_slots import slot_minute
 from app.workers.tasks import day_zero_hello_tasks as hello
@@ -80,7 +80,7 @@ class Seams:
         self.state = AsyncMock(return_value=BriefingStateDocument(user_id=_USER))
         self.goal = AsyncMock(return_value=[StatedGoal("raise a seed round")])
         self.agent = AsyncMock(return_value=hello.HelloBubbles(bubbles=["Hi Ada!", "Brief at 8."]))
-        self.post = AsyncMock(return_value=OutboundResult.PUBLISHED)
+        self.post = AsyncMock(return_value=ChatPost.PUBLISHED)
         self.capture = MagicMock()
         self.session = AsyncMock(return_value=None)
         self.chat_state = AsyncMock(return_value=_chat_state(busy=False))
@@ -295,7 +295,7 @@ class TestDelivery:
         )
 
     async def test_a_skipped_publish_leaves_the_flag_unset(self, seams: Seams) -> None:
-        seams.post.return_value = OutboundResult.SKIPPED
+        seams.post.return_value = ChatPost.SKIPPED
 
         assert await seams.send() == f"skip {_USER}: publish skipped (telegram)"
 

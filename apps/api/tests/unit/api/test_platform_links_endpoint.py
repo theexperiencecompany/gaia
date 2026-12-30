@@ -1,5 +1,6 @@
 """Tests for app/api/v1/endpoints/platform_links.py."""
 
+from collections.abc import Iterator
 from unittest.mock import AsyncMock, patch
 
 from httpx import AsyncClient
@@ -8,6 +9,7 @@ import pytest
 from app.api.v1.middleware.tiered_rate_limiter import RateLimitExceededException
 from app.config.settings import settings
 from app.constants.cache import PLATFORM_LINK_TOKEN_PREFIX
+from app.constants.chat import ConversationSource
 from app.constants.integrations import ConnectEntry
 from app.models.oauth_models import ConnectStart
 from app.models.payment_models import PlanType
@@ -20,7 +22,9 @@ from app.models.user_models import (
     OnboardingNeed,
     OnboardingPreferences,
     OnboardingStatusResponse,
+    UserDocument,
 )
+from app.services.delivery.chat_channel import ChatChannel
 from app.services.photon.photon_client import PhotonUser
 from app.services.platform_link_service import (
     IMESSAGE_REGISTRATION_FEATURE_KEY,
@@ -375,7 +379,7 @@ class TestLinkPlatform:
                 return_value=link_result,
             ),
             patch(
-                "app.services.platform_link_completion.notify_account_linked",
+                "app.services.platform_link_completion.post_to_platform_chat",
                 new_callable=AsyncMock,
             ) as mock_notify,
             patch("app.services.platform_link_completion.capture") as mock_capture,
@@ -386,7 +390,9 @@ class TestLinkPlatform:
         assert resp.status_code == 200
         # The greeting goes out on the platform just linked, to the user who
         # linked it — argument order here decides who gets messaged where.
-        mock_notify.assert_awaited_once_with("discord", FAKE_USER_ID)
+        greeting = last_await(mock_notify).kwargs
+        assert greeting["channel"] == ChatChannel(ConversationSource.DISCORD, "DISC123")
+        assert greeting["user"].user_id == FAKE_USER_ID
         mock_capture.assert_called_once_with(
             UserId(FAKE_USER_ID), IntegrationConnected(integration_id="discord", is_new_link=True)
         )
@@ -863,6 +869,13 @@ PLAN_PATCH = "app.services.platform_link_service.payment_service.get_cached_plan
 
 
 class TestImessagePremiumGate:
+    @pytest.fixture(autouse=True)
+    def nothing_linked(self) -> Iterator[None]:
+        with patch("app.services.platform_link_service.user_repository") as repo:
+            repo.get_by_platform_id = AsyncMock(return_value=None)
+            repo.get = AsyncMock(return_value=UserDocument(email="test@example.com"))
+            yield
+
     @pytest.mark.asyncio
     async def test_free_user_link_returns_429_upsell(self, client: AsyncClient) -> None:
         with patch(PLAN_PATCH, new_callable=AsyncMock, return_value=PlanType.FREE) as mock_plan:

@@ -21,6 +21,11 @@ permissions:
   contents: read
   pull-requests: write
 
+env:
+  # git gives up on a download that stalls for 20 s, so checkout's own retry runs.
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "20"
+
 jobs:
   e2e:
     name: e2e (web)
@@ -33,7 +38,6 @@ jobs:
       # chat flow, which is most of the suite.
       E2E_SIM: "1"
       SIM_STACK_LOGS: ${{ github.workspace }}/sim-stack
-      GAIA_RABBITMQ_SKIP_WORKER_VHOSTS: "1"
       # Dodo test mode, the same code path as production. The payment tests are
       # tagged `payments` and skip when the key is absent (forks).
       DODO_PAYMENTS_API_KEY: ${{ secrets.DODO_PAYMENTS_API_KEY }}
@@ -42,13 +46,19 @@ jobs:
       DODO_BASE_URL: ${{ vars.DODO_BASE_URL || 'https://test.dodopayments.com/' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &e2e-checkout
           persist-credentials: false
           # A PR checks out its merge commit; HEAD^1 is the base it explores against.
           fetch-depth: 2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome == 'failure'
+        with: *e2e-checkout
 
       # Installs Node + pnpm deps and starts the test services (Redis,
-      # Postgres, Chroma, RabbitMQ) the API boots against.
+      # Postgres) the API boots against.
       - parallel:
           - name: Install the packages the suite and its stack use
             uses: ./.github/actions/setup-node-pnpm

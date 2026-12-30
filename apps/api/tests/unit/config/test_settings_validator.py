@@ -68,16 +68,6 @@ EXPECTED_GROUPS: list[_ExpectedGroup] = [
         None,
     ),
     _ExpectedGroup(
-        "RabbitMQ Connection",
-        ["RABBITMQ_URL"],
-        "RabbitMQ message queue connection",
-        "Asynchronous task processing and job queue",
-        True,
-        True,
-        "https://www.rabbitmq.com/uri-spec.html",
-        None,
-    ),
-    _ExpectedGroup(
         "WorkOS Authentication",
         ["WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_COOKIE_PASSWORD"],
         "WorkOS authentication service",

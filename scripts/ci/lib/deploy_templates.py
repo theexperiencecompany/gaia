@@ -167,7 +167,6 @@ COOLIFY_SERVICES = {
     "migrate": "migrate",
     "postgres": "postgres",
     "redis": "redis",
-    "rabbitmq": "rabbitmq",
 }
 COOLIFY_APP_SERVICES = {"migrate", "gaia-backend"}
 COOLIFY_VOLUMES = {
@@ -176,7 +175,6 @@ COOLIFY_VOLUMES = {
     "files": "files",
     "pgdata": "pgdata",
     "redis_data": "redis-data",
-    "rabbitmq_data": "rabbitmq-data",
 }
 
 #: Generated once per deployment by Coolify; renaming one regenerates it.
@@ -187,6 +185,7 @@ COOLIFY_SECRETS = {
     "SHARE_GRANT_SECRET": "${SERVICE_PASSWORD_64_SHAREGRANT}",
     "GAIA_BOT_API_KEY": "${SERVICE_PASSWORD_64_BOTAPIKEY}",
     "SANDBOX_EXECUTE_TOKEN_SECRET": "${SERVICE_PASSWORD_64_SANDBOXEXECUTETOKEN}",
+    "SETUP_TOKEN": "${SERVICE_PASSWORD_64_SETUPTOKEN}",
     "INSTANCE_SECRET": "${SERVICE_PASSWORD_64_INSTANCE}",
     "INTERNAL_API_TOKEN": "${SERVICE_PASSWORD_64_INTERNALAPI}",
     # base64 of 32 random bytes: the API's key ring decodes it as a Fernet key.
@@ -200,7 +199,6 @@ COOLIFY_BACKEND_ENV: YamlMap = {
     "AUTH_MODE": "local",
     "REDIS_URL": "redis://redis:6379",
     "POSTGRES_URL": "postgresql://postgres:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/langgraph",
-    "RABBITMQ_URL": "amqp://guest:${SERVICE_PASSWORD_RABBITMQ}@rabbitmq:5672/",
 }
 #: Optional: a provider key at deploy time, else the /setup wizard.
 COOLIFY_PROVIDER_ENV: YamlMap = {"OPENAI_API_KEY": "${OPENAI_API_KEY:-}"}
@@ -214,10 +212,6 @@ COOLIFY_SERVICE_ENV: dict[str, YamlMap] = {
     # Coolify routes its domain to port 80 of the service naming SERVICE_FQDN_*.
     "proxy": {"SERVICE_FQDN_GAIA_80": None},
     "postgres": {"POSTGRES_PASSWORD": "${SERVICE_PASSWORD_POSTGRES}"},
-    "rabbitmq": {
-        "RABBITMQ_DEFAULT_USER": "guest",
-        "RABBITMQ_DEFAULT_PASS": "${SERVICE_PASSWORD_RABBITMQ}",
-    },
 }
 
 
@@ -385,13 +379,7 @@ RENDER_PLANS = {
     "proxy": "0.5c-512mb",
     "gaia-web": "0.5c-512mb",
     "gaia-backend": "2c-4g",
-    "rabbitmq": "0.5c-512mb",
 }
-#: The Render disk (name, GB) each datastore's compose volume becomes.
-RENDER_DISKS = {
-    "rabbitmq_data": ("rabbitmq-data", 1),
-}
-RENDER_DATASTORES = ("rabbitmq",)
 #: The env group holding the secrets the backend shares with the web app's server.
 RENDER_WEB_SERVER_GROUP = "gaia-web-server"
 #: Render has no one-shot service: the release step runs as the backend's
@@ -403,27 +391,14 @@ RENDER_SERVICES = {
     "gaia-web",
     "gaia-backend",
     *RENDER_PRE_DEPLOY_SERVICES,
-    *RENDER_DATASTORES,
     "redis",
     "postgres",
 }
 
-#: Values only known once the private services exist: Render cannot compose a
-#: URL from a private hostname.
-RENDER_AFTER_FIRST_DEPLOY = {
-    "RABBITMQ_URL": "amqp://guest:guest@<gaia-rabbitmq internal address>/ — fill in after\nthe first deploy.",
+#: Values the person deploying types in, and what each is for.
+RENDER_ASKED_VALUES = {
     "OPENAI_API_KEY": "One AI provider key is enough; OPENAI_API_KEY is first-class. Leave\n"
     "it empty to configure a provider in the browser at /setup instead.",
-}
-
-RENDER_SERVICE_ENV: dict[str, list[Any]] = {
-    "rabbitmq": [
-        Note(
-            "RabbitMQ keys its data directory by node name; a fixed name keeps the\n"
-            "disk usable when Render gives the container a new hostname.",
-            {"key": "RABBITMQ_NODENAME", "value": "rabbit@localhost"},
-        )
-    ],
 }
 
 
@@ -486,25 +461,9 @@ def _render_app_env() -> list[Any]:
             **_from_service("keyvalue", "gaia-redis", property="connectionString"),
         },
     ]
-    for key, comment in RENDER_AFTER_FIRST_DEPLOY.items():
+    for key, comment in RENDER_ASKED_VALUES.items():
         wiring.append(Note(comment, {"key": key, "sync": False}))
     return [{"fromGroup": "gaia-app"}, {"fromGroup": RENDER_WEB_SERVER_GROUP}, *wiring]
-
-
-def _render_datastore(services: YamlMap, name: str) -> YamlMap:
-    service = services[name]
-    source, target = service["volumes"][0].split(":", 1)
-    disk_name, size = RENDER_DISKS[source]
-    env = [{"key": k, "value": str(v)} for k, v in _env_map(service.get("environment")).items()]
-    return {
-        "type": "pserv",
-        "name": f"gaia-{name}",
-        "runtime": "image",
-        "image": _render_image(service),
-        "plan": RENDER_PLANS[name],
-        "envVars": env + RENDER_SERVICE_ENV.get(name, []),
-        "disk": {"name": disk_name, "mountPath": target, "sizeGB": size},
-    }
 
 
 def build_render(compose: YamlMap, secrets: list[str]) -> tuple[str, YamlMap]:
@@ -567,7 +526,6 @@ def build_render(compose: YamlMap, secrets: list[str]) -> tuple[str, YamlMap]:
                 "preDeployCommand": pre_deploy,
                 "envVars": _render_app_env(),
             },
-            *(_render_datastore(services, name) for name in RENDER_DATASTORES),
             {
                 "type": "keyvalue",
                 "name": "gaia-redis",

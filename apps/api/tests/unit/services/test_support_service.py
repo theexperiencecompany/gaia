@@ -145,8 +145,8 @@ class TestDeleteUploadedFiles:
         await _delete_uploaded_files("user-1", ["support/T_a.png", "support/T_b.png"])
 
         assert mock_blob_store.delete.await_args_list == [
-            call("user-1", "support/T_a.png"),
-            call("user-1", "support/T_b.png"),
+            call("user-1", "support/T_a.png", resource_type="image"),
+            call("user-1", "support/T_b.png", resource_type="image"),
         ]
 
     async def test_empty_list_deletes_nothing(self, mock_blob_store):
@@ -548,7 +548,9 @@ class TestCreateSupportRequestWithAttachments:
             )
 
         [(uploaded_owner, uploaded_id, *_)] = [c.args for c in mock_blob_store.put.await_args_list]
-        assert mock_blob_store.delete.await_args_list == [call(uploaded_owner, uploaded_id)]
+        assert mock_blob_store.delete.await_args_list == [
+            call(uploaded_owner, uploaded_id, resource_type="image")
+        ]
         assert uploaded_owner == USER_ID
         mock_enqueue.assert_not_awaited()
 
@@ -564,7 +566,9 @@ class TestCreateSupportRequestWithAttachments:
             )
 
         [(uploaded_owner, uploaded_id, *_)] = [c.args for c in mock_blob_store.put.await_args_list]
-        assert mock_blob_store.delete.await_args_list == [call(uploaded_owner, uploaded_id)]
+        assert mock_blob_store.delete.await_args_list == [
+            call(uploaded_owner, uploaded_id, resource_type="image")
+        ]
 
 
 # ===========================================================================

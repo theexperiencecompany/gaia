@@ -3,21 +3,23 @@ import type { MyIntegrationItem } from "@shared/api/generated";
 import {
   byConnectionStateThenName,
   getCategoryLabel,
-  sortCategories,
 } from "@shared/integrations";
 import type React from "react";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
+import { useLayoutSidebar } from "@/stores/layoutStore";
 import { useIntegrationModalActions } from "@/stores/uiStore";
 import { APP_MARKETPLACE_PATH } from "../constants/connect";
 import { useAddableApps } from "../hooks/useAddableApps";
 import { useIntegrationsList } from "../hooks/useIntegrationsList";
+import { useMarketplaceCategories } from "../hooks/useMarketplaceCategories";
 import { CategoryFilter } from "./CategoryFilter";
 import { IntegrationSection } from "./IntegrationSection";
 import { IntegrationsBanner } from "./IntegrationsBanner";
 import { MarketplaceSections } from "./MarketplaceSections";
+import { MarketplaceTrail } from "./MarketplaceTrail";
 
 // Distinct keys for the initial catalog placeholders (also serve as React keys).
 const INTEGRATION_SKELETON_KEYS = [
@@ -33,12 +35,14 @@ interface NoIntegrationsFoundProps {
   searchQuery: string;
   selectedCategory: string;
   clearFilters: () => void;
+  onAddMcpServer: () => void;
 }
 
 const NoIntegrationsFound: React.FC<NoIntegrationsFoundProps> = ({
   searchQuery,
   selectedCategory,
   clearFilters,
+  onAddMcpServer,
 }) => (
   <EmptyState
     title={
@@ -46,11 +50,16 @@ const NoIntegrationsFound: React.FC<NoIntegrationsFoundProps> = ({
         ? `No app called "${searchQuery}"`
         : `No ${getCategoryLabel(selectedCategory).toLowerCase()} apps`
     }
-    description="Try another word, or look through all of them."
+    description="Try another word, or add its MCP server yourself."
   >
-    <GaiaButton onPress={clearFilters} variant="default-soft" size="sm">
-      Clear filters
-    </GaiaButton>
+    <div className="flex flex-wrap justify-center gap-2">
+      <GaiaButton onPress={clearFilters} variant="default-soft" size="sm">
+        Clear filters
+      </GaiaButton>
+      <GaiaButton onPress={onAddMcpServer} variant="default-soft" size="sm">
+        Add MCP server
+      </GaiaButton>
+    </div>
   </EmptyState>
 );
 
@@ -80,15 +89,12 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
     isPending,
     handleConnect,
     filteredIntegrations,
-    availableCategories,
-    createdByYouIntegrations,
     integrationsByCategory,
     searchOrderedCategories,
     integrationsInSelectedCategory,
     isAllCategories,
     showFilteredEmptyState,
     showCatalogEmptyState,
-    showCreatedByYou,
   } = useIntegrationsList({
     view,
     searchQuery,
@@ -99,18 +105,16 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
     searchQuery,
     selectedCategory,
   });
-  const categories = sortCategories([
-    ...new Set([
-      ...availableCategories,
-      ...addable.categories.map((summary) => summary.category),
-    ]),
-  ]);
-  const filterRef = useRef<HTMLDivElement>(null);
-  // A category is picked from far down the page: its list starts at the top.
-  const showCategory = (category: string) => {
-    setSelectedCategory(category);
-    filterRef.current?.scrollIntoView({ block: "start" });
-  };
+  const categories = useMarketplaceCategories({ enabled: !isMine });
+  const { isOpen: isNavOpen } = useLayoutSidebar();
+  const trailRef = useRef<HTMLDivElement>(null);
+  const shownCategory = useRef(selectedCategory);
+  // A category is picked from the nav or from far down the page: its list starts at the top.
+  useEffect(() => {
+    if (shownCategory.current === selectedCategory) return;
+    shownCategory.current = selectedCategory;
+    trailRef.current?.scrollIntoView({ block: "start" });
+  }, [selectedCategory]);
 
   return (
     <div>
@@ -123,12 +127,19 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
             />
           </div>
           {!isMine && (
-            <div className="mb-6 scroll-mt-4" ref={filterRef}>
-              <CategoryFilter
-                categories={categories}
-                selectedCategory={selectedCategory}
+            <div className="mb-6 scroll-mt-4" ref={trailRef}>
+              <MarketplaceTrail
+                category={selectedCategory}
                 onCategoryChange={setSelectedCategory}
               />
+              {/* The open nav lists the categories; a phone's nav is closed over the page. */}
+              <div className={`mt-4 ${isNavOpen ? "md:hidden" : ""}`}>
+                <CategoryFilter
+                  categories={categories}
+                  selectedCategory={selectedCategory}
+                  onCategoryChange={setSelectedCategory}
+                />
+              </div>
             </div>
           )}
         </>
@@ -151,6 +162,7 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
             searchQuery={searchQuery}
             selectedCategory={selectedCategory}
             clearFilters={clearFilters}
+            onAddMcpServer={openIntegrationModal}
           />
         )}
 
@@ -185,15 +197,6 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
         />
       )}
 
-      {!isMine && showCreatedByYou && !searchQuery.trim() && (
-        <IntegrationSection
-          title="Created by You"
-          integrations={createdByYouIntegrations}
-          onConnect={handleConnect}
-          onIntegrationClick={onIntegrationClick}
-        />
-      )}
-
       {!isMine && !isPending && (
         <MarketplaceSections
           addable={addable}
@@ -208,9 +211,9 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
               ? filteredIntegrations
               : integrationsInSelectedCategory
           }
-          isSearch={searchQuery.trim() !== ""}
+          search={searchQuery.trim()}
           category={isAllCategories ? null : selectedCategory}
-          onCategoryChange={showCategory}
+          onCategoryChange={setSelectedCategory}
           onConnect={handleConnect}
           onIntegrationClick={onIntegrationClick}
         />

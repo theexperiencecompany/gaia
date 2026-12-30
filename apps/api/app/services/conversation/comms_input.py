@@ -6,7 +6,7 @@ restart upserts in place and the model sees each input once.
 """
 
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 import json
 from types import MappingProxyType
 
@@ -15,7 +15,14 @@ from pydantic import BaseModel, ConfigDict
 
 from app.agents.core.interruption import INTERRUPTION_MARKER, INTERRUPTION_SOURCE
 from app.agents.prompts.wait_prompts import wait_met_entry
-from app.constants.chat import ARTIFACT_CARD, SUBAGENT_GROUP_TOOL_NAME, ConversationSource
+from app.constants.chat import (
+    ARTIFACT_CARD,
+    BOT_CONVERSATION_SOURCES,
+    CHAT_APP_WHOLE_CARDS,
+    SUBAGENT_GROUP_TOOL_NAME,
+    UNRENDERED_SOURCES,
+    ConversationSource,
+)
 from app.constants.conversation import (
     ABSORBED_NOTE,
     ABSORBED_NOTE_SUFFIX,
@@ -128,7 +135,7 @@ def _left_to_its_decision(logged: LoggedEntry) -> bool:
 
 
 def absorbed_messages(
-    entries: Sequence[LoggedEntry], said: Mapping[str, str]
+    entries: Sequence[LoggedEntry], said: Mapping[str, str], source: str | None
 ) -> tuple[list[AnyMessage], tuple[LoggedEntry, ...]]:
     """Render entries absorbed into a running attempt up to the first Stop, with the entries that joined it.
 
@@ -141,8 +148,8 @@ def absorbed_messages(
         if isinstance(logged.entry, StopRequested):
             break
         messages.extend(entry_messages(logged, said))
-        if isinstance(logged.entry, WorkFinished) and (note := work_files_note(logged.entry)):
-            messages.append(HumanMessage(content=note))
+        if isinstance(logged.entry, WorkFinished):
+            messages.extend(delivery_notes([logged.entry], source))
         joined.append(logged)
     said_by_user = [logged for logged in joined if isinstance(logged.entry, UserMessage)]
     if said_by_user:
@@ -211,14 +218,23 @@ def _note_text(logged: LoggedEntry) -> str | None:
     return note
 
 
-def work_cards_note(finished: WorkFinished) -> str | None:
-    """Return the note naming the cards a work's result shows, with the subagent that made each; None when it shows none."""
+def delivery_notes(finished: Sequence[WorkFinished], source: str | None) -> list[AnyMessage]:
+    """Return what a reply read on source is told of the files and cards finished work left; cards only where they show."""
+    notes = [work_files_note(work) for work in finished]
+    if source not in UNRENDERED_SOURCES:
+        shown = CHAT_APP_WHOLE_CARDS if source in BOT_CONVERSATION_SOURCES else tool_fields
+        notes += [work_cards_note(work, shown) for work in finished]
+    return [HumanMessage(content=note) for note in notes if note]
+
+
+def work_cards_note(finished: WorkFinished, shown: Collection[str]) -> str | None:
+    """Return the note naming which of the shown cards a work's result put on screen, with the subagent that made each; None when it shows none."""
     makers = _subagent_names(finished.tool_data)
     counts: Counter[tuple[str, str]] = Counter()
     cards: tuple[ToolDataEntry, ...] = finished.tool_data
     for card in cards:
         data = card["data"]
-        if card["tool_name"] not in tool_fields or _retracts_a_file(card):
+        if card["tool_name"] not in shown or _retracts_a_file(card):
             continue
         maker = makers.get(card.get("subagent_id") or "", "")
         counts[card["tool_name"], maker] += len(data) if isinstance(data, list) else 1

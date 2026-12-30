@@ -101,6 +101,7 @@
 @source "../../../lib/selfhost.ts";
 @source "../../../lib/seo.ts";
 @source "../../../lib/serverApiBaseUrl.ts";
+@source "../../../lib/setupLinkToken.ts";
 @source "../../../lib/streamLogger.ts";
 @source "../../../lib/streamRecordingSink.ts";
 @source "../../../lib/timezone.ts";
@@ -459,6 +460,7 @@
 @source "../../../../../../libs/shared/ts/src/constants/preferences.ts";
 @source "../../../../../../libs/shared/ts/src/constants/reaction-badge.ts";
 @source "../../../../../../libs/shared/ts/src/constants/routes.ts";
+@source "../../../../../../libs/shared/ts/src/constants/setupLink.ts";
 @source "../../../../../../libs/shared/ts/src/constants/starter-prompts.ts";
 @source "../../../../../../libs/shared/ts/src/constants/usage.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/actions.ts";
@@ -897,6 +899,7 @@
 @source "../../../features/integrations/components/KeyConnectModal.tsx";
 @source "../../../features/integrations/components/LazyMentionEditor.tsx";
 @source "../../../features/integrations/components/MarketplaceSections.tsx";
+@source "../../../features/integrations/components/MarketplaceTrail.tsx";
 @source "../../../features/integrations/components/MCPIntegrationModal.tsx";
 @source "../../../features/integrations/components/MentionChip.tsx";
 @source "../../../features/integrations/components/MentionEditor.tsx";
@@ -906,6 +909,7 @@
 @source "../../../features/integrations/components/PermissionCard.tsx";
 @source "../../../features/integrations/components/PermissionModeDecision.tsx";
 @source "../../../features/integrations/components/PermissionToolList.tsx";
+@source "../../../features/integrations/components/PublisherName.tsx";
 @source "../../../features/integrations/constants/connect.ts";
 @source "../../../features/integrations/hooks/useAddableApps.ts";
 @source "../../../features/integrations/hooks/useCategoryParam.ts";
@@ -920,9 +924,11 @@
 @source "../../../features/integrations/hooks/useIntegrationsList.ts";
 @source "../../../features/integrations/hooks/useIntegrationStatusWebSocket.ts";
 @source "../../../features/integrations/hooks/useIntegrationTools.ts";
+@source "../../../features/integrations/hooks/useMarketplaceCategories.ts";
 @source "../../../features/integrations/hooks/usePendingDeepLink.ts";
 @source "../../../features/integrations/hooks/usePrimaryAccountName.ts";
 @source "../../../features/integrations/lib/categoryPanels.ts";
+@source "../../../features/integrations/lib/inMarketplace.ts";
 @source "../../../features/integrations/lib/marketplaceDirectoryPages.ts";
 @source "../../../features/integrations/lib/marketplaceSlug.ts";
 @source "../../../features/integrations/utils/catalog.ts";

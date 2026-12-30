@@ -17,11 +17,10 @@ import {
 } from "./utils/failure-reasons";
 import { createBotLogger, sanitizeErrorForLog } from "./utils/logger";
 
-/** The kinds a bot reports; the API adds `enqueue_failed` and `expired` itself. */
+/** The kinds a bot reports. */
 export const DELIVERY_FAILURE_KIND = {
   PLATFORM_REJECTED: "platform_rejected",
   SEND_FAILED: "send_failed",
-  ENVELOPE_REJECTED: "envelope_rejected",
   REPLY_FAILED: "reply_failed",
 } as const satisfies Record<string, DeliveryFailureKind>;
 

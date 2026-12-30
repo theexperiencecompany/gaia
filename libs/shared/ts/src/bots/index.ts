@@ -83,17 +83,6 @@ export {
   workflowCommand,
 } from "./commands";
 export { injectInfisicalSecrets, loadConfig } from "./config";
-// Outbound envelope types/schema (zod-only — RN-safe). The full consumer
-// (`./consumer/outbound-consumer`) is NOT re-exported here: it imports amqplib
-// (Node-only), which Metro/React Native cannot resolve.
-export type {
-  OutboundAttachment,
-  OutboundMessageEnvelope,
-} from "./consumer/envelope";
-export {
-  outboundAttachmentSchemaFor,
-  outboundMessageEnvelopeSchemaFor,
-} from "./consumer/envelope";
 export type {
   AwaitedDecision,
   ConversationEventSource,
@@ -125,15 +114,16 @@ export {
   isLostReply,
 } from "./delivery-failures";
 export {
+  answerLinkOffer,
   buildLinkCodeFailureMessage,
   consumeInboundLinkCode,
   LINK_CODE_LENGTH,
+  openLinkCode,
   parseTrailingLinkCode,
-  redeemLinkCode,
 } from "./link-codes";
 export type {
-  InboundLinkCodeArgs,
   LinkCodeFailure,
+  LinkCodeSender,
   LinkState,
   ParsedLinkCode,
 } from "./link-codes.types";

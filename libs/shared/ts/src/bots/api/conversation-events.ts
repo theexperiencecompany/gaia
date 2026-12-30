@@ -1,6 +1,6 @@
 /**
- * Reads a conversation's events stream (`GET /conversations/{id}/events`) as
- * typed events. One call is one connection: it ends when the server closes it
+ * Reads the API's SSE streams as typed events: a conversation's (`GET
+ * /conversations/{id}/events`) and the conversations a bot has to follow. One call is one connection: it ends when the server closes it
  * or goes quiet past the keepalive, and the caller reconnects after the log head
  * its copy of the screen reached.
  *
@@ -9,6 +9,7 @@
 import type { Readable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import type { AxiosInstance } from "axios";
+import type { BotToFollow } from "../../api/generated";
 import { parseConversationEvent } from "../../conversation/frames";
 import type { ConversationFrame } from "../../conversation/types";
 import { wideLog } from "../utils/wide-events";
@@ -56,27 +57,24 @@ function sseDataSplitter(): (text: string) => string[] {
   };
 }
 
-/**
- * Yields every frame on one connection to the conversation's events stream. It opens
- * with the whole screen, or with what changed since log head after when the caller
- * still holds the screen through it.
- */
-export async function* readConversationEvents(
+/** One connection to an SSE route: the payload of each event, until the server closes it or goes quiet. */
+async function* readSse(
   client: AxiosInstance,
-  headers: Record<string, string>,
-  conversationId: string,
-  signal: AbortSignal,
-  after: number | null,
-): AsyncGenerator<ConversationFrame> {
-  const response = await client.get(
-    `/api/v1/conversations/${encodeURIComponent(conversationId)}/events`,
-    {
-      responseType: "stream",
-      signal,
-      headers: { Accept: "text/event-stream", ...headers },
-      params: after === null ? {} : { after },
-    },
-  );
+  path: string,
+  options: {
+    headers: Record<string, string>;
+    params: Record<string, string | number | undefined>;
+    signal: AbortSignal;
+    onOpen?: () => void;
+  },
+): AsyncGenerator<string> {
+  const response = await client.get(path, {
+    responseType: "stream",
+    signal: options.signal,
+    headers: { Accept: "text/event-stream", ...options.headers },
+    params: options.params,
+  });
+  options.onOpen?.();
   const stream = response.data as Readable;
   let quiet: ReturnType<typeof setTimeout> | null = null;
   const heard = (): void => {
@@ -90,24 +88,56 @@ export async function* readConversationEvents(
   try {
     for await (const chunk of stream) {
       heard();
-      for (const raw of split(decoder.write(chunk))) {
-        const parsed = parseConversationEvent(raw);
-        if (!parsed.ok) {
-          // A frame this build cannot read is skipped, never guessed at.
-          wideLog.warning("conversation_event_unparsed", {
-            kind: parsed.error.kind,
-            issues:
-              parsed.error.kind === "invalid_frame"
-                ? parsed.error.issues.join("; ")
-                : undefined,
-          });
-          continue;
-        }
-        yield parsed.frame;
-      }
+      yield* split(decoder.write(chunk));
     }
   } finally {
     if (quiet) clearTimeout(quiet);
     stream.destroy();
+  }
+}
+
+/**
+ * Yields every frame on one connection to the conversation's events stream. It opens
+ * with the whole screen, or with what changed since log head after when the caller
+ * still holds the screen through it.
+ */
+export async function* readConversationEvents(
+  client: AxiosInstance,
+  headers: Record<string, string>,
+  conversationId: string,
+  signal: AbortSignal,
+  after: number | null,
+): AsyncGenerator<ConversationFrame> {
+  const path = `/api/v1/conversations/${encodeURIComponent(conversationId)}/events`;
+  const params = { after: after ?? undefined };
+  for await (const raw of readSse(client, path, { headers, params, signal })) {
+    const parsed = parseConversationEvent(raw);
+    if (!parsed.ok) {
+      // A frame this build cannot read is skipped, never guessed at.
+      wideLog.warning("conversation_event_unparsed", {
+        kind: parsed.error.kind,
+        issues:
+          parsed.error.kind === "invalid_frame"
+            ? parsed.error.issues.join("; ")
+            : undefined,
+      });
+      continue;
+    }
+    yield parsed.frame;
+  }
+}
+
+/** Yields each conversation the platform's bot has to follow, on one connection; onOpen runs once it is up. */
+export async function* readConversationsToFollow(
+  client: AxiosInstance,
+  headers: Record<string, string>,
+  platform: string,
+  signal: AbortSignal,
+  onOpen: () => void,
+): AsyncGenerator<BotToFollow> {
+  const path = "/api/v1/bot/conversations/to-follow";
+  const options = { headers, params: { platform }, signal, onOpen };
+  for await (const raw of readSse(client, path, options)) {
+    yield JSON.parse(raw) as BotToFollow;
   }
 }

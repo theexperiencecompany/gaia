@@ -17,7 +17,7 @@ import type {
 
 /** Compose services that make up the app itself, in the order a person thinks of them. */
 const APP_SERVICES = ["gaia-web", "gaia-backend", "proxy"];
-const DATA_SERVICES = ["postgres", "redis", "rabbitmq"];
+const DATA_SERVICES = ["postgres", "redis"];
 
 function row(label: string, items: StatusItem[], fix: string): StatusRow {
   const down = items.some((item) => !item.ok);
@@ -80,7 +80,10 @@ function setupRow(facts: StatusFacts): StatusRow | null {
   return {
     label: "Setup",
     items: [],
-    note: `not finished · open ${facts.webUrl}/setup`,
+    // The link is printed whole under the report; a column would cut it.
+    note: facts.setupLink
+      ? "not finished · open the setup link below"
+      : `not finished · open ${facts.webUrl}/setup`,
     tone: "warn",
   };
 }

@@ -93,6 +93,7 @@ import {
 import { placeBundle, stageBundle } from "../../lib/selfhost-bundle.js";
 import { installedReleaseImages } from "../../lib/service-starter.js";
 import { readSetupEndpoint } from "../../lib/setup-endpoints.js";
+import { pendingSetupToken, setupPageUrl } from "../../lib/setup-link.js";
 import { resolveShareDomains } from "../../lib/share-domains.js";
 import type { ShareDomains } from "../../lib/share-domains.types.js";
 import {
@@ -390,7 +391,10 @@ export async function runUpFlow(
     outcome.startedServices,
   );
   outcome.stillStarting = !readiness.ready;
-  outcome.setupComplete = readiness.ready && (await isSetupComplete(apiUrl));
+  Object.assign(
+    outcome,
+    await readSetupState(apiUrl, targetPath, readiness.ready),
+  );
   Object.assign(
     outcome,
     await getCertificate(store, domain, served.httpsPort, readiness.ready),
@@ -419,7 +423,9 @@ export async function runUpFlow(
     store.setError(providerError);
     return;
   }
-  if (readiness.ready) openSetupWizard(outcome.webUrl, options);
+  if (readiness.ready) {
+    openSetupWizard(setupPageUrl(outcome.webUrl, outcome.setupToken), options);
+  }
 }
 
 /**
@@ -753,10 +759,10 @@ const MACOS_OPEN = "/usr/bin/open";
  * errors are ignored: the URL is already printed on the success screen and in
  * the plain summary.
  */
-function openSetupWizard(webUrl: string, options: UpFlags): void {
+function openSetupWizard(setupUrl: string, options: UpFlags): void {
   const isTTY = process.stdin.isTTY === true && process.stdout.isTTY === true;
   if (!options.yes && isTTY && os.platform() === "darwin") {
-    execFile(MACOS_OPEN, [`${webUrl}/setup`], () => undefined);
+    execFile(MACOS_OPEN, [setupUrl], () => undefined);
   }
 }
 
@@ -795,13 +801,23 @@ async function saveFlaggedProvider(
 }
 
 /**
- * Whether the browser wizard has nothing left to do (an admin and a working
- * AI provider exist). An unreadable status counts as not complete, so the
- * summary keeps pointing at the wizard.
+ * What the summary says about setup. An unreadable status counts as not
+ * complete, so the summary keeps pointing at the wizard.
  */
-async function isSetupComplete(apiUrl: string): Promise<boolean> {
-  const status = await readSetupEndpoint<SetupStatusResponse>(apiUrl, "status");
-  return "data" in status && !status.data.needs_setup;
+async function readSetupState(
+  apiUrl: string,
+  repoPath: string,
+  ready: boolean,
+): Promise<Pick<UpOutcome, "setupComplete" | "setupToken">> {
+  const read = ready
+    ? await readSetupEndpoint<SetupStatusResponse>(apiUrl, "status")
+    : null;
+  const status = read && "data" in read ? read.data : null;
+  const setupToken = pendingSetupToken(repoPath, status);
+  return {
+    setupComplete: status !== null && !status.needs_setup,
+    ...(setupToken ? { setupToken } : {}),
+  };
 }
 
 /** Record the install and hand the outcome to the summary card. */

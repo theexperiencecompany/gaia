@@ -339,6 +339,20 @@ def test_only_production_serves_links_from_gaias_domain(
 
 
 @pytest.mark.parametrize(
+    ("kind", "needed"),
+    [
+        (DeploymentKind.PRODUCTION, True),
+        (DeploymentKind.DEVELOPMENT, False),
+        (DeploymentKind.SELFHOST, True),
+    ],
+)
+def test_only_development_creates_its_first_account_without_the_setup_token(
+    kind: DeploymentKind, needed: bool
+) -> None:
+    assert baseline_profile(kind).owner_setup_token is needed
+
+
+@pytest.mark.parametrize(
     ("kind", "searxng_first", "hosted_only_features"),
     [
         (DeploymentKind.PRODUCTION, False, True),

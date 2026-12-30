@@ -8,6 +8,7 @@ export const API_ERROR_CODES = {
   INVALID_CREDENTIALS: "invalid_credentials",
   REGISTRATION_CLOSED: "registration_closed",
   INVITE_INVALID: "invite_invalid",
+  SETUP_REFUSED: "setup_token_invalid",
   CANNOT_REMOVE_ADMIN: "cannot_remove_admin",
   INSTRUCTIONS_CONFLICT: INSTRUCTIONS_CONFLICT_CODE,
   MAINTENANCE: "MAINTENANCE",

@@ -1,10 +1,9 @@
 """Count every voice session by how it ended, the signal the voice-session alert reads.
 
 ok is a session that closed for any reason but an error; error is one LiveKit closed
-because a model or the room failed. Both series are created at zero in each job process,
+because a model or the room failed. Both series are created at zero before the first call,
 so the first error is an increase increase() can see. The counter lives in the default
-registry, which LiveKit's worker serves on PROMETHEUS_METRICS_PORT and, through the
-multiprocess directory, aggregates across the forked job processes.
+registry, which LiveKit's worker serves on PROMETHEUS_METRICS_PORT.
 """
 
 from enum import StrEnum

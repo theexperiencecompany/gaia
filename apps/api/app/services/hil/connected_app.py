@@ -45,7 +45,7 @@ from app.services.conversation.work_log import (
     record_work_finished,
 )
 from app.services.conversation_service import SystemChat, log_in_system_conversation
-from app.services.hil.draft_send import read_sent_draft
+from app.services.hil.draft_send import read_sent_mail
 from app.services.hil.gate import (
     Collapsed,
     LedgerCall,
@@ -111,7 +111,7 @@ async def app_call_verdict(call: AppCall) -> AppVerdict | None:
             user_id=call.user_id,
             conversation_id=conversation_id,
             call=gated,
-            sent=await read_sent_draft(call.user_id, gated),
+            sent=await read_sent_mail(call.user_id, gated),
             tool=tool,
             clock=run_clock(agent_configurable(call.config)),
             owner_agent=call.app.grant_id,

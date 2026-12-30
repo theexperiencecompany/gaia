@@ -21,7 +21,6 @@ import {
   INSTALLER_COMMAND,
   SELFHOST_DOCS_URL,
   SELFHOST_REQUIREMENTS,
-  SELFHOST_SETUP_URL,
 } from "@/features/landing/data/cliContent";
 import { copyText } from "@/lib/clipboard";
 import { siteConfig } from "@/lib/seo";
@@ -183,9 +182,9 @@ const steps = [
       <div className="space-y-3">
         <p>
           GAIA downloads into <InlineCode>~/gaia</InlineCode> and runs in
-          Docker. Open <InlineCode>{SELFHOST_SETUP_URL}</InlineCode>, create the
-          admin account and pick your AI provider. Invite others by link from
-          the Members page in Settings.
+          Docker. Open the setup link <InlineCode>gaia up</InlineCode> prints,
+          create the admin account and pick your AI provider. Invite others by
+          link from the Members page in Settings.
         </p>
         <p>
           Keep it running with <InlineCode>gaia update</InlineCode>,{" "}

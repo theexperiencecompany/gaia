@@ -23,7 +23,7 @@ export type UserInfo = AuthenticatedUserResponse;
  * Normalizes a failed localLogin/localSignup/changePassword call into the
  * pieces the auth forms branch on: the HTTP status plus the `ErrorEnvelope`'s
  * `code` (401 `invalid_credentials`, 403 `registration_closed` /
- * `invite_invalid`) and `message`.
+ * `invite_invalid` / `setup_token_invalid`) and `message`.
  */
 export function getLocalAuthError(error: unknown): {
   status?: number;
@@ -59,15 +59,10 @@ export const authApi = {
       silent: true,
     }),
 
-  localSignup: (
-    name: string | undefined,
-    email: string,
-    password: string,
-    invite: string | undefined,
-  ) =>
+  localSignup: ({ name, ...account }: ApiBody<"post", "/api/v1/auth/signup">) =>
     api.post("/api/v1/auth/signup", {
       // The backend treats an empty/absent name identically; never send "".
-      body: { name: name?.trim() || undefined, email, password, invite },
+      body: { ...account, name: name?.trim() || undefined },
       silent: true,
     }),
 

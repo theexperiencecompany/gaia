@@ -29,9 +29,6 @@ Dev compose (`docker-compose.yml`). The self-host compose publishes only the pro
 | PostgreSQL | 5432 | 5432 | `POSTGRES_HOST_PORT` |
 | Redis | 6379 | 6379 | `REDIS_HOST_PORT` |
 | JuiceFS metadata Redis | 6380 | 6379 | `JFS_META_REDIS_HOST_PORT` |
-| RabbitMQ AMQP | 5672 | 5672 | `RABBITMQ_HOST_PORT` |
-| RabbitMQ Management UI | 15672 | 15672 | `RABBITMQ_MGMT_PORT` |
-| RabbitMQ Prometheus | 15692 | 15692 | `RABBITMQ_PROM_PORT` |
 | Grafana | 4000 | 3000 | `GRAFANA_HOST_PORT` |
 | Loki | 3100 | 3100 | `LOKI_HOST_PORT` |
 | Proxy HTTP (selfhost only) | 3000 | 80 | `WEB_HOST_PORT` |
@@ -81,7 +78,7 @@ Services gated by profile (not started by default):
 - `observability` — `loki`, `promtail`, `grafana`
 - `all` — everything above
 
-Infrastructure services (postgres, redis, jfs-meta-redis, rabbitmq) start without any profile. Observability stack (loki/promtail/grafana) is opt-in — set `COMPOSE_PROFILES=observability` in `infra/docker/.env` or run `docker compose --profile observability up -d`.
+Infrastructure services (postgres, redis, jfs-meta-redis) start without any profile. Observability stack (loki/promtail/grafana) is opt-in — set `COMPOSE_PROFILES=observability` in `infra/docker/.env` or run `docker compose --profile observability up -d`.
 
 ## Service Dependencies
 
@@ -105,8 +102,6 @@ promtail     → loki (healthy)
 - **Promtail mounts `apps/api/logs`** to ship logs from services running outside Docker (e.g., `nx dev api`). This directory is created automatically when file logging is enabled.
 - **There is no separate ARQ worker service.** `gaia-backend` runs every ARQ queue and cron in the API process (`app/core/lifespan.py`); job metrics are on its `/metrics` and job logs carry `service=gaia-backend`.
 - **Fortress is never in the `gaia` image.** `BROWSER_HOST_FORTRESS=true` needs the `gaia-fortress` image (`apps/api/Dockerfile`'s `fortress` target): in dev, `docker build -f apps/api/Dockerfile --target fortress -t gaia-fortress .` and `BROWSER_HOST_CHROME_IMAGE=gaia-fortress`. A host with the flag on and no Fortress refuses to start.
-- **RabbitMQ requires `observability/rabbitmq-enabled-plugins`** to be present (in dev compose). This file enables the Prometheus plugin.
 - **Grafana default credentials**: admin / changeme (dev), admin / `$GRAFANA_ADMIN_PASSWORD` (prod). Set `GRAFANA_ADMIN_PASSWORD` in `.env` before production deployment.
 - **PostgreSQL database name is `langgraph`** (not `gaia` or `postgres`).
 - **`gaia-postgres` is Debian (glibc); its data directories used to be alpine (musl).** The two sort text differently, so a musl-made btree on text is out of order under glibc. `postgres/gaia-entrypoint.sh` rebuilds the btrees of any database with a NULL `datcollversion` (musl records none) on a socket-only server before Postgres serves, then records the version, so it runs once per data directory: self-host `gaia update`, dev volumes and prod alike. `postgres/test-musl-adoption.sh` proves it (ci.yml `docker-image`).
-- **The voice agent's HuggingFace models ship in its image** (`python -m src download-files` in `apps/voice-agent/Dockerfile`). Never mount a volume over `/home/appuser/.cache/huggingface`: Docker fills a named volume once, so it keeps serving the first release's files over every newer image's.

@@ -1,4 +1,4 @@
-"""The marketplace's apps beyond the built-in ones: each is added by the user who connects it."""
+"""The marketplace's apps beyond the built-in ones, GAIA's and the published ones: each is added by the user who connects it."""
 
 from collections import defaultdict
 from collections.abc import Sequence
@@ -7,12 +7,24 @@ from time import monotonic
 
 import composio_client
 
-from app.config.oauth_config import MCP_DIRECTORY, all_integrations, get_integration_by_id
+from app.config.oauth_config import (
+    MCP_DIRECTORY,
+    all_integrations,
+    get_integration_by_id,
+    get_integration_by_server_url,
+)
 from app.config.similar_apps import similar_app_ids
 from app.constants.integrations import MANAGED_BY_COMPOSIO, IntegrationCategory
 from app.constants.log_tags import LogTag
 from app.constants.providers import CredentialProviderName
+from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
+from app.helpers.integration_helpers import normalize_server_url
+from app.models.integration_models import (
+    IntegrationResponse,
+    IntegrationWithCreator,
+    WrittenPage,
+)
 from app.models.oauth_models import OAuthIntegration
 from app.schemas.integrations.composio_setup import ComposioToolkit
 from app.schemas.integrations.responses import (
@@ -29,6 +41,7 @@ from app.services.composio.toolkit_catalog import (
     search_toolkits,
     takes_users_key,
 )
+from app.services.integrations.my_integrations import custom_item
 from app.services.providers.provider_credentials_service import (
     resolve as resolve_provider_config,
 )
@@ -61,7 +74,7 @@ async def _already_listed(user_id: str | None) -> tuple[set[str], set[str]]:
 
 @dataclass(frozen=True, slots=True)
 class AddableApp:
-    """An app to add, from the MCP directory or from Composio, with what the search reads of it."""
+    """An app to add, from the MCP directory, from Composio or published by a user, with what the search reads of it."""
 
     item: MyIntegrationItem
     categories: Sequence[str]
@@ -151,10 +164,41 @@ async def _composio_apps() -> list[AddableApp]:
         return []
 
 
-async def _addable(user_id: str | None) -> list[AddableApp]:
-    """Return every app the user can still add, one per name, the companies' own servers first; all of them for None.
+def _published_app(integration: IntegrationWithCreator) -> AddableApp:
+    response = IntegrationResponse.from_integration(integration, integration.clone_count)
+    creator = integration.creator
+    item = custom_item(
+        response.model_copy(
+            update={
+                "slug": integration.slug or response.slug,
+                "creator": creator.model_dump() if creator else None,
+            }
+        )
+    )
+    return AddableApp(item, categories=(integration.category,))
 
-    Of two with one name, the one that signs in without asking for a key is listed.
+
+async def _published_apps() -> list[AddableApp]:
+    """Return what users published, most added first, one per server and none GAIA already lists."""
+    servers: set[str] = set()
+    apps: list[AddableApp] = []
+    for integration in await integration_repository.community_browse(
+        "popular", "all", offset=0, limit=0
+    ):
+        if integration.mcp_config:
+            server = normalize_server_url(integration.mcp_config.server_url)
+            if server in servers or get_integration_by_server_url(server):
+                continue
+            servers.add(server)
+        apps.append(_published_app(integration))
+    return apps
+
+
+async def _addable(user_id: str | None) -> list[AddableApp]:
+    """Return every app the user can still add, the companies' own servers first and published ones last; all of them for None.
+
+    GAIA's are one per name: of two, the one that signs in without asking for a key.
+    A published one keeps its place beside a namesake: its card says who made it.
     """
     ids, names = await _already_listed(user_id)
     apps: dict[str, AddableApp] = {}
@@ -165,7 +209,8 @@ async def _addable(user_id: str | None) -> list[AddableApp]:
         listed = apps.get(name)
         if listed is None or (listed.takes_key and not app.takes_key):
             apps[name] = app
-    return list(apps.values())
+    published = [app for app in await _published_apps() if app.slug not in ids]
+    return [*apps.values(), *published]
 
 
 async def addable_apps(
@@ -214,6 +259,27 @@ async def app_at_page(page_slug: str) -> AddableApp | None:
     if server is not None:
         return directory_app(server)
     return next((a for a in await _composio_catalog() if _page_slug(a.slug) == page_slug), None)
+
+
+async def pages_offered() -> list[WrittenPage]:
+    """Return the written pages of apps still offered here: a page outlives an app Composio withdraws.
+
+    While Composio cannot be reached they are all returned, since none is known to be gone.
+    """
+    pages = await integration_repository.written_pages()
+    try:
+        composio = await _composio_catalog()
+    except (AppError, composio_client.APIError) as e:
+        log.error(
+            f"{LogTag.COMPOSIO} Listing every written page without knowing which apps are gone",
+            error_type=type(e).__name__,
+            error=str(e),
+        )
+        return pages
+    offered = {i.id for i in (*all_integrations(), *MCP_DIRECTORY)} | {app.slug for app in composio}
+    listed = [page for page in pages if page.integration_id in offered]
+    log.set_ns("written_pages", withdrawn=len(pages) - len(listed))
+    return listed
 
 
 async def apps_like(integration_id: str) -> list[SimilarApp]:

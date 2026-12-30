@@ -43,7 +43,6 @@ wait_for_port() {
 install_apt_services() {
   local missing=()
   command -v redis-server   >/dev/null || missing+=(redis-server)
-  command -v rabbitmq-server >/dev/null || missing+=(rabbitmq-server)
   compgen -G "$PG_CONF_ROOT/*/main" >/dev/null || missing+=(postgresql)
   if [ ${#missing[@]} -gt 0 ]; then
     log "apt-get install: ${missing[*]}"
@@ -77,17 +76,6 @@ start_all() {
   }
   wait_for_port 6379 redis
 
-  # RabbitMQ must NOT run as root: the server refuses a root-owned
-  # .erlang.cookie, and a root-owned log path makes it die with
-  # {cannot_log_to_file, eacces}. Run as the packaged rabbitmq user and let it
-  # use its own default log dir. Same class of bug as the docker-library
-  # #318 issue documented in .github/CLAUDE.md.
-  port_open 5672 || {
-    log "starting rabbitmq (as user rabbitmq)"
-    su -s /bin/bash rabbitmq -c "rabbitmq-server -detached"
-  }
-  wait_for_port 5672 rabbitmq 45
-
   port_open 5432 || {
     log "starting postgres"
     pg_ctlcluster "$(ls "$PG_CONF_ROOT" | head -1)" main start || true
@@ -108,7 +96,7 @@ seed_plans() {
 }
 
 status_all() {
-  for pair in "6379 redis" "5672 rabbitmq" "5432 postgres"; do
+  for pair in "6379 redis" "5432 postgres"; do
     set -- $pair
     port_open "$1" && printf '  %-10s %-8s UP\n' "$2" "$1" || printf '  %-10s %-8s DOWN\n' "$2" "$1"
   done
@@ -128,7 +116,6 @@ case "${1:-up}" in
   status) status_all ;;
   down)
     redis-cli shutdown nosave 2>/dev/null || true
-    su -s /bin/bash rabbitmq -c "rabbitmqctl stop" 2>/dev/null || true
     log "stopped (postgres left running — pg_ctlcluster stop it manually)"
     ;;
   *) die "usage: $0 {up|seed|status|down}" ;;

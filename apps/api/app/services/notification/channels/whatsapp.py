@@ -1,8 +1,4 @@
-"""WhatsApp notification channel adapter.
-
-Publishes the message to the WhatsApp outbound queue; the WhatsApp bot process
-consumes it, converts to WhatsApp formatting, and sends via Kapso.
-"""
+"""WhatsApp notification channel adapter: posts into the user's WhatsApp chat, which the WhatsApp bot delivers."""
 
 from typing import override
 
@@ -11,7 +7,7 @@ from app.services.notification.channels.external import ExternalPlatformAdapter
 
 
 class WhatsAppChannelAdapter(ExternalPlatformAdapter):
-    """Publishes notifications to the user's linked WhatsApp account's queue."""
+    """Publishes notifications to the user's linked WhatsApp account."""
 
     @property
     @override

@@ -62,6 +62,9 @@ function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** Text up to this long is shown open: an email is read here before it is approved. */
+const OPEN_TEXT_MAX = 1000;
+
 function isLongValue(value: string): boolean {
   return value.length > FIELD_VALUE_MAX || value.includes("\n");
 }
@@ -85,7 +88,7 @@ function argumentBlocks(data: BotApproval): CardBlock[] {
         quotes.push({
           kind: "quote",
           markdown: detail.value,
-          collapsible: true,
+          collapsible: detail.value.length > OPEN_TEXT_MAX,
           cite: detail.label,
         });
       } else {

@@ -7,6 +7,7 @@
 import {
   type Card,
   type CardAccent,
+  type CardBlock,
   type CardInvokeAction,
   type CardInvokeStyle,
   codeMarkdown,
@@ -59,27 +60,45 @@ export type DiscordCard = Required<
   Pick<BaseMessageOptions, "embeds" | "components">
 >;
 
+/**
+ * A card's text cut to a Discord cap. A card that asks for a decision throws
+ * instead, so its sender falls back to text, which shows all of it.
+ */
+function cardText(card: Card, text: string, maxLength: number): string {
+  if (text.length > maxLength && invokeActionRows(card).length > 0) {
+    throw new Error(
+      `Card asks for a decision on text longer than ${maxLength} characters`,
+    );
+  }
+  return clampEmbedText(text, maxLength);
+}
+
+function descriptionParts(block: CardBlock): string[] {
+  if (block.kind === "text") return [block.markdown];
+  if (block.kind === "quote") return [quoteMarkdown(block)];
+  if (block.kind === "list") return [listMarkdown(block)];
+  if (block.kind === "code") return [codeMarkdown(block)];
+  return [];
+}
+
 function buildEmbed(card: Card): EmbedBuilder {
   const embed = new EmbedBuilder();
-  if (card.title) embed.setTitle(clampEmbedText(card.title, EMBED_TITLE_MAX));
-  const description = card.blocks
-    .flatMap((block) => {
-      if (block.kind === "text") return [block.markdown];
-      if (block.kind === "quote") return [quoteMarkdown(block)];
-      if (block.kind === "list") return [listMarkdown(block)];
-      if (block.kind === "code") return [codeMarkdown(block)];
-      return [];
-    })
-    .join("\n\n");
+  const parts = card.blocks.flatMap(descriptionParts);
+  if (card.title && card.title.length > EMBED_TITLE_MAX) {
+    parts.unshift(`**${card.title}**`);
+  } else if (card.title) {
+    embed.setTitle(card.title);
+  }
+  const description = parts.join("\n\n");
   if (description) {
-    embed.setDescription(clampEmbedText(description, EMBED_DESCRIPTION_MAX));
+    embed.setDescription(cardText(card, description, EMBED_DESCRIPTION_MAX));
   }
   for (const block of card.blocks) {
     if (block.kind !== "fields") continue;
     embed.addFields(
       block.fields.map((field) => ({
         name: clampEmbedText(field.label, EMBED_FIELD_NAME_MAX),
-        value: clampEmbedText(field.value, EMBED_FIELD_VALUE_MAX),
+        value: cardText(card, field.value, EMBED_FIELD_VALUE_MAX),
         inline: field.inline ?? false,
       })),
     );

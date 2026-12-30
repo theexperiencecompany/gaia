@@ -3,6 +3,7 @@
 Covers the Discord/Slack OAuth callback success path and its analytics capture.
 """
 
+from collections.abc import Iterator
 import hashlib
 from typing import ClassVar
 from unittest.mock import AsyncMock, patch
@@ -16,7 +17,7 @@ from app.api.v1.endpoints.platform_auth import _SlackAuthedUser, _TokenResponse,
 from app.config.settings import settings
 from app.constants.platform_links import Platform
 from app.models.oauth_models import OAuthStateData
-from app.models.platform_models import PlatformLinkCompletion, PlatformLinkResult
+from app.models.platform_models import PlatformLinkResult
 from app.models.user_models import AuthenticatedUser
 from app.services.mcp.mcp_token_store import oauth_browser_cookie
 from app.utils.errors import create_error
@@ -62,6 +63,14 @@ class _FakeAsyncClient:
         return _FakeUserInfoResponse()
 
 
+@pytest.fixture
+def signed_in_as_starter(test_app: FastAPI) -> Iterator[None]:
+    """Sign the browser arriving at the callback in as the person who started, uid1."""
+    starter = AuthenticatedUser(user_id="uid1")
+    with patch.dict(test_app.dependency_overrides, {get_optional_user: lambda: starter}):
+        yield
+
+
 def _state(user_id: str = "uid1", browser_proof: str = "") -> OAuthStateData:
     return {
         "user_id": user_id,
@@ -74,19 +83,17 @@ def _state(user_id: str = "uid1", browser_proof: str = "") -> OAuthStateData:
     }
 
 
+@pytest.mark.usefixtures("signed_in_as_starter")
 class TestPlatformOAuthCallback:
     """GET /api/v1/platform-auth/{platform}/callback."""
 
     async def test_discord_callback_captures_connected_event(self, client: AsyncClient) -> None:
-        completion = PlatformLinkCompletion(
-            link=PlatformLinkResult(
-                status="linked",
-                platform="discord",
-                platform_user_id="DISC1",
-                connected_at="2024-01-01T00:00:00Z",
-                is_new_link=True,
-            ),
-            first_contact_delivered=True,
+        completion = PlatformLinkResult(
+            status="linked",
+            platform="discord",
+            platform_user_id="DISC1",
+            connected_at="2024-01-01T00:00:00Z",
+            is_new_link=True,
         )
         with (
             patch(
@@ -295,8 +302,6 @@ class TestDiscordStyleProfile:
 
 class TestBounce:
     async def test_every_redirect_lands_on_the_frontend(self, client: AsyncClient) -> None:
-        from app.config.settings import settings
-
         resp = await client.get(f"{BASE}/discord/callback", follow_redirects=False)
 
         assert resp.headers["location"].startswith(settings.FRONTEND_URL)
@@ -490,15 +495,12 @@ class TestLinkPlatformAccount:
         from app.api.v1.endpoints.platform_auth import PLATFORM_CONFIGS, _link_platform_account
 
         profile: dict[str, str | None] = {"username": "u", "display_name": "U"}
-        completion = PlatformLinkCompletion(
-            link=PlatformLinkResult(
-                status="linked",
-                platform="discord",
-                platform_user_id="DISC1",
-                connected_at="2024-01-01T00:00:00Z",
-                is_new_link=True,
-            ),
-            first_contact_delivered=True,
+        completion = PlatformLinkResult(
+            status="linked",
+            platform="discord",
+            platform_user_id="DISC1",
+            connected_at="2024-01-01T00:00:00Z",
+            is_new_link=True,
         )
         with (
             patch(
@@ -581,14 +583,13 @@ class TestLinkPlatformAccount:
 
 
 def _frontend(path_and_query: str) -> str:
-    from app.config.settings import settings
-
     return f"{settings.FRONTEND_URL}{path_and_query}"
 
 
 _FALLBACK = "/settings?section=linked-accounts"
 
 
+@pytest.mark.usefixtures("signed_in_as_starter")
 class TestCallbackRedirectTargets:
     """Every bounce lands on an exact URL — the query string is the contract with the UI."""
 
@@ -634,15 +635,12 @@ class TestCallbackRedirectTargets:
     async def test_success_returns_to_the_stored_redirect_path_naming_the_integration(
         self, client: AsyncClient
     ) -> None:
-        completion = PlatformLinkCompletion(
-            link=PlatformLinkResult(
-                status="linked",
-                platform="discord",
-                platform_user_id="DISC1",
-                connected_at="2024-01-01T00:00:00Z",
-                is_new_link=True,
-            ),
-            first_contact_delivered=True,
+        completion = PlatformLinkResult(
+            status="linked",
+            platform="discord",
+            platform_user_id="DISC1",
+            connected_at="2024-01-01T00:00:00Z",
+            is_new_link=True,
         )
         with (
             patch(
@@ -706,6 +704,7 @@ class TestCallbackRedirectTargets:
         )
 
 
+@pytest.mark.usefixtures("signed_in_as_starter")
 class TestCallbackHandsEachStepWhatItNeeds:
     async def test_the_code_and_the_profile_reach_the_exchange_and_the_link(
         self, client: AsyncClient
@@ -747,10 +746,6 @@ class TestCallbackHandsEachStepWhatItNeeds:
 
 class TestWhoMayFinishLinking:
     """A chat account is linked only by the person whose GAIA account it goes to."""
-
-    @pytest.fixture(autouse=True)
-    def check_is_on(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(settings, "CONNECT_STARTER_CHECK", True)
 
     async def _arrive(
         self,
@@ -829,16 +824,3 @@ class TestWhoMayFinishLinking:
 
         assert "oauth_success=true" in location
         link.assert_awaited_once()
-
-    async def test_with_the_check_off_everyone_finishes_and_it_is_noted(
-        self, test_app: FastAPI, client: AsyncClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(settings, "CONNECT_STARTER_CHECK", False)
-        with patch("app.services.oauth.connect_finish.note_unrecognised") as noted:
-            location, _, link = await self._arrive(test_app, client, None)
-
-        assert "oauth_success=true" in location
-        link.assert_awaited_once()
-        noted.assert_called_once_with(
-            entry="web", integration_id="discord", signed_in=False, refused=False
-        )

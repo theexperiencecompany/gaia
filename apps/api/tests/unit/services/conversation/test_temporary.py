@@ -35,7 +35,7 @@ class World:
     post: AsyncMock
     session: AsyncMock
     stop: AsyncMock
-    storage: AsyncMock
+    links: AsyncMock
     order: list[tuple[object, ...]] = field(default_factory=list)
 
 
@@ -55,7 +55,7 @@ def world() -> Iterator[World]:
         post=step("tell"),
         session=AsyncMock(return_value=None),
         stop=AsyncMock(),
-        storage=step("storage"),
+        links=step("links"),
         order=order,
     )
     with (
@@ -65,8 +65,7 @@ def world() -> Iterator[World]:
         patch.object(temporary, "require_owner", AsyncMock(return_value=PERSON)) as owner,
         patch.object(temporary.bot_session_repository, "get_by_conversation_id", w.session),
         patch.object(temporary, "stop_conversation", w.stop),
-        patch.object(temporary, "revoke_conversation_links", step("links")),
-        patch.object(temporary, "delete_conversation_storage", w.storage),
+        patch.object(temporary, "revoke_conversation_links", w.links),
         patch.object(temporary, "_delete_live_copies", step("live copies")),
         patch.object(temporary, "_delete_rows", step("rows")),
     ):
@@ -76,7 +75,6 @@ def world() -> Iterator[World]:
 
 ERASED = [
     ("links", USER, CHAT),
-    ("storage", USER, CHAT),
     ("live copies", CHAT),
     ("rows", CHAT, USER),
 ]
@@ -129,7 +127,7 @@ async def test_deleting_every_chat_ends_each_temporary_one_first(world: World) -
 async def test_one_run_ends_the_idle_and_counts_what_went_past_a_failure(world: World) -> None:
     chats = [OverChat(f"c-{n}", USER, is_working=False, awaits_approval=False) for n in range(3)]
     world.repo.list_over = AsyncMock(return_value=chats)
-    world.storage.side_effect = [None, RuntimeError("store is down"), None]
+    world.links.side_effect = [None, RuntimeError("links are down"), None]
     now = datetime(2026, 12, 28, 12, tzinfo=UTC)
 
     async with captured_wide_event() as event:
@@ -141,7 +139,7 @@ async def test_one_run_ends_the_idle_and_counts_what_went_past_a_failure(world: 
     assert (failed["conversation_id"], failed["error_type"], failed["error"]) == (
         "c-1",
         "RuntimeError",
-        "store is down",
+        "links are down",
     )
     assert "next run tries again" in failed["msg"]
 

@@ -17,6 +17,7 @@ from app.services.storage.juicefs import (
     USERS_SUBDIR,
     _is_mounted,
     _mount_root,
+    _require_mount,
     session_root,
     user_workspace_path,
 )
@@ -126,18 +127,23 @@ async def provision_user_workspace(user_id: str, connected_ids: set[str] | None 
 
 
 async def delete_session_dir(user_id: str, conv_id: str) -> None:
-    """Recursive delete of a session dir. Soft-fail if the mount is missing."""
+    """Delete a session dir, with every file in it; raise when any of it stays.
+
+    A host with no mount point keeps no sessions. One whose mount is away raises
+    JuiceFSUnavailable: the files are still there, only out of reach.
+    """
 
     def _delete() -> None:
-        if not _is_mounted():
+        if not _mount_root().exists():
             return
+        _require_mount()
         try:
             base = session_root(user_id, conv_id)
         except ValueError:
             return
         if base.is_symlink() or not base.exists():
             return
-        base.remove_tree(ignore_errors=True)
+        base.remove_tree()
 
     async with fs_timer(FsOps.DELETE_SESSION_DIR):
         await asyncio.to_thread(_delete)

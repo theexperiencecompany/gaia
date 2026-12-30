@@ -210,6 +210,7 @@ class TestUpdateCustomIntegrationClearsThePublicPages:
                 AsyncMock(return_value=[]),
             ),
             patch(f"{_MODULE}.invalidate_public_pages", new_callable=AsyncMock) as invalidate_pages,
+            patch(f"{_MODULE}.queue_published_review", new_callable=AsyncMock) as review,
         ):
             repo.get_custom_for_user = AsyncMock(
                 return_value=MagicMock(is_public=is_public, mcp_config=None)
@@ -222,6 +223,8 @@ class TestUpdateCustomIntegrationClearsThePublicPages:
             )
 
         assert [c.args[0] for c in invalidate_pages.await_args_list] == expected
+        # Else a harmless app could be published, then renamed to a bank.
+        assert review.await_args_list == [call("int-1")] * len(expected)
 
     async def test_an_edit_that_stored_nothing_leaves_them_alone(self) -> None:
         with (
@@ -231,6 +234,7 @@ class TestUpdateCustomIntegrationClearsThePublicPages:
                 AsyncMock(return_value=[]),
             ),
             patch(f"{_MODULE}.invalidate_public_pages", new_callable=AsyncMock) as invalidate_pages,
+            patch(f"{_MODULE}.queue_published_review", new_callable=AsyncMock),
         ):
             repo.get_custom_for_user = AsyncMock(
                 return_value=MagicMock(is_public=True, mcp_config=None)

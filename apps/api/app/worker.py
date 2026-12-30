@@ -13,6 +13,7 @@ from app.constants.delivery_alerts import (
 from app.constants.email import (
     SIGNUP_EMAIL_TASK,
 )
+from app.constants.integrations import REVIEW_PUBLISHED_TASK
 from app.constants.mcp import RENEW_MCP_GRANT_TASK
 from app.constants.memory import MEMORY_IMPORT_RESULT_TTL_SECONDS, MEMORY_IMPORT_TASK
 from app.constants.notifications import (
@@ -96,7 +97,9 @@ from app.workers.tasks.inbox_desk_tasks import (
     provision_inbox_desk_task,
 )
 from app.workers.tasks.maintenance_sweep_tasks import maintenance_sweep_tracked_todos
+from app.workers.tasks.marketplace_tasks import review_published_integration
 from app.workers.tasks.mcp_grant_tasks import renew_mcp_grant, renew_mcp_grants
+from app.workers.tasks.memory_trim_tasks import memory_trim_cron
 from app.workers.tasks.outbox_tasks import outbox_drain_cron
 from app.workers.tasks.paused_work_tasks import resume_paused_work_task
 from app.workers.tasks.proactive_delivery_tasks import (
@@ -189,6 +192,7 @@ _resume_paused_work = func(arq_task(resume_paused_work_task), name=RESUME_PAUSED
 _resume_waiter = func(
     arq_task(resume_waiter), name=RESUME_WAITER_TASK, max_tries=RESUME_WAITER_MAX_TRIES
 )
+_review_published = func(arq_task(review_published_integration), name=REVIEW_PUBLISHED_TASK)
 _connector_chat_connect = func(arq_task(connector_chat_connect), name=CONNECTOR_CHAT_CONNECT_TASK)
 # Named from the constant the ask queue enqueues by.
 _deliver_ask_batch = func(
@@ -322,6 +326,7 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _resume_paused_work,
     _resume_waiter,
     _connector_chat_connect,
+    _review_published,
     _deliver_ask_batch,
     _record_delivery_failure,
     _refresh_delivery_incident,
@@ -501,6 +506,9 @@ WorkerSettings.cron_jobs = [
         minute=30,
         second=0,
     ),
+    # Return freed interior glibc heap pages to the OS after bursts so cold memory does not
+    # compress or swap dead freed blocks.
+    memory_trim_cron(),
 ]
 
 

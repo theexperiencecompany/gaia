@@ -13,7 +13,6 @@ from sqlalchemy import text
 
 from app.constants.log_tags import LogTag
 from app.db.postgresql import get_postgresql_engine
-from app.db.rabbitmq import get_rabbitmq_publisher
 from app.db.redis import redis_cache
 from app.models.health_models import DependencyStatus, ReadinessResponse
 from shared.py.wide_events import log
@@ -23,10 +22,6 @@ READINESS_CHECK_TIMEOUT_SECONDS = 2.0
 
 # Pings cut off at the timeout, held until their cancellation finishes so none is garbage-collected mid-flight.
 _cancelling_pings: set[asyncio.Task[None]] = set()
-
-
-class DependencyNotConnectedError(ConnectionError):
-    """A client reported itself disconnected without raising."""
 
 
 async def _ping_postgres() -> None:
@@ -39,16 +34,9 @@ async def _ping_redis() -> None:
     await redis_cache.client.ping()
 
 
-async def _ping_rabbitmq() -> None:
-    publisher = await get_rabbitmq_publisher()
-    if not publisher.is_connected():
-        raise DependencyNotConnectedError("RabbitMQ connection is closed")
-
-
 DEPENDENCY_CHECKS: dict[str, Callable[[], Awaitable[None]]] = {
     "postgres": _ping_postgres,
     "redis": _ping_redis,
-    "rabbitmq": _ping_rabbitmq,
 }
 
 

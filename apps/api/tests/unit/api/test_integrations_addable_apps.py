@@ -9,7 +9,7 @@ import pytest
 
 from app.api.v1.dependencies.oauth_dependencies import get_optional_user
 from app.config.oauth_config import MCP_DIRECTORY
-from app.constants.integrations import IntegrationCategory
+from app.constants.integrations import IntegrationCategory, IntegrationStatus
 from app.schemas.integrations.responses import (
     AddableAppCategoriesResponse,
     AddableAppCategory,
@@ -123,7 +123,49 @@ class TestListAddableAppCategories:
         ]
 
 
+@pytest.fixture(autouse=True)
+def published_row(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    """Answer the published integration with the asked id: none, until a test sets one."""
+    row = AsyncMock(return_value=None)
+    monkeypatch.setattr(f"{_CONFIG}.integration_repository.get_public", row)
+    return row
+
+
 class TestConnectAddableApp:
+    @pytest.mark.parametrize("again", [False, True], ids=["first time", "tried again"])
+    async def test_a_published_app_becomes_the_users_and_signs_in(
+        self, client: AsyncClient, published_row: AsyncMock, again: bool
+    ) -> None:
+        published_row.return_value = object()
+        started = ConnectIntegrationResponse(
+            status="redirect",
+            integration_id="Pub-1",
+            name="Ledger",
+            redirect_url="https://ledger.test/login",
+        )
+        with (
+            patch(f"{_CONFIG}.add_toolkit_for_user", AsyncMock()) as add_toolkit,
+            patch(
+                f"{_CONFIG}.add_user_integration",
+                AsyncMock(side_effect=ValueError("already added") if again else None),
+            ) as add,
+            patch(
+                f"{_CONFIG}.IntegrationResolver.resolve_for_user",
+                AsyncMock(return_value=_resolved()),
+            ) as resolve,
+            patch(f"{_CONFIG}.initiate_integration_connection", AsyncMock(return_value=started)),
+            patch(f"{_CONFIG}.capture"),
+        ):
+            resp = await client.post(f"{BASE}/Pub-1/connect", json={"redirect_path": "/x"})
+
+        assert resp.json()["redirectUrl"] == "https://ledger.test/login"
+        add.assert_awaited_once_with(
+            FAKE_USER.user_id, "Pub-1", initial_status=IntegrationStatus.CREATED
+        )
+        published_row.assert_awaited_once_with("Pub-1")
+        resolve.assert_awaited_once_with("Pub-1", FAKE_USER.user_id)
+        add_toolkit.assert_not_awaited()
+
     async def test_adds_the_app_and_answers_with_its_sign_in(self, client: AsyncClient) -> None:
         started = ConnectIntegrationResponse(
             status="redirect",

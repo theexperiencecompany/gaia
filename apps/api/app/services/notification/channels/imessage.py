@@ -1,8 +1,4 @@
-"""iMessage notification channel adapter.
-
-Publishes the message to the iMessage outbound queue; the iMessage bot process
-consumes it and sends via the Photon Spectrum SDK.
-"""
+"""iMessage notification channel adapter: posts into the user's iMessage chat, which the iMessage bot delivers."""
 
 from typing import override
 
@@ -11,7 +7,7 @@ from app.services.notification.channels.external import ExternalPlatformAdapter
 
 
 class ImessageChannelAdapter(ExternalPlatformAdapter):
-    """Publishes notifications to the user's linked iMessage account's queue."""
+    """Publishes notifications to the user's linked iMessage account."""
 
     @property
     @override

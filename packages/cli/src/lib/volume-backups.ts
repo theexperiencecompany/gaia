@@ -24,8 +24,8 @@ export interface VolumeFile {
 
 /**
  * Volumes archived via `alpine tar` beyond the database dumps; every name is
- * pinned with `name:` in docker-compose.selfhost.yml. Redis, RabbitMQ and the
- * model cache are transient and intentionally skipped.
+ * pinned with `name:` in docker-compose.selfhost.yml. Redis and the model
+ * cache are transient and intentionally skipped.
  */
 export const VOLUME_BACKUPS: readonly VolumeBackup[] = [
   {

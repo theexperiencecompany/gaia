@@ -37,6 +37,22 @@ function integrationFailure(
   return { integration, status: error.status, error_code: error.code };
 }
 
+/** A connect that goes on in the key form, for a caller that reads only where it went. */
+const openedForm = ({
+  id,
+  name,
+}: MyIntegrationItem): ConnectIntegrationOutcome => ({
+  status: "opened",
+  integrationId: id,
+  name,
+  message: null,
+  redirectUrl: null,
+  toolsCount: null,
+  accountLabel: null,
+  error: null,
+  credentialRefused: false,
+});
+
 /** The connect error's own copy (the API's words), or plain copy when the API never answered. */
 function connectFailureMessage(
   error: unknown,
@@ -80,7 +96,7 @@ export interface UseIntegrationsReturn {
   ) => Promise<ConnectIntegrationOutcome>;
   /** Adds an app to the user's account and connects it. */
   connectAddableApp: (
-    app: Pick<MyIntegrationItem, "id" | "name">,
+    app: MyIntegrationItem,
   ) => Promise<ConnectIntegrationOutcome>;
   disconnectIntegration: (integrationId: string) => Promise<void>;
   createCustomIntegration: (
@@ -159,11 +175,18 @@ export const useIntegrations = (): UseIntegrationsReturn => {
 
   // A connect with no toast; the caller shows its own progress and outcome.
   const connectIntegrationWithoutToast = useCallback(
-    (integrationId: string, options?: IntegrationConnectOptions) =>
-      attemptConnect(integrationId, () =>
+    async (integrationId: string, options?: IntegrationConnectOptions) => {
+      const result = await attemptConnect(integrationId, () =>
         integrationsApi.connectIntegration(integrationId, options),
-      ),
-    [attemptConnect],
+      );
+      // An app added with a key leaves the ones still to add.
+      if (result.status === "connected")
+        void queryClient.invalidateQueries({
+          queryKey: integrationKeys.addable,
+        });
+      return result;
+    },
+    [attemptConnect, queryClient],
   );
 
   const connectWithToast = useCallback(
@@ -218,17 +241,7 @@ export const useIntegrations = (): UseIntegrationsReturn => {
       ) {
         // It connects with a key or a sign-in only its form can take.
         openKeyConnect(integration);
-        return {
-          status: "opened",
-          integrationId: integration.id,
-          name: integration.name,
-          message: null,
-          redirectUrl: null,
-          toolsCount: null,
-          accountLabel: null,
-          error: null,
-          credentialRefused: false,
-        };
+        return openedForm(integration);
       }
       return connectWithToast(integration?.name || "Integration", () =>
         connectIntegrationWithoutToast(integrationId, options),
@@ -238,7 +251,11 @@ export const useIntegrations = (): UseIntegrationsReturn => {
   );
 
   const connectAddableApp = useCallback(
-    async (app: Pick<MyIntegrationItem, "id" | "name">) => {
+    async (app: MyIntegrationItem) => {
+      if (app.connectMethods.length > 0) {
+        openKeyConnect(app);
+        return openedForm(app);
+      }
       try {
         return await connectWithToast(app.name, () =>
           attemptConnect(app.id, () =>
@@ -253,7 +270,7 @@ export const useIntegrations = (): UseIntegrationsReturn => {
         });
       }
     },
-    [attemptConnect, connectWithToast, queryClient],
+    [attemptConnect, connectWithToast, openKeyConnect, queryClient],
   );
 
   // Disconnect integration
@@ -319,7 +336,7 @@ export const useIntegrations = (): UseIntegrationsReturn => {
       try {
         const { publicUrl } =
           await integrationsApi.publishIntegration(integrationId);
-        toast.success(`${integrationName} published to community`, {
+        toast.success(`${integrationName} is in the marketplace`, {
           id: toastId,
         });
 

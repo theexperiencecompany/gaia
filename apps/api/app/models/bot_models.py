@@ -117,11 +117,24 @@ class CreateLinkTokenResponse(BaseModel):
     auth_url: str = Field(..., description="Full auth URL for the user to visit")
 
 
-class RedeemLinkCodeRequest(BaseModel):
-    """Request model for redeeming a web-minted one-tap link code."""
+class LinkOfferAnswerRequest(BaseModel):
+    """Names the platform account that answered GAIA's question about linking it."""
 
     platform: str = Field(..., description=_PLATFORM_DESC)
     platform_user_id: str = Field(..., description=_PLATFORM_USER_ID_DESC, min_length=1)
+
+    @field_validator("platform")
+    @classmethod
+    def validate_platform(cls, v: str) -> str:
+        """Reject values that are not registered platform names."""
+        if not Platform.is_valid(v):
+            raise ValueError(f"Invalid platform '{v}'")
+        return v
+
+
+class OfferLinkCodeRequest(LinkOfferAnswerRequest):
+    """A web-minted one-tap code as a platform account presented it; kept until that account answers."""
+
     code: str = Field(..., description="Single-use code minted by the web")
     username: str | None = Field(default=None, description=_USERNAME_DESC)
     display_name: str | None = Field(default=None, description=_DISPLAY_NAME_DESC)
@@ -134,34 +147,29 @@ class RedeemLinkCodeRequest(BaseModel):
         ),
     )
 
-    @field_validator("platform")
-    @classmethod
-    def validate_platform(cls, v: str) -> str:
-        """Reject values that are not registered platform names."""
-        if not Platform.is_valid(v):
-            raise ValueError(f"Invalid platform '{v}'")
-        return v
+
+class OfferLinkCodeResponse(ResponseModel):
+    """Which GAIA account a code would link, for the bot to ask about."""
+
+    account_email: str | None = Field(
+        ...,
+        description=(
+            "Masked email of the GAIA account the code belongs to. Null when this "
+            "platform account is already linked, so there is nothing to ask."
+        ),
+    )
+
+
+class DeclineLinkCodeResponse(ResponseModel):
+    """What declining a link found."""
+
+    declined: bool = Field(..., description="Whether a link was waiting for this account's answer")
 
 
 class RedeemLinkCodeResponse(ResponseModel):
     """Response model for a redeemed one-tap link code."""
 
     linked: bool = Field(..., description="Whether the platform account is now linked")
-    delivered: bool = Field(
-        ...,
-        description=(
-            "Whether GAIA's first contact is on its way on the outbound queue. "
-            "When false the bot owes the user the bubbles in first_contact."
-        ),
-    )
-    first_contact: list[str] = Field(
-        default_factory=list,
-        description=(
-            "Ordered bubbles the bot must send itself because delivery failed. "
-            "Empty whenever delivered is true, because sending them then would say "
-            "everything twice."
-        ),
-    )
 
 
 class BotSessionRequest(BaseModel):

@@ -246,9 +246,6 @@ All five bots live in `apps/bots/`, share a unified command system in `libs/shar
 - `libs/shared/ts/src/bots/adapter/base-server.ts` — `BotServer` (webhook server for WhatsApp).
 - `libs/shared/ts/src/bots/adapter/rich-renderer.ts` — `renderForPlatform` (platform-specific Markdown rendering: Slack/Telegram markdown, Discord embeds).
 - `libs/shared/ts/src/bots/commands/` — unified `BotCommand` implementations: `gaia.ts` (main `/gaia` chat), `help.ts`, `settings.ts`, `new.ts` (new conversation), `stop.ts` (cancel executor), `status.ts`, `workflow.ts` (`/workflow create/list/run`), `todo.ts`, `conversations.ts`, `auth.ts`, `unlink.ts`. Each command receives a `CommandContext` and the `GaiaClient`.
-- `libs/shared/ts/src/bots/consumer/outbound-consumer.ts` — outbound message delivery (RabbitMQ topology for cross-process fan-out).
-- `libs/shared/ts/src/bots/consumer/envelope.ts` — envelope types for cross-bot routing.
-- `libs/shared/ts/src/bots/consumer/topology.ts` — RabbitMQ exchange/queue setup.
 - `libs/shared/ts/src/bots/api/` — `GaiaClient` (HTTP client to the FastAPI backend).
 - `libs/shared/ts/src/bots/config/secrets.ts`, `config/index.ts` — bot config + secret loading.
 - `libs/shared/ts/src/bots/utils/` — `streaming.ts` (SSE), `media.ts` (universal media pipeline, `OUTBOUND_FILE_LIMITS`), `text.ts`, `formatters.ts`, `commands.ts`, `logger.ts`, `index.ts`.
@@ -257,7 +254,9 @@ All five bots live in `apps/bots/`, share a unified command system in `libs/shar
 
 ### How a bot message reaches the agent
 
-Bot receives message → adapter builds `CommandContext` → unified `BotCommand` (`gaia.ts` etc.) → `GaiaClient` posts the message (`/bot` send route) → the conversation step runs comms → executor → the bot follows the conversation's events stream; files and notifications arrive through `outbound-consumer.ts`.
+Bot receives message → adapter builds `CommandContext` → unified `BotCommand` (`gaia.ts` etc.) → `GaiaClient` posts the message (`/bot` send route) → the conversation step runs comms → executor → the bot follows the conversation's events stream; what GAIA says on its own (a reminder, a brief, finished work) is logged in the same conversation, and the bot follows it when the API says so.
+
+**What a bot owes lives in Postgres, not in a queue.** `bot_sessions` keeps how far each chat was delivered (`delivered_seq`) and how far its log goes (`owed_seq`). Each bot holds `GET /api/v1/bot/conversations/to-follow` open: its first event is every conversation it owes, then one per wake, which `BotWakingFrames` publishes on a Redis channel. A wake nobody hears loses nothing, since the bot reads what it owes on every connect. The stream that connected last is the only one served, so the two bots a deploy runs side by side never both send a message.
 
 ---
 
@@ -267,12 +266,12 @@ Bot receives message → adapter builds `CommandContext` → unified `BotCommand
 - `apps/voice-agent/src/agent.py` — LiveKit worker. Uses:
   - **STT** — `livekit.plugins.deepgram` (Deepgram).
   - **TTS** — `livekit.plugins.elevenlabs` (ElevenLabs).
-  - **VAD** — `livekit.plugins.silero` (Silero VAD).
-  - **Turn detection** — `livekit.plugins.turn_detector.multilingual.MultilingualModel`.
+  - **VAD** — `livekit.agents.inference.VAD` (Silero, in LiveKit's native library).
+  - **Turn detection** — `livekit.agents.inference.TurnDetector` `v1`, hosted by LiveKit; no model runs in the worker.
   - **Noise cancellation** — `livekit.plugins.noise_cancellation`.
   - **AgentSession** — streams chat responses from the backend over HTTP, pipes to TTS.
 - `apps/voice-agent/src/config.py` — voice worker config.
-- `apps/voice-agent/src/__main__.py` — CLI entrypoint: `start` or `download-files`.
+- `apps/voice-agent/src/__main__.py` — CLI entrypoint: `start`.
 - **Wake word** — `libs/wake-word/` (`@gaia/wake-word`): `src/core` (3-stage openWakeWord pipeline), `src/web` (onnxruntime-web + AudioWorklet + React hook), `src/native` (onnxruntime-react-native), `models/` (mel + embedding + VAD + classifier ONNX), `training/` (Piper TTS + LibriSpeech negatives + MPS training). 122 KB ONNX, ~80ms time-to-wake.
 
 The voice worker is **just a transport** — speech in, speech out. All reasoning still goes through the comms → executor chain via HTTP.

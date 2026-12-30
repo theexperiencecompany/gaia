@@ -77,6 +77,11 @@ it("warns of a permanent delete only for the user's own integration", () => {
   expect(
     getDisconnectDialogCopy("Docs", true, isOwnIntegration, true).message,
   ).toContain("permanently deletes");
+  // The marketplace leaves out the maker's id: never the visitor's own, signed in or not.
+  for (const visitor of ["bob", undefined])
+    expect(
+      integrationOwnership(item({ source: "custom", isPublic: true }), visitor),
+    ).toEqual({ isOwnIntegration: false, isForkedIntegration: true });
   const added = integrationOwnership(mine, "bob");
   expect(added.isForkedIntegration).toBe(true);
   expect(

@@ -335,6 +335,7 @@
 @source "../../../features/integrations/components/IntegrationRelatedWorkflows.tsx";
 @source "../../../features/integrations/components/MarketplaceDirectory.tsx";
 @source "../../../features/integrations/components/PublicIntegrationCard.tsx";
+@source "../../../features/integrations/components/PublisherName.tsx";
 @source "../../../features/integrations/constants/connect.ts";
 @source "../../../features/integrations/data/combosData.ts";
 @source "../../../features/integrations/hooks/useAddableApps.ts";

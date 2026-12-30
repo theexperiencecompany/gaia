@@ -231,6 +231,65 @@ class TestPublishStepScreenshot:
 
 
 # ---------------------------------------------------------------------------
+# delete_step_screenshots
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.unit
+class TestDeleteStepScreenshots:
+    async def test_a_bucket_missing_a_key_keeps_the_deletion_owed(self, r2, monkeypatch):
+        monkeypatch.setattr(settings, "R2_SECRET_ACCESS_KEY", None)
+        frame = "https://cdn.example.com/browser_steps/s1/step_1.jpg"
+
+        with pytest.raises(RuntimeError, match="^R2 is not fully set up"):
+            await shots.delete_step_screenshots([frame])
+
+    async def test_a_bucket_missing_a_key_owes_nothing_for_other_urls(self, r2, monkeypatch):
+        monkeypatch.setattr(settings, "R2_SECRET_ACCESS_KEY", None)
+
+        await shots.delete_step_screenshots(["https://elsewhere.example.com/a.jpg"])
+
+    async def test_only_the_buckets_own_step_frames_go(self, r2):
+        client = MagicMock()
+        with patch.object(shots, "_r2_client", return_value=client):
+            await shots.delete_step_screenshots(
+                [
+                    "https://cdn.example.com/browser_steps/c1/step_1.jpg",
+                    "https://cdn.example.com/users/u1/secret.md",
+                    "https://browser.test/api/v1/browser/shots/code/1.jpg",
+                ]
+            )
+
+        client.delete_object.assert_called_once_with(Bucket="b", Key="browser_steps/c1/step_1.jpg")
+
+    async def test_a_base_written_with_a_trailing_slash_still_names_its_frames(
+        self, r2, monkeypatch
+    ):
+        monkeypatch.setattr(settings, "R2_PUBLIC_BASE_URL", "https://cdn.example.com/GAIA-X/")
+        client = MagicMock()
+        with patch.object(shots, "_r2_client", return_value=client):
+            await shots.delete_step_screenshots(
+                ["https://cdn.example.com/GAIA-X/browser_steps/c1/step_1.jpg"]
+            )
+
+        client.delete_object.assert_called_once_with(Bucket="b", Key="browser_steps/c1/step_1.jpg")
+
+    async def test_a_bucket_that_refuses_fails_loud(self, r2):
+        client = MagicMock()
+        client.delete_object.side_effect = OSError("away")
+        with patch.object(shots, "_r2_client", return_value=client), pytest.raises(ExceptionGroup):
+            await shots.delete_step_screenshots(
+                ["https://cdn.example.com/browser_steps/c1/step_1.jpg"]
+            )
+
+    async def test_without_a_bucket_there_is_nothing_to_delete(self, no_r2):
+        client = MagicMock()
+        with patch.object(shots, "_r2_client", return_value=client):
+            await shots.delete_step_screenshots(["https://browser.test/x/browser_steps/1.jpg"])
+        client.delete_object.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
 # What each publish leaves on the wide event
 # ---------------------------------------------------------------------------
 

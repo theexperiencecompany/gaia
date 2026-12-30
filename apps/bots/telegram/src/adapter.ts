@@ -23,6 +23,7 @@
 
 import {
   type ActiveBotConversation,
+  answerLinkOffer,
   BaseBotAdapter,
   type BotCommand,
   type BotFileData,
@@ -41,11 +42,11 @@ import {
   type IncomingMedia,
   type LivePhotos,
   type OutboundFile,
+  openLinkCode,
   type PlatformName,
   REACTION_OUTCOME,
   type ReactionOutcome,
   recordBotFailure,
-  redeemLinkCode,
   renderForPlatform,
   retryTransientPlatformCall,
   type SentMessage,
@@ -166,12 +167,7 @@ export class TelegramAdapter extends BaseBotAdapter {
         return;
       }
 
-      // The redeem delivers GAIA's whole first contact itself: nothing to run
-      // afterwards, and a failure has already told the user why.
-      await redeemLinkCode(this.gaia, this.platform, userId, code, target, {
-        username: ctx.from?.username,
-        displayName: ctx.from?.first_name,
-      });
+      await openLinkCode(this.linkCodeSender(target), code);
     });
 
     for (const cmd of commands) {
@@ -244,6 +240,8 @@ export class TelegramAdapter extends BaseBotAdapter {
       });
 
       if (isPrivate) {
+        const sender = this.linkCodeSender(this.createCtxTarget(ctx, userId));
+        if (await answerLinkOffer(sender, ctx.message.text)) return;
         await this.postTelegramMessage(
           ctx,
           userId,

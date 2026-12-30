@@ -16,6 +16,7 @@ from app.constants.integrations import (
     COMPOSIO_SERVICE_PROVIDER,
     GMAIL_INTEGRATION_ID,
 )
+from app.models.integrations.composio import ComposioConnectLink
 from app.services.composio import auth_config_resolver
 from app.services.composio.composio_service import ComposioService
 from app.services.composio.error_detail import (
@@ -142,11 +143,9 @@ class TestConnectAccount:
         ):
             result = await svc.connect_account("gmail", "user1", state_token="tok")
 
-        assert result == {
-            "status": "pending",
-            "redirect_url": "https://example.com/redirect",
-            "connection_id": "conn123",
-        }
+        assert result == ComposioConnectLink(
+            redirect_url="https://example.com/redirect", connection_id="conn123"
+        )
         svc.composio.connected_accounts.link.assert_called_once_with(
             user_id="user1",
             auth_config_id=GMAIL_AC,
@@ -201,50 +200,6 @@ class TestConnectAccount:
         assert logged["composio_request_id"] == "req_42"
         assert logged["composio_status"] == 404
         assert logged["error_type"] == "NotFoundError"
-
-
-class TestReauthorizeAccount:
-    @pytest.mark.asyncio
-    async def test_the_same_account_is_sent_back_through_sign_in(self):
-        svc = _make_service()
-        svc.composio.connected_accounts.refresh.return_value = MagicMock(
-            id="ca_work", status="INITIATED", redirect_url="https://composio.dev/s/abc"
-        )
-
-        with patch(
-            "app.services.composio.composio_service.settings",
-            MagicMock(COMPOSIO_REDIRECT_URI="https://example.com/cb"),
-        ):
-            async with captured_wide_event() as event:
-                result = await svc.reauthorize_account("ca_work", "tok")
-
-        assert event["composio_connected_account_id"] == "ca_work"
-        assert result == {
-            "status": "pending",
-            "redirect_url": "https://composio.dev/s/abc",
-            "connection_id": "ca_work",
-        }
-        svc.composio.connected_accounts.refresh.assert_called_once_with(
-            "ca_work", body_redirect_url="https://example.com/cb?state=tok"
-        )
-
-    @pytest.mark.asyncio
-    async def test_no_sign_in_url_is_an_error_not_a_dead_link(self):
-        svc = _make_service()
-        svc.composio.connected_accounts.refresh.return_value = MagicMock(
-            id="ca_work", status="ACTIVE", redirect_url=None
-        )
-
-        with (
-            patch(
-                "app.services.composio.composio_service.settings",
-                MagicMock(COMPOSIO_REDIRECT_URI="https://example.com/cb"),
-            ),
-            pytest.raises(RuntimeError) as exc,
-        ):
-            await svc.reauthorize_account("ca_work", "tok")
-
-        assert str(exc.value) == "Composio returned no sign-in URL for ca_work (ACTIVE)"
 
 
 class TestGetTools:

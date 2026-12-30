@@ -46,6 +46,8 @@ interface CommandRuntime {
   autoResolve?: PresetAnswers;
   /** Plain-mode hook to print a final snapshot once the flow succeeds. */
   onPlainComplete?: (store: CLIStore) => void;
+  /** A link to print whole under the finished run, where no border or column cuts it. */
+  closingLink?: (store: CLIStore) => string | undefined;
   /** Said after "Cancelled." on Ctrl-C: what state things are in and how to resume. */
   cancelHint?: string;
 }
@@ -95,12 +97,18 @@ async function runPlain(
     if (ending && !store.currentState.error) {
       for (const line of endingLines(ending)) console.info(line);
     }
+    printClosingLink(store, runtime);
   } catch (error) {
     // A flow that throws leaves no row spinning: its running step turns red.
     endActiveStep(store, "failed");
     store.setError(error as Error);
   }
   exitForStore(store);
+}
+
+function printClosingLink(store: CLIStore, runtime: CommandRuntime): void {
+  const link = runtime.closingLink?.(store);
+  if (link) process.stdout.write(`\n  ${link}\n`);
 }
 
 /** CSI F: the cursor to the start of the line above. */
@@ -178,6 +186,7 @@ async function runInk(store: CLIStore, runtime: CommandRuntime): Promise<void> {
   // Ink leaves the cursor at the end of its last line; the shell prompt
   // belongs on its own line.
   process.stdout.write("\n");
+  printClosingLink(store, runtime);
   exitForStore(store);
 }
 

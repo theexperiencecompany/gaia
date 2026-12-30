@@ -31,6 +31,7 @@ const RELEASE = {
 
 const SELFHOST_STATUS: SetupStatusResponse = {
   auth_mode: "local",
+  setup_token_required: false,
   deployment: selfhostDeployment(),
   has_admin_account: true,
   registration_policy: "invite_only",

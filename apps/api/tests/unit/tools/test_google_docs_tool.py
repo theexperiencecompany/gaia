@@ -6,6 +6,7 @@ the delete-doc failure path.
 """
 
 from collections.abc import Callable, Iterator
+import inspect
 import json
 from typing import Any
 from unittest.mock import MagicMock, call, patch
@@ -395,11 +396,10 @@ def test_wrapper_docstrings_are_pinned() -> None:
     # The other wrappers get their docstrings from @with_doc templates; this
     # one carries its own source docstring through to Composio registration.
     gather_fn, _ = captured["GOOGLEDOCS_CUSTOM_GATHER_CONTEXT"]
-    assert gather_fn.__doc__ == (
+    assert inspect.getdoc(gather_fn) == (
         "Get Google Docs context snapshot: recently viewed/modified documents.\n"
         "\n"
-        "        Zero required parameters. Returns user's recently accessed Google Docs.\n"
-        "        "
+        "Zero required parameters. Returns user's recently accessed Google Docs."
     )
 
 

@@ -3,6 +3,7 @@ import {
   Box,
   Button,
   Paragraph,
+  ScrollShadow,
   Text,
   TextEntry,
   toolkitIcon,
@@ -44,7 +45,7 @@ function detailRows(
             className={
               detail.code
                 ? "whitespace-pre-wrap break-all font-mono text-ink"
-                : "break-words text-ink"
+                : "whitespace-pre-line break-words text-ink"
             }
           >
             {detail.value}
@@ -119,8 +120,6 @@ export function ApprovalRequestCard({
   const { description } = data;
   const facts = description.details.filter((detail) => !detail.expandable);
   const longText = description.details.filter((detail) => detail.expandable);
-  // Facts that already say the whole call leave nothing behind "Show all".
-  const hasMoreToShow = longText.length > 0 || !description.covers_call;
   const integrationIcon = data.integration_name
     ? toolkitIcon(data.integration_name, 20)
     : null;
@@ -225,13 +224,18 @@ export function ApprovalRequestCard({
 
       {facts.length > 0 && detailRows(facts)}
 
-      {description.details.length === 0 || showAllArgs ? (
-        <>
-          {longText.length > 0 && detailRows(longText)}
-          {!description.covers_call && <ArgsPreview args={data.args_preview} />}
-        </>
-      ) : (
-        hasMoreToShow && (
+      {/* Open, not behind the toggle: this is the only place the email is shown before it goes. */}
+      {longText.length > 0 && (
+        <ScrollShadow className="max-h-60 overflow-y-auto">
+          {detailRows(longText)}
+        </ScrollShadow>
+      )}
+
+      {/* Facts that already say the whole call leave nothing behind "Show all". */}
+      {!description.covers_call &&
+        (description.details.length === 0 || showAllArgs ? (
+          <ArgsPreview args={data.args_preview} />
+        ) : (
           <Button
             className="mt-1 self-start"
             size="sm"
@@ -242,8 +246,7 @@ export function ApprovalRequestCard({
           >
             {APPROVAL_COPY.showAllDetails}
           </Button>
-        )
-      )}
+        ))}
 
       <Box className="mt-3 flex flex-wrap items-center gap-2">
         {isAskedAtMessageBox ? null : (

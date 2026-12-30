@@ -52,18 +52,18 @@ rules:
     status: "covered-by:apps/bots/__tests__/whatsapp/webhook-replay.e2e.test.ts"
 
   - id: bots_whatsapp.outside_window_one_template
-    rule: "Outside the window a multi-bubble message goes as one template, never as bubbles; when the window cannot be checked it is requeued once, unreported."
-    source: "apps/bots/__tests__/shared/consumer/outbound-consumer.test.ts:859"
-    code: "libs/shared/ts/src/bots/consumer/outbound-consumer.ts:557"
+    rule: "Outside the window a multi-bubble message goes as one template, never as bubbles."
+    source: "libs/shared/ts/src/bots/adapter/follow-surface.ts"
+    code: "libs/shared/ts/src/bots/adapter/follow-surface.ts"
     kind: failure-path
     tool: unit-level
     harm: "medium: several template messages out of order, or a reminder lost"
-    status: "covered-by:apps/bots/__tests__/shared/consumer/outbound-consumer.test.ts:901"
+    status: "covered-by:apps/bots/__tests__/shared/conversation/follower.test.ts"
 
   - id: bots_whatsapp.code_redeem_silent
-    rule: "A trailing #code from an unlinked sender is redeemed and the bot says nothing itself; a failed redeem sends none of the first contact; a real hashtag is left alone."
-    source: "apps/bots/__tests__/whatsapp/adapter.test.ts:433"
-    code: "libs/shared/ts/src/bots/link-codes.ts:67"
+    rule: "A trailing #code from an unlinked sender makes the bot ask about the account it names; a yes links and the bot says nothing itself; a refused code sends none of the first contact; a real hashtag is left alone."
+    source: "apps/bots/__tests__/whatsapp/adapter.test.ts:453"
+    code: "libs/shared/ts/src/bots/link-codes.ts:73"
     kind: sequence
     tool: unit-level
     harm: "medium: a doubled welcome or a hashtag swallowed"

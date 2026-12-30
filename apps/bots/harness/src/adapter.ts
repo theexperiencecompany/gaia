@@ -5,8 +5,8 @@
  *
  * It emulates one platform at a time (`--emulate telegram`), so `this.platform`
  * IS the emulated platform: the shared `GaiaClient` authenticates as that
- * platform (`X-Bot-Platform: telegram`), the outbound consumer binds that
- * platform's real RabbitMQ queue, and streaming runs that platform's real
+ * platform (`X-Bot-Platform: telegram`), it follows what that
+ * platform's bot owes, and streaming runs that platform's real
  * `STREAMING_DEFAULTS` / markdown converter / length limit. Everything a real
  * adapter would do to the backend, the harness does — the only substitution is
  * the platform's send primitive, replaced by a transcript recorder.
@@ -72,27 +72,27 @@ export class HarnessAdapter extends BaseBotAdapter {
     started: () => void;
     die: ((error: Error) => void) | null;
   } | null = null;
-  /** The boot's resume of conversations still answering; settled before boot starts one. */
+  /** Settled once a booted bot follows everything it owed. */
   private resumed: Promise<void> = Promise.resolve();
   // Platform message ids are deduplicated per conversation, so each run names its own.
   private readonly runId = randomUUID().slice(0, 8);
 
-  protected override readonly consumesOutbound: boolean;
+  protected override readonly followsOwed: boolean;
   /** Unset where the emulated platform cannot swap a picture, as in its real adapter. */
   declare protected readonly livePhotos?: LivePhotos;
 
   /**
-   * consumesOutbound is false for a message sent into a conversation another
-   * harness process is already consuming for: RabbitMQ would split that
-   * process's deliveries between the two.
+   * followsOwed is false for a message sent into a conversation another
+   * harness process is already following: the newer process would take
+   * over that one's deliveries.
    */
   constructor(
     emulation: PlatformEmulation,
     transcript: TranscriptRecorder,
-    { consumesOutbound = true }: { consumesOutbound?: boolean } = {},
+    { followsOwed = true }: { followsOwed?: boolean } = {},
   ) {
     super();
-    this.consumesOutbound = consumesOutbound;
+    this.followsOwed = followsOwed;
     this.platform = emulation.platform;
     this.emulation = emulation;
     this.transcript = transcript;
@@ -130,10 +130,8 @@ export class HarnessAdapter extends BaseBotAdapter {
   }
 
   /**
-   * Records a backend-originated (proactive) delivery. Invoked by the real
-   * outbound RabbitMQ consumer that {@link BaseBotAdapter.boot} starts, so
-   * proactive notifications land in the transcript exactly like request/response
-   * replies. `text` is already rendered by the consumer for this platform.
+   * Records a send outside a followed chat, such as a note to the requester of a
+   * group's work. `text` is already rendered for this platform.
    */
   protected deliverOutbound(
     destinationId: string,
@@ -259,10 +257,11 @@ export class HarnessAdapter extends BaseBotAdapter {
     );
   }
 
-  /** Records the boot's resume of the conversations still answering, so a turn can wait for it. */
-  protected override resumeFollows(): Promise<void> {
-    this.resumed = super.resumeFollows();
-    return this.resumed;
+  protected override followOwed(): Promise<void> {
+    this.resumed = new Promise((resolve) => {
+      this.caughtUp = resolve;
+    });
+    return super.followOwed();
   }
 
   /** Hold the next react call open, placing nothing; resolves once one is held. */

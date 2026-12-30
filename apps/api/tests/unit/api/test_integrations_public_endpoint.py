@@ -37,6 +37,7 @@ from tests.factories import make_oauth_integration
 BASE = "/api/v1/integrations"
 
 _PUBLIC = "app.api.v1.endpoints.integrations.public"
+_ADDABLE = "app.services.integrations.addable_apps"
 _RELATED = "app.services.workflow.related_workflows"
 _RESOLVER_REPO = "app.services.integrations.integration_resolver.integration_repository"
 _MCP_URL = "https://mcp.example.com/mcp"
@@ -62,6 +63,9 @@ def _with_creator(integration_id: str, name: str, **overrides: object) -> Integr
 # GET /integrations/public/{identifier}
 # ---------------------------------------------------------------------------
 
+
+# Answers are cached: a real Redis would hand one test what the test before it saved.
+pytestmark = pytest.mark.usefixtures("fake_redis")
 
 PAGE = IntegrationContent(headline="Flights found for you", intro="It finds flights.")
 
@@ -984,17 +988,17 @@ class TestMarketplacePagesSparePostgres:
 
     async def test_the_written_page_list_is_read_once(self, client: AsyncClient) -> None:
         page = WrittenPage(
-            integration_id="hives",
+            integration_id=MCP_DIRECTORY[0].id,
             name="Hives",
             description="Bees",
             updated_at=datetime(2026, 12, 28, tzinfo=UTC),
         )
-        with patch(f"{_PUBLIC}.integration_repository") as repo:
+        with patch(f"{_ADDABLE}.integration_repository") as repo:
             repo.written_pages = AsyncMock(return_value=[page])
             first = await client.get(f"{BASE}/public-pages")
             second = await client.get(f"{BASE}/public-pages")
 
-        assert first.json()["pages"][0]["integrationId"] == "hives"
+        assert first.json()["pages"][0]["integrationId"] == MCP_DIRECTORY[0].id
         assert second.json() == first.json()
         assert repo.written_pages.await_count == 1
 

@@ -10,6 +10,7 @@ import { TruncatedText } from "@/components/shared/TruncatedText";
 import { InstanceSetupNotice } from "@/features/integrations/components/InstanceSetupNotice";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { NoLongerPublishedNote } from "@/features/integrations/components/NoLongerPublishedNote";
+import { PublisherName } from "@/features/integrations/components/PublisherName";
 
 const ROW_BODY_CLASS = "flex min-w-0 flex-1 items-center gap-4";
 
@@ -78,6 +79,7 @@ const IntegrationRow: React.FC<{
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex min-w-0 items-center gap-2">
           <div className="truncate font-medium">{integration.name}</div>
+          <PublisherName creator={integration.creator} />
           {statusChip && (
             <Chip size="sm" variant="soft" color="warning">
               {statusChip}

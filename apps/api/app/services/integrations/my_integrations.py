@@ -13,7 +13,11 @@ from app.config.oauth_config import get_integration_by_id
 from app.constants.cache import MY_INTEGRATIONS_SNAPSHOT_KEY, ONE_DAY_TTL
 from app.constants.integrations import IntegrationStatus
 from app.decorators.caching import Cacheable
-from app.models.integration_models import UserIntegrationResponse, UserIntegrationsListResponse
+from app.models.integration_models import (
+    IntegrationResponse,
+    UserIntegrationResponse,
+    UserIntegrationsListResponse,
+)
 from app.models.oauth_models import OAuthIntegration
 from app.schemas.integrations.responses import (
     CommunityIntegrationCreator,
@@ -156,6 +160,48 @@ def _platform_item(
     )
 
 
+def custom_item(
+    integration: IntegrationResponse,
+    ui: UserIntegrationResponse | None = None,
+    *,
+    viewer_id: str | None = None,
+) -> MyIntegrationItem:
+    """One integration somebody made, with the viewer's connection state, if they added it.
+
+    Its creator's id is named only to the creator.
+    """
+    is_mine = viewer_id is not None and integration.created_by == viewer_id
+    return MyIntegrationItem(
+        id=integration.integration_id,
+        name=integration.name,
+        description=integration.description,
+        category=integration.category,
+        source="custom",
+        managed_by=integration.managed_by,
+        status=ui.status if ui is not None else "not_connected",
+        expired_at=ui.expired_at if ui is not None else None,
+        last_verified_at=ui.last_verified_at if ui is not None else None,
+        tools_setup=ui.tools_setup if ui is not None else None,
+        read_issue=ui.read_issue if ui is not None else None,
+        requires_auth=integration.requires_auth,
+        auth_type=integration.auth_type,
+        is_featured=integration.is_featured,
+        display_priority=integration.display_priority,
+        icon_url=integration.icon_url,
+        slug=integration.slug,
+        tool_count=len(integration.tools),
+        is_public=integration.is_public,
+        created_by=viewer_id if is_mine else None,
+        published_at=integration.published_at,
+        clone_count=integration.clone_count,
+        creator=CommunityIntegrationCreator.model_validate(integration.creator)
+        if integration.creator
+        else None,
+        connector=integration.connector,
+        no_longer_published=ui.no_longer_published if ui is not None else False,
+    )
+
+
 def _build_my_integrations_response(
     user_id: str,
     added: UserIntegrationsListResponse,
@@ -183,38 +229,7 @@ def _build_my_integrations_response(
             # is never a custom integration row and never in the shared config.
             items.append(_platform_item(user_toolkit, ui, counts))
             continue
-        integ = ui.integration
-        items.append(
-            MyIntegrationItem(
-                id=ui.integration_id,
-                name=integ.name,
-                description=integ.description,
-                category=integ.category,
-                source="custom",
-                managed_by=integ.managed_by,
-                status=ui.status,
-                expired_at=ui.expired_at,
-                last_verified_at=ui.last_verified_at,
-                tools_setup=ui.tools_setup,
-                read_issue=ui.read_issue,
-                requires_auth=integ.requires_auth,
-                auth_type=integ.auth_type,
-                is_featured=integ.is_featured,
-                display_priority=integ.display_priority,
-                icon_url=integ.icon_url,
-                slug=integ.slug,
-                tool_count=len(integ.tools),
-                is_public=integ.is_public,
-                created_by=user_id if integ.created_by == user_id else None,
-                published_at=integ.published_at,
-                clone_count=integ.clone_count,
-                creator=CommunityIntegrationCreator.model_validate(integ.creator)
-                if integ.creator
-                else None,
-                connector=integ.connector,
-                no_longer_published=ui.no_longer_published,
-            )
-        )
+        items.append(custom_item(ui.integration, ui, viewer_id=user_id))
 
     log.set(result_count=len(items), outcome="success")
     return MyIntegrationsResponse(integrations=items, total=len(items))

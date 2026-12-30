@@ -122,7 +122,8 @@ export function IntegrationsWorkspace({
     integrations,
     handleIntegrationClick,
   );
-  const isCustomIntegration = selectedIntegration?.source === "custom";
+  // One from the marketplace that the user has not added is not theirs to remove.
+  const isOwnCopy = ownIntegration?.source === "custom";
 
   // Keyboard shortcut to focus search input
   useHotkeys(
@@ -225,9 +226,9 @@ export function IntegrationsWorkspace({
                 : () => connectAddableApp(selectedIntegration)
             }
             onDisconnect={isAdded ? handleDisconnect : undefined}
-            onDelete={isCustomIntegration ? handleDelete : undefined}
-            onPublish={isCustomIntegration ? handlePublish : undefined}
-            onUnpublish={isCustomIntegration ? handleUnpublish : undefined}
+            onDelete={isOwnCopy ? handleDelete : undefined}
+            onPublish={isOwnCopy ? handlePublish : undefined}
+            onUnpublish={isOwnCopy ? handleUnpublish : undefined}
             category={selectedIntegration.name}
           />
         </RightSidebarPanel>

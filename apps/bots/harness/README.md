@@ -35,28 +35,25 @@ worktree targets its own API unattended.
 
 Requires a running API (real LLM or the `dev --sim` scripted stub) and the same
 `apps/bots/.env` a real bot uses (`GAIA_API_URL`, `GAIA_BOT_API_KEY`,
-`FRONTEND_URL`, `BOT_LOG_HASH_SECRET`). Set `RABBITMQ_URL` to record
-proactive `outbound-delivery` events through the real outbound consumer.
+`FRONTEND_URL`, `BOT_LOG_HASH_SECRET`).
 
-### `--settle <ms>` — for deliveries that still come through the outbound queue
+### `--settle <ms>` — for what GAIA says after the conversation goes idle
 
 A chat message is posted and its conversation followed until it is idle: the
 reply, a background executor's result and the reactions all arrive on the
 conversation's events stream, and the harness waits for them on its own.
-Workflow and todo deliveries and approval prompts still come through the
-platform's outbound queue. Without a settle window the harness shuts its
-consumer down before they land, so they are not lost but *stranded* in the
-durable queue — the next `gaia-sim` boot drains them into an unrelated
-transcript, where they show up at `t≈50ms` belonging to nobody.
+A workflow's or todo's result may be logged later. Without a settle window the
+harness has stopped by then, and the message stays owed: the next `gaia-sim`
+boot sends it into an unrelated transcript, at `t≈50ms`.
 
 ```bash
-# keep the outbound consumer alive 20s after the conversation goes idle
+# keep following 20s after the conversation goes idle
 nx run bot-harness:sim -- send --emulate telegram --user "$DEV_USER" \
   --settle 20000 --out t.jsonl "did those land in todoist?"
 ```
 
 Scenarios set it per file (`settleMs: 20000`) or per turn (`settleMs:` on the
 turn); `--settle` overrides both. It defaults to `0`, and the CLI warns when a
-run has a broker but no settle window.
+run has no settle window.
 
 See the `driving-gaia` skill (§6) for the full end-to-end recipe.

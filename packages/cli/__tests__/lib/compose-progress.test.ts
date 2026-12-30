@@ -376,7 +376,7 @@ function down(service: string, text: string): ComposeEvent {
   return { id: `Container gaia-selfhost-${service}-1`, status, text };
 }
 
-// Order verbatim from a real `down` of the self-host stack (Compose v5.5).
+// Order from a real `down` of the self-host stack (Compose v5.5).
 const DOWN: ComposeEvent[] = [
   down("proxy", "Stopping"),
   down("gaia-web", "Stopping"),
@@ -386,10 +386,10 @@ const DOWN: ComposeEvent[] = [
   down("gaia-backend", "Stopping"),
   down("gaia-web", "Stopped"),
   down("gaia-backend", "Stopped"),
-  down("rabbitmq", "Stopping"),
-  down("postgres", "Stopping"),
   down("redis", "Stopping"),
-  down("redis", "Stopped"),
+  down("postgres", "Stopping"),
+  down("bot-telegram", "Stopping"),
+  down("bot-telegram", "Stopped"),
   down("postgres", "Stopped"),
 ];
 
@@ -425,12 +425,12 @@ describe("describeComposeProgress while stopping", () => {
     const phase = phases.at(-1);
     expect(phase).toMatchObject({
       stage: "stopping",
-      label: "Stopping GAIA: waiting on RabbitMQ (5 of 6 stopped)",
-      detail: "waiting on RabbitMQ",
+      label: "Stopping GAIA: waiting on Redis (5 of 6 stopped)",
+      detail: "waiting on Redis",
       percent: 83,
     });
     expect(phase?.parts?.filter((part) => part.state === "active")).toEqual([
-      { id: "rabbitmq", label: "RabbitMQ", state: "active", note: "stopping" },
+      { id: "redis", label: "Redis", state: "active", note: "stopping" },
     ]);
   });
 
@@ -438,7 +438,7 @@ describe("describeComposeProgress while stopping", () => {
     const { phases } = run(DOWN.slice(0, 11));
 
     expect(phases.at(-1)?.label).toBe(
-      "Stopping GAIA: waiting on RabbitMQ, PostgreSQL and 1 more (3 of 6 stopped)",
+      "Stopping GAIA: waiting on Redis, PostgreSQL and 1 more (3 of 6 stopped)",
     );
   });
 

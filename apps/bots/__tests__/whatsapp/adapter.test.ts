@@ -430,17 +430,24 @@ describe("WhatsAppAdapter - handleIncomingMessage", () => {
     });
   });
 
-  it("redeems a trailing #code from an unlinked sender and says nothing itself", async () => {
-    mockMarkRead.mockResolvedValue({});
-    const redeemLinkCode = vi
-      .fn()
-      .mockResolvedValue({ linked: true, delivered: true, first_contact: [] });
-    (adapter as unknown as { gaia: unknown }).gaia = {
-      checkAuthStatus: vi.fn().mockResolvedValue({ authenticated: false }),
-      redeemLinkCode,
+  /** An API that names the account behind a code and links it on a yes. */
+  function linkingGaia(authenticated = false) {
+    const gaia = {
+      checkAuthStatus: vi.fn().mockResolvedValue({ authenticated }),
+      offerLinkCode: vi
+        .fn()
+        .mockResolvedValue({ account_email: "di***@example.com" }),
+      redeemLinkCode: vi.fn().mockResolvedValue({ linked: true }),
       getFrontendUrl: () => "https://gaia.test",
       getPricingUrl: () => "https://gaia.test/pricing",
     };
+    (adapter as unknown as { gaia: unknown }).gaia = gaia;
+    mockMarkRead.mockResolvedValue({});
+    return gaia;
+  }
+
+  it("asks before linking a trailing #code, then links on the yes and says nothing itself", async () => {
+    const gaia = linkingGaia();
 
     await priv.handleIncomingMessage(
       "15551234567",
@@ -449,7 +456,7 @@ describe("WhatsAppAdapter - handleIncomingMessage", () => {
       RECEIVED_AT,
     );
 
-    expect(redeemLinkCode).toHaveBeenCalledWith(
+    expect(gaia.offerLinkCode).toHaveBeenCalledExactlyOnceWith(
       "whatsapp",
       "15551234567",
       LINK_CODE,
@@ -457,26 +464,33 @@ describe("WhatsAppAdapter - handleIncomingMessage", () => {
       // The prefill is editable, so what they sent is their own opening turn.
       LINK_FIRST_MESSAGE,
     );
-    // The API composes the first contact and delivers it on the outbound queue
-    // when the link completes, so the bot must not send anything of its own:
-    // a bubble from here would arrive alongside the server's and duplicate it.
-    expect(mockSendText).not.toHaveBeenCalled();
-    // Nor may the stripped text run as a turn — that would answer the user's
-    // own prewritten opener a second time.
+    expect(gaia.redeemLinkCode).not.toHaveBeenCalled();
+    expect(mockSendText).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(mockSendText.mock.calls[0][0])).toContain(
+      "Link this chat to the GAIA account di***@example.com?",
+    );
+
+    await priv.handleIncomingMessage(
+      "15551234567",
+      "YES",
+      "wamid.002",
+      RECEIVED_AT,
+    );
+
+    expect(gaia.redeemLinkCode).toHaveBeenCalledExactlyOnceWith(
+      "whatsapp",
+      "15551234567",
+    );
+    // The API logs the first contact in the chat and the bot follows it there, so
+    // a bubble from here would duplicate it, and the yes is not a turn to answer.
+    expect(mockSendText).toHaveBeenCalledTimes(1);
     expect(postAndFollowSpy).not.toHaveBeenCalled();
   });
 
-  it("sends nothing of the first contact when the #code fails to redeem", async () => {
-    mockMarkRead.mockResolvedValue({});
-    const redeemLinkCode = vi
-      .fn()
-      .mockRejectedValue(new GaiaApiError("expired", 400));
-    (adapter as unknown as { gaia: unknown }).gaia = {
-      checkAuthStatus: vi.fn().mockResolvedValue({ authenticated: false }),
-      redeemLinkCode,
-      getFrontendUrl: () => "https://gaia.test",
-      getPricingUrl: () => "https://gaia.test/pricing",
-    };
+  it("only explains why when the #code is refused", async () => {
+    linkingGaia().offerLinkCode.mockRejectedValue(
+      new GaiaApiError("expired", 400),
+    );
 
     await priv.handleIncomingMessage(
       "15551234567",
@@ -485,22 +499,14 @@ describe("WhatsAppAdapter - handleIncomingMessage", () => {
       RECEIVED_AT,
     );
 
-    // The only thing a refused code may produce is the explanation of why.
     const sent = mockSendText.mock.calls.map((c) => JSON.stringify(c[0]));
     expect(sent).toHaveLength(1);
     expect(sent[0]).toContain("That link has expired");
     expect(postAndFollowSpy).not.toHaveBeenCalled();
   });
 
-  it("strips a stray #code from an already-linked sender without redeeming", async () => {
-    mockMarkRead.mockResolvedValue({});
-    const redeemLinkCode = vi.fn();
-    (adapter as unknown as { gaia: unknown }).gaia = {
-      checkAuthStatus: vi.fn().mockResolvedValue({ authenticated: true }),
-      redeemLinkCode,
-      getFrontendUrl: () => "https://gaia.test",
-      getPricingUrl: () => "https://gaia.test/pricing",
-    };
+  it("strips a stray #code from an already-linked sender without offering it", async () => {
+    const gaia = linkingGaia(true);
 
     await priv.handleIncomingMessage(
       "15551234567",
@@ -509,8 +515,8 @@ describe("WhatsAppAdapter - handleIncomingMessage", () => {
       RECEIVED_AT,
     );
 
-    expect(redeemLinkCode).not.toHaveBeenCalled();
-    // Nothing was redeemed, so this is the user's own words: a normal turn.
+    expect(gaia.offerLinkCode).not.toHaveBeenCalled();
+    // Nothing was offered, so this is the user's own words: a normal turn.
     expect(postAndFollowSpy.mock.calls[0][0]).toMatchObject({
       message: "remind me tomorrow",
     });

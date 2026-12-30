@@ -5,26 +5,28 @@ connected" greeting, the account-FS sync, the analytics event, the audit trail
 on a rejected attempt:
 
 - POST /platform-links/{platform} — the bot mints a token, the web redeems it.
-- POST /bot/redeem-link-code — the web mints a code, the bot redeems it.
+- POST /bot/redeem-link-code — the web mints a code, the bot redeems it on a yes.
 
-They live in different routers, so without one implementation they drift. It
-lives here rather than in platform_link_service because
-outbound_delivery already imports that module.
+They live in different routers, so without one implementation they drift.
 """
 
 from collections.abc import Mapping
+from dataclasses import dataclass
+from uuid import uuid4
 
-from app.constants.outbound import OUTBOUND_TTL_SECONDS_GREETING
-from app.models.chat_models import ConversationSource
-from app.models.platform_models import PlatformLinkCompletion
+from app.agents.core.background.platform_chat import ProactiveMessage, post_to_platform_chat
+from app.constants.notifications import ProactiveMessageClass
+from app.models.chat_models import BOT_CONVERSATION_SOURCES, ConversationSource
+from app.models.conversation_log_models import UserMessage
+from app.models.platform_models import PlatformLinkResult
+from app.models.user_models import AuthenticatedUser
 from app.services.account_fs import schedule_account_sync
 from app.services.analytics_service import capture
+from app.services.bot_service import BotService
+from app.services.conversation.log import accept
+from app.services.conversation.runtime import runtime_ports
+from app.services.delivery.chat_channel import ChatChannel
 from app.services.onboarding.onboarding_service import complete_onboarding_on_platform_link
-from app.services.outbound_delivery import (
-    OutboundResult,
-    notify_account_linked,
-    publish_outbound_message,
-)
 from app.services.platform_link_service import (
     AccountHasDifferentPlatformError,
     PlatformAccountTakenError,
@@ -34,7 +36,11 @@ from app.services.platform_link_service import (
 from app.utils.log_identifiers import hash_platform_user_id
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import IntegrationConnected
+from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
 from shared.py.wide_events import log
+
+#: The origin of the greeting, logged at account linking.
+FIRST_CONTACT_ORIGIN = "first_contact"
 
 
 class PostLinkSideEffectError(Exception):
@@ -47,18 +53,62 @@ class PostLinkSideEffectError(Exception):
     """
 
 
+@dataclass(frozen=True, slots=True)
+class FirstContact:
+    """GAIA's introduction after a one-tap link: its bubbles, and what the user sent with the code, if anything."""
+
+    bubbles: list[str]
+    user_message: str | None = None
+
+
+def account_linked_text(source: ConversationSource) -> str:
+    """GAIA's "you're connected" on a chat app, as CommonMark each bot renders its own way."""
+    return (
+        "✅ **You're connected**\n\n"
+        f"Your {source.display_name} account is linked. "
+        "Message me anytime, or send `/help` to see what I can do."
+    )
+
+
+async def _greet(user_id: str, channel: ChatChannel, contact: FirstContact) -> None:
+    """Log the greeting in the user's chat, after what they sent; the platform's bot delivers it."""
+    user = AuthenticatedUser(user_id=user_id)
+    link_id = uuid4().hex
+    if contact.user_message:
+        conversation_id = await BotService.get_or_create_session(
+            channel.source.value, channel.platform_user_id, None, user, is_dm=True
+        )
+        said = UserMessage(
+            id=f"first-contact:{link_id}:user",
+            text=contact.user_message,
+            surface=channel.source,
+            first_contact=True,
+        )
+        await accept(runtime_ports(), conversation_id, user_id, said)
+    await post_to_platform_chat(
+        user=user,
+        channel=channel,
+        message=ProactiveMessage(
+            notice_id=f"first-contact:{link_id}:intro",
+            text=NEW_MESSAGE_BREAKER.join(contact.bubbles),
+            origin=FIRST_CONTACT_ORIGIN,
+            message_class=ProactiveMessageClass.USER_TRIGGERED,
+        ),
+    )
+
+
 async def complete_platform_link(
     user_id: str,
     platform: str,
     platform_user_id: str,
     profile: Mapping[str, str | None] | None = None,
     *,
-    first_contact: list[str] | None = None,
-) -> PlatformLinkCompletion:
+    first_contact: FirstContact | None = None,
+) -> PlatformLinkResult:
     """Link the account and run every side effect a successful link owes.
 
-    first_contact, when given, is delivered as-is on the outbound queue; the
-    result reports whether it went out, since nothing retries the publish.
+    A new link is greeted with first_contact, or with the generic text when there is none;
+    a first contact is said even when the link already existed, since it answers a tap.
     Raises AppError(409) when the platform account belongs to another user, and
     PostLinkSideEffectError for any failure after the link is already written.
     """
@@ -85,27 +135,17 @@ async def complete_platform_link(
     # re-raised, nothing swallowed, but named so a caller holding a single-use
     # credential spends it instead of handing it back for a duplicate retry.
     try:
-        delivered = True
-        if first_contact:
-            delivery = await publish_outbound_message(
-                ConversationSource(platform),
+        source = ConversationSource.coerce(platform)
+        if (
+            source is not None
+            and source in BOT_CONVERSATION_SOURCES
+            and (first_contact or result.is_new_link)
+        ):
+            await _greet(
                 user_id,
-                first_contact,
-                ttl_seconds=OUTBOUND_TTL_SECONDS_GREETING,
+                ChatChannel(source=source, platform_user_id=platform_user_id),
+                first_contact or FirstContact([account_linked_text(source)]),
             )
-            delivered = delivery is OutboundResult.PUBLISHED
-            if not delivered:
-                # The link itself held; the one message a new user is guaranteed
-                # to read did not. Loud, because nothing else will retry it — and
-                # reported back so the caller can have the bot send it instead.
-                log.warning(
-                    "first contact was not delivered after a one-tap link",
-                    platform=platform,
-                    user_id=user_id,
-                    outcome=delivery.value,
-                )
-        elif result.is_new_link:
-            await notify_account_linked(platform, user_id)
         schedule_account_sync(user_id)
         if result.is_new_link:
             await complete_onboarding_on_platform_link(user_id)
@@ -119,4 +159,4 @@ async def complete_platform_link(
         raise PostLinkSideEffectError(
             f"the {platform} link was written but its follow-through failed: {e}"
         ) from e
-    return PlatformLinkCompletion(link=result, first_contact_delivered=delivered)
+    return result

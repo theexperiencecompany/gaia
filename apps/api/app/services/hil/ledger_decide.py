@@ -46,7 +46,6 @@ from app.db.unit_of_work import unit_of_work
 from app.models.conversation_log_models import ApprovalDecided, ApprovalRequested
 from app.models.execute_models import AllowedEffect, DispatchErrorKind, Exposure
 from app.models.hil_models import ApprovalLedgerDocument
-from app.models.integrations.gmail import GmailSendDraftArguments
 from app.models.user_models import AuthenticatedUser
 from app.schemas.hil_schemas import (
     ApprovalDecisionRequest,
@@ -70,7 +69,7 @@ from app.services.conversation.work_log import (
     stopped_since_decided,
 )
 from app.services.hil.connector_risk import read_connector_call
-from app.services.hil.draft_send import draft_digest
+from app.services.hil.draft_send import draft_digest, read_draft
 from app.services.hil.editable_args import edited_args
 from app.services.hil.errors import (
     ApprovalRequestForbiddenError,
@@ -84,7 +83,6 @@ from app.services.hil.preferences import set_tool_override
 from app.services.hil.resume import record_owner_deny, resume_owner_after_approval
 from app.services.hil.stamps import stamped
 from app.services.hil.ticket import amend_instruction, approval_ticket
-from app.services.mail.draft_reader import read_gmail_draft
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.hil import (
     ApprovalDecided as ApprovalDecidedEvent,
@@ -655,10 +653,8 @@ async def _verify_approved_draft(
     approval_id: str, row: ApprovalLedgerDocument
 ) -> RedeemResult | None:
     """Refuse to send a draft whose content changed or became unreadable after approval."""
-    draft_id = ""
     try:
-        draft_id = GmailSendDraftArguments.model_validate(row.args).draft_id
-        current = await read_gmail_draft(row.user_id, draft_id, account=row.account)
+        current = await read_draft(row.user_id, row.tool_name, row.args, row.account)
     except Exception as e:
         reason = f"Could not verify the approved draft before sending ({type(e).__name__}: {e})."
     else:
@@ -668,7 +664,7 @@ async def _verify_approved_draft(
     log.warning(
         f"{LogTag.HIL} Refused draft send after post-approval change",
         approval_id=approval_id,
-        draft_id=draft_id,
+        tool_name=row.tool_name,
     )
     return await _finish_and_settle(approval_id, row, ActionResult.FAILED, ok=False, detail=reason)
 

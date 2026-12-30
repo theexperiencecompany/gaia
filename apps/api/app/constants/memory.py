@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 import os
+from pathlib import Path
 
 
 @dataclass(frozen=True)
@@ -61,9 +62,22 @@ try:
     ONNX_INTRA_OP_THREADS = max(1, int(os.getenv("MEMORY_ONNX_THREADS", "4")))
 except ValueError:
     ONNX_INTRA_OP_THREADS = 4
+# The Python the model processes run on: onnxruntime has no build for the app's. The image sets it;
+# a checkout has the environment scripts/dev/sync-models.sh makes.
+MODEL_PYTHON = os.getenv("MEMORY_MODEL_PYTHON") or str(
+    Path(__file__).resolve().parents[4] / ".venv-models" / "bin" / "python"
+)
+# Calls a model process works on at once, so one long batch of embeddings does not hold up a query.
+MODEL_PROCESS_THREADS = 4
+# Idle model processes (~115 MB for the reranker) exit after this many quiet seconds and restart on demand.
+MODEL_PROCESS_IDLE_TIMEOUT_S = 600.0
+# Minutes of each hour when the API runs a background GC + glibc malloc_trim pass (off :00/:05 bursts).
+MEMORY_TRIM_CRON_MINUTES: tuple[int, ...] = (3, 8, 13, 18, 23, 28, 33, 38, 43, 48, 53, 58)
 # jina-reranker-v1-turbo-en (~150MB) measurably beats ms-marco-MiniLM on
 # implicit conversational queries: top-3 gold rank 4/6 vs 2/6 at the same ~30ms.
 RERANKER_MODEL_NAME = "jinaai/jina-reranker-v1-turbo-en"
+# The commit the image bakes (apps/api/Dockerfile), for a deployment that downloads it instead.
+RERANKER_MODEL_REVISION = "b8c14f4e723d9e0aab4732a7b7b93741eeeb77c2"
 # Reranker activations grow with pair length x batch and the allocator keeps the peak:
 # one pasted 2000-word query held +1.8GB. Capped at 4 x 1000 chars: worst +100MB, +6ms.
 RERANK_BATCH_TEXTS = 4

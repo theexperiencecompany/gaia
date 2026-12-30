@@ -25,6 +25,7 @@ import { GAIA_GITHUB_ISSUES_URL } from "@/features/support/constants/supportCons
 
 const status = (gaia_support: boolean): SetupStatusResponse => ({
   auth_mode: "local",
+  setup_token_required: false,
   deployment: selfhostDeployment({ gaia_support }),
   has_admin_account: true,
   registration_policy: "invite_only",

@@ -17,26 +17,17 @@ class DeliveryFailureKind(StrEnum):
 
     #: The platform accepted the send, then reported it undeliverable (WhatsApp status webhook).
     PLATFORM_REJECTED = "platform_rejected"
-    #: The bot's platform send threw and the message was dead-lettered.
+    #: The bot could not open the chat or send to it, so the message was not delivered.
     SEND_FAILED = "send_failed"
-    #: The outbound envelope was unusable (unparseable, invalid, empty), so nothing was sent.
-    ENVELOPE_REJECTED = "envelope_rejected"
     #: A live chat turn or command failed; the user got an error notice instead of a reply.
     REPLY_FAILED = "reply_failed"
-    #: The API could not publish the message to the bot's queue.
-    ENQUEUE_FAILED = "enqueue_failed"
-    #: The broker dead-lettered the message before any bot handled it (TTL, queue length).
-    EXPIRED = "expired"
 
 
 #: What a Slack incident says for each kind, after the platform name.
 DELIVERY_FAILURE_KIND_LABELS: dict[DeliveryFailureKind, str] = {
     DeliveryFailureKind.PLATFORM_REJECTED: "platform rejected the message",
     DeliveryFailureKind.SEND_FAILED: "send failed",
-    DeliveryFailureKind.ENVELOPE_REJECTED: "message was malformed",
     DeliveryFailureKind.REPLY_FAILED: "reply failed",
-    DeliveryFailureKind.ENQUEUE_FAILED: "could not queue the message",
-    DeliveryFailureKind.EXPIRED: "message expired in the queue",
 }
 
 #: Cap on queueing one alert from a delivery path, so a stalled Redis cannot hold it.
@@ -62,14 +53,3 @@ DELIVERY_INCIDENT_LOCK_ACQUIRE_SECONDS = 60.0
 
 DELIVERY_INCIDENT_KEY_PREFIX = "delivery_alerts:incident:"
 REFRESH_JOB_ID_TEMPLATE = "delivery_alerts:refresh:{fingerprint}:{bucket}"
-
-#: Durable copy queue bound to the outbound DLX; the DLQs themselves stay untouched
-#: for manual replay.
-DEAD_LETTER_TAP_QUEUE = "delivery_alerts.dead_letters"
-#: The x-death reason a bot's own nack produces; those failures are reported by the bot.
-DEAD_LETTER_REASON_REJECTED = "rejected"
-DEAD_LETTER_TAP_PREFETCH = 10
-DEAD_LETTER_TAP_RECONNECT_MAX_SECONDS = 30.0
-#: Pause before requeueing a tap copy whose alert could not be queued (Redis down).
-DEAD_LETTER_TAP_REQUEUE_DELAY_SECONDS = 5.0
-DEAD_LETTER_TAP_CTX_KEY = "dead_letter_tap"

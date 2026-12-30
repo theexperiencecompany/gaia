@@ -40,8 +40,6 @@ def _boot_patches(mocker: MockerFixture, services_ready: asyncio.Event | None = 
     # Real ones would consume the live Redis queues.
     mocker.patch("app.core.lifespan.start_queue_workers")
     mocker.patch("app.core.lifespan.stop_queue_workers", new=mocker.AsyncMock())
-    mocker.patch("app.core.lifespan.start_dead_letter_tap")
-    mocker.patch("app.core.lifespan.stop_dead_letter_tap", new=mocker.AsyncMock())
     # The runtime's ports build an LLM, and the stubbed startup registered no provider.
     mocker.patch("app.core.lifespan.build_runtime_ports")
     mocker.patch("app.core.lifespan.install_runtime_ports")
@@ -307,14 +305,12 @@ async def test_services_ready_only_after_a_stop_request_start_no_jobs(
     _boot_patches(mocker, services_ready)
     mocker.patch("app.core.lifespan.shutdown_requested", return_value=stopping)
     start = mocker.patch("app.core.lifespan.start_queue_workers")
-    tap = mocker.patch("app.core.lifespan.start_dead_letter_tap")
 
     async with lifespan(FastAPI()):
         stopping.set()
         services_ready.set()
         await quiet()
         start.assert_not_called()
-        tap.assert_not_called()
 
 
 async def test_shutdown_before_the_services_are_ready_starts_no_jobs(
@@ -350,19 +346,15 @@ async def test_every_job_start_and_stop_shares_the_one_registry_the_lifespan_own
 ) -> None:
     _set_posthog(mocker, None, None, DeploymentKind.SELFHOST)
     _boot_patches(mocker)
-    tap_start = mocker.patch("app.core.lifespan.start_dead_letter_tap")
     workers_start = mocker.patch("app.core.lifespan.start_queue_workers")
     workers_stop = mocker.patch("app.core.lifespan.stop_queue_workers", new=mocker.AsyncMock())
-    tap_stop = mocker.patch("app.core.lifespan.stop_dead_letter_tap", new=mocker.AsyncMock())
 
     async with lifespan(FastAPI()):
         await asyncio.sleep(0)
 
-    registry = tap_start.call_args.args[0]
+    registry = workers_start.call_args.args[0]
     assert isinstance(registry, dict)
-    assert workers_start.call_args.args[0] is registry
     assert workers_stop.call_args.args[0] is registry
-    assert tap_stop.call_args.args[0] is registry
 
 
 async def test_the_jobs_starter_is_a_named_background_task(mocker: MockerFixture) -> None:
@@ -397,14 +389,12 @@ async def test_a_failed_boot_still_stops_the_jobs_it_never_started(mocker: Mocke
         new=mocker.AsyncMock(side_effect=RuntimeError("postgres unreachable")),
     )
     workers_stop = mocker.patch("app.core.lifespan.stop_queue_workers", new=mocker.AsyncMock())
-    tap_stop = mocker.patch("app.core.lifespan.stop_dead_letter_tap", new=mocker.AsyncMock())
 
     with pytest.raises(RuntimeError, match="Startup failed"):
         async with lifespan(FastAPI()):
             pass
 
     workers_stop.assert_awaited_once()
-    tap_stop.assert_awaited_once()
 
 
 async def test_maintenance_mode_starts_and_stops_nothing(mocker: MockerFixture) -> None:
@@ -414,7 +404,6 @@ async def test_maintenance_mode_starts_and_stops_nothing(mocker: MockerFixture) 
     _boot_patches(mocker)
     startup = mocker.patch("app.core.lifespan.unified_startup", new=mocker.AsyncMock())
     workers_start = mocker.patch("app.core.lifespan.start_queue_workers")
-    tap_start = mocker.patch("app.core.lifespan.start_dead_letter_tap")
     revoke_start = mocker.patch("app.core.lifespan.device_revoke_listener.start")
     shutdown = mocker.patch("app.core.lifespan.unified_shutdown", new=mocker.AsyncMock())
     log_warning = mocker.patch("app.core.lifespan.log.warning")
@@ -424,7 +413,6 @@ async def test_maintenance_mode_starts_and_stops_nothing(mocker: MockerFixture) 
 
     startup.assert_not_awaited()
     workers_start.assert_not_called()
-    tap_start.assert_not_called()
     revoke_start.assert_not_called()
     shutdown.assert_not_awaited()
     assert "background jobs held" in log_warning.call_args.args[0]
@@ -439,7 +427,6 @@ async def test_background_work_off_serves_but_starts_no_jobs_and_says_so(
     startup = mocker.patch("app.core.lifespan.unified_startup", new=mocker.AsyncMock())
     startup.return_value = _ready()
     workers_start = mocker.patch("app.core.lifespan.start_queue_workers")
-    tap_start = mocker.patch("app.core.lifespan.start_dead_letter_tap")
     spawn = mocker.spy(lifespan_module, "spawn_background_task")
     log_warning = mocker.patch("app.core.lifespan.log.warning")
 
@@ -449,7 +436,6 @@ async def test_background_work_off_serves_but_starts_no_jobs_and_says_so(
     startup.assert_awaited_once()
     spawn.assert_not_called()
     workers_start.assert_not_called()
-    tap_start.assert_not_called()
     assert "BACKGROUND_WORK is off" in log_warning.call_args.args[0]
 
 

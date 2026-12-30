@@ -1,6 +1,6 @@
 """Unit tests for the global MCP tools service (cache + shaping over the repository)."""
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
 
@@ -212,7 +212,7 @@ class TestStoreMcpToolsClearsThePublicPages:
             pytest.param(False, True, [], id="not published"),
         ],
     )
-    async def test_only_a_published_integration_whose_tools_changed_clears_them(
+    async def test_only_a_published_integration_whose_tools_changed_clears_them_and_is_reviewed(
         self, published: bool, changed: bool, expected: list[PublicPageDomain]
     ) -> None:
         with (
@@ -220,6 +220,7 @@ class TestStoreMcpToolsClearsThePublicPages:
             patch(f"{_MOD}.delete_cache", new_callable=AsyncMock),
             patch(f"{_MOD}._schedule_refresh"),
             patch(f"{_MOD}.invalidate_public_pages", new_callable=AsyncMock) as invalidate_pages,
+            patch(f"{_MOD}.queue_published_review", new_callable=AsyncMock) as review,
         ):
             mock_repo.get_public = AsyncMock(return_value=MagicMock() if published else None)
             mock_repo.store_tools = AsyncMock(return_value=changed)
@@ -227,6 +228,8 @@ class TestStoreMcpToolsClearsThePublicPages:
 
         assert all(call.args == ("int-1",) for call in mock_repo.get_public.await_args_list)
         assert [c.args[0] for c in invalidate_pages.await_args_list] == expected
+        # Its tools can turn after the publish that vouched for them.
+        assert review.await_args_list == [call("int-1")] * len(expected)
 
 
 class TestAnUnchangedListKeepsTheRollUp:

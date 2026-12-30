@@ -74,7 +74,6 @@ In production and self-host, these are also required:
 
 | Variable                    | Description                                                          |
 | --------------------------- | -------------------------------------------------------------------- |
-| `RABBITMQ_URL`              | RabbitMQ connection (optional in development)                        |
 | `AGENT_SECRET`              | Voice agent authentication secret                                    |
 | `BOT_SESSION_TOKEN_SECRET`  | Secret for bot session tokens (min 32 chars)                          |
 | `EMAIL_UNSUBSCRIBE_SECRET`  | Secret for signing unsubscribe links                                 |
@@ -86,6 +85,7 @@ In production and self-host, these are also required:
 | ------------------ | ---------- | ----------------------------------------------------------------------------------------------- |
 | `AUTH_MODE`        | `workos`   | `local` (email + password sign-in) or `workos` (AuthKit hosted UI). Self-host uses `local`; production refuses it. |
 | `INSTANCE_SECRET`  | generated  | Signs local sessions and derives the key that encrypts stored provider credentials. `gaia up` writes a random one into `.env` on a fresh install, which keeps the key out of the database. If it is unset, a secret is generated on first boot and stored in the database next to the credentials it encrypts, so anyone with a database dump can decrypt them. Never change it once credentials are stored. |
+| `SETUP_TOKEN`      | generated  | Whoever creates the first account, which administers the server, must present this token, so a stranger who finds a new server can't claim it. `gaia up` writes a random one into `apps/api/.env` and prints a setup link that contains it. If it is unset, the first account can't be created: set it, then run `docker compose -f docker-compose.selfhost.yml up -d`, because a plain `restart` keeps the old settings. It has no use once that account exists. |
 | `OLLAMA_BASE_URL`  | unset | Ollama endpoint as seen by the backend; unset means no Ollama lane. Inside Docker use `http://host.docker.internal:11434`; native runs use `localhost`. |
 
 ### Environment & Deployment
@@ -115,7 +115,6 @@ In production and self-host, these are also required:
 | Variable        | Docker Default                                           | Description                   |
 | --------------- | -------------------------------------------------------- | ----------------------------- |
 | `POSTGRES_URL`  | `postgresql://postgres:postgres@postgres:5432/langgraph` | PostgreSQL connection         |
-| `RABBITMQ_URL`  | `amqp://guest:guest@rabbitmq:5672/`                      | RabbitMQ for message queue    |
 
 ---
 
@@ -300,7 +299,6 @@ FRONTEND_URL=http://localhost:3000
 
 REDIS_URL=redis://redis:6379
 POSTGRES_URL=postgresql://postgres:postgres@postgres:5432/langgraph
-RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
 
 # Auth — email + password, no external provider needed
 
@@ -344,7 +342,6 @@ AUTH_MODE=local
 
 REDIS_URL=redis://redis:6379
 POSTGRES_URL=postgresql://postgres:postgres@postgres:5432/langgraph
-RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
 
 # Generated per machine by gaia up — never commit these anywhere
 AGENT_SECRET=<generated>

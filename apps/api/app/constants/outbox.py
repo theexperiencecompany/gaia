@@ -19,6 +19,7 @@ class OutboxEffect(StrEnum):
     ACCOUNT_DELETION_EMAIL = "account_deletion_email"
     SELLER_OVERLAP = "seller_overlap"
     APPLE_ENDED_EMAIL = "apple_ended_email"
+    DELETED_CHATS = "deleted_chats"
     #: One email, rendered and ready to hand to the provider.
     EMAIL = "email"
 
@@ -54,6 +55,8 @@ OUTBOX_LEASE = timedelta(minutes=10)
 OUTBOX_EFFECT_TIMEOUT = timedelta(minutes=5)
 #: Rows one drain claims; the effects of a batch run concurrently.
 OUTBOX_BATCH_SIZE = 20
+#: The most files, or chats, one DELETED_CHATS row names, so its run ends well inside the timeout.
+DELETED_CHATS_PART = 100
 #: The seconds of each minute the drain cron fires on.
 OUTBOX_DRAIN_SECONDS = frozenset({0, 10, 20, 30, 40, 50})
 #: How long a finished row is kept for inspection; FAILED rows are kept until someone acts on them.

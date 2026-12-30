@@ -62,12 +62,12 @@ Run GAIA with plain `docker compose`, no `gaia` CLI needed.
     FRONTEND_URL=http://localhost:3000
     REDIS_URL=redis://redis:6379
     POSTGRES_URL=postgresql://postgres:postgres@postgres:5432/langgraph
-    RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
     AGENT_SECRET=$(openssl rand -hex 32)
     BOT_SESSION_TOKEN_SECRET=$(openssl rand -hex 32)
     EMAIL_UNSUBSCRIBE_SECRET=$(openssl rand -hex 32)
     SHARE_GRANT_SECRET=$(openssl rand -hex 32)
     SANDBOX_EXECUTE_TOKEN_SECRET=$(openssl rand -hex 32)
+    SETUP_TOKEN=$(openssl rand -hex 32)
     INSTANCE_SECRET=$(openssl rand -hex 32)
     MCP_ENCRYPTION_KEY=$(openssl rand -base64 32)
     EOF
@@ -95,7 +95,7 @@ Run GAIA with plain `docker compose`, no `gaia` CLI needed.
   </Step>
 
   <Step title="Finish in the browser">
-    Open `http://localhost:3000`, create the admin account and pick an AI provider. See [AI models and tools](/self-hosting/ai-models-and-tools).
+    Open `http://localhost:3000/setup`, create the admin account with the `SETUP_TOKEN` from `apps/api/.env`, and pick an AI provider. See [AI models and tools](/self-hosting/ai-models-and-tools).
 
     Not loading? Check with `curl http://localhost:3000/health/ready`.
   </Step>
@@ -182,10 +182,9 @@ Updates, backups and restores have manual steps too: see [Upgrades](/self-hostin
   | `gaia-backend` | The FastAPI API, which also runs the background jobs: reminders, workflows, email |
   | `postgres` | Accounts, chats, settings, saved provider keys, agent state, and the vectors for memory and search |
   | `redis` | Cache, sessions and the job queue |
-  | `rabbitmq` | Message broker |
 </Accordion>
 
-The databases run without passwords (RabbitMQ uses the well-known `guest`/`guest`) and are reachable only on the internal Compose network.
+The databases run without passwords and are reachable only on the internal Compose network.
 
 <Warning>
   Don't add `ports:` for the databases to the Compose file. Between them they hold every account, session, saved key and the instance secret, so an open port means anyone can take all of it.
