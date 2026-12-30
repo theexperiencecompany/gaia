@@ -55,8 +55,9 @@ export function useEmailFrame(page: string, onLink: (url: string) => void) {
       const shown = pageIn(frame);
       if (shown) fitHeight(frame, shown);
     });
+    let loaded: Document | undefined;
     const handleLoad = () => {
-      const loaded = pageIn(frame);
+      loaded = pageIn(frame);
       if (!loaded) return;
       applyTone(frame, loaded);
       loaded.addEventListener("click", handleClick);
@@ -67,6 +68,7 @@ export function useEmailFrame(page: string, onLink: (url: string) => void) {
     return () => {
       frame.removeEventListener("load", handleLoad);
       observer.disconnect();
+      loaded?.removeEventListener("click", handleClick);
     };
   }, [page]);
 
