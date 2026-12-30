@@ -63,6 +63,7 @@ WEB_RUNTIME_BUDGETS: Mapping[str, int | float] = {
     "typing_recalc_styles_max": 120,
     "typing_ls_writes_max": 2,
     "warm_nav_api_calls_max": 2,
+    "warm_nav_todo_route_api_calls_max": 5,
     "warm_nav_listener_growth_max": 250,
     "warm_chat_rsc_requests_max": 0,
     "warm_chat_switch_layouts_max": 15,

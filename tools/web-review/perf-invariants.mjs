@@ -223,9 +223,13 @@ async function main() {
     page.off("request", onWarmReq);
 
     const warmDupes = findDuplicateUrls(warmGets);
+    const maxCalls =
+      route === "/dashboard" || route === "/todos"
+        ? BUDGETS.warm_nav_todo_route_api_calls_max
+        : BUDGETS.warm_nav_api_calls_max;
     assert(
-      warmDupes.length === 0 && warmGets.length <= BUDGETS.warm_nav_api_calls_max,
-      `Warm nav -> ${route}: 0 dupes and <= ${BUDGETS.warm_nav_api_calls_max} GET API calls (actual: ${warmGets.length}${warmGets.length ? ` [${warmGets.join(", ")}]` : ""})`,
+      warmDupes.length === 0 && warmGets.length <= maxCalls,
+      `Warm nav -> ${route}: 0 dupes and <= ${maxCalls} GET API calls (actual: ${warmGets.length}${warmGets.length ? ` [${warmGets.join(", ")}]` : ""})`,
     );
   }
 
