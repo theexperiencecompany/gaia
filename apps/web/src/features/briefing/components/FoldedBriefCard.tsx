@@ -69,6 +69,8 @@ function Preview({
             alt=""
             fill
             unoptimized
+            // As the letter it unfolds into asks for it, so it is fetched once.
+            crossOrigin="anonymous"
             sizes="(max-width: 640px) 50vw, 240px"
             className="object-cover object-top"
             onError={() => setFailedUrl(imageUrl)}
