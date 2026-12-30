@@ -203,14 +203,9 @@ const nextConfig = {
     // dev cache instead of cold-compiling from scratch.
     turbopackSeedCacheFromWorktree: true,
     // Skip extracting hundreds of MB of third-party node_modules input source
-    // maps and defer compiling client/SSR dynamic import targets until first
-    // executed during `next dev`; production builds keep full maps and eager graphs.
+    // maps during `next dev`; production builds keep full maps.
     ...(process.env.NODE_ENV === "development"
-      ? {
-          turbopackInputSourceMaps: false,
-          turbopackLazyDynamicImports: true,
-          turbopackLazyDynamicImportsSSR: true,
-        }
+      ? { turbopackInputSourceMaps: false }
       : {}),
     // Size static-generation workers conservatively on developer laptops (instead
     // of spawning one worker per CPU core) and keep Turbopack's multi-GB build
