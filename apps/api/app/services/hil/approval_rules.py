@@ -9,6 +9,7 @@ from typing import assert_never
 
 from app.agents.tools.core.registry import get_tool_registry
 from app.constants.hil import ALWAYS_ASK_TOOLS, ApprovalRule
+from app.services.hil.classification import tool_guard
 from app.services.hil.preferences import set_tool_override
 from app.services.hil.tool_key import mcp_tool_identity, rule_keys, rule_tool_name
 from app.services.tools.tools_service import get_integration_tool_list
@@ -36,13 +37,13 @@ async def set_approval_rule(
                 fix="Pass integration (e.g. 'notion') for all its tools, or tool for one",
                 status_code=400,
             )
-    for key, destructive in targets:
-        await set_tool_override(user_id, key, _override(rule, destructive=destructive))
+    for key, asks in targets:
+        await set_tool_override(user_id, key, _override(rule, asks_by_default=asks))
     subject = f"{integration} ({len(targets)} tools)" if integration else str(tool)
     return f"Approval rule saved: {subject} {_RULE_PHRASES[rule]}."
 
 
-def _override(rule: ApprovalRule, *, destructive: bool | None) -> bool | None:
+def _override(rule: ApprovalRule, *, asks_by_default: bool) -> bool | None:
     """Return the override to store; None clears it.
 
     ASK is never cleared, even on a tool that asks by default: with no override stored,
@@ -52,14 +53,14 @@ def _override(rule: ApprovalRule, *, destructive: bool | None) -> bool | None:
         case ApprovalRule.ASK:
             return True
         case ApprovalRule.DONT_ASK:
-            return None if destructive is False else False
+            return False if asks_by_default else None
         case ApprovalRule.DEFAULT:
             return None
         case _:
             assert_never(rule)
 
 
-async def _integration_targets(integration: str) -> list[tuple[str, bool | None]]:
+async def _integration_targets(integration: str) -> list[tuple[str, bool]]:
     tools = await get_integration_tool_list(integration)
     if not tools:
         raise AppError(
@@ -70,7 +71,7 @@ async def _integration_targets(integration: str) -> list[tuple[str, bool | None]
     return [(t.approval_key, t.destructive) for t in tools if t.name not in ALWAYS_ASK_TOOLS]
 
 
-async def _tool_target(name: str) -> list[tuple[str, bool | None]]:
+async def _tool_target(name: str) -> list[tuple[str, bool]]:
     if name in ALWAYS_ASK_TOOLS:
         raise AppError(
             message=f"{name} always asks; no rule can change that",
@@ -91,4 +92,5 @@ async def _tool_target(name: str) -> list[tuple[str, bool | None]]:
             why=f"a rule on {tool_name} covers one of {', '.join(keys)}; any other always asks",
             status_code=400,
         )
-    return [(key, meta.destructive) for key in chosen]
+    asks = await tool_guard(meta.name, meta.tool) is not None
+    return [(key, asks) for key in chosen]

@@ -1,6 +1,6 @@
 """Human-in-the-loop approval events."""
 
-from typing import ClassVar, Literal
+from typing import ClassVar, Literal, TypedDict
 
 from shared.py.analytics.catalog.base import ServerEvent
 from shared.py.analytics.catalog.properties import Identifier
@@ -17,6 +17,7 @@ __all__ = [
     "ApprovalDecided",
     "HilCardShown",
     "HilDecisionSubmitted",
+    "HilJudgeProperties",
     "HilResumed",
     "HilRevoked",
 ]
@@ -34,7 +35,23 @@ class ApprovalDecided(ServerEvent):
     resolved: int | None = None
 
 
-class HilCardShown(ServerEvent):
+class HilJudgeProperties(TypedDict, total=False):
+    """What auto mode's judge answered about a call, as _HilJudgedEvent's properties; empty when it did not run."""
+
+    judge_choice: JevChoice
+    judge_confidence: float
+    judge_objection: float | None
+
+
+class _HilJudgedEvent(ServerEvent):
+    """A HIL event about one gated call; the judge_* properties are set only when auto mode's judge answered."""
+
+    judge_choice: JevChoice | None = None
+    judge_confidence: float | None = None
+    judge_objection: float | None = None
+
+
+class HilCardShown(_HilJudgedEvent):
     """A ledger approval card was registered, held for the run's drain or streamed."""
 
     event: ClassVar[str] = "hil:card_shown"
@@ -48,10 +65,6 @@ class HilCardShown(ServerEvent):
     guarded_by: HilGuardSource
     # The integration id the call acts in; absent when the gate could not resolve one.
     integration: Identifier | None = None
-    # Set only when auto mode's judge answered before the call asked.
-    judge_choice: JevChoice | None = None
-    judge_confidence: float | None = None
-    judge_objection: float | None = None
 
 
 #: Where an approval decision was made: a card tap, the batch review, a chat reply, or auto mode's judge.
@@ -60,7 +73,7 @@ HilDecisionVia = Literal["card", "batch", "chat", "auto"]
 HilStandingScope = Literal["task", "app"]
 
 
-class HilDecisionSubmitted(ServerEvent):
+class HilDecisionSubmitted(_HilJudgedEvent):
     """A gated call was decided: a committed ledger decision, or auto mode's judge settling it with no card."""
 
     event: ClassVar[str] = "hil:decision_submitted"
@@ -80,8 +93,6 @@ class HilDecisionSubmitted(ServerEvent):
     ran_because: HilRunReason | None = None
     guarded_by: HilGuardSource | None = None
     integration: Identifier | None = None
-    judge_choice: JevChoice | None = None
-    judge_confidence: float | None = None
 
 
 class HilRevoked(ServerEvent):

@@ -23,6 +23,7 @@ from app.constants.mcp import (
     MCP_SERVER_NAME_METADATA_KEY,
 )
 from app.models.execute_models import ToolEffect
+from app.services.hil import classification
 from app.services.hil.tool_key import MCPToolIdentity
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 from shared.py.approvals import HilGuardSource
@@ -70,7 +71,7 @@ def gated() -> Iterator[AsyncMock]:
 
     with (
         patch.object(finish_beside, "find_tool", find),
-        patch.object(finish_beside, "destructive_source", AsyncMock(side_effect=destructive)) as g,
+        patch.object(classification, "destructive_source", AsyncMock(side_effect=destructive)) as g,
     ):
         yield g
 

@@ -45,7 +45,7 @@ from app.agents.middleware.loop_guard import LoopGuardMiddleware
 from app.agents.middleware.runtime_adapter import BigtoolRuntime, BigtoolToolRuntime
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.override.langgraph_bigtool.utils import State
-from app.services.hil.policy import PolicyAsk
+from app.services.hil.utils import WhyAsked
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import ToolUsed
 from shared.py.approvals import HilAskReason, HilGuardSource
@@ -1029,7 +1029,7 @@ class TestToolChainFailsClosed:
         with (
             patch(
                 "app.services.hil.gate.resolve_policy",
-                AsyncMock(return_value=PolicyAsk(HilAskReason.MODE, HilGuardSource.REVIEWED_LIST)),
+                AsyncMock(return_value=WhyAsked(HilAskReason.MODE, HilGuardSource.REVIEWED_LIST)),
             ),
             patch(
                 "app.services.hil.gate.read_gate_context",

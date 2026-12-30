@@ -62,13 +62,11 @@ class ApprovalStatus(StrEnum):
 
 
 class JevChoice(StrEnum):
-    """The choice labels the JEV questions offer (prompts.py criteria) and answers carry."""
+    """The choice labels the JEV decision question offers (prompts.py criteria) and answers carry."""
 
     AUTHORIZED = "authorized"
     FORBIDDEN = "forbidden"
     UNCLEAR = "unclear"
-    # The objection question's other answer: nothing objects.
-    PERMITTED = "permitted"
 
 
 class HilAskReason(StrEnum):

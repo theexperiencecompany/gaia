@@ -74,7 +74,7 @@ async def _decide(
 async def test_a_judge_that_agrees_does_not_let_it_run() -> None:
     judge = _Judge()
     said_nothing = await _decide(judge)
-    assert (said_nothing.outcome, said_nothing.because) == ("ask", HilAskReason.NO_REQUEST)
+    assert said_nothing.because == HilAskReason.NO_REQUEST
     assert judge.asked == 0
 
     # Neither its agreeing nor a contained effect counts beside a permission for something else.
@@ -105,15 +105,15 @@ async def test_a_silent_run_may_tell_them_something_without_asking_whether_it_ma
     )
     # They refused one lately, or keep the tool on their always-ask list: then it asks.
     refused = await _decide(judge, call=tells, history=AutoHistory(denied_recent=1))
-    assert (refused.outcome, refused.because) == ("ask", HilAskReason.NO_REQUEST)
+    assert refused.because == HilAskReason.NO_REQUEST
     listed = await _decide(judge, call=tells, never_auto=True)
-    assert (listed.outcome, listed.because) == ("ask", HilAskReason.NEVER_AUTO)
+    assert listed.because == HilAskReason.NEVER_AUTO
     assert judge.asked == 0
 
     # What they did say is still weighed: "don't message me about this" holds it.
     objects = {"type": "choice", "choice": "forbidden", "confidence": 1.0}
     held = await _decide(_Judge(objection=objects), call=tells, words=("no messages today",))
-    assert held.outcome == "ask"
+    assert isinstance(held.because, HilAskReason)
 
 
 async def test_a_permission_they_granted_still_does() -> None:
@@ -124,9 +124,9 @@ async def test_a_permission_they_granted_still_does() -> None:
     )
 
     denied_before = await _decide(_Judge(), MAY_SEND, history=AutoHistory(denied_recent=1))
-    assert (denied_before.outcome, denied_before.because) == ("ask", HilAskReason.NO_REQUEST)
+    assert denied_before.because == HilAskReason.NO_REQUEST
 
 
 async def test_a_permission_never_hands_over_a_secret() -> None:
     secret = await _decide(_Judge(credentials={"type": "noul", "noul": 1.0}), MAY_SEND)
-    assert (secret.outcome, secret.because) == ("ask", HilAskReason.JUDGE_CREDENTIAL)
+    assert secret.because == HilAskReason.JUDGE_CREDENTIAL

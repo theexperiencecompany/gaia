@@ -115,6 +115,10 @@ HIL_JUDGE_MIN_QUOTE_WORDS = 3
 # tool-execution timeout does not cover. Unbounded, a hung provider holds the executor's busy lock forever.
 HIL_LLM_TIMEOUT_SECONDS = 30
 
+# A stored tool verdict never changes (a new description is a new key), so the bound is memory.
+HIL_CLASSIFICATION_CACHE_SIZE = 4096
+HIL_CLASSIFICATION_CACHE_TTL_SECONDS = 3600
+
 # JEV choice judge (auto mode v2): model, timeout, decision lines. The trigger gates,
 # mail verdicts and the approval-reply classifier ask HIL_JEV_MODEL_NAME, the model
 # their lines were tuned on; auto mode's judge asks HIL_JEV_JUDGE_MODEL_NAME.
@@ -164,6 +168,8 @@ HIL_JEV_STANDING_LINE = 0.85
 JEV_STANDING_QUESTION_KEY = "standing"
 #: Its "no permission covers it" choice; the others are permission_<number>.
 JEV_STANDING_NONE_CHOICE = "none"
+#: The objection question's other choice beside forbidden: nothing objects.
+JEV_PERMITTED_CHOICE = "permitted"
 #: Asked with it: does the call hand anyone a credential? A permission never runs one.
 JEV_CREDENTIALS_QUESTION_KEY = "credentials"
 # A permission runs a call only while P(it carries a credential) stays under this.
@@ -171,10 +177,16 @@ HIL_JEV_STANDING_MAX_CREDENTIALS = 0.15
 #: The longest grant a standing permission keeps: the user's own words, never a document.
 STANDING_PERMISSION_MAX_CHARS = 500
 
-# Plain-words versions of why auto mode asked, one per check that can ask after the judge
-# was reached. They carry no tool names, scores, addresses or arguments: those stay in the
-# model-facing reason. A policy ask (floor, override, mode) shows none.
-ASK_SENTENCES: Final[dict[HilAskReason, str]] = {
+# The card's plain-words line for each reason a call asks. They carry no tool names, scores,
+# addresses or arguments: those stay in the model-facing reason. A policy ask shows none.
+ASK_SENTENCES: Final[dict[HilAskReason, str | None]] = {
+    HilAskReason.FLOOR: None,
+    HilAskReason.OVERRIDE: None,
+    HilAskReason.MODE: None,
+    HilAskReason.PREFERENCES_UNREADABLE: None,
+    HilAskReason.CONNECTED_APP: None,
+    HilAskReason.CONNECTOR: None,
+    HilAskReason.REPLACES_CONNECTOR: None,
     HilAskReason.NO_REQUEST: (
         "There's no message from you to check this against, so it's asking first."
     ),

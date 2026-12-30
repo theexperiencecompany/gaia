@@ -18,7 +18,7 @@ from app.constants.hil import ALWAYS_ASK_TOOLS, PERMISSION_SCOPE_PHRASES, Permis
 from app.db.repositories.users import user_repository
 from app.models.hil_models import StandingPermission
 from app.services.hil.intent import GrantedPermission
-from app.services.tools.tools_service import get_integration_tool_list
+from app.services.tools.tools_service import list_integration_tools
 from app.utils.errors import AppError
 from shared.py.wide_events import log
 
@@ -144,7 +144,7 @@ def _canonical_integration(integration: str) -> str:
 
 
 async def _require_known_target(integration: str | None, tool: str | None) -> None:
-    if integration is not None and not await get_integration_tool_list(integration):
+    if integration is not None and not await list_integration_tools(integration):
         raise AppError(
             message=f"No tools found for integration '{integration}'",
             fix="Use the integration's id as listed in the user's connected integrations",

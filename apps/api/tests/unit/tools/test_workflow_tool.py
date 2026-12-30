@@ -31,11 +31,8 @@ from app.models.workflow_models import (
     WorkflowStep,
 )
 from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
-from app.schemas.integrations.responses import (
-    IntegrationTool,
-    MyIntegrationItem,
-    MyIntegrationsResponse,
-)
+from app.schemas.integrations.responses import MyIntegrationItem, MyIntegrationsResponse
+from app.services.tools.tools_service import ListedTool
 
 # Pre-import to break circular dependency chain:
 # workflow_tool -> workflow_utils -> workflow.subagent_output -> workflow.__init__ -> service -> workflow_utils
@@ -845,13 +842,13 @@ class TestSearchIntegrationTools:
         )
         tool_list = AsyncMock(
             return_value=[
-                IntegrationTool(name="GMAIL_SEND", description="Send an email"),
-                IntegrationTool(name="GMAIL_LABEL", description="Tag a thread"),
+                ListedTool(name="GMAIL_SEND", description="Send an email", rules=()),
+                ListedTool(name="GMAIL_LABEL", description="Tag a thread", rules=()),
             ]
         )
         with (
             patch(f"{SHARED_MODULE}.fetch_my_integrations", AsyncMock(return_value=mine)),
-            patch(f"{SHARED_MODULE}.get_integration_tool_list", tool_list),
+            patch(f"{SHARED_MODULE}.list_integration_tools", tool_list),
         ):
             result = await cast(Any, search_integration_tools).coroutine(
                 config=_make_config(), integration_id=" GMAIL ", query="send"
@@ -865,3 +862,45 @@ class TestSearchIntegrationTools:
             "tools": [{"name": "GMAIL_SEND", "description": "Send an email"}],
             "truncated": False,
         }
+
+    async def test_a_query_alone_searches_each_connected_integrations_own_tools(self) -> None:
+        from app.agents.tools.workflow_shared_tools import search_integration_tools
+
+        def item(integration_id: str, status: IntegrationStatus) -> MyIntegrationItem:
+            return MyIntegrationItem(
+                id=integration_id,
+                name=integration_id.title(),
+                description="",
+                category="productivity",
+                source="platform",
+                managed_by="composio",
+                status=status,
+            )
+
+        mine = MyIntegrationsResponse(
+            integrations=[
+                item("gmail", IntegrationStatus.CONNECTED),
+                item("notion", IntegrationStatus.CONNECTED),
+                item("slack", IntegrationStatus.CREATED),
+            ]
+        )
+        listed = {
+            "gmail": [ListedTool(name="GMAIL_SEND", description="Send an email", rules=())],
+            "notion": [ListedTool(name="NOTION_SEND_PAGE", description="Send a page", rules=())],
+        }
+
+        async def tool_list(integration_id: str) -> list[ListedTool]:
+            return listed[integration_id]
+
+        with (
+            patch(f"{SHARED_MODULE}.fetch_my_integrations", AsyncMock(return_value=mine)),
+            patch(f"{SHARED_MODULE}.list_integration_tools", tool_list),
+        ):
+            result = await cast(Any, search_integration_tools).coroutine(
+                config=_make_config(), query="send"
+            )
+
+        assert [(t["integration_id"], t["name"]) for t in result["data"]["tools"]] == [
+            ("gmail", "GMAIL_SEND"),
+            ("notion", "NOTION_SEND_PAGE"),
+        ]

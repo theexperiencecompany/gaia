@@ -9,7 +9,9 @@ from app.constants import hil as hil_constants
 from app.constants.mcp import MCP_INTEGRATION_ID_METADATA_KEY, MCP_SERVER_NAME_METADATA_KEY
 from app.schemas.integrations.responses import IntegrationToolApproval
 from app.services.hil import approval_rules
+from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 from app.utils.errors import AppError
+from tests.factories import make_tool
 
 pytestmark = pytest.mark.unit
 
@@ -153,6 +155,41 @@ class TestOneTool:
                 USER, rule=hil_constants.ApprovalRule.ASK, tool="GMAIL_SEND_EMAIL"
             )
         override.assert_awaited_once_with(USER, "GMAIL_SEND_EMAIL", True)
+
+    async def test_dont_ask_on_a_reviewed_safe_tool_stores_nothing(self) -> None:
+        """GMAIL_FETCH_EMAILS is on gmail's reviewed list as safe: it already runs without asking."""
+        meta = SimpleNamespace(name="GMAIL_FETCH_EMAILS", tool=SimpleNamespace(metadata={}))
+        registry = SimpleNamespace(get_tool_meta=lambda name: meta)
+        with (
+            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry)),
+            patch(f"{MODULE}.set_tool_override", new=AsyncMock()) as override,
+        ):
+            await approval_rules.set_approval_rule(
+                USER, rule=hil_constants.ApprovalRule.DONT_ASK, tool="GMAIL_FETCH_EMAILS"
+            )
+        override.assert_awaited_once_with(USER, "GMAIL_FETCH_EMAILS", None)
+
+    async def test_dont_ask_reads_the_tools_own_destructive_hint(self) -> None:
+        """The registry reviewed the name as safe, but this MCP tool says it destroys: it asks, so the rule is stored."""
+        tool = make_tool(
+            name="acme_wipe", metadata={MCP_ANNOTATIONS_METADATA_KEY: {"destructiveHint": True}}
+        )
+        meta = SimpleNamespace(name="acme_wipe", tool=tool)
+        registry = SimpleNamespace(
+            get_tool_meta=lambda name: meta, is_tool_destructive=lambda n: False
+        )
+        with (
+            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry)),
+            patch(
+                "app.services.hil.classification.get_tool_registry",
+                new=AsyncMock(return_value=registry),
+            ),
+            patch(f"{MODULE}.set_tool_override", new=AsyncMock()) as override,
+        ):
+            await approval_rules.set_approval_rule(
+                USER, rule=hil_constants.ApprovalRule.DONT_ASK, tool="acme_wipe"
+            )
+        override.assert_awaited_once_with(USER, "acme_wipe", False)
 
     async def test_an_unknown_tool_writes_nothing(self) -> None:
         registry = SimpleNamespace(get_tool_meta=lambda name: None)

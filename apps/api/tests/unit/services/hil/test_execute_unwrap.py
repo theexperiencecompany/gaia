@@ -16,12 +16,12 @@ from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.hil import HIL_EXEMPT_TOOLS
 from app.models.hil_models import HILPreferences
 from app.services.hil.classification import _ClassifyResult
-from app.services.hil.policy import PolicyAllow, PolicyAsk, resolve_policy
-from app.services.hil.utils import unpack_tool_call
+from app.services.hil.policy import PolicyAllow, resolve_policy
+from app.services.hil.utils import WhyAsked, unpack_tool_call
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 from shared.py.approvals import HilAskReason, HilGuardSource
 
-FLOOR_ASK = PolicyAsk(HilAskReason.FLOOR, HilGuardSource.FLOOR)
+FLOOR_ASK = WhyAsked(HilAskReason.FLOOR, HilGuardSource.FLOOR)
 from tests.factories import make_tool
 from tests.helpers import last_await
 
@@ -130,12 +130,12 @@ class TestPolicyUnwrapsExecute:
                 new=AsyncMock(return_value=HILPreferences(mode="always_ask")),
             ),
             patch(
-                f"{MODULE}.destructive_source",
+                f"{CLASSIFICATION}.destructive_source",
                 new=AsyncMock(return_value=HilGuardSource.CLASSIFIED),
             ) as classify,
         ):
             policy = await resolve_policy(request, USER_ID, "GMAIL_DELETE_EMAIL", None)
-        assert policy == PolicyAsk(HilAskReason.MODE, HilGuardSource.CLASSIFIED)
+        assert policy == WhyAsked(HilAskReason.MODE, HilGuardSource.CLASSIFIED)
         # The classifier must see the REAL tool — its name AND its description,
         # not the proxy's ("Run an integration tool by name.").
         name_arg, description_arg = last_await(classify).args[:2]
@@ -157,13 +157,13 @@ class TestPolicyUnwrapsExecute:
                 new=AsyncMock(return_value=HILPreferences(mode="always_ask")),
             ),
             patch(
-                f"{MODULE}.destructive_source",
+                f"{CLASSIFICATION}.destructive_source",
                 new=AsyncMock(return_value=HilGuardSource.CLASSIFIED),
             ) as classify,
         ):
-            assert await resolve_policy(
-                request, USER_ID, "mcp_delete_workspace", None
-            ) == PolicyAsk(HilAskReason.MODE, HilGuardSource.CLASSIFIED)
+            assert await resolve_policy(request, USER_ID, "mcp_delete_workspace", None) == WhyAsked(
+                HilAskReason.MODE, HilGuardSource.CLASSIFIED
+            )
         assert last_await(classify).args[1] == "Delete a workspace."
         assert last_await(classify).kwargs["destructive_hint"] is True
 
@@ -189,7 +189,7 @@ class TestPolicyUnwrapsExecute:
         ):
             repo.find_classification = AsyncMock(return_value=None)
             repo.upsert_classification = AsyncMock()
-            assert await resolve_policy(request, USER_ID, "delete_item", None) == PolicyAsk(
+            assert await resolve_policy(request, USER_ID, "delete_item", None) == WhyAsked(
                 HilAskReason.MODE, HilGuardSource.CLASSIFIED_NOW
             )
 
@@ -217,7 +217,7 @@ class TestPolicyUnwrapsExecute:
             ),
             patch(f"{CLASSIFICATION}.ainvoke_structured", new=AsyncMock()) as llm,
         ):
-            assert await resolve_policy(request, USER_ID, "drop_db", None) == PolicyAsk(
+            assert await resolve_policy(request, USER_ID, "drop_db", None) == WhyAsked(
                 HilAskReason.MODE, HilGuardSource.MCP_HINT
             )
         assert llm.await_count == 0
@@ -231,7 +231,7 @@ class TestPolicyUnwrapsExecute:
                 f"{MODULE}.get_hil_preferences",
                 new=AsyncMock(return_value=HILPreferences(mode="always_ask")),
             ),
-            patch(f"{MODULE}.destructive_source", new=AsyncMock(return_value=None)),
+            patch(f"{CLASSIFICATION}.destructive_source", new=AsyncMock(return_value=None)),
         ):
             assert (
                 await resolve_policy(request, USER_ID, "GMAIL_FETCH_EMAILS", None) == PolicyAllow()

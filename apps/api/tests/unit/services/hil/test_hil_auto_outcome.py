@@ -86,7 +86,7 @@ async def test_injected_judge_decides_without_calling_the_llm() -> None:
         prior_calls=[],
         judge=fake,
     )
-    assert d.outcome == "ask"
+    assert isinstance(d.because, HilAskReason)
     assert fake.calls == 1
 
 
@@ -116,7 +116,7 @@ async def test_never_auto_tool_asks_without_calling_the_llm() -> None:
         prior_calls=[],
         judge=fake,
     )
-    assert d.outcome == "ask"
+    assert isinstance(d.because, HilAskReason)
     assert "send_email" in d.reason
     assert fake.calls == 0
 
@@ -150,7 +150,7 @@ async def test_the_judge_is_handed_the_users_saved_instructions_and_history() ->
         judge=fake,
     )
 
-    assert d.outcome == "accept"
+    assert isinstance(d.because, HilRunReason)
     assert fake.autos == [auto]
 
 

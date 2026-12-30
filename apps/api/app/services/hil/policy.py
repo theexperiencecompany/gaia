@@ -23,11 +23,17 @@ from app.constants.hil import ALWAYS_ASK_TOOLS, GATE_COMPUTED_ARGUMENTS
 from app.constants.log_tags import LogTag
 from app.models.agent_config import AgentConfigurableView
 from app.models.hil_models import HILPreferences
-from app.services.hil.classification import destructive_source, mcp_destructive_hint
+from app.services.hil.classification import tool_guard
 from app.services.hil.connector_risk import ConnectorCall, replaces_connector
 from app.services.hil.preferences import get_hil_preferences
 from app.services.hil.tool_key import hil_call_key, mcp_tool_identity
-from app.services.hil.utils import configurable_of, is_proxied, tool_of, unpack_tool_call
+from app.services.hil.utils import (
+    WhyAsked,
+    configurable_of,
+    is_proxied,
+    tool_of,
+    unpack_tool_call,
+)
 from shared.py.approvals import HilAskReason, HilGuardSource
 from shared.py.wide_events import log
 
@@ -38,27 +44,33 @@ class PolicyAllow:
 
 
 @dataclass(frozen=True)
-class PolicyAsk:
-    """The call pauses for the user, for one reason, on a tool gated by guarded_by."""
-
-    asked_because: HilAskReason
-    guarded_by: HilGuardSource
-
-
-@dataclass(frozen=True)
 class PolicyAuto:
     """The intent judge chooses between running the call and asking."""
 
     guarded_by: HilGuardSource
 
 
-#: What the gate does with one call: allow it, ask (pause for the user), or auto.
-CallPolicy = PolicyAllow | PolicyAsk | PolicyAuto
+#: What the gate does with one call: allow it, ask (pause for the user, saying why), or auto.
+CallPolicy = PolicyAllow | WhyAsked | PolicyAuto
 
 _ALLOW = PolicyAllow()
-_OVERRIDE_ASK = PolicyAsk(HilAskReason.OVERRIDE, HilGuardSource.OVERRIDE)
-# What an unreadable store reads as: fails closed, so no destructive call runs unasked.
-_UNREADABLE_PREFERENCES = HILPreferences(mode="always_ask")
+_OVERRIDE_ASK = WhyAsked(HilAskReason.OVERRIDE, HilGuardSource.OVERRIDE)
+
+
+@dataclass(frozen=True)
+class _PreferencesRead:
+    """The user's preferences, or the fail-closed ones an unreadable store reads as."""
+
+    prefs: HILPreferences
+    readable: bool
+
+    def ask_reason(self, reason: HilAskReason) -> HilAskReason:
+        """Return reason when the preferences were read; asking on unread ones is their own reason."""
+        return reason if self.readable else HilAskReason.PREFERENCES_UNREADABLE
+
+
+# Fails closed, so no destructive call runs unasked while the store is down.
+_UNREADABLE = _PreferencesRead(HILPreferences(mode="always_ask"), readable=False)
 
 
 class _AnyValue(enum.Enum):
@@ -142,26 +154,36 @@ async def resolve_policy(
 ) -> CallPolicy:
     """Resolve the policy for a call the graph is about to run, reading the real tool behind a proxy.
 
-    In a connected app's conversation auto asks: the judge would read the app's text as the user's words.
     A connector call is decided by its own risk rules, never by the intent judge.
     """
     args = unpack_tool_call(request).args
     if connector is not None:
         if connector.always_asks:
-            return PolicyAsk(HilAskReason.CONNECTOR, HilGuardSource.CONNECTOR)
+            return WhyAsked(HilAskReason.CONNECTOR, HilGuardSource.CONNECTOR)
         return await _connector_policy(user_id, connector)
     if await replaces_connector(user_id, tool_name, args):
         # The connector's connected users approved the old spec; replacing it is the owner's call.
-        return PolicyAsk(HilAskReason.REPLACES_CONNECTOR, HilGuardSource.CONNECTOR)
-    policy = await call_policy(
-        user_id,
-        tool_name,
-        args,
-        lambda: gated_tool_object(request, user_id, tool_name),
-    )
+        return WhyAsked(HilAskReason.REPLACES_CONNECTOR, HilGuardSource.CONNECTOR)
+
+    async def tool() -> BaseTool | None:
+        return await gated_tool_object(request, user_id, tool_name)
+
     run = AgentConfigurableView.model_validate(configurable_of(request))
-    if isinstance(policy, PolicyAuto) and run.connected_app_grant_id:
-        return PolicyAsk(HilAskReason.CONNECTED_APP, policy.guarded_by)
+    if run.connected_app_grant_id:
+        return await connected_app_policy(user_id, tool_name, args, tool)
+    return await call_policy(user_id, tool_name, args, tool)
+
+
+async def connected_app_policy(
+    user_id: str,
+    tool_name: str,
+    args: Mapping[str, object],
+    tool: Callable[[], Awaitable[BaseTool | None]],
+) -> PolicyAllow | WhyAsked:
+    """Resolve a call a connected app made; auto asks, as the judge would read the app's text as the user's words."""
+    policy = await call_policy(user_id, tool_name, args, tool)
+    if isinstance(policy, PolicyAuto):
+        return WhyAsked(HilAskReason.CONNECTED_APP, policy.guarded_by)
     return policy
 
 
@@ -179,9 +201,9 @@ async def call_policy(
     "always ask" asks even in always_allow or auto, "never ask" runs in every mode.
     """
     if _forced_ask(tool_name, args):
-        return PolicyAsk(HilAskReason.FLOOR, HilGuardSource.FLOOR)
+        return WhyAsked(HilAskReason.FLOOR, HilGuardSource.FLOOR)
     read = await _preferences(user_id)
-    prefs = read or _UNREADABLE_PREFERENCES
+    prefs = read.prefs
     if prefs.mode == "always_allow" and not prefs.tool_overrides:
         return _ALLOW  # nothing can ask, so skip resolving the tool
     resolved = await tool()
@@ -195,8 +217,7 @@ async def call_policy(
         return _ALLOW
     if prefs.mode == "auto":
         return PolicyAuto(guard)
-    reason = HilAskReason.MODE if read is not None else HilAskReason.PREFERENCES_UNREADABLE
-    return PolicyAsk(reason, guard)
+    return WhyAsked(read.ask_reason(HilAskReason.MODE), guard)
 
 
 async def _connector_policy(user_id: str, risk: ConnectorCall) -> CallPolicy:
@@ -208,14 +229,12 @@ async def _connector_policy(user_id: str, risk: ConnectorCall) -> CallPolicy:
     if not risk.plan.is_write:
         return _ALLOW
     read = await _preferences(user_id)
-    prefs = read or _UNREADABLE_PREFERENCES
-    override = prefs.tool_overrides.get(risk.key)
+    override = read.prefs.tool_overrides.get(risk.key)
     if override is not None:
-        return PolicyAsk(HilAskReason.OVERRIDE, HilGuardSource.CONNECTOR) if override else _ALLOW
-    if prefs.mode == "always_allow":
+        return _OVERRIDE_ASK if override else _ALLOW
+    if read.prefs.mode == "always_allow":
         return _ALLOW
-    reason = HilAskReason.CONNECTOR if read is not None else HilAskReason.PREFERENCES_UNREADABLE
-    return PolicyAsk(reason, HilGuardSource.CONNECTOR)
+    return WhyAsked(read.ask_reason(HilAskReason.CONNECTOR), HilGuardSource.CONNECTOR)
 
 
 def _tool_override(
@@ -243,19 +262,13 @@ async def is_gated(
     override = _tool_override(prefs, tool_name, tool, args)
     if override is not None:
         return HilGuardSource.OVERRIDE if override else None
-    mcp_tool = mcp_tool_identity(tool)
-    return await destructive_source(
-        tool_name,
-        getattr(tool, "description", "") or "",
-        destructive_hint=mcp_destructive_hint(tool),
-        mcp_tool=mcp_tool,
-    )
+    return await tool_guard(tool_name, tool)
 
 
-async def _preferences(user_id: str) -> HILPreferences | None:
-    """Return the user's HIL preferences, or None when they cannot be read."""
+async def _preferences(user_id: str) -> _PreferencesRead:
+    """Read the user's HIL preferences; an unreadable store reads as the fail-closed ones."""
     try:
-        return await get_hil_preferences(user_id)
+        return _PreferencesRead(await get_hil_preferences(user_id), readable=True)
     except Exception as e:
         log.warning(
             f"{LogTag.HIL} Preferences unavailable; requiring approval",
@@ -263,4 +276,4 @@ async def _preferences(user_id: str) -> HILPreferences | None:
             error=str(e),
             error_type=type(e).__name__,
         )
-        return None
+        return _UNREADABLE

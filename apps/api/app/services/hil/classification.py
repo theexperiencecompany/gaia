@@ -17,6 +17,7 @@ Any failure resolves to destructive (fail closed).
 
 import hashlib
 
+from cachetools import TTLCache
 from langchain_core.tools import BaseTool
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
@@ -24,15 +25,25 @@ from pydantic import BaseModel, Field
 from app.agents.llm.client import SILENT_LLM_CONFIG, StructuredCallOptions, ainvoke_structured
 from app.agents.tools.core.registry import get_tool_registry
 from app.config.oauth_config import get_integration_by_tool_slug
-from app.constants.hil import HIL_EXEMPT_TOOLS, HIL_LLM_TIMEOUT_SECONDS
+from app.constants.hil import (
+    HIL_CLASSIFICATION_CACHE_SIZE,
+    HIL_CLASSIFICATION_CACHE_TTL_SECONDS,
+    HIL_EXEMPT_TOOLS,
+    HIL_LLM_TIMEOUT_SECONDS,
+)
 from app.constants.log_tags import LogTag
 from app.db.repositories.hil import hil_tool_risk_repository
 from app.models.hil_models import HILToolRiskRecord
 from app.services.hil.prompts import TOOL_CLASSIFY_PROMPT
-from app.services.hil.tool_key import MCPToolIdentity, mcp_tool_key
+from app.services.hil.tool_key import MCPToolIdentity, mcp_tool_identity, mcp_tool_key
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 from shared.py.approvals import HilGuardSource
 from shared.py.wide_events import log
+
+#: Stored verdicts by (hil_tool_key, description hash), so a gated call skips the Postgres read.
+_VERDICTS: TTLCache[tuple[str, str], bool] = TTLCache(
+    maxsize=HIL_CLASSIFICATION_CACHE_SIZE, ttl=HIL_CLASSIFICATION_CACHE_TTL_SECONDS
+)
 
 
 class _ClassifyResult(BaseModel):
@@ -81,6 +92,16 @@ async def destructive_source(
         return HilGuardSource.CLASSIFY_FAILED
 
 
+async def tool_guard(tool_name: str, tool: BaseTool | None) -> HilGuardSource | None:
+    """Return why the gate guards a call to tool, read from the live tool; None when it runs."""
+    return await destructive_source(
+        tool_name,
+        getattr(tool, "description", "") or "",
+        destructive_hint=mcp_destructive_hint(tool),
+        mcp_tool=mcp_tool_identity(tool),
+    )
+
+
 def curated_flag(tool_name: str) -> bool | None:
     """Return the reviewed verdict for a Composio slug, or None when its integration is uncurated."""
     integration = get_integration_by_tool_slug(tool_name)
@@ -120,8 +141,14 @@ async def _classify_unknown_tool(
 
 async def _cached_classification(key: str, description_hash: str) -> bool | None:
     """Return a prior classification for this exact tool+description, or None."""
+    verdict = _VERDICTS.get((key, description_hash))
+    if verdict is not None:
+        return verdict
     record = await hil_tool_risk_repository.find_classification(key, description_hash)
-    return record.is_destructive if record else None
+    if record is None:
+        return None
+    _VERDICTS[key, description_hash] = record.is_destructive
+    return record.is_destructive
 
 
 async def _classify_with_llm(tool_name: str, description: str) -> _ClassifyResult:
@@ -153,6 +180,7 @@ async def _persist_classification(key: str, description_hash: str, result: _Clas
         rationale=result.rationale,
     )
     await hil_tool_risk_repository.upsert_classification(record)
+    _VERDICTS[key, description_hash] = result.is_destructive
 
 
 def _description_hash(description: str) -> str:

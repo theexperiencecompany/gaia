@@ -68,6 +68,7 @@ from app.models.payment_models import (
     UserSubscriptionStatus,
 )
 from app.models.user_models import AuthenticatedUser
+from app.services.hil import classification as hil_classification
 from app.services.integrations import addable_apps
 from app.utils.concurrency import reset_captured_loop
 from app.utils.redis_utils import RedisPoolManager
@@ -400,6 +401,13 @@ def _no_hosted_query_carryover() -> Iterator[None]:
     """Forget the hosted query embeddings a test shared; their tasks belong to that test's loop."""
     yield
     embeddings_engine._hosted_queries.clear()
+
+
+@pytest.fixture(autouse=True)
+def _no_tool_verdict_carryover() -> Iterator[None]:
+    """Forget the tool verdicts a test's classification store answered; the next test stubs its own."""
+    yield
+    hil_classification._VERDICTS.clear()
 
 
 @pytest.fixture(autouse=True)

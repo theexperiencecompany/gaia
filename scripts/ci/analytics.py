@@ -717,9 +717,14 @@ GROUP BY event, distinct_id, day
 HAVING {LOOP_COLUMN} > {LOOP_BUDGET_USED_LIMIT}
 ORDER BY {LOOP_COLUMN} DESC"""  # noqa: S608 -- catalog-validated domain:action names, int budgets and checked-in config, no runtime input
     insight = _obj(spec["insight"], "loop-alert.json insight")
+    return hogql_table(insight["name"], insight["description"], hogql)
+
+
+def hogql_table(name: JsonValue, description: JsonValue, hogql: str) -> JsonObject:
+    """Build a saved insight as PostHog stores it: a HogQL query as a table over test-filtered events."""
     return {
-        "name": insight["name"],
-        "description": insight["description"],
+        "name": name,
+        "description": description,
         "query": {
             "kind": "DataVisualizationNode",
             "source": {
@@ -794,19 +799,7 @@ def dashboard_insight(spec: Mapping[str, JsonValue]) -> JsonObject:
     lines = [
         _str(line, "dashboards.json insight hogql line") for line in _list(spec["hogql"], "hogql")
     ]
-    return {
-        "name": spec["name"],
-        "description": spec["description"],
-        "query": {
-            "kind": "DataVisualizationNode",
-            "source": {
-                "kind": "HogQLQuery",
-                "query": "\n".join(lines),
-                "filters": {"filterTestAccounts": True},
-            },
-            "display": "ActionsTable",
-        },
-    }
+    return hogql_table(spec["name"], spec["description"], "\n".join(lines))
 
 
 def _spec_insights(dashboard: Mapping[str, JsonValue]) -> list[JsonObject]:
@@ -827,32 +820,108 @@ def _on_dashboard(
     }
 
 
+@dataclass(frozen=True)
+class NewDashboard:
+    """A dashboards.json dashboard the project lacks: it is created, then each of its insights."""
+
+    name: str
+    description: JsonValue
+    insights: list[JsonObject]
+
+
+@dataclass(frozen=True)
+class NewInsight:
+    """A dashboards.json insight its live dashboard lacks."""
+
+    dashboard: str
+    dashboard_id: int
+    insight: JsonObject
+
+
+@dataclass(frozen=True)
+class ChangedInsight:
+    """A live insight whose fields differ from its dashboards.json entry."""
+
+    dashboard: str
+    insight_id: int
+    insight: JsonObject
+    drifted: list[str]
+
+
+@dataclass(frozen=True)
+class LeftInsight:
+    """A live insight on a dashboards.json dashboard that the file no longer lists, e.g. after a rename."""
+
+    dashboard: str
+    insight_id: int
+    name: str
+
+
+DashboardChange = NewDashboard | NewInsight | ChangedInsight | LeftInsight
+
+
+def dashboard_plan(
+    expected: Sequence[Mapping[str, JsonValue]],
+    live_dashboards: Sequence[Mapping[str, JsonValue]],
+    live_insights: Sequence[Mapping[str, JsonValue]],
+) -> list[DashboardChange]:
+    """Every change that makes the project's dashboards match dashboards.json; check and sync both read it."""
+    by_name = {_str(d["name"], "dashboard name"): d for d in live_dashboards}
+    plan: list[DashboardChange] = []
+    for dashboard in expected:
+        name = _str(dashboard["name"], "dashboards.json name")
+        insights = _spec_insights(dashboard)
+        live = by_name.get(name)
+        if live is None:
+            plan.append(NewDashboard(name, dashboard["description"], insights))
+            continue
+        dashboard_id = _int(live["id"], "dashboard id")
+        on_it = _on_dashboard(live_insights, dashboard_id)
+        for insight in insights:
+            have = on_it.get(_str(insight["name"], "insight name"))
+            if have is None:
+                plan.append(NewInsight(name, dashboard_id, insight))
+            elif drifted := _drifted(insight, have):
+                plan.append(ChangedInsight(name, _int(have["id"], "insight id"), insight, drifted))
+        listed = {insight["name"] for insight in insights}
+        plan.extend(
+            LeftInsight(name, _int(have["id"], "insight id"), title)
+            for title, have in sorted(on_it.items())
+            if title not in listed
+        )
+    return plan
+
+
+def describe_change(change: DashboardChange) -> str:
+    """Return one line naming a planned dashboard change, as check reports it and sync prints it."""
+    match change:
+        case NewDashboard(name=name, insights=insights):
+            return f"{name}: missing from the project, with its {len(insights)} insight(s)"
+        case NewInsight(dashboard=dashboard, insight=insight):
+            return f"{dashboard} › {insight['name']}: missing from the dashboard"
+        case ChangedInsight(dashboard=dashboard, insight_id=insight_id, insight=insight):
+            drifted = ", ".join(change.drifted)
+            return f"{dashboard} › {insight['name']} (insight {insight_id}): {drifted} differs"
+        case LeftInsight(dashboard=dashboard, insight_id=insight_id, name=name):
+            return (
+                f"{dashboard} › {name} (insight {insight_id}): on the dashboard but not in "
+                f"{DASHBOARDS_JSON.name}; delete it in PostHog or list it in the file"
+            )
+
+
 def dashboard_diff(
     expected: Sequence[Mapping[str, JsonValue]],
     live_dashboards: Sequence[Mapping[str, JsonValue]],
     live_insights: Sequence[Mapping[str, JsonValue]],
 ) -> list[str]:
-    """One line per dashboards.json dashboard or insight the project lacks, or holds differently."""
+    """One line per change dashboard_plan finds between the project and dashboards.json."""
     fix = "run `python3 scripts/ci/analytics.py sync-dashboards --apply`"
-    by_name = {_str(d["name"], "dashboard name"): d for d in live_dashboards}
-    diffs: list[str] = []
-    for dashboard in expected:
-        name = _str(dashboard["name"], "dashboards.json name")
-        live = by_name.get(name)
-        if live is None:
-            diffs.append(f"{name}: missing from the project — {fix}")
-            continue
-        on_it = _on_dashboard(live_insights, _int(live["id"], "dashboard id"))
-        for insight in _spec_insights(dashboard):
-            have = on_it.get(_str(insight["name"], "insight name"))
-            if have is None:
-                diffs.append(f"{name} › {insight['name']}: missing from the dashboard — {fix}")
-                continue
-            diffs.extend(
-                f"{name} › {insight['name']} (insight {have['id']}): {key} differs — {fix}"
-                for key in _drifted(insight, have)
-            )
-    return diffs
+    return [
+        describe_change(change)
+        if isinstance(change, LeftInsight)
+        else f"{describe_change(change)} — {fix}"
+        for change in dashboard_plan(expected, live_dashboards, live_insights)
+    ]
 
 
 def dashboard_ref_failures(
@@ -1285,39 +1354,37 @@ def cmd_sync_dashboards(args: list[str]) -> int:
     client = client_from_env((*READ_SCOPES, *DASHBOARD_WRITE_SCOPES) if opts.apply else READ_SCOPES)
     if client is None:
         return 1
-    live = {_str(d["name"], "dashboard name"): d for d in client.dashboards()}
-    insights = client.insights()
+    plan = dashboard_plan(_read_dashboards(DASHBOARDS_JSON), client.dashboards(), client.insights())
     planned = 0
-    for dashboard in _read_dashboards(DASHBOARDS_JSON):
-        name = _str(dashboard["name"], "dashboards.json name")
-        current = live.get(name)
-        if current is None:
-            print(f"create  dashboard {name}")
-            planned += 1
-            if not opts.apply:
-                planned += len(_spec_insights(dashboard))
-                continue
-            current = client.create_dashboard(
-                {"name": name, "description": dashboard["description"]}
-            )
-        dashboard_id = _int(current["id"], "dashboard id")
-        on_it = _on_dashboard(insights, dashboard_id)
-        for insight in _spec_insights(dashboard):
-            have = on_it.get(_str(insight["name"], "insight name"))
-            if have is None:
-                print(f"create  insight {insight['name']} on {name}")
-                if opts.apply:
-                    client.create_insight({**insight, "dashboards": [dashboard_id], "saved": True})
-            elif drifted := _drifted(insight, have):
-                print(f"update  insight {have['id']} ({insight['name']}): {', '.join(drifted)}")
-                if opts.apply:
-                    client.update_insight(_int(have["id"], "insight id"), insight)
-            else:
-                continue
-            planned += 1
+    for change in plan:
+        if isinstance(change, LeftInsight):
+            print(f"left    {describe_change(change)}")
+            continue
+        print(
+            f"{'update' if isinstance(change, ChangedInsight) else 'create'}  {describe_change(change)}"
+        )
+        planned += len(change.insights) + 1 if isinstance(change, NewDashboard) else 1
+        if opts.apply:
+            _apply_dashboard_change(client, change)
     verb = "applied" if opts.apply else "planned (dry run; re-run with --apply to perform)"
     print(f"{planned} change(s) {verb}")
     return 0
+
+
+def _apply_dashboard_change(
+    client: PostHog, change: NewDashboard | NewInsight | ChangedInsight
+) -> None:
+    """Perform one planned create or update."""
+    match change:
+        case NewDashboard(name=name, description=description, insights=insights):
+            created = client.create_dashboard({"name": name, "description": description})
+            dashboard_id = _int(created["id"], "dashboard id")
+            for insight in insights:
+                client.create_insight({**insight, "dashboards": [dashboard_id], "saved": True})
+        case NewInsight(dashboard_id=dashboard_id, insight=insight):
+            client.create_insight({**insight, "dashboards": [dashboard_id], "saved": True})
+        case ChangedInsight(insight_id=insight_id, insight=insight):
+            client.update_insight(insight_id, insight)
 
 
 def _site_headers(url: str) -> dict[str, str]:

@@ -316,7 +316,10 @@ class TestActivationThroughRealExecutorGraph:
                 new=AsyncMock(return_value=HILPreferences()),
             ),
             # The classifier needs Postgres and an LLM; a read-only lookup is not destructive.
-            patch("app.services.hil.policy.destructive_source", new=AsyncMock(return_value=None)),
+            patch(
+                "app.services.hil.classification.destructive_source",
+                new=AsyncMock(return_value=None),
+            ),
         ):
             async with build_executor_graph(chat_llm=model, in_memory_checkpointer=True) as graph:
                 result = await graph.ainvoke(

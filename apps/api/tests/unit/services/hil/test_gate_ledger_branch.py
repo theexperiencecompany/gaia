@@ -417,7 +417,7 @@ class TestLedgerAutoParity:
                 new=AsyncMock(return_value=hil_models.HILPreferences(mode="auto")),
             ),
             patch(
-                "app.services.hil.policy.destructive_source",
+                "app.services.hil.classification.destructive_source",
                 new=AsyncMock(return_value=HilGuardSource.CLASSIFIED),
             ),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
@@ -1124,7 +1124,7 @@ class TestLedgerAutoMode:
         )
 
         assert sent == draft_send.SentMail(unread=UNREAD_DRAFT)
-        assert decision.outcome == "ask"
+        assert isinstance(decision.because, HilAskReason)
 
     async def test_a_draft_send_asks_about_the_email_the_draft_holds_not_its_id(
         self, gate_seams: GateSeams

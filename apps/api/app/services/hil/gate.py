@@ -52,6 +52,7 @@ from app.models.hil_models import (
     ApprovalLedgerDocument,
     ApprovalProposal,
 )
+from app.models.jev_models import judge_properties
 from app.models.typed_answer import TypedAnswer
 from app.models.user_instructions_models import GLOBAL_INSTRUCTIONS_SCOPE
 from app.services.analytics_service import capture
@@ -94,7 +95,6 @@ from app.services.hil.intent import (
 from app.services.hil.jev_judge import JevIntentJudge
 from app.services.hil.policy import (
     PolicyAllow,
-    PolicyAsk,
     PolicyAuto,
     asks_every_time,
     gated_tool_object,
@@ -305,7 +305,7 @@ async def _decide_ledger(
     request: ToolCallRequest,
     context: GateContext,
     call: GatedCall,
-    policy: PolicyAsk | PolicyAuto,
+    policy: WhyAsked | PolicyAuto,
     connector: ConnectorCall | None,
 ) -> ToolMessage | None:
     """Ledger verdict: register PENDING and return, or clear an auto-aligned call.
@@ -357,7 +357,7 @@ async def _decide_ledger(
         # that reason instead of a bare "do not retry".
         why = (
             "this tool needs the user's explicit approval"
-            if isinstance(policy, PolicyAsk)
+            if isinstance(policy, WhyAsked)
             else "auto-approve did not cover this call, so it needs the user's decision"
         )
         ap_id = answer.approval_id
@@ -414,7 +414,7 @@ async def _user_asked_for_a_rule(
             error_type=type(e).__name__,
         )
         return False
-    return decision.outcome == "accept"
+    return isinstance(decision.because, HilRunReason)
 
 
 def _user_turns(raw: object) -> list[str]:
@@ -571,7 +571,6 @@ async def _judge(
     )
     if isinstance(decision.because, HilRunReason):
         # An auto-run call has no card and no ledger row; this is its only record.
-        scores = decision.judged
         capture(
             UserId(context.user_id),
             HilDecisionSubmitted(
@@ -584,8 +583,7 @@ async def _judge(
                 ran_because=decision.because,
                 guarded_by=guarded_by,
                 integration=integration,
-                judge_choice=scores.choice if scores else None,
-                judge_confidence=scores.confidence if scores else None,
+                **judge_properties(decision.judged),
             ),
         )
     return decision
@@ -674,15 +672,15 @@ async def _auto_ledger_verdict(
     request: ToolCallRequest,
     context: GateContext,
     call: GatedCall,
-    policy: PolicyAsk | PolicyAuto,
+    policy: WhyAsked | PolicyAuto,
     sent: SentMail | None,
 ) -> _AutoVerdict:
     """Let auto mode run a ledger-path call, or say why it still needs the user.
 
     Never a connector call: the policy decides those itself and never returns auto.
     """
-    if isinstance(policy, PolicyAsk):
-        return _AutoVerdict(WhyAsked(policy.asked_because, policy.guarded_by))
+    if isinstance(policy, WhyAsked):
+        return _AutoVerdict(policy)
     integration_name = await _integration_name_for(request, context.user_id, call.name)
     summary = describe_call(
         call.name,
@@ -899,8 +897,7 @@ async def ask_on_ledger(ask: Ask) -> str | ApprovalLedgerDocument:
             args_preview=to_jsonable_python(  # NOSONAR python:S8966
                 readable_args(ask.call.name, ask.call.args)
             ),
-            # Only a check the card can explain in plain words shows a line; a policy ask shows none.
-            auto_reason=ASK_SENTENCES.get(ask.why.asked_because),
+            auto_reason=ASK_SENTENCES[ask.why.asked_because],
             always_asks=asks_every_time(ask.call.name, ask.call.args, ask.connector),
         ),
     )

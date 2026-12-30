@@ -1155,6 +1155,17 @@ def test_a_missing_dashboard_and_a_missing_or_changed_insight_each_fail() -> Non
     assert "sync-dashboards --apply" in changed
 
 
+def test_an_insight_the_file_no_longer_lists_is_reported_as_left() -> None:
+    """A renamed insight is created under its new name; the old one stays on the dashboard and is named."""
+    dashboard, insight = _live_dashboard()
+    old = {**insight, "id": 71, "name": "Cards per tool (old name)"}
+
+    (left,) = analytics.dashboard_diff([DASHBOARD], [dashboard], [insight, old])
+
+    assert left.startswith("HIL: what asks and why › Cards per tool (old name) (insight 71): ")
+    assert "not in dashboards.json" in left
+
+
 class _DashboardsProject:
     """The dashboard and insight reads and writes sync-dashboards makes, recorded instead of sent."""
 
@@ -1244,6 +1255,21 @@ def test_apply_rewrites_only_an_insight_that_drifted(
 
     assert in_sync.writes == []
     assert drifted.writes == [("update", 70, analytics.dashboard_insight(DASHBOARD["insights"][0]))]
+
+
+def test_sync_names_a_left_insight_and_never_writes_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    dashboard, insight = _live_dashboard()
+    old = {**insight, "id": 71, "name": "Cards per tool (old name)"}
+    project = _DashboardsProject([dashboard], [insight, old])
+
+    code, _scopes = _sync_dashboards(monkeypatch, tmp_path, project, ["--apply"])
+
+    assert (code, project.writes) == (0, [])
+    out = capsys.readouterr().out
+    assert "left    HIL: what asks and why › Cards per tool (old name) (insight 71)" in out
+    assert "0 change(s) applied" in out
 
 
 @pytest.mark.parametrize(("held_to_live", "code"), [(True, 0), (False, 1)])

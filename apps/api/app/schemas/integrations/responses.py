@@ -102,9 +102,8 @@ class IntegrationTool(BaseModel):
 
     name: str
     description: str | None = None
-    # HIL default: this tool is gated (irreversible) unless the user overrides it.
-    # Only meaningful for curated Composio toolkits; MCP tools always report False
-    # (their gating is resolved at runtime by the classifier, not pre-known here).
+    # HIL default: the gate asks before this tool runs unless the user overrides it. Only
+    # get_integration_tool_list reads the gate for it; elsewhere False means nothing was read.
     destructive: bool = False
 
 

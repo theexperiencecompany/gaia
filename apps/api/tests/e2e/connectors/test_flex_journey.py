@@ -35,10 +35,10 @@ from app.services.hil.connector_risk import read_connector_call
 from app.services.hil.policy import (
     CallPolicy,
     PolicyAllow,
-    PolicyAsk,
     asks_every_time,
     resolve_policy,
 )
+from app.services.hil.utils import WhyAsked
 from app.services.mcp.connector_credential_store import ConnectorCredentialStore
 from app.services.mcp.credential_cipher import CredentialPurpose
 from shared.py.approvals import HilAskReason, HilGuardSource
@@ -193,7 +193,7 @@ async def test_a_call_asking_for_more_time_asks_first_then_outlives_the_default(
     short: dict[str, object] = {"connector_id": connector_id, "argv": ["wait", "1"]}
     long: dict[str, object] = {**short, "argv": ["wait", str(seconds)], "timeout_seconds": 150}
     assert await policy(short) == (PolicyAllow(), False)
-    assert await policy(long) == (PolicyAsk(HilAskReason.CONNECTOR, HilGuardSource.CONNECTOR), True)
+    assert await policy(long) == (WhyAsked(HilAskReason.CONNECTOR, HilGuardSource.CONNECTOR), True)
 
     started = time.monotonic()
     waited = _stdout(await _run(user_id, connector_id, ["wait", str(seconds)], timeout_seconds=150))

@@ -24,7 +24,8 @@ from app.constants.execute import EXECUTE_TOOL_NAME
 from app.models.hil_models import HILPreferences
 from app.services.hil.gate import decide_tool_call
 from app.services.hil.intent import IntentDecision
-from app.services.hil.policy import PolicyAsk, PolicyAuto
+from app.services.hil.policy import PolicyAuto
+from app.services.hil.utils import WhyAsked
 from app.services.providers.provider_credentials_service import ProviderConfig
 from shared.py.approvals import HilAskReason, HilGuardSource
 from tests.factories import make_tool
@@ -131,7 +132,7 @@ GATED_ACCOUNT = "work@acme.com"
 GATED_ACCOUNT_SUMMARY = "Email b@x as work@acme.com"
 GATE_MODULE = "app.services.hil.gate"
 # The policies the gate seams resolve: a mode ask, and auto mode, on a reviewed-list tool.
-ASK_POLICY = PolicyAsk(HilAskReason.MODE, HilGuardSource.REVIEWED_LIST)
+ASK_POLICY = WhyAsked(HilAskReason.MODE, HilGuardSource.REVIEWED_LIST)
 AUTO_POLICY = PolicyAuto(HilGuardSource.REVIEWED_LIST)
 
 

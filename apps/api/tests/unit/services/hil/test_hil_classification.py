@@ -226,16 +226,67 @@ class TestRegistryAndCache:
             patch(
                 f"{MODULE}.ainvoke_structured",
                 new=AsyncMock(return_value=_ClassifyResult(is_destructive=True, rationale="wipes")),
-            ),
+            ) as llm,
         ):
             repo.find_classification = AsyncMock(return_value=None)
             repo.upsert_classification = AsyncMock()
             result = await destructive_source("wipe_db", "Wipes the database.")
             persisted = last_await(repo.upsert_classification).args[0]
+            _schema, prompt = last_await(llm).args
 
         assert result is HilGuardSource.CLASSIFIED_NOW
         assert persisted.is_destructive is True
         assert persisted.tool_name == "wipe_db"
+        assert prompt == TOOL_CLASSIFY_PROMPT.format(
+            name="wipe_db", description="Wipes the database."
+        )
+
+
+class TestVerdictsAreKeptInProcess:
+    """A gated call to an unreviewed tool reads its stored verdict once per process, not per call."""
+
+    async def test_a_stored_verdict_is_read_from_the_store_once(
+        self, classification_repo: MagicMock
+    ) -> None:
+        classification_repo.find_classification = AsyncMock(
+            return_value=HILToolRiskRecord(
+                tool_name="custom_tool", description_hash="h", is_destructive=True
+            )
+        )
+        with patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry_with(None))):
+            first = await destructive_source("custom_tool", "Deletes things.")
+            second = await destructive_source("custom_tool", "Deletes things.")
+
+        assert (first, second) == (HilGuardSource.CLASSIFIED, HilGuardSource.CLASSIFIED)
+        assert classification_repo.find_classification.await_count == 1
+
+    async def test_a_verdict_made_now_answers_the_next_call_without_the_store_or_the_model(
+        self, classification_repo: MagicMock
+    ) -> None:
+        with (
+            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry_with(None))),
+            patch(
+                f"{MODULE}.ainvoke_structured",
+                new=AsyncMock(return_value=_ClassifyResult(is_destructive=True, rationale="del")),
+            ) as llm,
+        ):
+            first = await destructive_source("custom_tool", "Deletes things.")
+            second = await destructive_source("custom_tool", "Deletes things.")
+
+        assert (first, second) == (HilGuardSource.CLASSIFIED_NOW, HilGuardSource.CLASSIFIED)
+        assert (classification_repo.find_classification.await_count, llm.await_count) == (1, 1)
+
+    async def test_a_tool_with_no_verdict_yet_is_looked_up_again(
+        self, classification_repo: MagicMock
+    ) -> None:
+        with (
+            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry_with(None))),
+            patch(f"{MODULE}.ainvoke_structured", side_effect=RuntimeError("LLM 500")),
+        ):
+            await destructive_source("custom_tool", "Deletes things.")
+            await destructive_source("custom_tool", "Deletes things.")
+
+        assert classification_repo.find_classification.await_count == 2
 
 
 class TestTheRegistryHoldsOnlyReviewedVerdicts:

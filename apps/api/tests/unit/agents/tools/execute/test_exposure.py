@@ -140,7 +140,7 @@ def connected() -> Iterator[dict[str, bool]]:
 @pytest.fixture
 def no_approval_asked() -> Iterator[None]:
     """Let the user's policy run every call, so nothing waits on approval."""
-    with patch("app.services.hil.connected_app.call_policy", AsyncMock(return_value=PolicyAllow())):
+    with patch("app.services.hil.policy.call_policy", AsyncMock(return_value=PolicyAllow())):
         yield
 
 

@@ -29,12 +29,11 @@ from app.models.workflow_tool_models import (
     WorkflowToolError,
     WorkflowToolSuccess,
 )
-from app.schemas.integrations.responses import IntegrationTool
 from app.services.integrations.integration_search import match_integration
 from app.services.integrations.my_integrations import (
     get_my_integrations as fetch_my_integrations,
 )
-from app.services.tools.tools_service import get_integration_tool_list
+from app.services.tools.tools_service import ListedTool, list_integration_tools
 from app.services.workflow.service import WorkflowService
 from app.services.workflow.trigger_search import TriggerSearchService
 from app.services.workflow.workflow_utils import error_response, success_response
@@ -182,7 +181,7 @@ async def search_integration_tools(
         mine = (await fetch_my_integrations(user_id)).integrations
         matches = build_search_matcher(query)
 
-        def _tool_matches(integration_tool: IntegrationTool) -> bool:
+        def _tool_matches(integration_tool: ListedTool) -> bool:
             return matches(f"{integration_tool.name} {integration_tool.description or ''}".lower())
 
         if integration_id and integration_id.strip():
@@ -193,7 +192,7 @@ async def search_integration_tools(
                     f"No integration matches {integration_id!r}. Use "
                     "find_integrations to find the right id.",
                 )
-            tool_list = await get_integration_tool_list(integration.id)
+            tool_list = await list_integration_tools(integration.id)
             matched = [t for t in tool_list if _tool_matches(t)]
             integration_tools: IntegrationToolList = {
                 "integration_id": integration.id,
@@ -210,7 +209,7 @@ async def search_integration_tools(
         # Query only: scan across the user's connected integrations.
         connected = [i for i in mine if i.status == IntegrationStatus.CONNECTED]
         tool_lists = await asyncio.gather(
-            *(get_integration_tool_list(i.id) for i in connected),
+            *(list_integration_tools(i.id) for i in connected),
             return_exceptions=True,
         )
         results: list[ConnectedToolMatch] = []

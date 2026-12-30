@@ -26,8 +26,8 @@ from app.constants import hil as hil_constants
 from app.db.repositories.users import user_repository
 from app.models.hil_models import HILPreferences
 from app.services import account_settings
-from app.services.hil.policy import PolicyAsk, resolve_policy
-from app.services.hil.utils import unpack_tool_call
+from app.services.hil.policy import resolve_policy
+from app.services.hil.utils import WhyAsked, unpack_tool_call
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.settings import AccountSettingChanged
 from shared.py.approvals import HilAskReason, HilGuardSource
@@ -277,7 +277,7 @@ class TestHILWiring:
         ):
             policy = await resolve_policy(request, "user-1", call.name, None)
 
-        assert policy == PolicyAsk(HilAskReason.FLOOR, HilGuardSource.FLOOR)
+        assert policy == WhyAsked(HilAskReason.FLOOR, HilGuardSource.FLOOR)
 
 
 class TestWriteRefusalJourney:

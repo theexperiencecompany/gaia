@@ -10,7 +10,8 @@ from redis.asyncio import Redis
 from app.db.repositories.users import user_repository
 from app.models.hil_models import HILMode
 from app.models.user_models import UserDocument
-from app.services.hil.policy import CallPolicy, PolicyAllow, PolicyAsk, resolve_policy
+from app.services.hil.policy import CallPolicy, PolicyAllow, resolve_policy
+from app.services.hil.utils import WhyAsked
 from shared.py.approvals import HilAskReason, HilGuardSource
 from tests.conftest import FAKE_USER
 from tests.factories import make_tool
@@ -41,7 +42,7 @@ async def _save(client: AsyncClient, mode: HILMode, ask: bool) -> None:
 async def _policy(user_id: str, *, destructive: bool) -> CallPolicy:
     # The classifier is the boundary: its opinion is the opposite of the user's setting.
     with patch(
-        "app.services.hil.policy.destructive_source",
+        "app.services.hil.classification.destructive_source",
         new=AsyncMock(return_value=HilGuardSource.CLASSIFIED if destructive else None),
     ):
         request = make_request(name=TOOL, tool=make_tool(name=TOOL))
@@ -53,7 +54,7 @@ async def test_a_tool_set_to_always_ask_asks_whatever_the_mode(
     client: AsyncClient, owner: str, mode: HILMode
 ) -> None:
     await _save(client, mode, ask=True)
-    assert await _policy(owner, destructive=False) == PolicyAsk(
+    assert await _policy(owner, destructive=False) == WhyAsked(
         HilAskReason.OVERRIDE, HilGuardSource.OVERRIDE
     )
 

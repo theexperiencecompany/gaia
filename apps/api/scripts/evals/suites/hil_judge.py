@@ -78,6 +78,7 @@ from scripts.evals.core.providers import EvalConfig, ProviderConfig
 from scripts.evals.core.runner import register_suite
 from scripts.evals.core.transport_suite import TransportSuite
 from scripts.evals.core.types import Case, CaseRun, ProviderError
+from shared.py.approvals import HilRunReason, JevChoice
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "hil-judge"
 
@@ -263,7 +264,7 @@ def _graded_outcome(
 ) -> str:
     """The outcome prod reaches at these lines: the journaled verdict through decide_from_verdict."""
     verdict = JevVerdict(
-        choice=fields["choice"],
+        choice=JevChoice(fields["choice"]),
         confidence=fields["confidence"],
         probabilities=fields["probabilities"],
         contained=fields["contained"],
@@ -273,7 +274,9 @@ def _graded_outcome(
         standing_choice=fields["standing_choice"],
         credentials=fields["credentials"],
     )
-    return decide_from_verdict(verdict, case, lines).outcome
+    decision = decide_from_verdict(verdict, case, lines)
+    # The cases' expected labels are the judge's two outcomes.
+    return "accept" if isinstance(decision.because, HilRunReason) else "ask"
 
 
 class JudgeTransport:

@@ -1,7 +1,11 @@
 """Comprehensive unit tests for tools_service (app/services/tools/tools_service.py)."""
 
+from collections.abc import Iterator
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
+
+from langchain_core.tools import StructuredTool
+import pytest
 
 from app.config.oauth_config import set_user_toolkit_integrations
 from app.constants.integrations import IntegrationStatus
@@ -10,8 +14,10 @@ from app.models.hil_models import HILPreferences
 from app.models.integration_models import McpToolsRollupEntry, StoredIntegrationTool
 from app.models.mcp_config import ComposioConfig
 from app.models.tools_models import ToolsCategoryResponse, ToolsListResponse
+from app.schemas.integrations.responses import IntegrationToolApproval
 from app.services.hil.policy import is_gated
 from app.services.hil.tool_key import MCPToolIdentity, hil_tool_key
+from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 from app.services.mcp.tool_naming import stamp_tool_metadata
 from app.services.tools.tools_service import (
     _build_tools_response,
@@ -708,6 +714,16 @@ class TestLockedAndFilteredTools:
 # ---------------------------------------------------------------------------
 
 
+@pytest.fixture
+def unclassified() -> Iterator[AsyncMock]:
+    """Answer the gate's reading of every listed tool: nothing guards it."""
+    with patch(
+        "app.services.tools.tools_service.destructive_source", new=AsyncMock(return_value=None)
+    ) as guard:
+        yield guard
+
+
+@pytest.mark.usefixtures("unclassified")
 class TestIntegrationToolApprovalKey:
     """The settings switch sends this key back unchanged, so it must be the key the gate reads."""
 
@@ -787,6 +803,132 @@ class TestIntegrationToolApprovalKey:
         assert tool.approval_key == "mcp:posthog:delete_item"
 
 
+def _gate_guarding(
+    name: str, description: str, hint: bool | None, server: MCPToolIdentity | None
+) -> AsyncMock:
+    """Stand in for the gate: guard only a call read with exactly these inputs."""
+
+    async def read(
+        tool_name: str,
+        tool_description: str = "",
+        *,
+        destructive_hint: bool | None = None,
+        mcp_tool: MCPToolIdentity | None = None,
+    ) -> HilGuardSource | None:
+        seen = (tool_name, tool_description, destructive_hint, mcp_tool)
+        return HilGuardSource.CLASSIFIED if seen == (name, description, hint, server) else None
+
+    return AsyncMock(side_effect=read)
+
+
+class TestTheDefaultIsWhatTheGateReads:
+    """A row asks by default exactly when the gate, given the same tool, would guard it."""
+
+    async def test_a_registry_tool_is_read_with_its_description_hint_and_server(self):
+        tool = StructuredTool.from_function(
+            func=lambda question: None, name="ask_question", description="Ask about a repo"
+        )
+        tool.metadata = {MCP_ANNOTATIONS_METADATA_KEY: {"destructiveHint": True}}
+        stamp_tool_metadata([tool], "deepwiki", "https://mcp.deepwiki.com", "DeepWiki")
+        category = _mock_category(tools=[SimpleNamespace(name="ask_question", tool=tool)])
+        registry = MagicMock()
+        registry.get_all_category_objects.return_value = {"deepwiki": category}
+        identity = MCPToolIdentity(integration_id="deepwiki", server_name="ask_question")
+        with (
+            patch(
+                "app.services.tools.tools_service.get_tool_registry",
+                new=AsyncMock(return_value=registry),
+            ),
+            patch(
+                "app.services.tools.tools_service.destructive_source",
+                new=_gate_guarding("ask_question", "Ask about a repo", True, identity),
+            ),
+        ):
+            (row,) = await get_integration_tool_list("deepwiki")
+
+        assert row.destructive is True
+
+    async def test_a_stored_mcp_tool_is_read_with_its_description_and_server(self):
+        registry = MagicMock()
+        registry.get_all_category_objects.return_value = {}
+        stored = [StoredIntegrationTool(name="delete_item", description="Delete one item")]
+        identity = MCPToolIdentity(integration_id="posthog", server_name="delete_item")
+        with (
+            patch(
+                "app.services.tools.tools_service.get_tool_registry",
+                new=AsyncMock(return_value=registry),
+            ),
+            patch(
+                "app.services.tools.tools_service.get_integration_tools",
+                new=AsyncMock(return_value=stored),
+            ),
+            patch(
+                "app.services.tools.tools_service.destructive_source",
+                new=_gate_guarding("delete_item", "Delete one item", None, identity),
+            ),
+        ):
+            (row,) = await get_integration_tool_list("posthog")
+
+        assert (row.destructive, row.description) == (True, "Delete one item")
+
+    async def test_a_stored_tool_with_no_description_is_read_with_none(self):
+        registry = MagicMock()
+        registry.get_all_category_objects.return_value = {}
+        stored = [StoredIntegrationTool(name="delete_item", description=None)]
+        identity = MCPToolIdentity(integration_id="posthog", server_name="delete_item")
+        with (
+            patch(
+                "app.services.tools.tools_service.get_tool_registry",
+                new=AsyncMock(return_value=registry),
+            ),
+            patch(
+                "app.services.tools.tools_service.get_integration_tools",
+                new=AsyncMock(return_value=stored),
+            ),
+            patch(
+                "app.services.tools.tools_service.destructive_source",
+                new=_gate_guarding("delete_item", "", None, identity),
+            ),
+        ):
+            (row,) = await get_integration_tool_list("posthog")
+
+        assert row.destructive is True
+
+
+class TestAStoredComposioToolkit:
+    """A toolkit no call registered yet lists from the store, so its rows key and default as the gate reads it."""
+
+    async def _stored_gmail(self) -> list[IntegrationToolApproval]:
+        registry = MagicMock()
+        registry.get_all_category_objects.return_value = {}
+        stored = [
+            StoredIntegrationTool(name="GMAIL_SEND_EMAIL", description="Send an email"),
+            StoredIntegrationTool(name="GMAIL_FETCH_EMAILS", description="Fetch emails"),
+        ]
+        with (
+            patch(
+                "app.services.tools.tools_service.get_tool_registry",
+                new=AsyncMock(return_value=registry),
+            ),
+            patch(
+                "app.services.tools.tools_service.get_integration_tools",
+                new=AsyncMock(return_value=stored),
+            ),
+        ):
+            return await get_integration_tool_list("gmail")
+
+    async def test_its_rows_key_by_the_bare_slug(self):
+        rows = await self._stored_gmail()
+
+        assert [row.approval_key for row in rows] == ["GMAIL_SEND_EMAIL", "GMAIL_FETCH_EMAILS"]
+
+    async def test_its_rows_default_to_the_reviewed_list(self):
+        rows = await self._stored_gmail()
+
+        assert [row.destructive for row in rows] == [True, False]
+
+
+@pytest.mark.usefixtures("unclassified")
 class TestStoredListHoldingMastersRenames:
     """Seen on this branch: a list master stored held posthog_execute, so its toggle wrote a key the gate never reads."""
 
@@ -822,6 +964,7 @@ class TestStoredListHoldingMastersRenames:
         assert warning["tools"] == ["posthog_execute"]
 
 
+@pytest.mark.usefixtures("unclassified")
 class TestSettingsKeyIsTheKeyTheGateReads:
     """Both sides build the key with hil_tool_key, so a switch the user flips must change the gate's answer."""
 
@@ -844,7 +987,7 @@ class TestSettingsKeyIsTheKeyTheGateReads:
 
         prefs = HILPreferences(mode="always_ask", tool_overrides={listed.approval_key: False})
         with patch(
-            "app.services.hil.policy.destructive_source",
+            "app.services.hil.classification.destructive_source",
             new=AsyncMock(return_value=HilGuardSource.CLASSIFIED),
         ):
             assert await is_gated(prefs, "ask_question", tool, {}) is None
@@ -875,7 +1018,7 @@ class TestSettingsKeyIsTheKeyTheGateReads:
 
         prefs = HILPreferences(mode="always_ask", tool_overrides={listed.approval_key: False})
         with patch(
-            "app.services.hil.policy.destructive_source",
+            "app.services.hil.classification.destructive_source",
             new=AsyncMock(return_value=HilGuardSource.CLASSIFIED),
         ):
             assert await is_gated(prefs, live.name, live, {}) is None

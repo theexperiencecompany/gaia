@@ -272,7 +272,7 @@ async def test_a_declined_call_is_refused_and_never_runs(world: World) -> None:
 
 @pytest.fixture
 def no_ask() -> Iterator[None]:
-    with patch("app.services.hil.connected_app.call_policy", AsyncMock(return_value=PolicyAllow())):
+    with patch("app.services.hil.policy.call_policy", AsyncMock(return_value=PolicyAllow())):
         yield
 
 

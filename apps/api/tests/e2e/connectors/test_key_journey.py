@@ -28,7 +28,8 @@ from app.services.connectors.connect import connect_connector, disconnect_connec
 from app.services.connectors.service import load_connector
 from app.services.hil import ledger_decide
 from app.services.hil.connector_risk import read_connector_call
-from app.services.hil.policy import CallPolicy, PolicyAllow, PolicyAsk, resolve_policy
+from app.services.hil.policy import CallPolicy, PolicyAllow, resolve_policy
+from app.services.hil.utils import WhyAsked
 from app.services.mcp.connector_credential_store import ConnectorCredentialStore
 from app.services.mcp.credential_cipher import CredentialPurpose
 from shared.py.approvals import ApprovalOutcome, HilAskReason, HilGuardSource
@@ -83,7 +84,7 @@ def _visible(message: ToolMessage) -> str:
     return f"{message.content}\n{json.dumps(message.artifact, default=str)}"
 
 
-_CONNECTOR_ASK = PolicyAsk(HilAskReason.CONNECTOR, HilGuardSource.CONNECTOR)
+_CONNECTOR_ASK = WhyAsked(HilAskReason.CONNECTOR, HilGuardSource.CONNECTOR)
 
 
 async def _policy(user_id: str, connector_id: str, argv: list[str]) -> CallPolicy:
@@ -158,7 +159,7 @@ async def test_key_journey(
         reads_ask = isinstance(spec, SdkConnectorSpec)
         policy = await _policy(user_id, connector_id, case.read)
         assert policy == (_CONNECTOR_ASK if reads_ask else PolicyAllow())
-        if isinstance(policy, PolicyAsk):
+        if isinstance(policy, WhyAsked):
             await _approve_on_the_ledger(user_id, conversation_id, connector_id, case.read, edges)
         read = await _run(user_id, connector_id, case.read)
         assert _answer(read)["ok"] is True, (read.content, sim.unmatched())

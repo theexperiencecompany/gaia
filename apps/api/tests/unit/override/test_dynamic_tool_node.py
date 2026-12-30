@@ -37,7 +37,7 @@ from app.models.agent_config import AgentConfigurable
 from app.models.connected_app_models import ConnectedAppGrantDocument, ConnectedAppScope
 from app.models.hil_models import ApprovalLedgerDocument
 from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
-from app.services.hil.policy import PolicyAsk
+from app.services.hil.utils import WhyAsked
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.context import (
     AnalyticsContext,
@@ -541,7 +541,7 @@ class TestProductionStackFailsClosed:
         with (
             patch(
                 "app.services.hil.gate.resolve_policy",
-                AsyncMock(return_value=PolicyAsk(HilAskReason.MODE, HilGuardSource.REVIEWED_LIST)),
+                AsyncMock(return_value=WhyAsked(HilAskReason.MODE, HilGuardSource.REVIEWED_LIST)),
             ),
             patch(
                 "app.services.hil.gate.read_gate_context",

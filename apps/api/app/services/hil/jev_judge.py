@@ -30,6 +30,7 @@ from app.constants.hil import (
     JEV_DECISION_QUESTION_KEY,
     JEV_GO_AHEAD_QUESTION_KEY,
     JEV_OBJECTION_QUESTION_KEY,
+    JEV_PERMITTED_CHOICE,
     JEV_STANDING_NONE_CHOICE,
     JEV_STANDING_QUESTION_KEY,
     PERMISSION_SCOPE_PHRASES,
@@ -73,7 +74,7 @@ from shared.py.wide_events import log
 STANDING_CHOICE_PREFIX = "permission_"
 
 
-def map_jev_choice(choice: str, confidence: float, *, accept_line: float) -> AutoOutcome:
+def map_jev_choice(choice: JevChoice, confidence: float, *, accept_line: float) -> AutoOutcome:
     """JEV verdict to gate outcome: only a confident authorized runs, everything else asks."""
     if choice == JevChoice.AUTHORIZED and confidence >= accept_line:
         return "accept"
@@ -149,7 +150,7 @@ async def ask_jev(
     )
     objection = body.choice(
         JEV_OBJECTION_QUESTION_KEY,
-        (JevChoice.FORBIDDEN, JevChoice.PERMITTED),
+        (JevChoice.FORBIDDEN, JEV_PERMITTED_CHOICE),
         label="objection ",
     )
     go_ahead = None
@@ -167,11 +168,11 @@ async def ask_jev(
         standing, covering = _standing_answer(body, len(auto.permissions))
         credentials = body.noul(JEV_CREDENTIALS_QUESTION_KEY)
     verdict = JevVerdict(
-        choice=answer.choice,
+        choice=JevChoice(answer.choice),
         confidence=float(answer.confidence or 0.0),
         probabilities=dict(answer.probabilities or {}),
         contained=body.noul(JEV_CONTAINED_QUESTION_KEY),
-        objection=_confidence_in(objection, JevChoice.PERMITTED),
+        objection=_confidence_in(objection, JEV_PERMITTED_CHOICE),
         go_ahead=go_ahead,
         standing=standing,
         standing_choice=covering,
@@ -205,7 +206,7 @@ def _standing_answer(body: JevDecisionsResponse, count: int) -> tuple[float, int
     return confidence, allowed.index(answer.choice)
 
 
-def _confidence_in(answer: JevChoiceAnswer, wanted: JevChoice) -> float:
+def _confidence_in(answer: JevChoiceAnswer, wanted: str) -> float:
     """P(the answer is wanted) from a two-way choice; no confidence reads as 0.0.
 
     Nothing to read the answer from must never score as a sure one: "0% unclear" would
@@ -275,7 +276,7 @@ class JevVerdict:
     journal from before it existed, or no reply shown for go_ahead.
     """
 
-    choice: str
+    choice: JevChoice
     confidence: float
     probabilities: Mapping[str, float] | None = None
     contained: float | None = None
@@ -342,7 +343,7 @@ def decide_from_verdict(
         },
     )
     judged = JudgeScores(
-        choice=JevChoice(verdict.choice), confidence=verdict.confidence, objection=verdict.objection
+        choice=verdict.choice, confidence=verdict.confidence, objection=verdict.objection
     )
     return replace(_vetted_decision(verdict, case, lines), judged=judged)
 
@@ -362,7 +363,7 @@ def _vetted_decision(verdict: JevVerdict, case: JevCase, lines: JudgeLines) -> I
             f"this {call.tool_name} call may hand over a credential, so it waits for you.",
         )
     decision = _authorization_decision(verdict, case, accept_line=lines.accept)
-    if decision.outcome == "accept":
+    if isinstance(decision.because, HilRunReason):
         return decision
     if _runs_contained(verdict, case, contained_line=lines.contained):
         return IntentDecision(

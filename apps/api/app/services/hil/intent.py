@@ -75,8 +75,8 @@ class JudgedCall:
     only_tells_them: bool = False
 
 
-# What auto mode decided about one call: accept runs it, ask registers the normal
-# approval card. Auto never refuses on its own: a call it doubts goes to the user.
+# What JEV's decision answer comes to on its own: accept may run the call, ask registers the
+# normal approval card. Auto never refuses on its own: a call it doubts goes to the user.
 AutoOutcome = Literal["accept", "ask"]
 
 
@@ -111,11 +111,6 @@ class IntentDecision:
     reason: str
     standing_scope: PermissionScope | None = None
     judged: JudgeScores | None = None
-
-    @property
-    def outcome(self) -> AutoOutcome:
-        """Accept when a run reason decided it, else ask."""
-        return "accept" if isinstance(self.because, HilRunReason) else "ask"
 
 
 # An approved action that then failed or vanished is not counted as a vote to let it run.

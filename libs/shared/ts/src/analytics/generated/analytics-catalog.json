@@ -4384,12 +4384,11 @@
             "type": "string"
           },
           "JevChoice": {
-            "description": "The choice labels the JEV questions offer (prompts.py criteria) and answers carry.",
+            "description": "The choice labels the JEV decision question offers (prompts.py criteria) and answers carry.",
             "enum": [
               "authorized",
               "forbidden",
-              "unclear",
-              "permitted"
+              "unclear"
             ],
             "title": "JevChoice",
             "type": "string"
@@ -4398,6 +4397,41 @@
         "additionalProperties": false,
         "description": "A ledger approval card was registered, held for the run's drain or streamed.",
         "properties": {
+          "judge_choice": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/JevChoice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "judge_confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Judge Confidence"
+          },
+          "judge_objection": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Judge Objection"
+          },
           "approval_id": {
             "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Approval Id",
@@ -4434,41 +4468,6 @@
             ],
             "default": null,
             "title": "Integration"
-          },
-          "judge_choice": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/JevChoice"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "judge_confidence": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Judge Confidence"
-          },
-          "judge_objection": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Judge Objection"
           }
         },
         "required": [
@@ -4524,12 +4523,11 @@
             "type": "string"
           },
           "JevChoice": {
-            "description": "The choice labels the JEV questions offer (prompts.py criteria) and answers carry.",
+            "description": "The choice labels the JEV decision question offers (prompts.py criteria) and answers carry.",
             "enum": [
               "authorized",
               "forbidden",
-              "unclear",
-              "permitted"
+              "unclear"
             ],
             "title": "JevChoice",
             "type": "string"
@@ -4538,6 +4536,41 @@
         "additionalProperties": false,
         "description": "A gated call was decided: a committed ledger decision, or auto mode's judge settling it with no card.",
         "properties": {
+          "judge_choice": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/JevChoice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "judge_confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Judge Confidence"
+          },
+          "judge_objection": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Judge Objection"
+          },
           "decision": {
             "enum": [
               "approved",
@@ -4648,29 +4681,6 @@
             ],
             "default": null,
             "title": "Integration"
-          },
-          "judge_choice": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/JevChoice"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "judge_confidence": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Judge Confidence"
           }
         },
         "required": [

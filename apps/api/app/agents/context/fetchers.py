@@ -79,7 +79,7 @@ from app.services.integrations.user_integrations import (
 )
 from app.services.onboarding.first_question import seeded_chips
 from app.services.storage._vfs_common import folder_name
-from app.services.tools.tools_service import get_integration_tool_list
+from app.services.tools.tools_service import list_integration_tools
 from app.services.tracked_todo_service import tracked_todo_service
 from app.services.user_mascot import get_mascot
 from app.utils.artifact_utils import FILE_LINKS
@@ -580,7 +580,7 @@ async def _what_it_does(integration_id: str) -> str:
     if is_ours and integration.subagent_config is not None:
         return f": {integration.subagent_config.capabilities}"
     try:
-        tools = await get_integration_tool_list(integration_id)
+        tools = await list_integration_tools(integration_id)
     except Exception as e:
         log.warning(
             "Could not list tools for a connected integration; manifest row stays bare",

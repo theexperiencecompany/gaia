@@ -37,7 +37,7 @@ from app.services.hil.connected_app import AppCall, AppPending, app_call_verdict
 from app.services.hil.draft_send import SentMail, draft_digest
 from app.services.hil.fingerprint import approval_fingerprint, canonical_digest
 from app.services.hil.ledger_decide import RedeemResult
-from app.services.hil.policy import CallPolicy, PolicyAllow, PolicyAsk, PolicyAuto
+from app.services.hil.policy import CallPolicy, PolicyAllow, PolicyAuto
 from app.services.hil.utils import GatedApproval, GatedCall, WhyAsked
 from app.utils.artifact_utils import FILE_LINKS
 from shared.py.approvals import ActionResult, ApprovalOutcome, HilAskReason, HilGuardSource
@@ -193,7 +193,7 @@ def world(logged_work: AsyncMock) -> Iterator[World]:
         if allows:
             return PolicyAllow()
         return (
-            PolicyAuto(GUARD) if (user_id, name) in judged else PolicyAsk(HilAskReason.MODE, GUARD)
+            PolicyAuto(GUARD) if (user_id, name) in judged else WhyAsked(HilAskReason.MODE, GUARD)
         )
 
     async def chat(user_id: str) -> str:
@@ -215,7 +215,7 @@ def world(logged_work: AsyncMock) -> Iterator[World]:
 
     ids = count(1)
     with (
-        patch(f"{MODULE}.call_policy", policy),
+        patch("app.services.hil.policy.call_policy", policy),
         patch(f"{MODULE}.connected_apps_chat", chat),
         patch(f"{MODULE}.read_sent_mail", read_draft),
         patch(f"{MODULE}.logged_decision", decision),

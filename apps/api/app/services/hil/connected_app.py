@@ -56,10 +56,10 @@ from app.services.hil.gate import (
     run_clock,
 )
 from app.services.hil.ledger_decide import redeem_approved
-from app.services.hil.policy import PolicyAllow, PolicyAsk, call_policy
-from app.services.hil.utils import GatedCall, WhyAsked
+from app.services.hil.policy import PolicyAllow, connected_app_policy
+from app.services.hil.utils import GatedCall
 from app.utils.artifact_utils import FILE_LINKS
-from shared.py.approvals import ApprovalOutcome, HilAskReason
+from shared.py.approvals import ApprovalOutcome
 
 
 @dataclass(frozen=True)
@@ -87,24 +87,15 @@ AppVerdict = AppPending | DispatchError | ToolExecutionResult
 
 
 async def app_call_verdict(call: AppCall) -> AppVerdict | None:
-    """Answer an outside app's call by the user's approval policy; None when it may run now.
-
-    Auto mode has no request of the user's to judge an app's call against, so it asks.
-    """
+    """Answer an outside app's call by the user's approval policy; None when it may run now."""
     name = call.resolved.name
 
     async def tool() -> BaseTool:
         return call.resolved.tool
 
-    policy = await call_policy(call.user_id, name, call.args, tool)
-    if isinstance(policy, PolicyAllow):
+    why = await connected_app_policy(call.user_id, name, call.args, tool)
+    if isinstance(why, PolicyAllow):
         return None
-    why = (
-        WhyAsked(policy.asked_because, policy.guarded_by)
-        if isinstance(policy, PolicyAsk)
-        # Auto mode has no request of the user's to judge an app's call against.
-        else WhyAsked(HilAskReason.CONNECTED_APP, policy.guarded_by)
-    )
     task_id = str(uuid4())
     gated = GatedCall(name=name, id=task_id, args=call.args, account=call.account)
     conversation_id = await connected_apps_chat(call.user_id)

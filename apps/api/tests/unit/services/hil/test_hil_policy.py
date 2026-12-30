@@ -25,7 +25,6 @@ from app.models.hil_models import HILMode, HILPreferences
 from app.services.hil.policy import (
     CallPolicy,
     PolicyAllow,
-    PolicyAsk,
     PolicyAuto,
     asks_every_time,
     gated_tool_object,
@@ -33,6 +32,7 @@ from app.services.hil.policy import (
     resolve_policy,
     resolved_tool_key,
 )
+from app.services.hil.utils import WhyAsked
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 from shared.py.approvals import HilAskReason, HilGuardSource
 from tests.factories import make_tool
@@ -40,10 +40,11 @@ from tests.factories import make_tool
 from .conftest import USER_ID, make_request, resolver_returning
 
 MODULE = "app.services.hil.policy"
+CLASSIFICATION = "app.services.hil.classification"
 ALLOW = PolicyAllow()
 CLASSIFIED = HilGuardSource.CLASSIFIED
-OVERRIDE_ASK = PolicyAsk(HilAskReason.OVERRIDE, HilGuardSource.OVERRIDE)
-FLOOR_ASK = PolicyAsk(HilAskReason.FLOOR, HilGuardSource.FLOOR)
+OVERRIDE_ASK = WhyAsked(HilAskReason.OVERRIDE, HilGuardSource.OVERRIDE)
+FLOOR_ASK = WhyAsked(HilAskReason.FLOOR, HilGuardSource.FLOOR)
 RESOLVER = "app.agents.tools.execute.resolver"
 
 
@@ -73,7 +74,7 @@ class TestResolvePolicy:
         ("mode", "destructive", "expected"),
         [
             ("always_allow", True, ALLOW),  # HIL off — nothing gates, even a wipe
-            ("always_ask", True, PolicyAsk(HilAskReason.MODE, CLASSIFIED)),
+            ("always_ask", True, WhyAsked(HilAskReason.MODE, CLASSIFIED)),
             ("always_ask", False, ALLOW),
             ("auto", True, PolicyAuto(CLASSIFIED)),  # the judge decides
             ("auto", False, ALLOW),
@@ -85,7 +86,7 @@ class TestResolvePolicy:
         with (
             patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs(mode))),
             patch(
-                f"{MODULE}.destructive_source",
+                f"{CLASSIFICATION}.destructive_source",
                 new=AsyncMock(return_value=HilGuardSource.CLASSIFIED if destructive else None),
             ),
         ):
@@ -96,12 +97,43 @@ class TestResolvePolicy:
         with (
             patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs("auto"))),
             patch(
-                f"{MODULE}.destructive_source",
+                f"{CLASSIFICATION}.destructive_source",
                 new=AsyncMock(return_value=HilGuardSource.CLASSIFIED),
             ),
         ):
-            assert await resolve_policy(request, USER_ID, "send_email") == PolicyAsk(
+            assert await resolve_policy(request, USER_ID, "send_email") == WhyAsked(
                 HilAskReason.CONNECTED_APP, CLASSIFIED
+            )
+
+    async def test_in_a_connected_apps_conversation_the_users_own_rule_for_the_tool_decides(
+        self,
+    ) -> None:
+        async def read(user_id: str) -> HILPreferences:
+            return prefs("auto", send_email=False) if user_id == USER_ID else prefs("auto")
+
+        request = make_request(configurable={"user_id": USER_ID, "connected_app_grant_id": "g1"})
+        with (
+            patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(side_effect=read)),
+            patch(
+                f"{CLASSIFICATION}.destructive_source",
+                new=AsyncMock(return_value=HilGuardSource.CLASSIFIED),
+            ),
+        ):
+            assert await resolve_policy(request, USER_ID, "send_email") == ALLOW
+
+    async def test_in_a_connected_apps_conversation_a_disconnect_still_asks_on_the_floor(
+        self,
+    ) -> None:
+        request = make_request(
+            name="manage_linked_account",
+            args={"action": "disconnect"},
+            configurable={"user_id": USER_ID, "connected_app_grant_id": "g1"},
+        )
+        with patch(
+            f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs("always_allow"))
+        ):
+            assert await resolve_policy(request, USER_ID, "manage_linked_account") == WhyAsked(
+                HilAskReason.FLOOR, HilGuardSource.FLOOR
             )
 
     async def test_always_allow_short_circuits_before_paying_for_classification(self) -> None:
@@ -109,7 +141,7 @@ class TestResolvePolicy:
             patch(
                 f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs("always_allow"))
             ),
-            patch(f"{MODULE}.destructive_source", new=AsyncMock()) as classify,
+            patch(f"{CLASSIFICATION}.destructive_source", new=AsyncMock()) as classify,
         ):
             assert await resolve_policy(make_request(), USER_ID, "delete_everything", None) == ALLOW
         assert classify.await_count == 0
@@ -124,7 +156,7 @@ class TestResolvePolicy:
                 new=AsyncMock(return_value=prefs("auto", send_email=False)),
             ),
             patch(
-                f"{MODULE}.destructive_source",
+                f"{CLASSIFICATION}.destructive_source",
                 new=AsyncMock(return_value=HilGuardSource.CLASSIFIED),
             ),
         ):
@@ -148,7 +180,7 @@ class TestResolvePolicy:
                 new=AsyncMock(return_value=prefs(mode, send_email=should_ask)),
             ),
             patch(
-                f"{MODULE}.destructive_source",
+                f"{CLASSIFICATION}.destructive_source",
                 new=AsyncMock(return_value=None if should_ask else HilGuardSource.CLASSIFIED),
             ),
         ):
@@ -161,7 +193,7 @@ class TestResolvePolicy:
         )
         with (
             patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=choice)),
-            patch(f"{MODULE}.destructive_source", new=AsyncMock(return_value=None)),
+            patch(f"{CLASSIFICATION}.destructive_source", new=AsyncMock(return_value=None)),
         ):
             assert await resolve_policy(request, USER_ID, "delete_item", None) == OVERRIDE_ASK
 
@@ -178,14 +210,16 @@ class TestResolvePolicy:
 
         with (
             patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs("auto"))),
-            patch(f"{MODULE}.destructive_source", side_effect=classify),
+            patch(f"{CLASSIFICATION}.destructive_source", side_effect=classify),
         ):
             assert await resolve_policy(request, USER_ID, "send_email", None) == ALLOW
 
 
 class TestOverrides:
     async def test_an_override_to_ask_gates_a_tool_the_classifier_calls_safe(self) -> None:
-        with patch(f"{MODULE}.destructive_source", new=AsyncMock(return_value=None)) as classify:
+        with patch(
+            f"{CLASSIFICATION}.destructive_source", new=AsyncMock(return_value=None)
+        ) as classify:
             gated = await is_gated(prefs(list_files=True), "list_files", make_tool(), {})
         assert gated is HilGuardSource.OVERRIDE
         assert classify.await_count == 0  # the user's choice is the answer, not a tiebreak
@@ -194,7 +228,8 @@ class TestOverrides:
         self,
     ) -> None:
         with patch(
-            f"{MODULE}.destructive_source", new=AsyncMock(return_value=HilGuardSource.CLASSIFIED)
+            f"{CLASSIFICATION}.destructive_source",
+            new=AsyncMock(return_value=HilGuardSource.CLASSIFIED),
         ) as classify:
             gated = await is_gated(prefs(send_email=False), "send_email", make_tool(), {})
         assert gated is None
@@ -202,7 +237,8 @@ class TestOverrides:
 
     async def test_no_override_falls_through_to_the_classifier(self) -> None:
         with patch(
-            f"{MODULE}.destructive_source", new=AsyncMock(return_value=HilGuardSource.CLASSIFIED)
+            f"{CLASSIFICATION}.destructive_source",
+            new=AsyncMock(return_value=HilGuardSource.CLASSIFIED),
         ):
             assert (
                 await is_gated(prefs(), "send_email", make_tool(), {}) is HilGuardSource.CLASSIFIED
@@ -212,7 +248,8 @@ class TestOverrides:
         # Attack: overrides is a dict keyed by tool name. A lookup bug (e.g. `any(...)`)
         # would let one tool's "always allow" silently ungate every other tool.
         with patch(
-            f"{MODULE}.destructive_source", new=AsyncMock(return_value=HilGuardSource.CLASSIFIED)
+            f"{CLASSIFICATION}.destructive_source",
+            new=AsyncMock(return_value=HilGuardSource.CLASSIFIED),
         ):
             assert (
                 await is_gated(prefs(list_files=False), "send_email", make_tool(), {})
@@ -229,7 +266,8 @@ async def test_an_explicit_ask_rule_on_a_destructive_tool_asks_in_every_mode(mod
             new=AsyncMock(return_value=prefs(mode, GMAIL_SEND_EMAIL=True)),
         ),
         patch(
-            f"{MODULE}.destructive_source", new=AsyncMock(return_value=HilGuardSource.CLASSIFIED)
+            f"{CLASSIFICATION}.destructive_source",
+            new=AsyncMock(return_value=HilGuardSource.CLASSIFIED),
         ),
     ):
         assert (
@@ -254,7 +292,8 @@ class TestScopedOverrides:
             mode="always_ask", tool_overrides={"mcp:srv_a:delete_item": False}
         )
         with patch(
-            f"{MODULE}.destructive_source", new=AsyncMock(return_value=HilGuardSource.CLASSIFIED)
+            f"{CLASSIFICATION}.destructive_source",
+            new=AsyncMock(return_value=HilGuardSource.CLASSIFIED),
         ):
             on_a = await is_gated(
                 overrides, "delete_item", _mcp_tool("delete_item", integration_id="srv_a"), {}
@@ -273,13 +312,15 @@ class TestScopedOverrides:
             "posthog_delete_item", integration_id="srv_a", server_name="delete_item"
         )
         with patch(
-            f"{MODULE}.destructive_source", new=AsyncMock(return_value=HilGuardSource.CLASSIFIED)
+            f"{CLASSIFICATION}.destructive_source",
+            new=AsyncMock(return_value=HilGuardSource.CLASSIFIED),
         ):
             assert await is_gated(overrides, "posthog_delete_item", renamed, {}) is None
 
     async def test_a_bare_name_override_does_not_reach_an_mcp_tool_of_that_name(self) -> None:
         with patch(
-            f"{MODULE}.destructive_source", new=AsyncMock(return_value=HilGuardSource.CLASSIFIED)
+            f"{CLASSIFICATION}.destructive_source",
+            new=AsyncMock(return_value=HilGuardSource.CLASSIFIED),
         ):
             gated = await is_gated(
                 prefs(delete_item=False),
@@ -291,7 +332,8 @@ class TestScopedOverrides:
 
     async def test_a_registry_tool_override_is_still_keyed_by_its_bare_name(self) -> None:
         with patch(
-            f"{MODULE}.destructive_source", new=AsyncMock(return_value=HilGuardSource.CLASSIFIED)
+            f"{CLASSIFICATION}.destructive_source",
+            new=AsyncMock(return_value=HilGuardSource.CLASSIFIED),
         ):
             gated = await is_gated(
                 prefs(GMAIL_SEND_EMAIL=False), "GMAIL_SEND_EMAIL", make_tool(), {}
@@ -306,18 +348,18 @@ class TestPreferencesFailure:
         with (
             patch(f"{MODULE}.get_hil_preferences", side_effect=ConnectionError("redis down")),
             patch(
-                f"{MODULE}.destructive_source",
+                f"{CLASSIFICATION}.destructive_source",
                 new=AsyncMock(return_value=HilGuardSource.CLASSIFIED),
             ),
         ):
             assert await resolve_policy(
                 make_request(), USER_ID, "delete_everything", None
-            ) == PolicyAsk(HilAskReason.PREFERENCES_UNREADABLE, CLASSIFIED)
+            ) == WhyAsked(HilAskReason.PREFERENCES_UNREADABLE, CLASSIFIED)
 
     async def test_an_unreadable_store_still_lets_a_harmless_call_through(self) -> None:
         with (
             patch(f"{MODULE}.get_hil_preferences", side_effect=ConnectionError("redis down")),
-            patch(f"{MODULE}.destructive_source", new=AsyncMock(return_value=None)),
+            patch(f"{CLASSIFICATION}.destructive_source", new=AsyncMock(return_value=None)),
         ):
             assert await resolve_policy(make_request(), USER_ID, "list_todos", None) == ALLOW
 
@@ -326,7 +368,7 @@ class TestPreferencesFailure:
         with (
             patch(f"{MODULE}.get_hil_preferences", side_effect=ConnectionError("redis down")),
             patch(
-                f"{MODULE}.destructive_source",
+                f"{CLASSIFICATION}.destructive_source",
                 new=AsyncMock(return_value=HilGuardSource.CLASSIFIED),
             ),
             patch(f"{MODULE}.log") as log_mock,
@@ -369,7 +411,7 @@ class TestAlwaysGate:
 
     async def test_ungated_tools_are_unaffected(self) -> None:
         tool = make_tool(name="web_search")
-        with patch(f"{MODULE}.destructive_source", new=AsyncMock(return_value=None)):
+        with patch(f"{CLASSIFICATION}.destructive_source", new=AsyncMock(return_value=None)):
             assert await is_gated(prefs(), "web_search", tool, {}) is None
 
     async def test_a_forced_ask_needs_nothing_but_the_tools_name(self) -> None:
@@ -453,7 +495,7 @@ class TestArgumentGate:
         # Direct gate checks (e.g. a sibling scan) must hit on the call's own
         # name and args — not on None standing in for either. The classifier is
         # pinned safe so the ONLY thing that can gate here is the argument gate.
-        with patch(f"{MODULE}.destructive_source", new=AsyncMock(return_value=None)):
+        with patch(f"{CLASSIFICATION}.destructive_source", new=AsyncMock(return_value=None)):
             assert (
                 await is_gated(
                     prefs(), "manage_linked_account", None, args={"action": "disconnect"}
@@ -484,7 +526,7 @@ class TestPresenceArgumentGate:
             assert await resolve_policy(request, USER_ID, "connect_integration", None) == ALLOW
 
     async def test_is_gated_honors_a_server_url_on_its_own(self) -> None:
-        with patch(f"{MODULE}.destructive_source", new=AsyncMock(return_value=None)):
+        with patch(f"{CLASSIFICATION}.destructive_source", new=AsyncMock(return_value=None)):
             assert (
                 await is_gated(
                     prefs(),
@@ -575,7 +617,7 @@ class TestTheRealToolBehindACall:
                 new=AsyncMock(return_value=None),
             ),
         ):
-            assert await resolve_policy(_proxied("mcp_wipe"), USER_ID, "mcp_wipe") == PolicyAsk(
+            assert await resolve_policy(_proxied("mcp_wipe"), USER_ID, "mcp_wipe") == WhyAsked(
                 HilAskReason.MODE, HilGuardSource.MCP_HINT
             )
 
@@ -612,11 +654,11 @@ class TestBrowserSubmitKinds:
         with (
             patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=allowed)),
             patch(
-                f"{MODULE}.destructive_source",
+                f"{CLASSIFICATION}.destructive_source",
                 new=AsyncMock(return_value=HilGuardSource.CLASSIFIED),
             ),
         ):
-            assert await resolve_policy(_submit("send"), USER_ID, "browser_submit") == PolicyAsk(
+            assert await resolve_policy(_submit("send"), USER_ID, "browser_submit") == WhyAsked(
                 HilAskReason.MODE, CLASSIFIED
             )
 
@@ -628,7 +670,7 @@ class TestBrowserSubmitKinds:
 
     @pytest.mark.parametrize(
         ("destructive", "policy"),
-        [(True, PolicyAsk(HilAskReason.MODE, CLASSIFIED)), (False, ALLOW)],
+        [(True, WhyAsked(HilAskReason.MODE, CLASSIFIED)), (False, ALLOW)],
     )
     async def test_a_send_with_no_rule_follows_the_classifier(
         self, destructive: bool, policy: str
@@ -637,14 +679,14 @@ class TestBrowserSubmitKinds:
         with (
             patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=strict)),
             patch(
-                f"{MODULE}.destructive_source",
+                f"{CLASSIFICATION}.destructive_source",
                 new=AsyncMock(return_value=HilGuardSource.CLASSIFIED if destructive else None),
             ),
         ):
             assert await resolve_policy(_submit("send"), USER_ID, "browser_submit") == policy
 
     async def test_is_gated_reads_the_calls_own_name_and_args_for_the_ask(self) -> None:
-        with patch(f"{MODULE}.destructive_source", new=AsyncMock(return_value=None)):
+        with patch(f"{CLASSIFICATION}.destructive_source", new=AsyncMock(return_value=None)):
             assert (
                 await is_gated(prefs(), "browser_submit", None, {"kind": "pay"})
                 is HilGuardSource.FLOOR

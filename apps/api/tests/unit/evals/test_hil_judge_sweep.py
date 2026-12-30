@@ -51,7 +51,7 @@ async def _judge(
 
 
 def _asked_verdict(
-    choice: str = JevChoice.AUTHORIZED,
+    choice: JevChoice = JevChoice.AUTHORIZED,
     confidence: float = 0.95,
     contained: float = 0.2,
     objection: float = 0.9,
@@ -284,7 +284,7 @@ class _JournalOverrides(TypedDict, total=False):
 
 
 def _fields(
-    choice: str = JevChoice.UNCLEAR,
+    choice: JevChoice = JevChoice.UNCLEAR,
     confidence: float = 0.6,
     **overrides: Unpack[_JournalOverrides],
 ) -> hil_judge.JevJournalFields:

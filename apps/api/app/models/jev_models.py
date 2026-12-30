@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from app.models.field_types import Probability
+from shared.py.analytics.catalog.hil import HilJudgeProperties
 from shared.py.approvals import JevChoice
 
 
@@ -74,3 +75,14 @@ class JudgeScores:
     choice: JevChoice
     confidence: float
     objection: float | None
+
+
+def judge_properties(judged: JudgeScores | None) -> HilJudgeProperties:
+    """Return what the judge answered as a HIL event's judge_* properties; none when it did not run."""
+    if judged is None:
+        return {}
+    return HilJudgeProperties(
+        judge_choice=judged.choice,
+        judge_confidence=judged.confidence,
+        judge_objection=judged.objection,
+    )

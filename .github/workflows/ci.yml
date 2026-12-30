@@ -902,12 +902,7 @@ jobs:
           git fetch --no-tags --depth=1 origin "$DEFAULT_BRANCH"
           git show FETCH_HEAD:libs/shared/ts/src/analytics/generated/analytics-catalog.json > "$RUNNER_TEMP/live-catalog.json"
           git show FETCH_HEAD:config/posthog/actions.json > "$RUNNER_TEMP/live-actions.json"
-          if git cat-file -e FETCH_HEAD:config/posthog/dashboards.json; then
-            git show FETCH_HEAD:config/posthog/dashboards.json > "$RUNNER_TEMP/live-dashboards.json"
-          else
-            # A master from before config/posthog/dashboards.json synced no dashboards.
-            echo '{"dashboards": []}' > "$RUNNER_TEMP/live-dashboards.json"
-          fi
+          git show FETCH_HEAD:config/posthog/dashboards.json > "$RUNNER_TEMP/live-dashboards.json"
       - name: analytics-check — PostHog insights, settings and actions match the catalog
         id: analytics-check
         continue-on-error: true

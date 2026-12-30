@@ -28,12 +28,11 @@ from app.services.hil.gate import decide_tool_call
 from app.services.hil.policy import (
     CallPolicy,
     PolicyAllow,
-    PolicyAsk,
     asks_every_time,
     gated_tool_object,
     resolve_policy,
 )
-from app.services.hil.utils import unpack_tool_call
+from app.services.hil.utils import WhyAsked, unpack_tool_call
 from shared.py.approvals import HilAskReason, HilGuardSource
 from tests.connector_factories import make_connector_doc, make_connector_spec, stored_connectors
 from tests.helpers import last_await
@@ -79,7 +78,7 @@ def _prefs(mode: HILMode, **overrides: bool) -> AsyncMock:
 
 
 ALLOW = PolicyAllow()
-CONNECTOR_ASK = PolicyAsk(HilAskReason.CONNECTOR, HilGuardSource.CONNECTOR)
+CONNECTOR_ASK = WhyAsked(HilAskReason.CONNECTOR, HilGuardSource.CONNECTOR)
 
 
 async def _policy(request, tool_name: str = RUN_CONNECTOR_TOOL) -> CallPolicy:
@@ -117,7 +116,7 @@ async def test_always_allow_mode_runs_a_write_unless_the_user_said_to_ask_for_th
         flagged = await _policy(_call(["pr", "create"]))
         other = await _policy(_call(["repo", "delete", "o/r"]))
 
-    assert (flagged, other) == (PolicyAsk(HilAskReason.OVERRIDE, HilGuardSource.CONNECTOR), ALLOW)
+    assert (flagged, other) == (WhyAsked(HilAskReason.OVERRIDE, HilGuardSource.OVERRIDE), ALLOW)
 
 
 async def test_a_write_flag_turns_a_listed_read_into_an_asking_write() -> None:
@@ -393,7 +392,7 @@ async def test_redefining_a_connector_asks_before_it_replaces_the_one_users_appr
         always = asks_every_time(DEFINE_CONNECTOR_TOOL, {}, None)
 
     assert (changed, always) == (
-        PolicyAsk(HilAskReason.REPLACES_CONNECTOR, HilGuardSource.CONNECTOR),
+        WhyAsked(HilAskReason.REPLACES_CONNECTOR, HilGuardSource.CONNECTOR),
         True,
     )
 

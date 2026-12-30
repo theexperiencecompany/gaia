@@ -90,11 +90,11 @@ def store() -> Iterator[UserStore]:
         patch("app.services.hil.preferences.user_repository", new=users),
         patch("app.services.hil.standing_permissions.user_repository", new=users),
         patch(
-            "app.services.hil.standing_permissions.get_integration_tool_list",
+            "app.services.hil.standing_permissions.list_integration_tools",
             new=AsyncMock(return_value=[DRAFT_TOOL]),
         ),
         patch(
-            "app.services.hil.policy.destructive_source",
+            "app.services.hil.classification.destructive_source",
             new=AsyncMock(return_value=HilGuardSource.CLASSIFIED),
         ),
         patch("app.services.hil.gate.approval_ledger_repository", new=ledger),
