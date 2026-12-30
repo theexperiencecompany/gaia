@@ -18,6 +18,7 @@ interface LiveScreenProps {
   live: Pick<
     LiveBrowser,
     | "canvasRef"
+    | "typingRef"
     | "keyboardRef"
     | "status"
     | "cursor"
@@ -43,6 +44,7 @@ const WAITING_ON = {
  * panel, the bot user's live page) renders the screen through this.
  */
 export function LiveScreen({ live, interactive }: Readonly<LiveScreenProps>) {
+  const { canvasRef, typingRef } = live;
   return (
     <>
       {/* h-auto keeps the element at the frame's own aspect ratio (the canvas
@@ -50,13 +52,23 @@ export function LiveScreen({ live, interactive }: Readonly<LiveScreenProps>) {
           wider than the page either: a small sign-in popup is shown at its size. */}
       <div className="relative mx-auto w-fit max-w-full">
         <canvas
-          ref={live.canvasRef}
+          ref={canvasRef}
           width={1280}
           height={800}
-          tabIndex={interactive ? 0 : -1}
-          className={`block h-auto max-w-full outline-none ${
+          className={`block h-auto max-w-full ${
             interactive ? "cursor-crosshair touch-none" : "pointer-events-none"
           }`}
+        />
+        {/* Editable, so the user's own browser knows typing goes here: an extension keeps its
+            single-key shortcuts (r to reload) off it, and an input method composes in it, unseen.
+            A phone's keyboard opens for KeyboardInput alone. */}
+        <div
+          ref={typingRef}
+          contentEditable={interactive}
+          inputMode="none"
+          spellCheck={false}
+          tabIndex={interactive ? 0 : -1}
+          className="pointer-events-none absolute inset-0 overflow-hidden text-transparent caret-transparent outline-none"
         />
         {interactive && live.status === "live" && (
           <>

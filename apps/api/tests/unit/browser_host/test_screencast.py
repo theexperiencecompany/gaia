@@ -82,12 +82,6 @@ class _Host:
         self.pages_open = pages
         #: Teardown has closed the connection a page lookup rides.
         self.connection_gone = False
-        #: The openers whose new page the view asked to bring forward, and the pages open before.
-        self.followed: list[tuple[str, set[str]]] = []
-
-    async def follow_opened(self, session: HostSession, opener: str, before: set[str]) -> None:
-        assert session is self.session
-        self.followed.append((opener, before))
 
     async def focused_target_id(self, session: HostSession) -> str | None:
         if self.connection_gone:
@@ -1477,19 +1471,28 @@ async def test_an_input_the_page_answers_with_a_question_does_not_hold_the_next_
     await run.finish()
 
 
-async def test_a_page_the_users_click_opens_is_followed_and_one_gaia_opens_is_not() -> None:
+@pytest.mark.parametrize(
+    ("message", "is_press"),
+    [
+        ({"type": "mouse", "event": "mousePressed", "x": 1, "y": 1}, True),
+        ({"type": "mouse", "event": "mouseReleased", "x": 1, "y": 1}, True),
+        ({"type": "key", "event": "keyDown", "key": "Enter"}, True),
+        ({"type": "key", "event": "keyUp", "key": "Enter"}, False),
+        ({"type": "mouse", "event": "mouseMoved", "x": 1, "y": 1}, False),
+    ],
+)
+async def test_the_page_the_user_presses_is_noted_and_one_only_pointed_at_is_not(
+    message: dict[str, Any], is_press: bool
+) -> None:
     run = _Run()
-    await run.start()
-    opening = {"method": "Page.windowOpen", "params": {"url": "https://b.test/"}}
-
-    run.mux.emit({**opening, "sessionId": run.page_session})
-    await _settle()
-    assert run.host.followed == []
     await run.session.fit.give_to_user()
-    run.mux.emit({**opening, "sessionId": run.page_session})
+    await run.start()
+
+    run.viewer.say(**message)
     await _settle()
 
-    assert run.host.followed == [("t1", {"t1"})]
+    noted = run.session.pressed.target_id if run.session.pressed is not None else None
+    assert noted == ("t1" if is_press else None)
     run.viewer.leave()
     await run.finish()
 

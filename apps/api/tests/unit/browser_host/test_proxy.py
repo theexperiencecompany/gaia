@@ -1084,6 +1084,12 @@ def test_auto_attach_across_the_browser_never_pauses_other_sessions_pages() -> N
     assert rewrite_upstream(on_page, _OWN, set())["params"]["waitForDebuggerOnStart"] is True
 
 
+def test_a_client_never_stops_the_host_hearing_of_new_windows() -> None:
+    stop = {"id": 7, "method": "Target.setDiscoverTargets", "params": {"discover": False}}
+
+    assert rewrite_upstream(stop, _OWN, set())["params"] == {"discover": True}
+
+
 def _mouse(event: str, x: float, y: float, session: str = "page-1") -> dict[str, Any]:
     return {
         "method": "Input.dispatchMouseEvent",

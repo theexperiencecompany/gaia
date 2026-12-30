@@ -15,7 +15,9 @@ import asyncio
 from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from functools import partial
 import secrets
+import time
 from typing import Any
 import uuid
 
@@ -26,6 +28,7 @@ from app.browser_host.attaching import SessionFiles
 from app.browser_host.cdp_mux import (
     CDP_CALL_TIMEOUT_SECONDS,
     CdpCommandError,
+    CdpFrame,
     CdpMux,
     CDPTimeoutError,
     cdp_call,
@@ -33,6 +36,8 @@ from app.browser_host.cdp_mux import (
 from app.browser_host.cdp_shapes import (
     CreatedContext,
     CreatedTarget,
+    EventHead,
+    TargetEvent,
     TargetInfo,
     TargetList,
 )
@@ -71,9 +76,10 @@ _CDP_HEALTH_TIMEOUT_SECONDS = 5.0
 _SESSION_COST_FLOOR_MB = 50
 # How long a create waits for a session to end and free room before it is a 429.
 _ADMISSION_WAIT_SECONDS = 5.0
-# How long a page the user's own click opened gets to exist after Chrome says it is opening.
-_OPENED_PAGE_ATTEMPTS = 40
-_OPENED_PAGE_POLL_SECONDS = 0.05
+_WINDOW_OPENED_EVENT = "Target.targetCreated"
+_WINDOW_CHANGED_EVENT = "Target.targetInfoChanged"
+# How long after a press a page may still be acting on it: Chrome's own limit for opening a popup.
+_PRESS_ACTS_SECONDS = 5.0
 # A context lives exactly as long as its session's connection: Chromium disposes
 # it when that connection drops, so no failure path can leave one behind.
 _CTX_OPTS: dict[str, Any] = {"disposeOnDetach": True}
@@ -86,6 +92,14 @@ class AgentPointer:
     x: float
     y: float
     clicks: int
+
+
+@dataclass(frozen=True, slots=True)
+class UserPress:
+    """The page the user holding the browser last pressed a key or button on, and when."""
+
+    target_id: str
+    at: float
 
 
 @dataclass(eq=False, slots=True)
@@ -119,6 +133,8 @@ class HostSession:
     pointer: AgentPointer | None = None
     # Set (and replaced) whenever the pointer moves, like focus_moved.
     pointer_moved: asyncio.Event = field(default_factory=asyncio.Event)
+    # What the user last pressed: a window that page then opens comes to the front.
+    pressed: UserPress | None = None
     lease: asyncio.TimerHandle | None = None
     connection_watch: asyncio.Task[None] | None = None
     metrics: SessionMetrics = field(default_factory=SessionMetrics)
@@ -143,6 +159,10 @@ class HostSession:
         self.files.drop()
         if self.downloads is not None:
             self.downloads.drop()
+
+    def note_press(self, target_id: str) -> None:
+        """Record that the user pressed a key or button on the page."""
+        self.pressed = UserPress(target_id, time.monotonic())
 
     def move_pointer(self, x: float, y: float, *, pressed: bool) -> None:
         """Record the agent's pointer at (x, y), counting a press, and wake every live view."""
@@ -346,7 +366,7 @@ class BrowserHost:
         page_session = await questions.watch(target_id)
         if storage_state:
             await seed_storage_state(mux, context_id, page_session, storage_state)
-        return HostSession(
+        session = HostSession(
             session_id=uuid.uuid4().hex,
             context_id=context_id,
             target_id=target_id,
@@ -360,6 +380,9 @@ class BrowserHost:
             downloads=downloads,
             metrics=SessionMetrics(page_count=1),
         )
+        mux.subscribe(partial(self._follow_window, session))
+        await cdp_call(mux, "Target.setDiscoverTargets", {"discover": True})
+        return session
 
     async def dispose_context(self, session_id: str) -> StorageState:
         """Dump the context's storage_state, then dispose it. Returns the dump."""
@@ -451,15 +474,18 @@ class BrowserHost:
         front = _in_front(session, await self.pages(session))
         return front.target_id if front is not None else None
 
-    async def follow_opened(self, session: HostSession, opener: str, before: set[str]) -> None:
-        """Bring to the front the page that opener just opened: one of its own that is not among those before."""
-        for _ in range(_OPENED_PAGE_ATTEMPTS):
-            for page in await self.pages(session):
-                if page.opener_id == opener and page.target_id not in before:
-                    self.note_focus(session.session_id, page.target_id)
-                    return
-            # A popup Chrome blocked never comes, and the user stays where they are.
-            await asyncio.sleep(_OPENED_PAGE_POLL_SECONDS)
+    def _follow_window(self, session: HostSession, frame: CdpFrame) -> None:
+        """Bring to the front a window the page the user pressed opens, or opens again."""
+        method = EventHead.model_validate(frame).method
+        if method not in (_WINDOW_OPENED_EVENT, _WINDOW_CHANGED_EVENT):
+            return
+        window = TargetEvent.model_validate(frame).params.target_info
+        pressed = session.pressed
+        if pressed is None or window.opener_id != pressed.target_id or not session.fit.user_holds:
+            return
+        # A window left open is not opened again but loaded again, which it may also do by itself.
+        if method == _WINDOW_OPENED_EVENT or time.monotonic() - pressed.at <= _PRESS_ACTS_SECONDS:
+            self.note_focus(session.session_id, window.target_id)
 
     async def give_browser(self, session: HostSession, holder: BrowserHolder) -> None:
         """Give the browser to the user, or back to GAIA with its own page in front."""

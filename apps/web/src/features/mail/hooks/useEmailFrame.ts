@@ -1,6 +1,14 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 import { useTheme } from "@/lib/theme/theme";
 
+/** The page in the frame. While one loads, and once the frame is gone, there is none to touch. */
+function pageIn(frame: HTMLIFrameElement | null): Document | undefined {
+  const page = frame?.contentDocument;
+  // Between two pages the document is there and empty, whatever its type says.
+  const root: HTMLElement | null | undefined = page?.documentElement;
+  return page && root && page.body ? page : undefined;
+}
+
 /** Give the page the text style of the place it is framed in; the mail's own styles still win. */
 function applyTone(frame: HTMLIFrameElement, page: Document): void {
   const { color, colorScheme, font } = getComputedStyle(frame);
@@ -44,10 +52,12 @@ export function useEmailFrame(page: string, onLink: (url: string) => void) {
     const frame = frameRef.current;
     if (!frame) return;
     const observer = new ResizeObserver(() => {
-      if (frame.contentDocument) fitHeight(frame, frame.contentDocument);
+      const shown = pageIn(frame);
+      if (shown) fitHeight(frame, shown);
     });
+    let loaded: Document | undefined;
     const handleLoad = () => {
-      const loaded = frame.contentDocument;
+      loaded = pageIn(frame);
       if (!loaded) return;
       applyTone(frame, loaded);
       loaded.addEventListener("click", handleClick);
@@ -58,13 +68,14 @@ export function useEmailFrame(page: string, onLink: (url: string) => void) {
     return () => {
       frame.removeEventListener("load", handleLoad);
       observer.disconnect();
+      loaded?.removeEventListener("click", handleClick);
     };
   }, [page]);
 
   useEffect(() => {
     const frame = frameRef.current;
-    if (theme && frame?.contentDocument)
-      applyTone(frame, frame.contentDocument);
+    const shown = pageIn(frame);
+    if (theme && frame && shown) applyTone(frame, shown);
   }, [theme]);
 
   return frameRef;

@@ -878,6 +878,7 @@
 @source "../../../features/chat/components/artifacts/FileViewerBody.tsx";
 @source "../../../features/chat/components/artifacts/FileViewerPanel.tsx";
 @source "../../../features/chat/components/artifacts/fileViewerSource.ts";
+@source "../../../features/chat/components/artifacts/PdfBody.tsx";
 @source "../../../features/chat/components/banners/ChatBanner.tsx";
 @source "../../../features/chat/components/banners/CreatedByGAIABanner.tsx";
 @source "../../../features/chat/components/banners/Sparkling.tsx";

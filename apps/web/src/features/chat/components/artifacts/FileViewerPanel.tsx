@@ -227,6 +227,7 @@ export default function FileViewerPanel({
           content={content}
           contentType={contentType}
           filename={filename}
+          source={source}
           fileUrl={fileUrl}
           viewMode={viewMode}
         />

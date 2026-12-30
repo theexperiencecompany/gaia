@@ -50,6 +50,8 @@ export function useLiveBrowser(
   onDropped?: () => void,
 ) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  // The editable element over the canvas, which holds focus and takes the keys.
+  const [typing, setTyping] = useState<HTMLElement | null>(null);
   // State, not a ref: the keyboard input mounts later than the canvas, and
   // useLiveKeyboard binds to it when it does.
   const [keyboard, setKeyboard] = useState<HTMLInputElement | null>(null);
@@ -319,10 +321,18 @@ export function useLiveBrowser(
     };
   }, [dial, send, setFields, ring]);
 
-  useLiveInput({ canvasRef, cssSizeRef, send, onTap, enabled });
+  useEffect(() => {
+    // A page often focuses a field by itself, which then looks ready to be typed into without a click.
+    // Taken only from nothing: a user typing elsewhere, the chat's composer say, stays there.
+    if (enabled && shown && document.activeElement === document.body)
+      typing?.focus({ preventScroll: true });
+  }, [enabled, shown, typing]);
+
+  useLiveInput({ canvasRef, typing, cssSizeRef, send, onTap, enabled });
 
   return {
     canvasRef,
+    typingRef: setTyping,
     keyboardRef: setKeyboard,
     openKeyboard,
     fitTo,

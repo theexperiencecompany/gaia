@@ -392,6 +392,10 @@ class FakeEngine(FakeMux):
         self._context(params)["download"] = params["behavior"]
         return {}
 
+    def _Target_setDiscoverTargets(self, params: dict[str, Any], _: str | None) -> dict[str, Any]:
+        self._required(params, "discover")
+        return {}
+
     def _Target_createTarget(self, params: dict[str, Any], _: str | None) -> dict[str, Any]:
         self._required(params, "url")
         self._context(params)

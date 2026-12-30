@@ -12,12 +12,14 @@ const FRAME_MS = 16;
 /** The live screen under a finger, with the page shown at half its own size. */
 function liveScreen() {
   const canvas = document.createElement("canvas");
+  const typing = document.createElement("div");
   canvas.getBoundingClientRect = () => new DOMRect(0, 0, 400, 600);
   const sent: BrowserLiveInputMessage[] = [];
   const onTap = vi.fn();
   renderHook(() =>
     useLiveInput({
       canvasRef: { current: canvas },
+      typing,
       cssSizeRef: { current: { w: 800, h: 1200 } },
       send: (message) => sent.push(message),
       onTap,
