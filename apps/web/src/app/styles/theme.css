@@ -15,7 +15,7 @@
 
   /* Colors */
   --color-white: #ffffff;
-  /* Around what floats: a gap of page, unseen on the page and an edge over another sheet. */
+  /* A gap of page round a control: unseen on the page, and an edge over another sheet. */
   --color-gap: var(--color-page);
   /* The second button beside an accent one: the loudest neutral on either page. */
   --color-contrast: light-dark(#32302c, #ffffff);

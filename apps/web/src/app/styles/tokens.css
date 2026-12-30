@@ -168,13 +168,22 @@ html {
   --tooltip-close-delay: 500ms;
 }
 
-/* Nothing in the interface casts a shadow, so HeroUI's own three are off at their source. */
+/* Nothing on the page casts a shadow, so HeroUI's own three are off at their source. */
 :root,
 .dark,
 .light {
   --surface-shadow: 0 0 transparent;
   --overlay-shadow: 0 0 transparent;
   --field-shadow: 0 0 transparent;
+}
+
+/* The one soft shadow of what floats over the page, with a hairline for where it lies on a
+   sheet of its own shade. */
+:root {
+  --float-shadow:
+    0 0 0 1px var(--color-line),
+    0 2px 6px light-dark(rgb(50 48 44 / 0.05), rgb(0 0 0 / 0.16)),
+    0 12px 32px light-dark(rgb(50 48 44 / 0.12), rgb(0 0 0 / 0.36));
 }
 
 /* GAIA control dimensions: v2's sizes on v3's components, which ship pill radii,

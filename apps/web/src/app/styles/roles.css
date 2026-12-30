@@ -174,9 +174,9 @@
 @utility on-page {
   --color-panel: light-dark(#f7f6f4, #18181b);
 }
-/* What floats is the same sheet as what it may float over, so in light a gap of page white parts them. */
+/* What floats is the same sheet as what it may float over, so a soft shadow parts them. */
 @utility floats {
-  outline: 3px solid var(--color-gap);
+  box-shadow: var(--float-shadow);
 }
 
 /* Onboarding: GAIA's bubbles are white on the sky. */
