@@ -221,7 +221,8 @@ def final_reply(attempt: Attempt, outcome: RunOutcome) -> tuple[Reply, bool]:
         filled = filled.model_copy(
             update={
                 "text": ReplyText.kept(outcome.text).text,
-                "tool_data": outcome.tool_data,
+                # A later segment's run cards are already logged, and these lack their outputs.
+                "tool_data": outcome.tool_data if attempt.segment == 0 else (),
                 "follow_up_actions": outcome.follow_up_actions,
             }
         )
