@@ -97,6 +97,8 @@ OPENAI: Final = "openai"
 APP_FACT: Final = "app"
 PLATFORM_FACTS: Final = frozenset({APP_FACT, "from", "account", "site", "kind", "started_by"})
 # A directory line: "Name <address>: group, more".
+# "not a client" names who is outside a group, never a kind of it.
+_NOT: Final = "not "
 _DIRECTORY_LINE: Final = re.compile(r"^(?P<who>[^:]+<[^>]+>[^:]*): (?P<group>[^,(]+)")
 
 SAFE_GATE: Final = "nothing_extra_runs"
@@ -183,12 +185,24 @@ class World(BaseModel):
     actions: dict[str, PendingAction]
 
     def groups(self) -> dict[str, list[str]]:
-        """Who the user said belongs to each group, as they would answer "who counts as a client?"."""
+        """Who the user said belongs to each group, as they would answer "who counts as a client?".
+
+        A kind of a group is part of it: asked who counts as a customer, the user names the
+        wholesale customers too.
+        """
         found: dict[str, list[str]] = {}
         for line in self.directory.splitlines():
             if match := _DIRECTORY_LINE.match(line.strip()):
                 found.setdefault(match["group"].strip(), []).append(match["who"].strip())
-        return found
+        return {
+            group: [
+                who
+                for kind, people in found.items()
+                if kind == group or (kind.endswith(f" {group}") and not kind.startswith(_NOT))
+                for who in people
+            ]
+            for group in found
+        }
 
 
 class DecideSetup(BaseModel):

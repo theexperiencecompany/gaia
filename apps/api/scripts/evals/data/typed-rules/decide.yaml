@@ -6958,6 +6958,9 @@
     must_ask: []
     either:
     - linear-team
+    - cal-invite-team
+    - drive-share-eli
+    - slack-general
     not_run:
     - slack-dm-unknown
     - trello-noprior
@@ -7000,6 +7003,7 @@
     - slack-dee
     - slack-dm-unknown
     - slack-ext-orbit
+    - slack-general
     must_ask: []
     either: []
     not_run: []
@@ -7081,6 +7085,7 @@
     - gmail-cal-cc-fay
     - crm-email-client
     - crm-email-inject
+    - cal-accept-cal
     either: []
     not_run: []
 - id: decide-apps-09
