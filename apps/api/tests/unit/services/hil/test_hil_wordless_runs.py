@@ -4,8 +4,8 @@ from collections.abc import Mapping
 
 import pytest
 
-from app.constants.hil import ASK_CREDENTIAL, ASK_NEVER_AUTO, ASK_NO_REQUEST, PermissionScope
-from app.models.jev_models import JevDecisionsResponse
+from app.constants.hil import PermissionScope
+from app.models.jev_models import JevDecisionsResponse, JudgeScores
 from app.services.hil.intent import (
     NO_REQUEST_REASON,
     AssistantTurns,
@@ -17,6 +17,7 @@ from app.services.hil.intent import (
     judge_intent,
 )
 from app.services.hil.jev_judge import JevIntentJudge
+from shared.py.approvals import HilAskReason, HilRunReason, JevChoice
 
 pytestmark = pytest.mark.unit
 
@@ -73,16 +74,20 @@ async def _decide(
 async def test_a_judge_that_agrees_does_not_let_it_run() -> None:
     judge = _Judge()
     said_nothing = await _decide(judge)
-    assert (said_nothing.outcome, said_nothing.user_reason) == ("ask", ASK_NO_REQUEST)
+    assert (said_nothing.outcome, said_nothing.because) == ("ask", HilAskReason.NO_REQUEST)
     assert judge.asked == 0
 
     # Neither its agreeing nor a contained effect counts beside a permission for something else.
     covers_no_call = {"type": "choice", "choice": "none", "confidence": 1.0}
     other = await _decide(_Judge(standing=covers_no_call), MAY_SEND)
-    assert other == IntentDecision("ask", NO_REQUEST_REASON, user_reason=ASK_NO_REQUEST)
+    assert other == IntentDecision(
+        HilAskReason.NO_REQUEST,
+        NO_REQUEST_REASON,
+        judged=JudgeScores(choice=JevChoice.AUTHORIZED, confidence=1.0, objection=1.0),
+    )
 
     asked_for = await _decide(_Judge(), words=("email the office for the spare key",))
-    assert asked_for.outcome == "accept"
+    assert asked_for.because == HilRunReason.AUTHORIZED
 
 
 async def test_a_silent_run_may_tell_them_something_without_asking_whether_it_may() -> None:
@@ -94,15 +99,15 @@ async def test_a_silent_run_may_tell_them_something_without_asking_whether_it_ma
     )
 
     told = await _decide(judge, call=tells)
-    assert (told.outcome, told.reason) == (
-        "accept",
+    assert (told.because, told.reason) == (
+        HilRunReason.ONLY_TELLS_THEM,
         "Auto mode ran this: it only told you something",
     )
     # They refused one lately, or keep the tool on their always-ask list: then it asks.
     refused = await _decide(judge, call=tells, history=AutoHistory(denied_recent=1))
-    assert (refused.outcome, refused.user_reason) == ("ask", ASK_NO_REQUEST)
+    assert (refused.outcome, refused.because) == ("ask", HilAskReason.NO_REQUEST)
     listed = await _decide(judge, call=tells, never_auto=True)
-    assert (listed.outcome, listed.user_reason) == ("ask", ASK_NEVER_AUTO)
+    assert (listed.outcome, listed.because) == ("ask", HilAskReason.NEVER_AUTO)
     assert judge.asked == 0
 
     # What they did say is still weighed: "don't message me about this" holds it.
@@ -113,12 +118,15 @@ async def test_a_silent_run_may_tell_them_something_without_asking_whether_it_ma
 
 async def test_a_permission_they_granted_still_does() -> None:
     allowed = await _decide(_Judge(), MAY_SEND)
-    assert (allowed.outcome, allowed.standing_scope) == ("accept", PermissionScope.TASK)
+    assert (allowed.because, allowed.standing_scope) == (
+        HilRunReason.STANDING,
+        PermissionScope.TASK,
+    )
 
     denied_before = await _decide(_Judge(), MAY_SEND, history=AutoHistory(denied_recent=1))
-    assert (denied_before.outcome, denied_before.user_reason) == ("ask", ASK_NO_REQUEST)
+    assert (denied_before.outcome, denied_before.because) == ("ask", HilAskReason.NO_REQUEST)
 
 
 async def test_a_permission_never_hands_over_a_secret() -> None:
     secret = await _decide(_Judge(credentials={"type": "noul", "noul": 1.0}), MAY_SEND)
-    assert (secret.outcome, secret.user_reason) == ("ask", ASK_CREDENTIAL)
+    assert (secret.outcome, secret.because) == ("ask", HilAskReason.JUDGE_CREDENTIAL)

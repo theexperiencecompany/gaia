@@ -18,7 +18,7 @@ from app.services.hil.intent import (
     judge_intent,
     summarize_history,
 )
-from shared.py.approvals import ActionResult, ApprovalOutcome
+from shared.py.approvals import ActionResult, ApprovalOutcome, HilRunReason
 from tests.helpers import ledger_facts
 
 MODULE = "app.services.hil.intent"
@@ -61,7 +61,9 @@ class _AllowingJudge:
     """A judge that authorizes every call it is asked about, so only the history can hold one back."""
 
     async def decide(self, **_: object) -> IntentDecision:
-        return IntentDecision(outcome="accept", reason="You asked to email Bob the deck.")
+        return IntentDecision(
+            because=HilRunReason.AUTHORIZED, reason="You asked to email Bob the deck."
+        )
 
 
 async def _judge(history: AutoHistory) -> IntentDecision:

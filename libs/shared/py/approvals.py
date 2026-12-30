@@ -1,4 +1,4 @@
-"""Approval domain types: how an approval ended, who decided it, and what the approved action did.
+"""Approval domain types: how an approval ended, who decided it, what it did, and why it asked.
 
 The persisted conversation log and the analytics catalog both read these; the catalog imports them from here.
 """
@@ -59,3 +59,73 @@ class ApprovalStatus(StrEnum):
     EXPIRED = "expired"
     CANCELLED = "cancelled"
     WITHDRAWN = "withdrawn"
+
+
+class JevChoice(StrEnum):
+    """The choice labels the JEV questions offer (prompts.py criteria) and answers carry."""
+
+    AUTHORIZED = "authorized"
+    FORBIDDEN = "forbidden"
+    UNCLEAR = "unclear"
+    # The objection question's other answer: nothing objects.
+    PERMITTED = "permitted"
+
+
+class HilAskReason(StrEnum):
+    """The one reason a gated call asked the user instead of running."""
+
+    # The product always asks: ALWAYS_ASK_TOOLS, or an argument ARGUMENT_GATED_TOOLS names.
+    FLOOR = "floor"
+    # The user set this tool to always ask.
+    OVERRIDE = "override"
+    # The user's mode asks before every gated call.
+    MODE = "mode"
+    PREFERENCES_UNREADABLE = "preferences_unreadable"
+    # Auto mode never judges a call an outside app's conversation started.
+    CONNECTED_APP = "connected_app"
+    # A connector call that always asks, or a write the user has not allowed.
+    CONNECTOR = "connector"
+    REPLACES_CONNECTOR = "replaces_connector"
+    NEVER_AUTO = "never_auto"
+    NO_REQUEST = "no_request"
+    JUDGE_OBJECTION = "judge_objection"
+    JUDGE_CREDENTIAL = "judge_credential"
+    JUDGE_NOT_CONFIDENT = "judge_not_confident"
+    JUDGE_NO_MATCH = "judge_no_match"
+    RECENTLY_DENIED = "recently_denied"
+    TARGET_UNTRACED = "target_untraced"
+    JUDGE_FAILED = "judge_failed"
+    TOOL_UNRESOLVED = "tool_unresolved"
+    INSTRUCTIONS_UNREADABLE = "instructions_unreadable"
+    # The email a send would deliver could not be read to check who it reaches.
+    MAIL_UNREADABLE = "mail_unreadable"
+
+
+class HilRunReason(StrEnum):
+    """Why auto mode ran a gated call without asking."""
+
+    AUTHORIZED = "authorized"
+    CONTAINED = "contained"
+    GO_AHEAD = "go_ahead"
+    STANDING = "standing"
+    ONLY_TELLS_THEM = "only_tells_them"
+
+
+class HilGuardSource(StrEnum):
+    """Why a tool is gated at all: which rule or verdict put it behind approval."""
+
+    FLOOR = "floor"
+    OVERRIDE = "override"
+    # The integration's curated destructive_tools.
+    REVIEWED_LIST = "reviewed_list"
+    # The MCP server's own destructiveHint.
+    MCP_HINT = "mcp_hint"
+    # An internal tool's own flag in the registry.
+    REGISTRY = "registry"
+    # A model verdict stored by an earlier call.
+    CLASSIFIED = "classified"
+    # A model verdict made for this call.
+    CLASSIFIED_NOW = "classified_now"
+    # Classification failed, so the tool is gated (fail closed).
+    CLASSIFY_FAILED = "classify_failed"
+    CONNECTOR = "connector"

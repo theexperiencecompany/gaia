@@ -28,7 +28,7 @@ from app.constants.integrations import (
     UNPUBLISH_INTEGRATION_TOOL,
 )
 from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL
-from shared.py.approvals import ApprovalOutcome, DecidedOutcome
+from shared.py.approvals import ApprovalOutcome, DecidedOutcome, HilAskReason
 
 
 @dataclass(frozen=True)
@@ -171,37 +171,33 @@ HIL_JEV_STANDING_MAX_CREDENTIALS = 0.15
 #: The longest grant a standing permission keeps: the user's own words, never a document.
 STANDING_PERMISSION_MAX_CHARS = 500
 
-# The note on a card auto mode raised instead of running the call. The judge's own
-# reason names tool slugs and scores, so it stays model-facing; the user reads this.
-AUTO_ASK_NOTE = "GAIA isn't sure you asked for this, so it's checking with you first."
-# Plain-words versions of why auto mode asked, one per check that can ask. They carry no
-# tool names, scores, addresses or arguments: those stay in the model-facing reason.
-ASK_NO_REQUEST = "There's no message from you to check this against, so it's asking first."
-ASK_NEVER_AUTO = "You told GAIA to always ask before this."
-ASK_JUDGE_FAILED = "GAIA couldn't check this against your request, so it's asking first."
-ASK_INSTRUCTIONS_UNREADABLE = "GAIA couldn't read your saved instructions to check this."
-ASK_TOOL_UNRESOLVED = (
-    "GAIA couldn't tell which app this belongs to, so it couldn't check your saved instructions."
-)
-ASK_MAIL_UNREADABLE = "GAIA couldn't read the email to check who it goes to."
-ASK_OBJECTION = "Something you said or saved argues against this."
-ASK_CREDENTIAL = "This could hand over a password or key."
-ASK_NO_MATCH = "This doesn't clearly match what you asked for."
-ASK_NOT_CONFIDENT = (
-    "This looks like what you asked for, but GAIA isn't sure enough to do it without you."
-)
-ASK_RECENTLY_DENIED = "You denied something like this recently."
-ASK_TARGET_UNTRACED = "GAIA couldn't link what this acts on to anything you said."
-
-
-class JevChoice(StrEnum):
-    """The choice labels the JEV questions offer (prompts.py criteria) and answers carry."""
-
-    AUTHORIZED = "authorized"
-    FORBIDDEN = "forbidden"
-    UNCLEAR = "unclear"
-    # The objection question's other answer: nothing objects.
-    PERMITTED = "permitted"
+# Plain-words versions of why auto mode asked, one per check that can ask after the judge
+# was reached. They carry no tool names, scores, addresses or arguments: those stay in the
+# model-facing reason. A policy ask (floor, override, mode) shows none.
+ASK_SENTENCES: Final[dict[HilAskReason, str]] = {
+    HilAskReason.NO_REQUEST: (
+        "There's no message from you to check this against, so it's asking first."
+    ),
+    HilAskReason.NEVER_AUTO: "You told GAIA to always ask before this.",
+    HilAskReason.JUDGE_FAILED: (
+        "GAIA couldn't check this against your request, so it's asking first."
+    ),
+    HilAskReason.INSTRUCTIONS_UNREADABLE: (
+        "GAIA couldn't read your saved instructions to check this."
+    ),
+    HilAskReason.TOOL_UNRESOLVED: (
+        "GAIA couldn't tell which app this belongs to, so it couldn't check your saved instructions."
+    ),
+    HilAskReason.MAIL_UNREADABLE: "GAIA couldn't read the email to check who it goes to.",
+    HilAskReason.JUDGE_OBJECTION: "Something you said or saved argues against this.",
+    HilAskReason.JUDGE_CREDENTIAL: "This could hand over a password or key.",
+    HilAskReason.JUDGE_NO_MATCH: "This doesn't clearly match what you asked for.",
+    HilAskReason.JUDGE_NOT_CONFIDENT: (
+        "This looks like what you asked for, but GAIA isn't sure enough to do it without you."
+    ),
+    HilAskReason.RECENTLY_DENIED: "You denied something like this recently.",
+    HilAskReason.TARGET_UNTRACED: "GAIA couldn't link what this acts on to anything you said.",
+}
 
 
 # The words of a plain yes or no: a whole reply that is one of them answers the one

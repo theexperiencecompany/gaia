@@ -21,6 +21,7 @@ from app.services.tools.tools_service import (
     get_tool_categories,
     get_tools_by_category,
 )
+from shared.py.approvals import HilGuardSource
 from tests.factories import make_oauth_integration
 from tests.helpers import captured_wide_event
 from tests.integration_account_factories import make_integration_record
@@ -842,8 +843,11 @@ class TestSettingsKeyIsTheKeyTheGateReads:
             (listed,) = await get_integration_tool_list("deepwiki")
 
         prefs = HILPreferences(mode="always_ask", tool_overrides={listed.approval_key: False})
-        with patch("app.services.hil.policy.is_tool_destructive", new=AsyncMock(return_value=True)):
-            assert await is_gated(prefs, "ask_question", tool, {}) is False
+        with patch(
+            "app.services.hil.policy.destructive_source",
+            new=AsyncMock(return_value=HilGuardSource.CLASSIFIED),
+        ):
+            assert await is_gated(prefs, "ask_question", tool, {}) is None
 
     async def test_a_user_mcp_tool_switched_off_in_settings_is_not_gated_under_a_collision_name(
         self,
@@ -870,5 +874,8 @@ class TestSettingsKeyIsTheKeyTheGateReads:
             (listed,) = await get_integration_tool_list("posthog")
 
         prefs = HILPreferences(mode="always_ask", tool_overrides={listed.approval_key: False})
-        with patch("app.services.hil.policy.is_tool_destructive", new=AsyncMock(return_value=True)):
-            assert await is_gated(prefs, live.name, live, {}) is False
+        with patch(
+            "app.services.hil.policy.destructive_source",
+            new=AsyncMock(return_value=HilGuardSource.CLASSIFIED),
+        ):
+            assert await is_gated(prefs, live.name, live, {}) is None

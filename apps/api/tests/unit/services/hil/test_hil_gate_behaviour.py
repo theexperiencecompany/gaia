@@ -17,10 +17,19 @@ from app.models.hil_models import ApprovalProposal
 from app.services.hil import gate
 from app.services.hil.intent import IntentDecision
 from app.services.hil.utils import GatedCall, unpack_tool_call
+from shared.py.approvals import HilRunReason
 from tests.factories import make_tool
 from tests.helpers import last_await
 
-from .conftest import CONVERSATION_ID, STREAM_ID, USER_ID, make_request, resolver_returning
+from .conftest import (
+    ASK_POLICY,
+    AUTO_POLICY,
+    CONVERSATION_ID,
+    STREAM_ID,
+    USER_ID,
+    make_request,
+    resolver_returning,
+)
 
 MODULE = "app.services.hil.gate"
 POLICY = "app.services.hil.policy"
@@ -96,7 +105,7 @@ class TestLedgerPathResolvesForTheRunsUser:
     ) -> None:
         ledger = _ledger()
         with (
-            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
+            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.announce_approval", autospec=True) as publish,
         ):
@@ -109,18 +118,22 @@ class TestLedgerPathResolvesForTheRunsUser:
         assert proposal.summary == SUMMARY
         card = publish.call_args.args[0]
         assert card.integration_name == INTEGRATION_NAME
+        # The card's analytics name the integration by its id, never its display name.
+        assert card.integration_id == "srv_a"
         assert card.summary == SUMMARY
 
     async def test_auto_mode_hands_the_judge_the_summary_naming_the_integration(self) -> None:
-        judged = AsyncMock(return_value=IntentDecision(outcome="accept", reason="asked for"))
+        judged = AsyncMock(
+            return_value=IntentDecision(because=HilRunReason.AUTHORIZED, reason="asked for")
+        )
         with (
             patch(f"{MODULE}._judge", new=judged),
         ):
             verdict = await gate._auto_ledger_verdict(
-                _execute_request(), _context(), _call(), "auto", None
+                _execute_request(), _context(), _call(), AUTO_POLICY, None
             )
 
-        assert verdict.runs is True
+        assert verdict.why is None
         assert last_await(judged).args[3] == SUMMARY
 
 

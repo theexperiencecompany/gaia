@@ -4,7 +4,14 @@ from typing import ClassVar, Literal
 
 from shared.py.analytics.catalog.base import ServerEvent
 from shared.py.analytics.catalog.properties import Identifier
-from shared.py.approvals import DecidedOutcome, UndecidedOutcome
+from shared.py.approvals import (
+    DecidedOutcome,
+    HilAskReason,
+    HilGuardSource,
+    HilRunReason,
+    JevChoice,
+    UndecidedOutcome,
+)
 
 __all__ = [
     "ApprovalDecided",
@@ -37,6 +44,14 @@ class HilCardShown(ServerEvent):
     tool_name: Identifier
     ledger_version: int
     background: bool
+    asked_because: HilAskReason
+    guarded_by: HilGuardSource
+    # The integration id the call acts in; absent when the gate could not resolve one.
+    integration: Identifier | None = None
+    # Set only when auto mode's judge answered before the call asked.
+    judge_choice: JevChoice | None = None
+    judge_confidence: float | None = None
+    judge_objection: float | None = None
 
 
 #: Where an approval decision was made: a card tap, the batch review, a chat reply, or auto mode's judge.
@@ -61,6 +76,12 @@ class HilDecisionSubmitted(ServerEvent):
     approval_id: Identifier | None = None
     ledger_version: int | None = None
     card_age_seconds: float | None = None
+    # Set only on an auto decision: why the judge ran it, and why the tool is gated at all.
+    ran_because: HilRunReason | None = None
+    guarded_by: HilGuardSource | None = None
+    integration: Identifier | None = None
+    judge_choice: JevChoice | None = None
+    judge_confidence: float | None = None
 
 
 class HilRevoked(ServerEvent):

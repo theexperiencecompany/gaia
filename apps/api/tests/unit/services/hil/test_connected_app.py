@@ -37,9 +37,10 @@ from app.services.hil.connected_app import AppCall, AppPending, app_call_verdict
 from app.services.hil.draft_send import SentMail, draft_digest
 from app.services.hil.fingerprint import approval_fingerprint, canonical_digest
 from app.services.hil.ledger_decide import RedeemResult
-from app.services.hil.utils import GatedApproval, GatedCall
+from app.services.hil.policy import CallPolicy, PolicyAllow, PolicyAsk, PolicyAuto
+from app.services.hil.utils import GatedApproval, GatedCall, WhyAsked
 from app.utils.artifact_utils import FILE_LINKS
-from shared.py.approvals import ActionResult, ApprovalOutcome
+from shared.py.approvals import ActionResult, ApprovalOutcome, HilAskReason, HilGuardSource
 
 MODULE = "app.services.hil.connected_app"
 GATE = "app.services.hil.gate"
@@ -86,6 +87,8 @@ LINEAR_TOOL = StructuredTool.from_function(
     args_schema=_TodoArgs,
     metadata={MCP_INTEGRATION_ID_METADATA_KEY: "linear", MCP_SERVER_NAME_METADATA_KEY: "Linear"},
 )
+# Why every gated tool here is gated: a model verdict an earlier call stored.
+GUARD = HilGuardSource.CLASSIFIED
 INTEGRATIONS = {"create_todo": "Todos", GMAIL_SEND_DRAFT_TOOL: "Gmail", LINEAR_TOOL.name: "Linear"}
 TOOLS = {"create_todo": TODO_TOOL, GMAIL_SEND_DRAFT_TOOL: DRAFT_TOOL, LINEAR_TOOL.name: LINEAR_TOOL}
 
@@ -138,6 +141,8 @@ class World:
     ledger: _Ledger
     decisions: dict[str, ApprovalDecided]
     allowed: set[tuple[str, str]]
+    # (user, tool) pairs the user's auto mode would hand to the judge.
+    judged: set[tuple[str, str]]
     drafts: dict[tuple[str, str | None], DraftEmail | None]
     notices: AsyncMock
     carried: AsyncMock
@@ -175,6 +180,7 @@ def world(logged_work: AsyncMock) -> Iterator[World]:
     ledger = _Ledger()
     decisions: dict[str, ApprovalDecided] = {}
     allowed: set[tuple[str, str]] = set()
+    judged: set[tuple[str, str]] = set()
     drafts: dict[tuple[str, str | None], DraftEmail | None] = {}
 
     async def policy(
@@ -182,9 +188,13 @@ def world(logged_work: AsyncMock) -> Iterator[World]:
         name: str,
         args: dict[str, object],
         tool: Callable[[], Awaitable[BaseTool]],
-    ) -> str:
+    ) -> CallPolicy:
         allows = (user_id, name) in allowed and args == ARGS and await tool() is TOOLS[name]
-        return "allow" if allows else "ask"
+        if allows:
+            return PolicyAllow()
+        return (
+            PolicyAuto(GUARD) if (user_id, name) in judged else PolicyAsk(HilAskReason.MODE, GUARD)
+        )
 
     async def chat(user_id: str) -> str:
         return CHAT_ID if user_id == USER_ID else "conv-some-other-chat"
@@ -227,6 +237,7 @@ def world(logged_work: AsyncMock) -> Iterator[World]:
             ledger,
             decisions,
             allowed,
+            judged,
             drafts,
             notices,
             carried,
@@ -306,6 +317,22 @@ class TestAnAsk:
             ).model_dump(exclude={"approval_id", "created_at", "task_id"})
         )
 
+    async def test_an_auto_mode_call_asks_because_an_outside_app_made_it(
+        self, world: World
+    ) -> None:
+        world.judged.add((USER_ID, LINEAR_TOOL.name))
+
+        await _pending(_app_call(LINEAR_TOOL.name))
+
+        announced = world.announced_approval()
+        assert (announced.why, announced.integration_id) == (
+            WhyAsked(HilAskReason.CONNECTED_APP, GUARD),
+            "linear",
+        )
+        [requested] = world.requested.await_args_list
+        # No line on the card: the judge never ran, so there is nothing it found to explain.
+        assert requested.args[2].auto_reason is None
+
     async def test_the_user_is_told_which_app_asks_and_gets_the_card_at_once(
         self, world: World
     ) -> None:
@@ -337,6 +364,8 @@ class TestAnAsk:
             summary=f"{HEADLINE} as {WORK_ACCOUNT}",
             description=announced.description,
             integration_name="Todos",
+            why=WhyAsked(HilAskReason.MODE, GUARD),
+            integration_id=None,
         )
         assert announced.description.headline == announced.summary
         [requested] = world.requested.await_args_list

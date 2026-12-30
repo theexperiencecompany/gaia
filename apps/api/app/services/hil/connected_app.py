@@ -56,10 +56,10 @@ from app.services.hil.gate import (
     run_clock,
 )
 from app.services.hil.ledger_decide import redeem_approved
-from app.services.hil.policy import call_policy
-from app.services.hil.utils import GatedCall
+from app.services.hil.policy import PolicyAllow, PolicyAsk, call_policy
+from app.services.hil.utils import GatedCall, WhyAsked
 from app.utils.artifact_utils import FILE_LINKS
-from shared.py.approvals import ApprovalOutcome
+from shared.py.approvals import ApprovalOutcome, HilAskReason
 
 
 @dataclass(frozen=True)
@@ -96,8 +96,15 @@ async def app_call_verdict(call: AppCall) -> AppVerdict | None:
     async def tool() -> BaseTool:
         return call.resolved.tool
 
-    if await call_policy(call.user_id, name, call.args, tool) == "allow":
+    policy = await call_policy(call.user_id, name, call.args, tool)
+    if isinstance(policy, PolicyAllow):
         return None
+    why = (
+        WhyAsked(policy.asked_because, policy.guarded_by)
+        if isinstance(policy, PolicyAsk)
+        # Auto mode has no request of the user's to judge an app's call against.
+        else WhyAsked(HilAskReason.CONNECTED_APP, policy.guarded_by)
+    )
     task_id = str(uuid4())
     gated = GatedCall(name=name, id=task_id, args=call.args, account=call.account)
     conversation_id = await connected_apps_chat(call.user_id)
@@ -117,6 +124,7 @@ async def app_call_verdict(call: AppCall) -> AppVerdict | None:
             owner_agent=call.app.grant_id,
             stream_id=task_id,
             background=True,
+            why=why,
             owner_run_type=CONNECTED_APP_OWNER,
             owner_id=call.app.grant_id,
             grant=call.app.grant_id,

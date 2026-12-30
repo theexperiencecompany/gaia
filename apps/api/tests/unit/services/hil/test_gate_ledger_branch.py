@@ -16,10 +16,7 @@ from app.constants import hil as hil_constants
 from app.constants.browser import SECRET_MASK, BrowserTool, IrreversibleKind
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.hil import (
-    ASK_INSTRUCTIONS_UNREADABLE,
-    ASK_MAIL_UNREADABLE,
-    ASK_TOOL_UNRESOLVED,
-    AUTO_ASK_NOTE,
+    ASK_SENTENCES,
     HIL_APPROVAL_TIMEOUT_SECONDS,
     HIL_STATUS_KWARG,
 )
@@ -33,6 +30,7 @@ from app.models.hil_models import (
     ApprovalProposal,
 )
 from app.models.integrations.outlook import OutlookMessageArguments
+from app.models.jev_models import JudgeScores
 from app.models.typed_answer import TypedAnswer
 from app.services.hil import draft_send, gate, intent, prompts
 from app.services.hil.describe import describe_call
@@ -44,12 +42,19 @@ from app.services.hil.intent import (
     summarize_history,
 )
 from app.services.hil.jev_judge import JevIntentJudge
+from app.services.hil.policy import CallPolicy
 from app.services.hil.prompts import GATE_ERROR_TEMPLATE
-from app.services.hil.utils import GatedApproval, GatedCall, unpack_tool_call
+from app.services.hil.utils import GatedApproval, GatedCall, WhyAsked, unpack_tool_call
 from app.services.hil.when import UserClock
 from app.utils.general_utils import ELLIPSIS
 from app.utils.timezone import Timezone
-from shared.py.approvals import ApprovalOutcome
+from shared.py.approvals import (
+    ApprovalOutcome,
+    HilAskReason,
+    HilGuardSource,
+    HilRunReason,
+    JevChoice,
+)
 from tests.factories import make_tool
 from tests.helpers import last_await, present
 from tests.integration_account_factories import (
@@ -58,6 +63,8 @@ from tests.integration_account_factories import (
 )
 
 from .conftest import (
+    ASK_POLICY,
+    AUTO_POLICY,
     CONVERSATION_ID,
     GATED_ACCOUNT,
     GATED_ACCOUNT_SUMMARY,
@@ -125,7 +132,7 @@ class TestLedgerBranch:
     async def test_registers_pending_and_never_interrupts(self) -> None:
         ledger = _ledger()
         with (
-            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
+            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(f"{MODULE}.announce_approval", autospec=True),
@@ -145,7 +152,7 @@ class TestLedgerBranch:
     ) -> None:
         ledger = _ledger()
         with (
-            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
+            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(f"{MODULE}.announce_approval", autospec=True),
@@ -163,7 +170,7 @@ class TestLedgerBranch:
         ledger = _ledger()
         logged_work.side_effect = ConnectionError("db blip")
         with (
-            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
+            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(f"{MODULE}.announce_approval", autospec=True),
@@ -191,7 +198,7 @@ class TestLedgerBranch:
         )
         withdrawn = AsyncMock()
         with (
-            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
+            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(f"{MODULE}.announce_approval", autospec=True) as announced,
@@ -210,7 +217,7 @@ class TestLedgerBranch:
         ledger = _ledger()
         unlogged = AsyncMock(side_effect=LookupError("run s1 is no logged work"))
         with (
-            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
+            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(f"{MODULE}.announce_approval", autospec=True),
@@ -226,7 +233,7 @@ class TestLedgerBranch:
         ledger = _ledger()
         request = _gated_request(execution_mode="background")
         with (
-            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
+            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(f"{MODULE}.announce_approval", autospec=True),
@@ -242,7 +249,7 @@ class TestLedgerBranch:
         ledger = _ledger()
         request = _gated_request(execution_mode="background", workflow_id="wf-1", answered=_ANSWER)
         with (
-            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
+            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(f"{MODULE}.announce_approval", autospec=True),
@@ -260,7 +267,7 @@ class TestLedgerBranch:
             execution_mode="background", active_todo_id="todo-9", answered=_ANSWER
         )
         with (
-            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
+            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(f"{MODULE}.announce_approval", autospec=True),
@@ -277,7 +284,7 @@ class TestLedgerBranch:
         ledger = _ledger()
         request = _gated_request(workflow_id="wf-1", active_todo_id="todo-9", answered=_ANSWER)
         with (
-            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
+            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(f"{MODULE}.announce_approval", autospec=True),
@@ -294,7 +301,7 @@ class TestLedgerBranch:
         live.action = None
         ledger = _ledger(live=live)
         with (
-            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
+            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
         ):
             result = await gate.decide_tool_call(_gated_request())
@@ -310,7 +317,7 @@ class TestLedgerBranch:
         live.action = None
         ledger = _ledger(live=live)
         with (
-            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
+            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
         ):
             result = await gate.decide_tool_call(_gated_request())
@@ -329,7 +336,7 @@ class TestLedgerBranch:
         )
         ledger = _ledger(denied=denied)
         with (
-            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
+            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
         ):
             result = await gate.decide_tool_call(_gated_request())
@@ -349,7 +356,7 @@ class TestLedgerBranch:
         )
         ledger = _ledger(denied=denied)
         with (
-            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
+            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(f"{MODULE}.announce_approval", autospec=True),
@@ -365,7 +372,7 @@ class TestLedgerBranch:
         ledger = _ledger()
         ledger.find_live = AsyncMock(side_effect=ConnectionError("db down"))
         with (
-            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
+            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
         ):
             result = await gate.decide_tool_call(_gated_request())
@@ -379,12 +386,14 @@ class TestLedgerAutoParity:
         """Auto mode keeps its intent judge on the ledger path: an aligned call clears to run with no card and no ledger row, exactly like the barrier path."""
         ledger = _ledger()
         with (
-            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="auto")),
+            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=AUTO_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(
                 f"{MODULE}._judge",
-                new=AsyncMock(return_value=IntentDecision(outcome="accept", reason="asked")),
+                new=AsyncMock(
+                    return_value=IntentDecision(because=HilRunReason.AUTHORIZED, reason="asked")
+                ),
             ),
             patch(f"{MODULE}.announce_approval", autospec=True) as pub,
         ):
@@ -399,17 +408,22 @@ class TestLedgerAutoParity:
     ) -> None:
         """An app's text reads as the user's own words to the judge, so it never authorizes a call."""
         ledger = _ledger()
-        judge = AsyncMock(return_value=IntentDecision(outcome="accept", reason="asked"))
+        judge = AsyncMock(
+            return_value=IntentDecision(because=HilRunReason.AUTHORIZED, reason="asked")
+        )
         with (
             patch(
                 "app.services.hil.policy.get_hil_preferences",
                 new=AsyncMock(return_value=hil_models.HILPreferences(mode="auto")),
             ),
-            patch("app.services.hil.policy.is_tool_destructive", new=AsyncMock(return_value=True)),
+            patch(
+                "app.services.hil.policy.destructive_source",
+                new=AsyncMock(return_value=HilGuardSource.CLASSIFIED),
+            ),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(f"{MODULE}._judge", new=judge),
-            patch(f"{MODULE}.announce_approval", autospec=True),
+            patch(f"{MODULE}.announce_approval", autospec=True) as announce,
         ):
             result = await gate.decide_tool_call(_gated_request(connected_app_grant_id="grant-1"))
 
@@ -417,16 +431,23 @@ class TestLedgerAutoParity:
         assert "PENDING ap_abc1234567" in str(result.content)
         ledger.register.assert_awaited_once()
         judge.assert_not_awaited()
+        assert announce.call_args.args[0].why == WhyAsked(
+            HilAskReason.CONNECTED_APP, HilGuardSource.CLASSIFIED
+        )
 
     async def test_auto_misaligned_call_still_registers(self) -> None:
         ledger = _ledger()
         with (
-            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="auto")),
+            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=AUTO_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(
                 f"{MODULE}._judge",
-                new=AsyncMock(return_value=IntentDecision(outcome="ask", reason="unclear")),
+                new=AsyncMock(
+                    return_value=IntentDecision(
+                        because=HilAskReason.JUDGE_NO_MATCH, reason="unclear"
+                    )
+                ),
             ),
             patch(f"{MODULE}.announce_approval", autospec=True),
         ):
@@ -458,7 +479,7 @@ class TestLedgerBranchValidatesArgs:
         """No card for malformed args: the user must never approve a call the model will have to retry."""
         ledger = _ledger()
         with (
-            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
+            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.gated_tool_object", new=AsyncMock(return_value=_strict_tool())),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
@@ -477,7 +498,7 @@ class TestLedgerBranchValidatesArgs:
         """Resolution failure must not gate: execution validates authoritatively, the gate only pre-filters what it can read."""
         ledger = _ledger()
         with (
-            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
+            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.gated_tool_object", new=AsyncMock(return_value=None)),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
@@ -551,6 +572,8 @@ class TestLedgerRegistration:
                     GATED_TOOL, GATED_ARGS, "Gmail", clock=UserClock.current(Timezone.utc())
                 ),
                 integration_name="Gmail",
+                why=WhyAsked(HilAskReason.MODE, HilGuardSource.REVIEWED_LIST),
+                integration_id="gmail",
             ),
             background=False,
         )
@@ -863,7 +886,7 @@ class TestLedgerAutoMode:
     async def test_the_judge_rules_on_the_real_call_with_the_users_memory(
         self, gate_seams: GateSeams
     ) -> None:
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
         rows = [
             _row(
                 outcome=ApprovalOutcome.DENIED,
@@ -899,7 +922,7 @@ class TestLedgerAutoMode:
         self, gate_seams: GateSeams
     ) -> None:
         """A bare "Send" refers to what the user was last shown, which a fresh run never said."""
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
         messages = [AIMessage(content="Fetched both drafts.")]
 
         chat: list[agent_config.ConversationLine] = [
@@ -920,7 +943,7 @@ class TestLedgerAutoMode:
         )
 
     async def test_a_malformed_conversation_reads_as_none(self, gate_seams: GateSeams) -> None:
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
 
         await gate.decide_tool_call(
             gated_request(recent_conversation=[{"speaker": "boss", "text": "send"}])
@@ -931,7 +954,7 @@ class TestLedgerAutoMode:
     async def test_the_judge_is_told_what_the_tool_itself_rules_out(
         self, gate_seams: GateSeams
     ) -> None:
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
         await gate.decide_tool_call(gated_request())
         assert last_await(gate_seams.judge).kwargs["call"].can_be_contained is False
 
@@ -960,7 +983,7 @@ class TestLedgerAutoMode:
     ) -> None:
         name = "GOOGLECALENDAR_CUSTOM_CREATE_EVENT"
         stamped = {MCP_INTEGRATION_ID_METADATA_KEY: server, MCP_SERVER_NAME_METADATA_KEY: name}
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
         gate_seams.gated_tool.side_effect = None
         gate_seams.gated_tool.return_value = make_tool(name, metadata=stamped if server else None)
 
@@ -971,7 +994,7 @@ class TestLedgerAutoMode:
     async def test_the_judge_reads_the_users_global_and_this_integrations_instructions(
         self, gate_seams: GateSeams
     ) -> None:
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
         gate_seams.instructions.return_value = {
             "global": "Reply in English.",
             "gmail": "Always ask before emailing my boss.",
@@ -990,7 +1013,7 @@ class TestLedgerAutoMode:
     async def test_a_call_whose_tool_cannot_be_resolved_still_gets_its_integrations_instructions(
         self, gate_seams: GateSeams
     ) -> None:
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
         gate_seams.gated_tool.side_effect = None
         gate_seams.gated_tool.return_value = None
         gate_seams.instructions.return_value = {"gmail": "Always ask before emailing my boss."}
@@ -1003,7 +1026,7 @@ class TestLedgerAutoMode:
     async def test_a_call_with_no_resolvable_tool_or_integration_asks_instead_of_being_judged(
         self, gate_seams: GateSeams
     ) -> None:
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
 
         await gate.decide_tool_call(gated_request(name="some_server_tool"))
 
@@ -1014,7 +1037,7 @@ class TestLedgerAutoMode:
         self, gate_seams: GateSeams
     ) -> None:
         """A bare draft id hid who the mail reaches; the judge reads the draft Gmail holds."""
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
         draft = mail_models.DraftEmail(
             sender="Dhruv <work@acme.com>",
             to=["vee@fund.com"],
@@ -1054,7 +1077,7 @@ class TestLedgerAutoMode:
     async def test_a_draft_send_reads_the_draft_from_the_account_it_sends_as(
         self, gate_seams: GateSeams
     ) -> None:
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
         reader = AsyncMock(return_value=mail_models.DraftEmail(to=["vee@fund.com"]))
         proxy_args = {
             "task_description": "send it",
@@ -1071,7 +1094,7 @@ class TestLedgerAutoMode:
     async def test_a_draft_that_cannot_be_read_asks_instead_of_being_judged_blind(
         self, gate_seams: GateSeams
     ) -> None:
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
         reader = AsyncMock(side_effect=LookupError("Gmail returned draft r-77 without its message"))
 
         with patch(f"{DRAFT_SEND}.read_gmail_draft", new=reader):
@@ -1096,7 +1119,9 @@ class TestLedgerAutoMode:
 
         with patch(f"{DRAFT_SEND}.read_gmail_draft", new=reader):
             sent = await draft_send.read_sent_mail(USER_ID, call)
-        decision = await gate._judge(request, context, call, "Send your saved draft", sent)
+        decision = await gate._judge(
+            request, context, call, "Send your saved draft", sent, HilGuardSource.REVIEWED_LIST
+        )
 
         assert sent == draft_send.SentMail(unread=UNREAD_DRAFT)
         assert decision.outcome == "ask"
@@ -1148,7 +1173,7 @@ class TestLedgerAutoMode:
     async def test_a_draft_send_naming_no_draft_asks_without_reading_gmail(
         self, gate_seams: GateSeams
     ) -> None:
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
         reader = AsyncMock()
 
         with patch(f"{DRAFT_SEND}.read_gmail_draft", new=reader):
@@ -1161,7 +1186,7 @@ class TestLedgerAutoMode:
     async def test_the_judge_gets_only_the_permissions_that_reach_this_runs_task(
         self, gate_seams: GateSeams
     ) -> None:
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
         mine = hil_models.StandingPermission(
             id="sp_1",
             scope=hil_constants.PermissionScope.TASK,
@@ -1188,7 +1213,7 @@ class TestLedgerAutoMode:
     async def test_a_tool_permission_reaches_only_the_call_to_that_tool(
         self, gate_seams: GateSeams
     ) -> None:
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
         gate_seams.prefs.side_effect = None
         gate_seams.prefs.return_value = hil_models.HILPreferences(
             standing_permissions=[
@@ -1215,7 +1240,7 @@ class TestLedgerAutoMode:
     async def test_a_run_outside_any_task_gets_no_task_permission(
         self, gate_seams: GateSeams
     ) -> None:
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
         gate_seams.prefs.side_effect = None
         gate_seams.prefs.return_value = hil_models.HILPreferences(
             standing_permissions=[
@@ -1238,7 +1263,7 @@ class TestLedgerAutoMode:
         self, gate_seams: GateSeams
     ) -> None:
         """A send that copies the user's other account is to the user, not to a stranger."""
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
         gate_seams.accounts.side_effect = lambda user_id, integration: (
             make_integration_record(
                 make_integration_account("ca_1", label="sam@gaia.example"),
@@ -1263,7 +1288,7 @@ class TestLedgerAutoMode:
     async def test_unreadable_instructions_ask_instead_of_running_unchecked(
         self, gate_seams: GateSeams
     ) -> None:
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
         gate_seams.instructions.side_effect = ConnectionError("db down")
 
         await gate.decide_tool_call(gated_request())
@@ -1274,7 +1299,7 @@ class TestLedgerAutoMode:
     async def test_a_tool_the_user_never_lets_auto_mode_run_reaches_the_judge_as_never_auto(
         self, gate_seams: GateSeams
     ) -> None:
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
         gate_seams.gated_tool.side_effect = None
         gate_seams.gated_tool.return_value = make_tool("DROP_TABLE")
 
@@ -1287,7 +1312,7 @@ class TestLedgerAutoMode:
         self, gate_seams: GateSeams
     ) -> None:
         """Its name is no Composio slug, so only the resolved tool says which integration it is."""
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
         gate_seams.gated_tool.side_effect = None
         gate_seams.gated_tool.return_value = make_tool(
             "linear_close_issue",
@@ -1315,10 +1340,11 @@ class TestLedgerAutoMode:
             _call("some_server_tool"),
             "Do it",
             None,
+            HilGuardSource.REVIEWED_LIST,
         )
 
         assert decision == IntentDecision(
-            "ask", gate._TOOL_UNRESOLVED_REASON, user_reason=ASK_TOOL_UNRESOLVED
+            HilAskReason.TOOL_UNRESOLVED, gate._TOOL_UNRESOLVED_REASON
         )
         gate_seams.instructions.assert_not_awaited()
         gate_seams.judge.assert_not_awaited()
@@ -1328,10 +1354,17 @@ class TestLedgerAutoMode:
     ) -> None:
         gate_seams.instructions.side_effect = ConnectionError("db down")
 
-        decision = await gate._judge(gated_request(), _JUDGED_RUN, _call(GATED_TOOL), "Email", None)
+        decision = await gate._judge(
+            gated_request(),
+            _JUDGED_RUN,
+            _call(GATED_TOOL),
+            "Email",
+            None,
+            HilGuardSource.REVIEWED_LIST,
+        )
 
         assert decision == IntentDecision(
-            "ask", gate._INSTRUCTIONS_UNREADABLE_REASON, user_reason=ASK_INSTRUCTIONS_UNREADABLE
+            HilAskReason.INSTRUCTIONS_UNREADABLE, gate._INSTRUCTIONS_UNREADABLE_REASON
         )
         gate_seams.judge.assert_not_awaited()
 
@@ -1344,17 +1377,18 @@ class TestLedgerAutoMode:
             _call(GATED_TOOL),
             "Send the draft",
             draft_send.SentMail(unread=UNREAD_DRAFT),
+            HilGuardSource.REVIEWED_LIST,
         )
 
         assert decision == IntentDecision(
-            "ask", gate._MAIL_UNREADABLE_REASON, user_reason=ASK_MAIL_UNREADABLE
+            HilAskReason.MAIL_UNREADABLE, gate._MAIL_UNREADABLE_REASON
         )
         gate_seams.judge.assert_not_awaited()
 
     async def test_the_model_is_told_why_an_unresolvable_call_waits(
         self, gate_seams: GateSeams
     ) -> None:
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
         gate_seams.gated_tool.side_effect = None
         gate_seams.gated_tool.return_value = None
 
@@ -1365,7 +1399,7 @@ class TestLedgerAutoMode:
     async def test_the_model_is_told_why_unreadable_instructions_make_a_call_wait(
         self, gate_seams: GateSeams
     ) -> None:
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
         gate_seams.instructions.side_effect = ConnectionError("db down")
 
         result = await gate.decide_tool_call(gated_request())
@@ -1386,7 +1420,7 @@ class TestLedgerAutoMode:
         )
 
         await gate.decide_tool_call(todo)
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
         await gate.decide_tool_call(todo)
 
         asked = last_await(gate_seams.requested).args[2].description.headline
@@ -1397,15 +1431,15 @@ class TestLedgerAutoMode:
     async def test_the_judge_is_told_which_account_the_call_acts_as(
         self, gate_seams: GateSeams
     ) -> None:
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
 
         await gate.decide_tool_call(account_gated_request())
 
         assert last_await(gate_seams.judge).kwargs["call"].summary == GATED_ACCOUNT_SUMMARY
 
     async def test_an_accepted_call_runs_with_no_row(self, gate_seams: GateSeams) -> None:
-        gate_seams.policy.return_value = "auto"
-        gate_seams.judge.return_value = IntentDecision("accept", "asked")
+        gate_seams.policy.return_value = AUTO_POLICY
+        gate_seams.judge.return_value = IntentDecision(HilRunReason.AUTHORIZED, "asked")
 
         assert await gate.decide_tool_call(gated_request()) is None
         gate_seams.ledger.register.assert_not_awaited()
@@ -1413,8 +1447,8 @@ class TestLedgerAutoMode:
     async def test_an_auto_run_is_counted_as_a_decision_made_by_auto(
         self, gate_seams: GateSeams
     ) -> None:
-        gate_seams.policy.return_value = "auto"
-        gate_seams.judge.return_value = IntentDecision("accept", "asked")
+        gate_seams.policy.return_value = AUTO_POLICY
+        gate_seams.judge.return_value = IntentDecision(HilRunReason.AUTHORIZED, "asked")
         posthog = MagicMock()
 
         with patch("app.services.analytics_service._get_posthog_client", return_value=posthog):
@@ -1426,12 +1460,50 @@ class TestLedgerAutoMode:
         assert decided == {"decision": "approved", "tool_name": GATED_TOOL, "via": "auto"}
         assert sent["properties"].get("standing_scope") is None
 
+    async def test_an_auto_run_says_why_it_ran_why_the_tool_is_gated_and_what_the_judge_said(
+        self, gate_seams: GateSeams
+    ) -> None:
+        gate_seams.policy.return_value = AUTO_POLICY
+        gate_seams.judge.return_value = IntentDecision(
+            HilRunReason.CONTAINED,
+            "contained",
+            judged=JudgeScores(choice=JevChoice.UNCLEAR, confidence=0.4, objection=0.97),
+        )
+        posthog = MagicMock()
+
+        with patch("app.services.analytics_service._get_posthog_client", return_value=posthog):
+            await gate.decide_tool_call(gated_request())
+
+        [sent] = [c.kwargs for c in posthog.capture.call_args_list]
+        reasons = ("ran_because", "guarded_by", "integration", "judge_choice", "judge_confidence")
+        assert {key: sent["properties"].get(key) for key in reasons} == {
+            "ran_because": "contained",
+            "guarded_by": "reviewed_list",
+            "integration": "gmail",
+            "judge_choice": "unclear",
+            "judge_confidence": 0.4,
+        }
+
+    async def test_an_auto_run_the_judge_never_scored_sends_no_judge_numbers(
+        self, gate_seams: GateSeams
+    ) -> None:
+        gate_seams.policy.return_value = AUTO_POLICY
+        gate_seams.judge.return_value = IntentDecision(HilRunReason.ONLY_TELLS_THEM, "told")
+        posthog = MagicMock()
+
+        with patch("app.services.analytics_service._get_posthog_client", return_value=posthog):
+            await gate.decide_tool_call(gated_request())
+
+        [sent] = [c.kwargs for c in posthog.capture.call_args_list]
+        assert sent["properties"]["ran_because"] == "only_tells_them"
+        assert "judge_choice" not in sent["properties"]
+
     async def test_an_auto_run_under_a_standing_permission_names_its_reach(
         self, gate_seams: GateSeams
     ) -> None:
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
         gate_seams.judge.return_value = IntentDecision(
-            "accept", "asked", standing_scope=hil_constants.PermissionScope.TASK
+            HilRunReason.AUTHORIZED, "asked", standing_scope=hil_constants.PermissionScope.TASK
         )
         posthog = MagicMock()
 
@@ -1442,8 +1514,10 @@ class TestLedgerAutoMode:
         assert (sent["properties"]["via"], sent["properties"]["standing_scope"]) == ("auto", "task")
 
     async def test_an_unsure_judge_decides_nothing(self, gate_seams: GateSeams) -> None:
-        gate_seams.policy.return_value = "auto"
-        gate_seams.judge.return_value = IntentDecision("ask", "the recipient is new")
+        gate_seams.policy.return_value = AUTO_POLICY
+        gate_seams.judge.return_value = IntentDecision(
+            HilAskReason.JUDGE_NO_MATCH, "the recipient is new"
+        )
         posthog = MagicMock()
 
         with patch("app.services.analytics_service._get_posthog_client", return_value=posthog):
@@ -1456,41 +1530,48 @@ class TestLedgerAutoMode:
     async def test_an_unsure_judge_tells_the_user_in_plain_words_and_the_model_why(
         self, gate_seams: GateSeams
     ) -> None:
-        gate_seams.policy.return_value = "auto"
-        gate_seams.judge.return_value = IntentDecision("ask", "the recipient is new")
+        gate_seams.policy.return_value = AUTO_POLICY
+        gate_seams.judge.return_value = IntentDecision(
+            HilAskReason.JUDGE_NO_MATCH, "the recipient is new"
+        )
 
         result = await gate.decide_tool_call(gated_request())
 
         _assert_pending(result)
-        assert last_await(gate_seams.requested).args[2].auto_reason == AUTO_ASK_NOTE
+        assert (
+            last_await(gate_seams.requested).args[2].auto_reason
+            == ASK_SENTENCES[HilAskReason.JUDGE_NO_MATCH]
+        )
         assert "Auto mode wasn't sure: the recipient is new" in str(present(result).content)
 
     async def test_the_card_shows_the_judges_plain_reason_not_the_model_facing_one(
         self, gate_seams: GateSeams
     ) -> None:
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
         gate_seams.judge.return_value = IntentDecision(
-            "ask",
+            HilAskReason.TARGET_UNTRACED,
             "the target (mallory@evil.com) doesn't trace to your words.",
-            user_reason="It goes to someone or somewhere you didn't mention.",
         )
 
         await gate.decide_tool_call(gated_request())
 
         assert (
             last_await(gate_seams.requested).args[2].auto_reason
-            == "It goes to someone or somewhere you didn't mention."
+            == ASK_SENTENCES[HilAskReason.TARGET_UNTRACED]
         )
 
-    async def test_an_unsure_judge_with_no_reason_still_says_why_it_asks(
+    async def test_an_unsure_judge_with_no_model_reason_still_tells_the_user_why_it_asks(
         self, gate_seams: GateSeams
     ) -> None:
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
 
         result = await gate.decide_tool_call(gated_request())
 
         _assert_pending(result)
-        assert last_await(gate_seams.requested).args[2].auto_reason == AUTO_ASK_NOTE
+        assert (
+            last_await(gate_seams.requested).args[2].auto_reason
+            == ASK_SENTENCES[HilAskReason.JUDGE_NO_MATCH]
+        )
         # With no reason to quote, nothing trails the guidance the model reads.
         assert str(present(result).content).endswith(
             "after approval you run it once via the approve ticket."
@@ -1502,10 +1583,40 @@ class TestLedgerAutoMode:
         _assert_pending(result)
         assert last_await(gate_seams.requested).args[2].auto_reason is None
 
+    async def test_a_card_auto_mode_raised_says_what_the_judge_found(
+        self, gate_seams: GateSeams
+    ) -> None:
+        gate_seams.policy.return_value = AUTO_POLICY
+        scores = JudgeScores(choice=JevChoice.AUTHORIZED, confidence=0.62, objection=0.9)
+        gate_seams.judge.return_value = IntentDecision(
+            HilAskReason.JUDGE_NOT_CONFIDENT, "unsure", judged=scores
+        )
+
+        await gate.decide_tool_call(gated_request())
+
+        (announced,) = gate_seams.announce.call_args.args
+        assert (announced.why, announced.integration_id) == (
+            WhyAsked(HilAskReason.JUDGE_NOT_CONFIDENT, HilGuardSource.REVIEWED_LIST, scores),
+            "gmail",
+        )
+
+    async def test_a_card_the_gate_raised_before_judging_carries_no_judge_numbers(
+        self, gate_seams: GateSeams
+    ) -> None:
+        gate_seams.policy.return_value = AUTO_POLICY
+        gate_seams.instructions.side_effect = ConnectionError("db down")
+
+        await gate.decide_tool_call(gated_request())
+
+        (announced,) = gate_seams.announce.call_args.args
+        assert announced.why == WhyAsked(
+            HilAskReason.INSTRUCTIONS_UNREADABLE, HilGuardSource.REVIEWED_LIST
+        )
+
     async def test_unreadable_memory_is_reported_and_judged_without(
         self, gate_seams: GateSeams
     ) -> None:
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
         gate_seams.ledger.recent_tool_outcomes.side_effect = RuntimeError("db down")
 
         await gate.decide_tool_call(gated_request())
@@ -1524,7 +1635,7 @@ class TestLedgerAutoMode:
         self, gate_seams: GateSeams
     ) -> None:
         """Regression for review finding 23: the judge ran without the deny rules, so a never-auto tool could be auto-approved."""
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
         gate_seams.prefs.side_effect = ConnectionError("prefs down")
 
         result = await gate.decide_tool_call(gated_request())
@@ -1634,7 +1745,7 @@ class TestDraftSendSafety:
     async def test_an_outlook_draft_is_asked_about_and_judged_as_the_email_it_sends(
         self, gate_seams: GateSeams
     ) -> None:
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
         draft = mail_models.DraftEmail(
             to=["vee@fund.com"],
             bcc=["board@acme.com"],
@@ -1698,7 +1809,7 @@ class TestDraftSendSafety:
         read_as: object,
         details: list[tuple[str, str]],
     ) -> None:
-        gate_seams.policy.return_value = "ask"
+        gate_seams.policy.return_value = ASK_POLICY
         original = mail_models.OriginalEmail(
             reply_to=["vee@fund.com"], attachments=["contract.pdf"], parties=["sam@x.com"]
         )
@@ -1725,7 +1836,7 @@ class TestDraftSendSafety:
     async def test_the_judge_sees_what_a_forward_takes_along_and_who_was_on_it(
         self, gate_seams: GateSeams
     ) -> None:
-        gate_seams.policy.return_value = "auto"
+        gate_seams.policy.return_value = AUTO_POLICY
         original = mail_models.OriginalEmail(attachments=["pay.pdf"], parties=["sam@x.com"])
         args = {"message_id": "m-1", "recipients": ["vee@fund.com"]}
 
@@ -1751,9 +1862,9 @@ class TestDraftSendSafety:
             ),
         ],
     )
-    @pytest.mark.parametrize("policy", ["auto", "ask"])
+    @pytest.mark.parametrize("policy", [AUTO_POLICY, ASK_POLICY])
     async def test_a_message_that_cannot_be_read_is_said_on_the_card_and_still_asked(
-        self, gate_seams: GateSeams, tool: str, reader: str, missing: str, policy: str
+        self, gate_seams: GateSeams, tool: str, reader: str, missing: str, policy: CallPolicy
     ) -> None:
         gate_seams.policy.return_value = policy
         failing = AsyncMock(side_effect=LookupError("gone"))

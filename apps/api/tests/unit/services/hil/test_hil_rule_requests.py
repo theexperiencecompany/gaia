@@ -12,6 +12,7 @@ from app.services.hil.gate import decide_tool_call
 from app.services.hil.intent import AutoContext, IntentDecision
 from app.services.hil.jev_judge import JevIntentJudge
 from app.services.hil.prompts import RULE_NOT_ASKED_REFUSAL
+from shared.py.approvals import HilAskReason, HilRunReason
 
 from .conftest import (
     CONVERSATION_ID,
@@ -32,7 +33,7 @@ _GRANT = {"grant": "yes", "scope": "task", "tool": "browser_submit"}
 async def test_a_bare_yes_never_asks_for_a_standing_rule(
     gate_seams: GateSeams, name: str, args: dict[str, object]
 ) -> None:
-    gate_seams.judge.return_value = IntentDecision("accept", "")
+    gate_seams.judge.return_value = IntentDecision(HilRunReason.AUTHORIZED, "")
     request = gated_request(
         name=name, args=args, user_messages=["Actually, use my other email", "yes"]
     )
@@ -49,7 +50,7 @@ async def test_a_numbered_yes_is_put_to_the_judge_not_read_as_a_card_answer(
     gate_seams: GateSeams,
 ) -> None:
     """A number names an approval: with none open, "yes 1" is no bare card answer, so the judge reads it."""
-    gate_seams.judge.return_value = IntentDecision("ask", "")
+    gate_seams.judge.return_value = IntentDecision(HilAskReason.JUDGE_NO_MATCH, "")
     request = gated_request(name="set_approval_rule", args=_RULE, user_messages=["yes 1"])
 
     await decide_tool_call(request)
@@ -61,7 +62,7 @@ async def test_a_numbered_yes_is_put_to_the_judge_not_read_as_a_card_answer(
     "asked", ["stop asking me about Notion", "approve it and stop asking me about this"]
 )
 async def test_a_rule_the_user_asked_for_is_put_to_them(gate_seams: GateSeams, asked: str) -> None:
-    gate_seams.judge.return_value = IntentDecision("accept", "")
+    gate_seams.judge.return_value = IntentDecision(HilRunReason.AUTHORIZED, "")
     request = gated_request(name="set_approval_rule", args=_RULE, user_messages=[asked])
 
     await decide_tool_call(request)
@@ -79,7 +80,9 @@ async def test_a_rule_the_user_asked_for_is_put_to_them(gate_seams: GateSeams, a
 
 
 async def test_a_rule_the_judge_reads_as_unasked_is_refused(gate_seams: GateSeams) -> None:
-    gate_seams.judge.return_value = IntentDecision("ask", "the user asked to fill a form")
+    gate_seams.judge.return_value = IntentDecision(
+        HilAskReason.JUDGE_NO_MATCH, "the user asked to fill a form"
+    )
     request = gated_request(
         name="set_approval_rule", args=_RULE, user_messages=["fill the signup form"]
     )
@@ -118,7 +121,7 @@ async def test_a_rule_whose_judge_fails_is_refused_as_unasked(gate_seams: GateSe
 
 
 async def test_the_judge_reads_the_rule_tools_own_description(gate_seams: GateSeams) -> None:
-    gate_seams.judge.return_value = IntentDecision("accept", "")
+    gate_seams.judge.return_value = IntentDecision(HilRunReason.AUTHORIZED, "")
     rule_tool = StructuredTool.from_function(
         coroutine=_unused, name="set_approval_rule", description="Set a standing approval rule."
     )

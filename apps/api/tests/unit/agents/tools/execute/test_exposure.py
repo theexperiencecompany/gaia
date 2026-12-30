@@ -44,6 +44,7 @@ from app.models.execute_models import (
     ToolEffect,
 )
 from app.models.hil_models import ApprovalLedgerDocument
+from app.services.hil.policy import PolicyAllow
 from app.utils.callables import callable_name
 from tests.helpers import present
 
@@ -139,7 +140,7 @@ def connected() -> Iterator[dict[str, bool]]:
 @pytest.fixture
 def no_approval_asked() -> Iterator[None]:
     """Let the user's policy run every call, so nothing waits on approval."""
-    with patch("app.services.hil.connected_app.call_policy", AsyncMock(return_value="allow")):
+    with patch("app.services.hil.connected_app.call_policy", AsyncMock(return_value=PolicyAllow())):
         yield
 
 

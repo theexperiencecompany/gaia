@@ -19,9 +19,10 @@ from app.services.browser.paused import PausedBrowser, save_paused, take_paused
 from app.services.browser.stopped import NO_LIVE_BROWSER
 from app.services.browser.store import save_record
 from app.services.hil import stamps
-from app.services.hil.policy import asks_every_time, resolve_policy
+from app.services.hil.policy import PolicyAsk, asks_every_time, resolve_policy
 from app.services.hil.stamps import stamped, stamped_request
 from app.services.hil.utils import unpack_tool_call
+from shared.py.approvals import HilAskReason, HilGuardSource
 from tests.browser_factories import refusal_info
 from tests.factories import make_tool
 from tests.helpers import captured_wide_event
@@ -189,7 +190,9 @@ async def test_a_step_whose_kind_was_not_read_asks_whatever_the_user_allowed(
 
     monkeypatch.setattr("app.services.hil.policy.get_hil_preferences", preferences)
     assert asks_every_time(_SUBMIT, unpack_tool_call(request).args)
-    assert await resolve_policy(request, USER_ID, _SUBMIT) == "ask"
+    assert await resolve_policy(request, USER_ID, _SUBMIT) == PolicyAsk(
+        HilAskReason.FLOOR, HilGuardSource.FLOOR
+    )
 
 
 @pytest.mark.parametrize("spelled", [_SUBMIT, "browser-submit"])

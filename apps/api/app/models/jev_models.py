@@ -1,11 +1,13 @@
 """JEV Decisions API wire shapes and the verdicts HIL reads out of them."""
 
 from collections.abc import Collection
+from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import BaseModel
 
 from app.models.field_types import Probability
+from shared.py.approvals import JevChoice
 
 
 class JevUsage(BaseModel):
@@ -63,3 +65,12 @@ class JevDecisionsResponse(BaseModel):
         """Return (input, output) tokens, zero when the body reports none."""
         usage = self.usage or JevUsage()
         return int(usage.input_tokens or 0), int(usage.output_tokens or 0)
+
+
+@dataclass(frozen=True)
+class JudgeScores:
+    """What JEV answered about one call: its choice, how sure, and P(nothing objects)."""
+
+    choice: JevChoice
+    confidence: float
+    objection: float | None

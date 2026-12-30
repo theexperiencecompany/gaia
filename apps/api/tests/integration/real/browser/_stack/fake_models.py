@@ -33,7 +33,6 @@ from app.constants.hil import (
     JEV_DECISION_QUESTION_KEY,
     JEV_GO_AHEAD_QUESTION_KEY,
     JEV_OBJECTION_QUESTION_KEY,
-    JevChoice,
 )
 from app.constants.reactions import (
     REACTION_EMOJI_QUESTION_KEY,
@@ -41,6 +40,7 @@ from app.constants.reactions import (
     REACTION_UPSET_QUESTION_KEY,
     ReactionKind,
 )
+from shared.py.approvals import JevChoice
 from tests.helpers import load_llm_stub_module, pick_free_port
 from tests.integration.real.browser._stack.local_server import LocalServer, serve_locally
 

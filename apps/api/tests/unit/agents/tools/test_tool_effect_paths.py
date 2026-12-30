@@ -52,6 +52,7 @@ from app.models.execute_models import (
 )
 from app.services.connected_apps.access import ConnectedAppPrincipal
 from app.services.hil.connected_app import AppPending
+from app.services.hil.policy import PolicyAllow
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 from app.services.sandbox.execute_client import (
     WORKSPACE_LAYOUT,
@@ -234,7 +235,7 @@ def _seams(probe: Probe) -> Generator[None]:
         patch(f"{DISPATCH}.capture"),
         patch(f"{DISPATCH}.spawn_logged_task", MagicMock()),
         patch("app.api.v1.endpoints.sandbox_execute.enforce_token_budget", AsyncMock()),
-        patch("app.services.hil.gate.resolve_policy", AsyncMock(return_value="allow")),
+        patch("app.services.hil.gate.resolve_policy", AsyncMock(return_value=PolicyAllow())),
     ):
         yield
 
@@ -335,7 +336,7 @@ async def _via_mcp(probe: Probe, allowed: AllowedEffect) -> Outcome:
     with (
         _seams(probe),
         _app_named("Probe app"),
-        patch("app.services.hil.connected_app.call_policy", AsyncMock(return_value="allow")),
+        patch("app.services.hil.connected_app.call_policy", AsyncMock(return_value=PolicyAllow())),
     ):
         async with mcp_client_session(_app_principal(allowed)) as session:
             result = await session.call_tool(
@@ -469,7 +470,7 @@ async def _via_run_code(probe: Probe, allowed: AllowedEffect) -> Outcome:
     """Run a script through an outside app's MCP run_code that calls the probe from the sandbox."""
     with (
         _seams(probe),
-        patch("app.services.hil.connected_app.call_policy", AsyncMock(return_value="allow")),
+        patch("app.services.hil.connected_app.call_policy", AsyncMock(return_value=PolicyAllow())),
     ):
         run = await _run_code(_app_principal(allowed), _query(probe))
     return Outcome(
@@ -555,7 +556,7 @@ async def test_a_run_code_scripts_retry_under_the_same_idempotency_key_runs_once
     write = probe(ToolEffect.WRITE)
     with (
         _seams(write),
-        patch("app.services.hil.connected_app.call_policy", AsyncMock(return_value="allow")),
+        patch("app.services.hil.connected_app.call_policy", AsyncMock(return_value=PolicyAllow())),
     ):
         run = await _run_code(WRITE_APP, _query(write, "k-1"), _query(write, "k-1"))
 
@@ -570,7 +571,7 @@ async def test_a_run_code_scripts_calls_are_its_apps_model_acting_over_mcp() -> 
     read = probe(ToolEffect.READ)
     with (
         _seams(read),
-        patch("app.services.hil.connected_app.call_policy", AsyncMock(return_value="allow")),
+        patch("app.services.hil.connected_app.call_policy", AsyncMock(return_value=PolicyAllow())),
     ):
         await _run_code(WRITE_APP, _query(read))
 

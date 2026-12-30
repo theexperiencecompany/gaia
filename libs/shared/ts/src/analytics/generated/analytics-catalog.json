@@ -4340,6 +4340,61 @@
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {
+        "$defs": {
+          "HilAskReason": {
+            "description": "The one reason a gated call asked the user instead of running.",
+            "enum": [
+              "floor",
+              "override",
+              "mode",
+              "preferences_unreadable",
+              "connected_app",
+              "connector",
+              "replaces_connector",
+              "never_auto",
+              "no_request",
+              "judge_objection",
+              "judge_credential",
+              "judge_not_confident",
+              "judge_no_match",
+              "recently_denied",
+              "target_untraced",
+              "judge_failed",
+              "tool_unresolved",
+              "instructions_unreadable",
+              "mail_unreadable"
+            ],
+            "title": "HilAskReason",
+            "type": "string"
+          },
+          "HilGuardSource": {
+            "description": "Why a tool is gated at all: which rule or verdict put it behind approval.",
+            "enum": [
+              "floor",
+              "override",
+              "reviewed_list",
+              "mcp_hint",
+              "registry",
+              "classified",
+              "classified_now",
+              "classify_failed",
+              "connector"
+            ],
+            "title": "HilGuardSource",
+            "type": "string"
+          },
+          "JevChoice": {
+            "description": "The choice labels the JEV questions offer (prompts.py criteria) and answers carry.",
+            "enum": [
+              "authorized",
+              "forbidden",
+              "unclear",
+              "permitted"
+            ],
+            "title": "JevChoice",
+            "type": "string"
+          }
+        },
         "additionalProperties": false,
         "description": "A ledger approval card was registered, held for the run's drain or streamed.",
         "properties": {
@@ -4360,13 +4415,69 @@
           "background": {
             "title": "Background",
             "type": "boolean"
+          },
+          "asked_because": {
+            "$ref": "#/$defs/HilAskReason"
+          },
+          "guarded_by": {
+            "$ref": "#/$defs/HilGuardSource"
+          },
+          "integration": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Integration"
+          },
+          "judge_choice": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/JevChoice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "judge_confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Judge Confidence"
+          },
+          "judge_objection": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Judge Objection"
           }
         },
         "required": [
           "approval_id",
           "tool_name",
           "ledger_version",
-          "background"
+          "background",
+          "asked_because",
+          "guarded_by"
         ],
         "title": "HilCardShown",
         "type": "object"
@@ -4383,6 +4494,47 @@
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {
+        "$defs": {
+          "HilGuardSource": {
+            "description": "Why a tool is gated at all: which rule or verdict put it behind approval.",
+            "enum": [
+              "floor",
+              "override",
+              "reviewed_list",
+              "mcp_hint",
+              "registry",
+              "classified",
+              "classified_now",
+              "classify_failed",
+              "connector"
+            ],
+            "title": "HilGuardSource",
+            "type": "string"
+          },
+          "HilRunReason": {
+            "description": "Why auto mode ran a gated call without asking.",
+            "enum": [
+              "authorized",
+              "contained",
+              "go_ahead",
+              "standing",
+              "only_tells_them"
+            ],
+            "title": "HilRunReason",
+            "type": "string"
+          },
+          "JevChoice": {
+            "description": "The choice labels the JEV questions offer (prompts.py criteria) and answers carry.",
+            "enum": [
+              "authorized",
+              "forbidden",
+              "unclear",
+              "permitted"
+            ],
+            "title": "JevChoice",
+            "type": "string"
+          }
+        },
         "additionalProperties": false,
         "description": "A gated call was decided: a committed ledger decision, or auto mode's judge settling it with no card.",
         "properties": {
@@ -4461,6 +4613,64 @@
             ],
             "default": null,
             "title": "Card Age Seconds"
+          },
+          "ran_because": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/HilRunReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "guarded_by": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/HilGuardSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "integration": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Integration"
+          },
+          "judge_choice": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/JevChoice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "judge_confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Judge Confidence"
           }
         },
         "required": [

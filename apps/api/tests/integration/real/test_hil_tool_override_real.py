@@ -10,7 +10,8 @@ from redis.asyncio import Redis
 from app.db.repositories.users import user_repository
 from app.models.hil_models import HILMode
 from app.models.user_models import UserDocument
-from app.services.hil.policy import resolve_policy
+from app.services.hil.policy import CallPolicy, PolicyAllow, PolicyAsk, resolve_policy
+from shared.py.approvals import HilAskReason, HilGuardSource
 from tests.conftest import FAKE_USER
 from tests.factories import make_tool
 from tests.helpers import present
@@ -37,11 +38,11 @@ async def _save(client: AsyncClient, mode: HILMode, ask: bool) -> None:
     assert flipped.status_code == 200, flipped.text
 
 
-async def _policy(user_id: str, *, destructive: bool) -> str:
+async def _policy(user_id: str, *, destructive: bool) -> CallPolicy:
     # The classifier is the boundary: its opinion is the opposite of the user's setting.
     with patch(
-        "app.services.hil.policy.is_tool_destructive",
-        new=AsyncMock(return_value=destructive),
+        "app.services.hil.policy.destructive_source",
+        new=AsyncMock(return_value=HilGuardSource.CLASSIFIED if destructive else None),
     ):
         request = make_request(name=TOOL, tool=make_tool(name=TOOL))
         return await resolve_policy(request, user_id, TOOL, None)
@@ -52,7 +53,9 @@ async def test_a_tool_set_to_always_ask_asks_whatever_the_mode(
     client: AsyncClient, owner: str, mode: HILMode
 ) -> None:
     await _save(client, mode, ask=True)
-    assert await _policy(owner, destructive=False) == "ask"
+    assert await _policy(owner, destructive=False) == PolicyAsk(
+        HilAskReason.OVERRIDE, HilGuardSource.OVERRIDE
+    )
 
 
 @pytest.mark.parametrize("mode", ["always_allow", "always_ask", "auto"])
@@ -60,4 +63,4 @@ async def test_a_tool_set_to_never_ask_runs_whatever_the_mode(
     client: AsyncClient, owner: str, mode: HILMode
 ) -> None:
     await _save(client, mode, ask=False)
-    assert await _policy(owner, destructive=True) == "allow"
+    assert await _policy(owner, destructive=True) == PolicyAllow()

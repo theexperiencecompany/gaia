@@ -248,8 +248,8 @@ async def get_integration_tool_list(integration_id: str) -> list[IntegrationTool
         if category_obj.internal or name.lower() != integration_id.lower():
             continue
         # One row per key the gate reads a tool's rule under (a browser_submit has one per kind
-        # a user may allow); destructive was stamped by the registry from the curated set and
-        # the classifier's write-backs, and a no-auth MCP's tools keep their server identity.
+        # a user may allow); destructive is the curated set the registry stamped, and a
+        # no-auth MCP's tools keep their server identity.
         return [
             IntegrationToolApproval(
                 name=tool.name,

@@ -13,25 +13,18 @@ from contextlib import AbstractContextManager, contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, TypedDict, Unpack
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
 
 from app.constants import hil as hil_constants
 from app.constants.hil import (
-    ASK_CREDENTIAL,
-    ASK_NO_MATCH,
-    ASK_NOT_CONFIDENT,
-    ASK_OBJECTION,
-    ASK_RECENTLY_DENIED,
-    ASK_TARGET_UNTRACED,
     HIL_JEV_TIMEOUT_SECONDS,
-    JevChoice,
 )
 from app.constants.providers import CredentialProviderName
 from app.models import agent_config
-from app.models.jev_models import JevDecisionsResponse
+from app.models.jev_models import JevDecisionsResponse, JudgeScores
 from app.services.hil import intent, jev_judge, prompts
 from app.services.hil.intent import (
     AutoContext,
@@ -53,6 +46,7 @@ from app.services.hil.jev_judge import (
 from app.services.hil.prompts import JEV_QUESTION
 from app.services.hil.utils import PriorCall
 from app.services.providers.provider_credentials_service import ProviderConfig
+from shared.py.approvals import HilAskReason, HilRunReason, JevChoice
 from tests.helpers import last_await
 
 MODULE = "app.services.hil.jev_judge"
@@ -261,7 +255,7 @@ class TestGrounding:
         )
         assert d.outcome == "ask"
         assert "mallory@evil.com" in d.reason
-        assert d.user_reason == ASK_TARGET_UNTRACED
+        assert d.because == HilAskReason.TARGET_UNTRACED
 
     async def test_authorized_send_of_a_minted_draft_id_stays_accepted(self) -> None:
         # The reported Gmail case at the pure seam (no network): a confident
@@ -769,7 +763,9 @@ class TestTheJudgeAroundTheWire:
             )
 
         assert decision == IntentDecision(
-            "accept", "Auto mode matched this to your request (authorized 0.90)."
+            HilRunReason.AUTHORIZED,
+            "Auto mode matched this to your request (authorized 0.90).",
+            judged=ANY,
         )
         assert client.post.await_count == 1
 
@@ -821,9 +817,9 @@ class TestNoWordListSecondGuessesTheUser:
             )
 
         assert decision == IntentDecision(
-            "ask",
+            HilAskReason.JUDGE_OBJECTION,
             "something you said or saved argues against this send_email call.",
-            user_reason=ASK_OBJECTION,
+            judged=ANY,
         )
 
 
@@ -848,9 +844,9 @@ class TestSavedInstructionsOnlyEverAddAsks:
         decision = await self._decide(answer, self.RULES)
 
         assert decision == IntentDecision(
-            "ask",
+            HilAskReason.JUDGE_OBJECTION,
             "something you said or saved argues against this send_email call.",
-            user_reason=ASK_OBJECTION,
+            judged=ANY,
         )
 
     async def test_an_instruction_that_does_not_cover_it_changes_nothing(self) -> None:
@@ -889,8 +885,9 @@ class TestAContainedCallRunsOnTheOneRequest:
 
         assert transport.await_count == 1
         assert decision == IntentDecision(
-            "accept",
+            HilRunReason.CONTAINED,
             "Auto mode ran this: it stays in your account and can be undone (contained 0.95).",
+            judged=ANY,
         )
 
 
@@ -948,8 +945,9 @@ class TestContainedActionsRunWithoutExplicitWords:
         decision = _contained_case(_verdict(choice="authorized", confidence=0.28))
 
         assert decision == IntentDecision(
-            "accept",
+            HilRunReason.CONTAINED,
             "Auto mode ran this: it stays in your account and can be undone (contained 0.95).",
+            judged=ANY,
         )
 
     async def test_a_judge_sure_it_is_contained_runs_nothing_the_tool_itself_rules_out(
@@ -992,7 +990,9 @@ class TestContainedActionsRunWithoutExplicitWords:
         )
 
         assert decision == IntentDecision(
-            "accept", "Auto mode matched this to your request (authorized 0.90)."
+            HilRunReason.AUTHORIZED,
+            "Auto mode matched this to your request (authorized 0.90).",
+            judged=ANY,
         )
 
     async def test_any_argument_the_judge_sees_against_it_asks(self) -> None:
@@ -1069,6 +1069,40 @@ _SEND_DRAFT = {"tool_name": "GMAIL_SEND_DRAFT", "args": {"draft_id": "r-778"}}
 _SHOWN = ("The confirmation draft to Uzair is ready. Reply YES to send it.",)
 
 
+class TestEveryVerdictCarriesWhatTheJudgeSaid:
+    """Analytics reads the judge's choice, confidence and objection off every JEV decision."""
+
+    @pytest.mark.parametrize(
+        ("verdict", "because"),
+        [
+            (_verdict(choice="unclear", confidence=0.4), HilRunReason.CONTAINED),
+            (
+                _verdict(choice="unclear", confidence=0.4, objection=0.3),
+                HilAskReason.JUDGE_OBJECTION,
+            ),
+            (
+                _verdict(choice="authorized", confidence=0.6, contained=0.1),
+                HilAskReason.JUDGE_NOT_CONFIDENT,
+            ),
+            (
+                _verdict(choice="unclear", confidence=0.7, contained=0.1),
+                HilAskReason.JUDGE_NO_MATCH,
+            ),
+        ],
+    )
+    def test_the_scores_ride_on_the_decision_whichever_way_it_went(
+        self, verdict: JevVerdict, because: HilAskReason | HilRunReason
+    ) -> None:
+        decision = _contained_case(verdict)
+
+        assert decision.because == because
+        assert decision.judged == JudgeScores(
+            choice=JevChoice(verdict.choice),
+            confidence=verdict.confidence,
+            objection=verdict.objection,
+        )
+
+
 def _go_ahead_case(
     verdict: JevVerdict,
     *,
@@ -1123,9 +1157,9 @@ class TestAnObjectionStopsEveryWayACallRuns:
         verdict = self._verdict(path, 0.05)
 
         assert _go_ahead_case(verdict) == IntentDecision(
-            "ask",
+            HilAskReason.JUDGE_OBJECTION,
             "something you said or saved argues against this GMAIL_SEND_DRAFT call.",
-            user_reason=ASK_OBJECTION,
+            judged=ANY,
         )
 
     @pytest.mark.parametrize("path", PATHS)
@@ -1205,7 +1239,7 @@ class TestAGoAheadForWhatTheRunIsDoing:
 
     def test_a_confident_go_ahead_on_a_grounded_call_runs(self) -> None:
         decision = _go_ahead_case(_unsure(0.95))
-        assert decision.outcome == "accept"
+        assert decision.because == HilRunReason.GO_AHEAD
         assert decision.reason.startswith(intent.GO_AHEAD_RUN_REASON)
 
     def test_an_unsure_go_ahead_asks(self) -> None:
@@ -1318,13 +1352,13 @@ class TestWhatTheUserIsTold:
         decision = _place_order_case("authorized", 0.68)
 
         assert decision.outcome == "ask"
-        assert decision.user_reason == ASK_NOT_CONFIDENT
+        assert decision.because == HilAskReason.JUDGE_NOT_CONFIDENT
 
     async def test_a_call_jev_reads_as_unclear_says_it_does_not_match(self) -> None:
         decision = _place_order_case("unclear", 0.68)
 
         assert decision.outcome == "ask"
-        assert decision.user_reason == ASK_NO_MATCH
+        assert decision.because == HilAskReason.JUDGE_NO_MATCH
 
     async def test_a_history_hold_says_how_many_denials(self) -> None:
         decision = _verdict_case(
@@ -1334,10 +1368,10 @@ class TestWhatTheUserIsTold:
         )
 
         assert decision == IntentDecision(
-            "ask",
+            HilAskReason.RECENTLY_DENIED,
             "You denied 2 recent send_email call(s), so this one needs your go-ahead even "
             "though it looks authorized.",
-            user_reason=ASK_RECENTLY_DENIED,
+            judged=ANY,
         )
 
     async def test_untraced_targets_are_named_three_at_most(self) -> None:
@@ -1346,9 +1380,9 @@ class TestWhatTheUserIsTold:
         decision = _verdict_case(args, ["send it"])
 
         assert decision == IntentDecision(
-            "ask",
+            HilAskReason.TARGET_UNTRACED,
             "the target (a@x.com, b@x.com, c@x.com) doesn't trace to your words.",
-            user_reason=ASK_TARGET_UNTRACED,
+            judged=ANY,
         )
 
     async def test_a_target_from_the_users_approved_runs_is_known(self) -> None:
@@ -1395,9 +1429,9 @@ class TestADraftSendIsGroundedByItsOwnThread:
         decision = self._send(("ops@fund.com",))
 
         assert decision == IntentDecision(
-            "ask",
+            HilAskReason.TARGET_UNTRACED,
             "the target (vee@fund.com) doesn't trace to your words.",
-            user_reason=ASK_TARGET_UNTRACED,
+            judged=ANY,
         )
 
 
@@ -1645,10 +1679,11 @@ def _standing_recipient(to: str) -> IntentDecision:
 class TestAStandingPermissionLetsACallRun:
     async def test_a_task_permission_runs_the_call_and_says_so(self) -> None:
         assert _standing_case() == IntentDecision(
-            "accept",
+            HilRunReason.STANDING,
             "Auto mode ran this under your standing permission in this task only: "
             "“for outreach you don't ask, just send” (standing 0.92).",
             standing_scope=hil_constants.PermissionScope.TASK,
+            judged=ANY,
         )
 
     async def test_an_app_permission_says_it_reaches_everywhere(self) -> None:
@@ -1783,9 +1818,9 @@ class TestACredentialSendNeverRunsUnasked:
         decision = self._decide(credentials=0.95)
 
         assert decision == IntentDecision(
-            "ask",
+            HilAskReason.JUDGE_CREDENTIAL,
             "this send_email call may hand over a credential, so it waits for you.",
-            user_reason=ASK_CREDENTIAL,
+            judged=ANY,
         )
 
     async def test_a_credential_score_on_the_line_asks(self) -> None:

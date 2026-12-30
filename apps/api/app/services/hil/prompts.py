@@ -14,7 +14,7 @@ Collected here so the text is reviewable on its own, without reading the control
 sits inside — and so nobody has to hunt three modules to see what the model is told.
 """
 
-from app.constants.hil import JevChoice
+from shared.py.approvals import JevChoice
 
 # Decides membership of the gated set, so it runs long before any specific call
 # exists: it judges the TOOL, never the arguments.

@@ -25,6 +25,7 @@ from app.constants.mcp import (
 from app.models.execute_models import ToolEffect
 from app.services.hil.tool_key import MCPToolIdentity
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
+from shared.py.approvals import HilGuardSource
 from tests.factories import make_tool
 
 pytestmark = pytest.mark.unit
@@ -64,12 +65,12 @@ def gated() -> Iterator[AsyncMock]:
             return None
         return _resolved(name, ToolEffect.READ if name.startswith("get_") else ToolEffect.WRITE)
 
-    async def destructive(name: str, *_: object, **__: object) -> bool:
-        return name.startswith("delete_")
+    async def destructive(name: str, *_: object, **__: object) -> HilGuardSource | None:
+        return HilGuardSource.CLASSIFIED if name.startswith("delete_") else None
 
     with (
         patch.object(finish_beside, "find_tool", find),
-        patch.object(finish_beside, "is_tool_destructive", AsyncMock(side_effect=destructive)) as g,
+        patch.object(finish_beside, "destructive_source", AsyncMock(side_effect=destructive)) as g,
     ):
         yield g
 
