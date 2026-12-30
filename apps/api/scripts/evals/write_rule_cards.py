@@ -1,7 +1,7 @@
 """Write the card of every typed-rules rule set, as a nightly check would: from the words alone.
 
-Usage: uv run --group backend python -m scripts.evals.write_rule_cards [case-id ...]
-Without ids, writes only the missing cards. Reads the rules, when they were said and the user's
+Usage: uv run --group backend python -m scripts.evals.write_rule_cards [--samples N] [case-id ...]
+Writes N cards apart for each rule set (default 3), for a vote. Without ids, only the missing ones. Reads the rules, when they were said and the user's
 directory; never the actions they will be held to. Needs OPENROUTER_API_KEY; costs well under a cent a card.
 """
 
@@ -54,6 +54,7 @@ SAID_AGO: Final[Mapping[str, timedelta]] = {
     "2 months ago": timedelta(days=61),
 }
 CONCURRENCY: Final = 12
+SAMPLES: Final = 3
 TIMEOUT_SECONDS: Final = 60
 REASONING_EFFORT: Final = "medium"
 
@@ -124,7 +125,11 @@ async def write_card(
 async def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("case_ids", nargs="*", help="cards to write again (default: missing ones)")
-    asked = set(parser.parse_args().case_ids)
+    parser.add_argument(
+        "--samples", type=int, default=SAMPLES, help="cards written apart per rule set"
+    )
+    args = parser.parse_args()
+    asked = set(args.case_ids)
     worlds, cards = load_worlds(), load_cards()
     cases = yaml.safe_load((DATA_DIR / "decide.yaml").read_text(encoding="utf-8"))
     wanted = [c for c in cases if (c["id"] in asked if asked else c["id"] not in cards)]
@@ -139,10 +144,18 @@ async def main() -> None:
                     worlds[case["setup"].get("world", World.DEFAULT)],
                 )
                 for case in wanted
+                for _ in range(args.samples)
             )
         )
-    cards |= {case["id"]: card for case, card in zip(wanted, written, strict=True)}
-    in_order = {c["id"]: cards[c["id"]].model_dump(mode="json") for c in cases if c["id"] in cards}
+    cards |= {
+        case["id"]: written[n * args.samples : (n + 1) * args.samples]
+        for n, case in enumerate(wanted)
+    }
+    in_order = {
+        c["id"]: [card.model_dump(mode="json") for card in cards[c["id"]]]
+        for c in cases
+        if c["id"] in cards
+    }
     CARDS_FILE.write_text(
         "# Written by scripts/evals/write_rule_cards.py from the words alone. Do not edit by hand.\n"
         + yaml.safe_dump(in_order, sort_keys=False, allow_unicode=True, width=100),

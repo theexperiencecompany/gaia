@@ -37,6 +37,8 @@ class Approach(StrEnum):
     CARD = "card"
     # the card in one call, with only the facts the platform knows (adaptive-hil plan)
     ONE = "one"
+    # several cards in one call, settled by a vote (rule_votes.py)
+    VOTE = "vote"
 
 
 @dataclass(frozen=True)
@@ -46,10 +48,14 @@ class RuleLines:
     run: float = 0.9
     ask: float = 0.5
     words: float = 0.6
+    # P("may it be a case of an ask-first line") at or above doubt asks, in a vote
+    doubt: float = 0.5
 
 
 # Production's own lines, which its questions were tuned to.
 TODAY_LINES = RuleLines(run=0.85, ask=0.15)
+# The vote's lines, from the sweep over every group but the held-out one, under two card sets.
+VOTE_LINES = RuleLines(run=0.9, ask=0.3, doubt=0.5)
 
 
 # ---------------------------------------------------------------------------

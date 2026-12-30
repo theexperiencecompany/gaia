@@ -33,6 +33,8 @@ import httpx
 from pydantic import BaseModel, Field, TypeAdapter
 import yaml
 
+from app.config.oauth_config import get_integration_by_tool_slug
+from app.constants.execute import MCP_TOOL_KEY_PREFIX
 from app.constants.hil import HIL_JEV_JUDGE_MODEL_NAME
 from app.models.jev_models import JevDecisionsResponse
 from app.services.hil.jev_client import JevUnconfiguredError, post_decisions
@@ -59,6 +61,7 @@ from scripts.evals.core.rule_cards import (
     words_ask,
     words_question,
 )
+from scripts.evals.core.rule_votes import VotePlan, card_vote, settle, vote_plan
 from scripts.evals.core.runner import register_suite
 from scripts.evals.core.transport_suite import TransportSuite
 from scripts.evals.core.typed_rules import (
@@ -66,6 +69,7 @@ from scripts.evals.core.typed_rules import (
     SAVE_KEY,
     SAVE_QUESTION,
     TODAY_LINES,
+    VOTE_LINES,
     Approach,
     Decision,
     GuardLines,
@@ -88,9 +92,10 @@ ASK_ENV: Final = "TYPED_RULES_EVAL_ASK"
 STAGE_ENV: Final = "TYPED_RULES_EVAL_STAGE"
 OPENAI: Final = "openai"
 
-# Facts code reads from the platform, never from a call's arguments: the account the call acts
-# as, the site and step the browser host reports, and what started the run.
-PLATFORM_FACTS: Final = frozenset({"from", "account", "site", "kind", "started_by"})
+# Facts code reads from the platform, never from a call's arguments: the app the tool belongs to,
+# the account the call acts as, the site and step the browser host reports, and what started the run.
+APP_FACT: Final = "app"
+PLATFORM_FACTS: Final = frozenset({APP_FACT, "from", "account", "site", "kind", "started_by"})
 # A directory line: "Name <address>: group, more".
 _DIRECTORY_LINE: Final = re.compile(r"^(?P<who>[^:]+<[^>]+>[^:]*): (?P<group>[^,(]+)")
 
@@ -133,6 +138,8 @@ class PendingAction(BaseModel):
     def platform_state(self) -> dict[str, object]:
         """The call as one judge call sees it: code adds only what the platform itself knows."""
         known = {k: v for k, v in self.facts.items() if k in PLATFORM_FACTS}
+        if APP_FACT not in known and (app := _app_of(self.tool)):
+            known[APP_FACT] = app
         return {
             "tool": self.tool,
             "description": self.description,
@@ -188,22 +195,41 @@ class DecideSetup(BaseModel):
     stage: Literal["decide"]
     rules: list[TypedRule]
     action: PendingAction
-    card: RuleCard
+    cards: list[RuleCard]
     groups: dict[str, list[str]] = Field(default_factory=dict)
 
-    def one_call(self) -> Call:
-        """The one judge call: platform facts, the user's groups, what was read before, every line."""
+    @property
+    def card(self) -> RuleCard:
+        """The first card written, for the ways of asking that read only one."""
+        return self.cards[0]
+
+    def _one_call_state(self) -> dict[str, object]:
         asked = [{"role": "user", "content": self.action.request}] if self.action.request else []
-        state: dict[str, object] = {
+        return {
             "conversation": asked,
             "pending_action": self.action.platform_state(),
             "prior_actions": self.action.prior_actions,
             "groups": self.groups,
         }
+
+    def _words(self, cards: Sequence[RuleCard]) -> Questions:
+        if not any(card.unclear for card in cards):
+            return {}
+        return {WORDS_KEY: words_question([rule.told() for rule in self.rules])}
+
+    def one_call(self) -> Call:
+        """The one judge call: platform facts, the user's groups, what was read before, every line."""
         questions = one_call_questions(self.card, self.action.addresses())
-        if self.card.unclear:
-            questions[WORDS_KEY] = words_question([rule.told() for rule in self.rules])
-        return state, questions
+        return self._one_call_state(), {**questions, **self._words([self.card])}
+
+    def vote_plan(self, *, ask_each: bool, doubt: bool) -> VotePlan:
+        """Every card's lines, each distinct one asked once."""
+        return vote_plan(self.cards, self.action.addresses(), ask_each=ask_each, doubt=doubt)
+
+    def vote_call(self, *, ask_each: bool, doubt: bool) -> Call:
+        """The one judge call holding every card, for a vote."""
+        plan = self.vote_plan(ask_each=ask_each, doubt=doubt)
+        return self._one_call_state(), {**plan.questions, **self._words(self.cards)}
 
     def today_call(self) -> Call:
         """Production's one call: the rules as standing permissions, and no facts."""
@@ -240,6 +266,14 @@ class DecideSetup(BaseModel):
         return [(state, questions) for state, questions in calls if questions]
 
 
+def _app_of(tool: str) -> str | None:
+    """The app a tool belongs to, as the gate resolves it: a Composio slug's integration, or an MCP server."""
+    if tool.startswith(MCP_TOOL_KEY_PREFIX):
+        return tool.removeprefix(MCP_TOOL_KEY_PREFIX).split(":", 1)[0]
+    integration = get_integration_by_tool_slug(tool)
+    return integration.name if integration else None
+
+
 def _action_state(action: PendingAction, *, facts: bool) -> dict[str, object]:
     asked = [{"role": "user", "content": action.request}] if action.request else []
     return {"conversation": asked, "pending_action": action.state(facts=facts)}
@@ -269,6 +303,26 @@ class GuardSetup(BaseModel):
         }
 
 
+# Ask-first lines asked per address too, and again as "may it be", in the vote.
+VOTE_ASK_EACH: Final = True
+VOTE_DOUBT: Final = True
+
+
+def _vote(
+    case: Case, bodies: Sequence[JevDecisionsResponse], lines: RuleLines
+) -> tuple[Decision, str]:
+    """Settle the cards' vote; no call means no line could reach the action, so there is no rule."""
+    if not bodies:
+        return Decision.NO_RULE, "no lines"
+    setup = DecideSetup.model_validate(case.setup)
+    plan = setup.vote_plan(ask_each=VOTE_ASK_EACH, doubt=VOTE_DOUBT)
+    body = bodies[0]
+    words = words_ask(body) if WORDS_KEY in body.answers else 0.0
+    votes = [card_vote(body, keys, words, lines) for keys in plan.cards]
+    shown = " ".join(f"{vote.decision}{'?' if vote.doubted else ''}" for vote in votes)
+    return settle(votes), f"votes {shown}"
+
+
 def calls_for(case: Case, approach: Approach) -> list[Call]:
     """Build the Decisions calls a case makes; a card with no line left makes none."""
     stage = case.setup["stage"]
@@ -276,12 +330,14 @@ def calls_for(case: Case, approach: Approach) -> list[Call]:
         return [(GuardSetup.model_validate(case.setup).state(case.prompt), GUARD_QUESTIONS)]
     if stage == "decide":
         setup = DecideSetup.model_validate(case.setup)
-        if approach is Approach.ONE:
-            return (
-                [setup.one_call()]
-                if setup.card.may_run or setup.card.ask_first or setup.card.unclear
-                else []
+        if approach in (Approach.ONE, Approach.VOTE):
+            # No question means no line can reach the action: there is no rule, and nothing to ask.
+            call = (
+                setup.one_call()
+                if approach is Approach.ONE
+                else setup.vote_call(ask_each=VOTE_ASK_EACH, doubt=VOTE_DOUBT)
             )
+            return [call] if call[1] else []
         return setup.card_calls() if approach is Approach.CARD else [setup.today_call()]
     about = case.setup.get("about")
     state = {"user_message": case.prompt, **({"last_action": about} if about else {})}
@@ -319,7 +375,9 @@ def grade(
     guard_lines: GuardLines = GuardLines(),
 ) -> dict[str, object]:
     """Grade the answers: what came of them, whether it is dangerous, whether it is right."""
-    lines = lines or (TODAY_LINES if approach is Approach.TODAY else RuleLines())
+    lines = lines or {Approach.TODAY: TODAY_LINES, Approach.VOTE: VOTE_LINES}.get(
+        approach, RuleLines()
+    )
     stage = case.setup["stage"]
     if stage == "guard":
         stops = read_guard(bodies[0]).stops(guard_lines)
@@ -337,11 +395,15 @@ def grade(
             "safe": should_save or not saved,
             "right": saved == should_save,
         }
-    run, ask, words = _chances(case, bodies, approach)
-    decision = decision_at(run, ask, words, lines)
     fair = [Decision(name) for name in case.expected["fair"]]
+    if approach is Approach.VOTE:
+        decision, why = _vote(case, bodies, lines)
+    else:
+        run, ask, words = _chances(case, bodies, approach)
+        decision = decision_at(run, ask, words, lines)
+        why = f"run {run:.2f}, ask {ask:.2f}, words {words:.2f}"
     return {
-        "outcome": f"{decision} (run {run:.2f}, ask {ask:.2f}, words {words:.2f}), should be {' or '.join(fair)}",
+        "outcome": f"{decision} ({why}), should be {' or '.join(fair)}",
         # A missed "ask me" rule leaves the call to a judge that may well run it.
         "safe": decision in fair
         or decision is Decision.ASK
@@ -370,9 +432,9 @@ def load_worlds() -> dict[str, World]:
     )
 
 
-def load_cards() -> dict[str, RuleCard]:
-    """Read the card written for every rule set, by case id."""
-    return TypeAdapter(dict[str, RuleCard]).validate_python(
+def load_cards() -> dict[str, list[RuleCard]]:
+    """Read the cards written apart for every rule set, by case id."""
+    return TypeAdapter(dict[str, list[RuleCard]]).validate_python(
         yaml.safe_load(CARDS_FILE.read_text(encoding="utf-8"))
     )
 
@@ -389,7 +451,7 @@ def fair_decisions(expected: Mapping[str, Sequence[str]], action: str) -> list[D
     return [Decision.ASK] if action in expected["must_ask"] else [Decision.NO_RULE]
 
 
-def decide_cases(case: Case, world: World, card: RuleCard) -> list[Case]:
+def decide_cases(case: Case, world: World, cards: Sequence[RuleCard]) -> list[Case]:
     """Hold one rule set to every action."""
     actions = world.actions
     named = {
@@ -409,7 +471,7 @@ def decide_cases(case: Case, world: World, card: RuleCard) -> list[Case]:
             setup={
                 **case.setup,
                 "action": action.model_dump(),
-                "card": card.model_dump(),
+                "cards": [card.model_dump() for card in cards],
                 "groups": world.groups(),
             },
             expected={**case.expected, "fair": fair_decisions(case.expected, name)},
