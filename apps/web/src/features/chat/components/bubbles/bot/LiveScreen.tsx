@@ -44,6 +44,7 @@ const WAITING_ON = {
  * panel, the bot user's live page) renders the screen through this.
  */
 export function LiveScreen({ live, interactive }: Readonly<LiveScreenProps>) {
+  const { canvasRef, typingRef } = live;
   return (
     <>
       {/* h-auto keeps the element at the frame's own aspect ratio (the canvas
@@ -51,7 +52,7 @@ export function LiveScreen({ live, interactive }: Readonly<LiveScreenProps>) {
           wider than the page either: a small sign-in popup is shown at its size. */}
       <div className="relative mx-auto w-fit max-w-full">
         <canvas
-          ref={live.canvasRef}
+          ref={canvasRef}
           width={1280}
           height={800}
           className={`block h-auto max-w-full ${
@@ -62,7 +63,7 @@ export function LiveScreen({ live, interactive }: Readonly<LiveScreenProps>) {
             single-key shortcuts (r to reload) off it, and an input method composes in it, unseen.
             A phone's keyboard opens for KeyboardInput alone. */}
         <div
-          ref={live.typingRef}
+          ref={typingRef}
           contentEditable={interactive}
           inputMode="none"
           spellCheck={false}
