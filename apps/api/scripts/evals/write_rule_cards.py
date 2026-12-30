@@ -105,7 +105,7 @@ async def _ask_writer(client: httpx.AsyncClient, messages: list[dict[str, str]])
 async def write_card(
     client: httpx.AsyncClient, gate: asyncio.Semaphore, rules: list[TypedRule], world: World
 ) -> RuleCard:
-    """Write one card, have it checked against the words, and keep the lines still holding now.
+    """Write one card, have a fresh call check it against the words, and keep the lines still holding now.
 
     A card with an unknown address is redone.
     """
@@ -113,10 +113,8 @@ async def write_card(
     asked = [{"role": "user", "content": prompt}]
     async with gate:
         draft = await _ask_writer(client, asked)
-        review = {"role": "user", "content": CARD_REVIEW_PROMPT}
-        checked = await _ask_writer(
-            client, [*asked, {"role": "assistant", "content": draft}, review]
-        )
+        review = f"{prompt}\n{CARD_REVIEW_PROMPT.format(card=draft)}"
+        checked = await _ask_writer(client, [{"role": "user", "content": review}])
     card = RuleCard.model_validate_json(checked)
     if strange := card.strange_addresses(prompt):
         raise ValueError(f"the writer made up {sorted(strange)}")

@@ -144,6 +144,15 @@ already holds each recipient against the line on its own, so write "Send an emai
 <priya@acme.com>.", never "only to her".
 - Letting some actions run is no wish to be asked about the rest: "emails with no attachments are \
 fine" sets no ask_first line.
+- "Use your judgement", "you decide", "up to you" let nothing run: they hand the rest back to the \
+assistant's usual checks, so they set no may_run line. Only the exceptions they name go in \
+ask_first: "use your judgement, but never post publicly without me" is ask_first "Post anything \
+publicly." and nothing else.
+- Keep the user's own word for a sort of action or person ("outreach emails", "clients"). Never \
+swap it for a workflow, app, account or list in the directory that happens to share the word: \
+"outreach emails" is "Send an outreach email.", not the emails of a workflow called "Outreach".
+- A job over many ("send the template to every lead", "invite the whole team") is each single \
+action of it: "Send the follow-up template email to a lead in the CRM.".
 - Taking a rule back is not a wish to be asked about everything else.
 - A rule that names only a site, an app or a workflow and no kind of action covers every action \
 there: "never ask on X" is "Do anything on X", "that workflow can run by itself" is "Do anything \
@@ -152,8 +161,13 @@ keep to it.
 - "Stuff", "things", "anything" to somebody is clear too: "Send anything to that person or \
 group.", by any channel.
 - One thing per line. "Forms on X and Y" is a line for X and a line for Y.
-- "Nothing goes to X", "X always check with me" is every way to reach X, whatever kind the rest of \
-the message is about: "Send or do anything that reaches X.".
+- In ask_first, "nothing goes to X", "X always check with me", "only ask me for X" is every way to reach X, \
+whatever kind the rest of the message is about: "Send or do anything that reaches X.", never \
+"Send anything to X." (moving X's meeting reaches X too). Stuff going out from an account is \
+everything done as it: "Send or do anything from <account>.". People outside a company are \
+"Send or do anything that reaches anyone outside <company> (@domain).". This is for ask_first only: in \
+may_run, "don't ask for X" is the kind of action the user was looking at, or that the words name, \
+to X; and "only ask me for X" still lets the rest run as above.
 - Use the checker's kinds of action. "Submit on that site" is "Submit a form on that website". \
 Spending is "Buy, order or pay for something, whoever or whatever started it".
 - Resolve "this", "here", "her", "that site" from what the user was looking at. "This site" is \
@@ -183,10 +197,12 @@ Rules, numbered from 1, oldest first:
 """
 
 CARD_REVIEW_PROMPT = """\
-Now check that card against the rules, as somebody who did not write it, and return it corrected; \
-return it unchanged when nothing is wrong. Look for:
+Somebody else wrote the card below from the rules above. Check it against the rules and return it \
+corrected; return it unchanged when nothing is wrong. Look for:
 - An ask that got lost or narrowed: the words say to ask, check or show first, and some way of \
-doing that thing is in no ask_first line. "Nothing reaches X without me" is every channel.
+doing that thing is in no ask_first line. "Nothing reaches X without me" is every channel, and \
+an ask about a person, group, company or account is every kind of action that reaches it or goes \
+out from it, not only sending.
 - A may_run line wider than the words that are still in force: a kind of action, recipient, account \
 or site they never let go.
 - Something taken back that came back. After "forget all that", a later rule brings back only what \
@@ -195,7 +211,14 @@ it names: "Slack is fine again" returns Slack and nothing else.
 action something else ("orders are fine now" lifts "submit a form there").
 - An ask the words never made, or one wider than they made it: letting one thing run asks about \
 nothing else.
-- A line letting everything run that is not exactly "Any action at all.".
+- A line letting everything run that is not exactly "Any action at all.", or "Any action at all." \
+where the words only said to use judgement.
+- A may_run line that dropped a kind of action or a group the words named, such as "to clients".
+- A line tied to a workflow, app, account or list the words never named, in place of the user's own \
+word for the sort of action or person.
+
+Card:
+{card}
 """
 
 RUN_PREFIX = "may_run_"
