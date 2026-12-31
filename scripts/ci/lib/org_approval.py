@@ -80,7 +80,11 @@ class IgnoreEscape:
 class _CommentHit:
     kind: str
     line: int
-    detail: str
+    text: str
+
+    @property
+    def key(self) -> tuple[str, str]:
+        return self.kind, self.text
 
 
 def _git(root: Path, *args: str) -> str:
@@ -128,7 +132,7 @@ def _scan_python_ignores(source: str) -> list[_CommentHit]:
         comment = tok.string.strip()
         for kind, pattern in _PY_PATTERNS:
             if pattern.search(comment):
-                hits.append(_CommentHit(kind, tok.start[0], comment[:100]))
+                hits.append(_CommentHit(kind, tok.start[0], comment))
                 break
     return hits
 
@@ -189,23 +193,35 @@ def _scan_ts_ignores(source: str) -> list[_CommentHit]:
     for lineno, text in _extract_ts_comments(source):
         for kind, pattern in _TS_PATTERNS:
             if pattern.search(text):
-                hits.append(_CommentHit(kind, lineno, text[:100]))
+                hits.append(_CommentHit(kind, lineno, text))
                 break
     return hits
 
 
-def _diff_hits(
-    path: str, base_hits: Sequence[_CommentHit], head_hits: Sequence[_CommentHit]
-) -> list[IgnoreEscape]:
-    """Return net-new ignore hits in head relative to base (moving existing lines is ignored)."""
-    remaining = Counter(hit.kind for hit in base_hits)
-    escapes: list[IgnoreEscape] = []
+def _pair_hits(
+    base_hits: Sequence[_CommentHit], head_hits: Sequence[_CommentHit]
+) -> tuple[list[_CommentHit], list[_CommentHit]]:
+    """Pair one file's head ignores with its base ones; return the head and base hits left over.
+
+    The same text pairs first, then the same kind, so an edited ignore is not new; each base hit
+    pairs once.
+    """
+    base_left = list(base_hits)
+    unpaired: list[_CommentHit] = []
     for hit in head_hits:
-        if remaining[hit.kind] > 0:
-            remaining[hit.kind] -= 1
-            continue
-        escapes.append(IgnoreEscape(path, hit.line, hit.kind, hit.detail))
-    return escapes
+        twin = next((b for b in base_left if b.key == hit.key), None)
+        if twin is None:
+            unpaired.append(hit)
+        else:
+            base_left.remove(twin)
+    added: list[_CommentHit] = []
+    for hit in unpaired:
+        same_kind = next((b for b in base_left if b.kind == hit.kind), None)
+        if same_kind is None:
+            added.append(hit)
+        else:
+            base_left.remove(same_kind)
+    return added, base_left
 
 
 def _find_line(source: str, needle: str) -> int:
@@ -434,23 +450,16 @@ _CONFIG_EXTRACTORS: dict[str, Callable[[str], set[tuple[str, str]]]] = {
 }
 
 
-def _scan_file_ignores(path: str, head_source: str, base_source: str) -> list[IgnoreEscape]:
-    if any(marker in f"/{path}" for marker in _IGNORED_FIXTURE_MARKERS):
-        return []
-    extractor = (
+def _config_extractor(path: str) -> Callable[[str], set[tuple[str, str]]] | None:
+    return (
         _pyproject_ignore_set
         if Path(path).name == "pyproject.toml"
         else _CONFIG_EXTRACTORS.get(path)
     )
-    if extractor is not None:
-        return _diff_config_sets(path, head_source, base_source, extractor)
-    return _diff_hits(path, _inline_hits(path, base_source), _inline_hits(path, head_source))
 
 
 def _inline_hits(path: str, source: str) -> list[_CommentHit]:
     """Return the inline ignore comments in one source file, or none for a file kind not scanned."""
-    if not source or any(marker in f"/{path}" for marker in _IGNORED_FIXTURE_MARKERS):
-        return []
     suffix = Path(path).suffix
     if suffix == ".py":
         return _scan_python_ignores(source)
@@ -463,35 +472,41 @@ def _deleted_files(root: Path, base: str) -> list[str]:
     return sorted(line.strip() for line in out.splitlines() if line.strip())
 
 
+def _is_fixture(path: str) -> bool:
+    return any(marker in f"/{path}" for marker in _IGNORED_FIXTURE_MARKERS)
+
+
 def find_new_ignores(root: Path, base: str) -> list[IgnoreEscape]:
     """Return every newly added inline or config ignore in changed files against base.
 
-    An inline ignore removed from one file and added unchanged to another was moved, not added.
+    An inline ignore removed from one file and added with the same text to another was moved.
     """
     escapes: list[IgnoreEscape] = []
+    added: list[tuple[str, _CommentHit]] = []
     removed: Counter[tuple[str, str]] = Counter()
     for rel in _changed_files(root, base):
         try:
             head_source = (root / rel).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
+        if _is_fixture(rel):
+            continue
         base_source = _git_show(root, base, rel) or ""
-        escapes.extend(_scan_file_ignores(rel, head_source, base_source))
-        removed += _hit_keys(rel, base_source) - _hit_keys(rel, head_source)
+        if (extractor := _config_extractor(rel)) is not None:
+            escapes.extend(_diff_config_sets(rel, head_source, base_source, extractor))
+            continue
+        new, gone = _pair_hits(_inline_hits(rel, base_source), _inline_hits(rel, head_source))
+        added.extend((rel, hit) for hit in new)
+        removed.update(hit.key for hit in gone)
     for rel in _deleted_files(root, base):
-        removed += _hit_keys(rel, _git_show(root, base, rel) or "")
-    added: list[IgnoreEscape] = []
-    for escape in escapes:
-        key = (escape.kind, escape.detail)
-        if removed[key] > 0:
-            removed[key] -= 1
+        if not _is_fixture(rel):
+            removed.update(hit.key for hit in _inline_hits(rel, _git_show(root, base, rel) or ""))
+    for rel, hit in added:
+        if removed[hit.key] > 0:
+            removed[hit.key] -= 1
         else:
-            added.append(escape)
-    return added
-
-
-def _hit_keys(path: str, source: str) -> Counter[tuple[str, str]]:
-    return Counter((hit.kind, hit.detail) for hit in _inline_hits(path, source))
+            escapes.append(IgnoreEscape(rel, hit.line, hit.kind, hit.text[:100]))
+    return sorted(escapes, key=lambda escape: (escape.path, escape.line))
 
 
 def approved_org_reviewers(reviews: Sequence[Json]) -> list[str]:
