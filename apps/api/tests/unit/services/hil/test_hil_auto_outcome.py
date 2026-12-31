@@ -279,8 +279,13 @@ async def test_a_forbidden_verdict_asks_the_user_instead_of_refusing() -> None:
     with (
         patch("app.services.hil.gate.resolve_policy", new=AsyncMock(return_value=AUTO_POLICY)),
         patch("app.services.hil.gate.approval_ledger_repository", new=ledger),
+        patch("app.services.hil.ledger_ask.approval_ledger_repository", new=ledger),
         patch(
             "app.services.hil.gate.integration_name_of",
+            new=AsyncMock(return_value="gmail"),
+        ),
+        patch(
+            "app.services.hil.ledger_ask.integration_name_of",
             new=AsyncMock(return_value="gmail"),
         ),
         patch("app.services.hil.gate._auto_history", new=AsyncMock(return_value=AutoHistory())),
@@ -290,9 +295,11 @@ async def test_a_forbidden_verdict_asks_the_user_instead_of_refusing() -> None:
         ),
         patch("app.services.hil.gate.gated_tool_object", new=AsyncMock(return_value=None)),
         patch("app.services.hil.jev_judge.ask_jev", new=jev),
-        patch("app.services.hil.gate.announce_approval", new=AsyncMock()),
-        patch("app.services.hil.gate.asks_every_time", new=MagicMock(return_value=False)),
-        patch("app.services.hil.gate.record_approval_requested", new=AsyncMock()) as requested,
+        patch("app.services.hil.ledger_ask.announce_approval", new=AsyncMock()),
+        patch("app.services.hil.ledger_ask.asks_every_time", new=MagicMock(return_value=False)),
+        patch(
+            "app.services.hil.ledger_ask.record_approval_requested", new=AsyncMock()
+        ) as requested,
         # create=True: the regression-proof lane runs this on master, before the seam exists.
         patch(
             "app.services.hil.gate.get_account_record",
@@ -353,8 +360,13 @@ async def test_ask_carries_auto_mode_reason_to_card_and_model() -> None:
     with (
         patch("app.services.hil.gate.resolve_policy", new=AsyncMock(return_value=AUTO_POLICY)),
         patch("app.services.hil.gate.approval_ledger_repository", new=ledger),
+        patch("app.services.hil.ledger_ask.approval_ledger_repository", new=ledger),
         patch(
             "app.services.hil.gate.integration_name_of",
+            new=AsyncMock(return_value="gmail"),
+        ),
+        patch(
+            "app.services.hil.ledger_ask.integration_name_of",
             new=AsyncMock(return_value="gmail"),
         ),
         patch(
@@ -365,9 +377,11 @@ async def test_ask_carries_auto_mode_reason_to_card_and_model() -> None:
                 )
             ),
         ),
-        patch("app.services.hil.gate.announce_approval", new=AsyncMock()),
-        patch("app.services.hil.gate.asks_every_time", new=MagicMock(return_value=False)),
-        patch("app.services.hil.gate.record_approval_requested", new=AsyncMock()) as requested,
+        patch("app.services.hil.ledger_ask.announce_approval", new=AsyncMock()),
+        patch("app.services.hil.ledger_ask.asks_every_time", new=MagicMock(return_value=False)),
+        patch(
+            "app.services.hil.ledger_ask.record_approval_requested", new=AsyncMock()
+        ) as requested,
         # create=True: the regression-proof lane runs this on master, before the seam exists.
         patch(
             "app.services.hil.gate.get_account_record",

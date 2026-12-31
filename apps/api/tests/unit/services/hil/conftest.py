@@ -43,8 +43,10 @@ def logged_work() -> Iterator[AsyncMock]:
     """Every gated run is the conversation's logged task t1 asking as ap_abc1234567; yields the ApprovalRequested log write."""
     with (
         patch("app.services.hil.gate.work_of_run", new=AsyncMock(return_value="t1")),
-        patch("app.services.hil.gate.new_approval_id", return_value="ap_abc1234567"),
-        patch("app.services.hil.gate.record_approval_requested", new=AsyncMock()) as requested,
+        patch("app.services.hil.ledger_ask.new_approval_id", return_value="ap_abc1234567"),
+        patch(
+            "app.services.hil.ledger_ask.record_approval_requested", new=AsyncMock()
+        ) as requested,
     ):
         yield requested
 
@@ -131,6 +133,7 @@ GATED_SUMMARY = "Email b@x"
 GATED_ACCOUNT = "work@acme.com"
 GATED_ACCOUNT_SUMMARY = "Email b@x as work@acme.com"
 GATE_MODULE = "app.services.hil.gate"
+LEDGER_ASK_MODULE = "app.services.hil.ledger_ask"
 # The policies the gate seams resolve: a mode ask, and auto mode, on a reviewed-list tool.
 ASK_POLICY = WhyAsked(HilAskReason.MODE, HilGuardSource.REVIEWED_LIST)
 AUTO_POLICY = PolicyAuto(HilGuardSource.REVIEWED_LIST)
@@ -191,15 +194,18 @@ def gate_seams(logged_work: AsyncMock) -> Iterator[GateSeams]:
     ledger.recent_tool_outcomes = AsyncMock(return_value=[])
     with (
         patch(f"{GATE_MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)) as policy,
-        patch(f"{GATE_MODULE}.asks_every_time", new=MagicMock(return_value=False)),
+        patch(f"{LEDGER_ASK_MODULE}.asks_every_time", new=MagicMock(return_value=False)),
         patch(f"{GATE_MODULE}.approval_ledger_repository", new=ledger),
-        patch(f"{GATE_MODULE}.get_tool_registry", new=AsyncMock(return_value=_fake_registry())),
+        patch(f"{LEDGER_ASK_MODULE}.approval_ledger_repository", new=ledger),
+        patch(
+            f"{LEDGER_ASK_MODULE}.get_tool_registry", new=AsyncMock(return_value=_fake_registry())
+        ),
         patch(
             f"{GATE_MODULE}.gated_tool_object", new=AsyncMock(side_effect=_resolve_tool)
         ) as gated,
         # The approval key resolves a proxied call's tool in the policy module, not through the gate.
         patch("app.services.hil.policy.resolve_tool", new=resolver_returning(tool)),
-        patch(f"{GATE_MODULE}.announce_approval", autospec=True) as announce,
+        patch(f"{LEDGER_ASK_MODULE}.announce_approval", autospec=True) as announce,
         patch(
             "app.services.hil.policy.get_hil_preferences", new=AsyncMock(side_effect=_prefs)
         ) as prefs,

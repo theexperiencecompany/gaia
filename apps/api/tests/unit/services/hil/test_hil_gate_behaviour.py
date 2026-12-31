@@ -32,6 +32,7 @@ from .conftest import (
 )
 
 MODULE = "app.services.hil.gate"
+LEDGER_ASK = "app.services.hil.ledger_ask"
 POLICY = "app.services.hil.policy"
 TOOL_NAME = "delete_item"
 SERVER_KEY = "mcp:srv_a:delete_item"
@@ -79,9 +80,9 @@ def resolves_the_mcp_tool() -> Iterator[None]:
     registry.get_category.return_value = None
     with (
         patch(f"{POLICY}.resolve_tool", new=resolver_returning(_mcp_tool())),
-        patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry)),
+        patch(f"{LEDGER_ASK}.get_tool_registry", new=AsyncMock(return_value=registry)),
         patch(
-            f"{MODULE}.IntegrationResolver.resolve",
+            f"{LEDGER_ASK}.IntegrationResolver.resolve",
             new=AsyncMock(return_value=SimpleNamespace(name=INTEGRATION_NAME)),
         ),
     ):
@@ -107,7 +108,8 @@ class TestLedgerPathResolvesForTheRunsUser:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
-            patch(f"{MODULE}.announce_approval", autospec=True) as publish,
+            patch(f"{LEDGER_ASK}.approval_ledger_repository", new=ledger),
+            patch(f"{LEDGER_ASK}.announce_approval", autospec=True) as publish,
         ):
             result = await gate.decide_tool_call(_execute_request())
 

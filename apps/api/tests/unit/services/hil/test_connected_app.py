@@ -44,6 +44,7 @@ from shared.py.approvals import ActionResult, ApprovalOutcome, HilAskReason, Hil
 
 MODULE = "app.services.hil.connected_app"
 GATE = "app.services.hil.gate"
+LEDGER_ASK = "app.services.hil.ledger_ask"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 CHAT_ID = "conv-connected-apps"
 CLAUDE = ConnectedApp(grant_id="grant-claude", name="Claude")
@@ -220,14 +221,15 @@ def world(logged_work: AsyncMock) -> Iterator[World]:
         patch(f"{MODULE}.read_sent_mail", read_draft),
         patch(f"{MODULE}.logged_decision", decision),
         patch(f"{GATE}.integration_name_of", integration),
+        patch(f"{LEDGER_ASK}.integration_name_of", integration),
         patch(f"{MODULE}.runtime_ports") as ports,
         patch(f"{MODULE}.accept", AsyncMock()) as notices,
         patch(f"{MODULE}.record_work_carried", AsyncMock(return_value=True)) as carried,
         patch(f"{MODULE}.record_work_finished", AsyncMock()) as finished,
         patch(f"{MODULE}.redeem_approved", AsyncMock()) as redeem,
-        patch(f"{GATE}.new_approval_id", side_effect=lambda: f"ap_{next(ids):010d}"),
-        patch(f"{GATE}.announce_approval", autospec=True) as announced,
-        patch(f"{GATE}.record_approval_decided", AsyncMock()) as withdrawn,
+        patch(f"{LEDGER_ASK}.new_approval_id", side_effect=lambda: f"ap_{next(ids):010d}"),
+        patch(f"{LEDGER_ASK}.announce_approval", autospec=True) as announced,
+        patch(f"{LEDGER_ASK}.record_approval_decided", AsyncMock()) as withdrawn,
         patch.object(approval_ledger_repository, "find_live", ledger.find_live),
         patch.object(approval_ledger_repository, "find_latest_ended", ledger.find_latest_ended),
         patch.object(approval_ledger_repository, "register", ledger.register),

@@ -18,6 +18,7 @@ from app.models.hil_models import ApprovalProposal, HILMode, HILPreferences
 from app.models.integration_models import Integration
 from app.services.connectors.commands import plan_call
 from app.services.connectors.service import load_connector
+from app.services.hil import ledger_ask
 from app.services.hil.connector_risk import (
     ConnectorCall,
     UnreadableConnectorCallError,
@@ -450,7 +451,7 @@ def real_gate_policy(gate_seams: GateSeams) -> Iterator[GateSeams]:
     """Run the gate with its real policy, against the stored connector lookup."""
     with (
         patch(f"{GATE_MODULE}.resolve_policy", resolve_policy),
-        patch(f"{GATE_MODULE}.asks_every_time", asks_every_time),
+        patch.object(ledger_ask, "asks_every_time", asks_every_time),
         _real_lookup(),
     ):
         yield gate_seams

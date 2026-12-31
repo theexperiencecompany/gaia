@@ -80,6 +80,7 @@ from .conftest import (
 )
 
 MODULE = "app.services.hil.gate"
+LEDGER_ASK = "app.services.hil.ledger_ask"
 DRAFT_SEND = "app.services.hil.draft_send"
 UNREAD_DRAFT = "GAIA couldn't read this draft, so who gets it and what it says are missing."
 OUTLOOK_DRAFT_SEND = GatedCall(
@@ -134,8 +135,10 @@ class TestLedgerBranch:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
+            patch(f"{LEDGER_ASK}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
-            patch(f"{MODULE}.announce_approval", autospec=True),
+            patch(f"{LEDGER_ASK}.integration_name_of", new=AsyncMock(return_value="gmail")),
+            patch(f"{LEDGER_ASK}.announce_approval", autospec=True),
         ):
             result = await gate.decide_tool_call(_gated_request())
 
@@ -154,8 +157,10 @@ class TestLedgerBranch:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
+            patch(f"{LEDGER_ASK}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
-            patch(f"{MODULE}.announce_approval", autospec=True),
+            patch(f"{LEDGER_ASK}.integration_name_of", new=AsyncMock(return_value="gmail")),
+            patch(f"{LEDGER_ASK}.announce_approval", autospec=True),
         ):
             await gate.decide_tool_call(_gated_request())
 
@@ -172,8 +177,10 @@ class TestLedgerBranch:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
+            patch(f"{LEDGER_ASK}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
-            patch(f"{MODULE}.announce_approval", autospec=True),
+            patch(f"{LEDGER_ASK}.integration_name_of", new=AsyncMock(return_value="gmail")),
+            patch(f"{LEDGER_ASK}.announce_approval", autospec=True),
         ):
             result = await gate.decide_tool_call(_gated_request())
 
@@ -200,9 +207,11 @@ class TestLedgerBranch:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
+            patch(f"{LEDGER_ASK}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
-            patch(f"{MODULE}.announce_approval", autospec=True) as announced,
-            patch(f"{MODULE}.record_approval_decided", new=withdrawn),
+            patch(f"{LEDGER_ASK}.integration_name_of", new=AsyncMock(return_value="gmail")),
+            patch(f"{LEDGER_ASK}.announce_approval", autospec=True) as announced,
+            patch(f"{LEDGER_ASK}.record_approval_decided", new=withdrawn),
         ):
             result = await gate.decide_tool_call(_gated_request())
 
@@ -219,8 +228,10 @@ class TestLedgerBranch:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
+            patch(f"{LEDGER_ASK}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
-            patch(f"{MODULE}.announce_approval", autospec=True),
+            patch(f"{LEDGER_ASK}.integration_name_of", new=AsyncMock(return_value="gmail")),
+            patch(f"{LEDGER_ASK}.announce_approval", autospec=True),
             patch(f"{MODULE}.work_of_run", new=unlogged),
         ):
             result = await gate.decide_tool_call(_gated_request())
@@ -235,8 +246,10 @@ class TestLedgerBranch:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
+            patch(f"{LEDGER_ASK}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
-            patch(f"{MODULE}.announce_approval", autospec=True),
+            patch(f"{LEDGER_ASK}.integration_name_of", new=AsyncMock(return_value="gmail")),
+            patch(f"{LEDGER_ASK}.announce_approval", autospec=True),
         ):
             result = await gate.decide_tool_call(request)
         assert result is not None
@@ -251,8 +264,10 @@ class TestLedgerBranch:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
+            patch(f"{LEDGER_ASK}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
-            patch(f"{MODULE}.announce_approval", autospec=True),
+            patch(f"{LEDGER_ASK}.integration_name_of", new=AsyncMock(return_value="gmail")),
+            patch(f"{LEDGER_ASK}.announce_approval", autospec=True),
         ):
             await gate.decide_tool_call(request)
 
@@ -269,8 +284,10 @@ class TestLedgerBranch:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
+            patch(f"{LEDGER_ASK}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
-            patch(f"{MODULE}.announce_approval", autospec=True),
+            patch(f"{LEDGER_ASK}.integration_name_of", new=AsyncMock(return_value="gmail")),
+            patch(f"{LEDGER_ASK}.announce_approval", autospec=True),
         ):
             await gate.decide_tool_call(request)
 
@@ -286,8 +303,10 @@ class TestLedgerBranch:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
+            patch(f"{LEDGER_ASK}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
-            patch(f"{MODULE}.announce_approval", autospec=True),
+            patch(f"{LEDGER_ASK}.integration_name_of", new=AsyncMock(return_value="gmail")),
+            patch(f"{LEDGER_ASK}.announce_approval", autospec=True),
         ):
             await gate.decide_tool_call(request)
 
@@ -303,6 +322,7 @@ class TestLedgerBranch:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
+            patch(f"{LEDGER_ASK}.approval_ledger_repository", new=ledger),
         ):
             result = await gate.decide_tool_call(_gated_request())
 
@@ -319,6 +339,7 @@ class TestLedgerBranch:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
+            patch(f"{LEDGER_ASK}.approval_ledger_repository", new=ledger),
         ):
             result = await gate.decide_tool_call(_gated_request())
 
@@ -338,6 +359,7 @@ class TestLedgerBranch:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
+            patch(f"{LEDGER_ASK}.approval_ledger_repository", new=ledger),
         ):
             result = await gate.decide_tool_call(_gated_request())
 
@@ -358,8 +380,10 @@ class TestLedgerBranch:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
+            patch(f"{LEDGER_ASK}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
-            patch(f"{MODULE}.announce_approval", autospec=True),
+            patch(f"{LEDGER_ASK}.integration_name_of", new=AsyncMock(return_value="gmail")),
+            patch(f"{LEDGER_ASK}.announce_approval", autospec=True),
         ):
             result = await gate.decide_tool_call(_gated_request())
 
@@ -374,6 +398,7 @@ class TestLedgerBranch:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
+            patch(f"{LEDGER_ASK}.approval_ledger_repository", new=ledger),
         ):
             result = await gate.decide_tool_call(_gated_request())
         assert result is not None
@@ -388,14 +413,16 @@ class TestLedgerAutoParity:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=AUTO_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
+            patch(f"{LEDGER_ASK}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
+            patch(f"{LEDGER_ASK}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(
                 f"{MODULE}._judge",
                 new=AsyncMock(
                     return_value=IntentDecision(because=HilRunReason.AUTHORIZED, reason="asked")
                 ),
             ),
-            patch(f"{MODULE}.announce_approval", autospec=True) as pub,
+            patch(f"{LEDGER_ASK}.announce_approval", autospec=True) as pub,
         ):
             result = await gate.decide_tool_call(_gated_request())
 
@@ -421,9 +448,11 @@ class TestLedgerAutoParity:
                 new=AsyncMock(return_value=HilGuardSource.CLASSIFIED),
             ),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
+            patch(f"{LEDGER_ASK}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
+            patch(f"{LEDGER_ASK}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(f"{MODULE}._judge", new=judge),
-            patch(f"{MODULE}.announce_approval", autospec=True) as announce,
+            patch(f"{LEDGER_ASK}.announce_approval", autospec=True) as announce,
         ):
             result = await gate.decide_tool_call(_gated_request(connected_app_grant_id="grant-1"))
 
@@ -440,7 +469,9 @@ class TestLedgerAutoParity:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=AUTO_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
+            patch(f"{LEDGER_ASK}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
+            patch(f"{LEDGER_ASK}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(
                 f"{MODULE}._judge",
                 new=AsyncMock(
@@ -449,7 +480,7 @@ class TestLedgerAutoParity:
                     )
                 ),
             ),
-            patch(f"{MODULE}.announce_approval", autospec=True),
+            patch(f"{LEDGER_ASK}.announce_approval", autospec=True),
         ):
             result = await gate.decide_tool_call(_gated_request())
 
@@ -481,9 +512,11 @@ class TestLedgerBranchValidatesArgs:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
+            patch(f"{LEDGER_ASK}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.gated_tool_object", new=AsyncMock(return_value=_strict_tool())),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
-            patch(f"{MODULE}.announce_approval", autospec=True) as pub,
+            patch(f"{LEDGER_ASK}.integration_name_of", new=AsyncMock(return_value="gmail")),
+            patch(f"{LEDGER_ASK}.announce_approval", autospec=True) as pub,
         ):
             result = await gate.decide_tool_call(_gated_request())
 
@@ -500,9 +533,11 @@ class TestLedgerBranchValidatesArgs:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=ASK_POLICY)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
+            patch(f"{LEDGER_ASK}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.gated_tool_object", new=AsyncMock(return_value=None)),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
-            patch(f"{MODULE}.announce_approval", autospec=True) as pub,
+            patch(f"{LEDGER_ASK}.integration_name_of", new=AsyncMock(return_value="gmail")),
+            patch(f"{LEDGER_ASK}.announce_approval", autospec=True) as pub,
         ):
             result = await gate.decide_tool_call(_gated_request())
 
@@ -585,9 +620,11 @@ class TestLedgerRegistration:
         self, gate_seams: GateSeams
     ) -> None:
         with (
-            patch(f"{MODULE}.asks_every_time", new=MagicMock(return_value=True)) as asks,
+            patch(f"{LEDGER_ASK}.asks_every_time", new=MagicMock(return_value=True)) as asks,
             patch(f"{MODULE}.work_of_run", new=AsyncMock(return_value="t1")) as work,
-            patch(f"{MODULE}.readable_args", new=MagicMock(return_value={"to": "b@x"})) as shown,
+            patch(
+                f"{LEDGER_ASK}.readable_args", new=MagicMock(return_value={"to": "b@x"})
+            ) as shown,
         ):
             result = await gate.decide_tool_call(gated_request())
 

@@ -120,7 +120,7 @@ async def world(
         patch("app.agents.tools.execute.dispatch.resolve_tool", resolve),
         patch("app.services.hil.ledger_decide.resolve_tool", resolve),
         patch("app.agents.tools.execute.dispatch.capture"),
-        patch("app.services.hil.gate.get_tool_registry", AsyncMock(return_value=registry)),
+        patch("app.services.hil.ledger_ask.get_tool_registry", AsyncMock(return_value=registry)),
         patch("app.services.hil.ledger_decide.capture"),
         # The asks name a fixed grant id with no row; access ending is proven in test_grants.
         patch("app.services.hil.ledger_decide.get_active_grant", AsyncMock(return_value=object())),
