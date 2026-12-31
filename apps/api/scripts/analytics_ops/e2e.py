@@ -11,6 +11,7 @@ gaia-test token, so nothing reaches the dev or prod project.
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -638,26 +639,31 @@ def poll(
     stack: journeys.Stack,
     since: datetime,
     expects: list[Expect],
+    read_ledger: Callable[[], set[str]],
     timeout_s: int,
-) -> list[Received]:
-    """Poll until every expectation has arrived and two polls in a row read the same catalog events.
+) -> tuple[list[Received], set[str]]:
+    """Poll until every expectation and every ledger row's mirror has arrived, and two polls agree.
 
+    The ledger is read with each poll, so a model call that lands late is waited for too.
     A read the query API times out is one failed poll, retried until the deadline.
     """
     deadline = time.monotonic() + timeout_s
     previous: frozenset[str] | None = None
     received: list[Received] = []
+    ledger: set[str] = set()
     while True:
         try:
+            ledger = read_ledger()
             received = fetch(read, stack, since)
         except TimeoutError as error:
             print(f"PostHog read timed out ({error}); retrying until the {timeout_s}s deadline")
         else:
             assigned, _ = assign(expects, received)
             missing = [expect.label() for expect in expects if len(assigned[expect]) < expect.count]
+            missing += sorted(ledger - _mirrored_ids(received).keys())
             asserted = _asserted(received)
             if not missing and asserted == previous:
-                return received
+                return received, ledger
             previous = asserted if not missing else None
             print(
                 f"poll: {len(asserted)} catalog events, {len(missing)} expectations still missing"
@@ -667,12 +673,12 @@ def poll(
                 f"ingestion timeout after {timeout_s}s: PostHog had not made every event queryable; "
                 "asserting what arrived (raise --timeout if the misses below are only late)"
             )
-            return received
+            return received, ledger
         time.sleep(POLL_INTERVAL_S)
 
 
-def property_failures(event: Received, expect: Expect, stack: journeys.Stack) -> list[str]:
-    """Return what is wrong with one received event: identity, catalog shape, attribution, session."""
+def catalog_failures(event: Received, stack: journeys.Stack) -> list[str]:
+    """Return what is wrong with one received event's identity and catalog shape."""
     failures: list[str] = []
     if event.distinct_id != stack.owner().distinct_id:
         failures.append(f"distinct_id {event.distinct_id!r}, expected the user's GAIA id")
@@ -691,7 +697,15 @@ def property_failures(event: Received, expect: Expect, stack: journeys.Stack) ->
         model.model_validate({key: custom.get(key) for key in model.model_fields})
     except ValidationError as error:
         failures.append(f"catalog validation: {error.errors(include_url=False)}")
-    attribution = {key: custom.get(key) for key in base}
+    return failures
+
+
+def property_failures(event: Received, expect: Expect, stack: journeys.Stack) -> list[str]:
+    """Return what is wrong with one received event: identity, catalog shape, attribution, session."""
+    failures = catalog_failures(event, stack)
+    model = CATALOG[event.event]
+    base = model.base_properties.model_fields.keys() if model.base_properties else set()
+    attribution = {key: event.properties.get(key) for key in base}
     if expect.attribution is not None and attribution != expect.attribution.model_dump(mode="json"):
         failures.append(
             f"attribution {attribution}, expected {expect.attribution.model_dump(mode='json')}"
@@ -748,7 +762,18 @@ def judge(
     print(f"\n{sdk} SDK/person-operation events ($set, $ai_*, ...) seen and not asserted")
 
 
-def ledger_failures(ledger: set[str], received: list[Received] | None) -> list[str]:
+def _mirrored_ids(received: list[Received]) -> Counter[str]:
+    """Count PostHog's copies of each ledger row, by its llm_call_id."""
+    return Counter(
+        str(event.properties.get("llm_call_id"))
+        for event in received
+        if event.event == LEDGER_MIRROR
+    )
+
+
+def ledger_failures(
+    ledger: set[str], received: list[Received] | None, stack: journeys.Stack
+) -> list[str]:
     """Return what is wrong with the run's model calls: none in the ledger, or PostHog's copy differs.
 
     received is None when nothing is asserted against PostHog.
@@ -760,18 +785,21 @@ def ledger_failures(ledger: set[str], received: list[Received] | None) -> list[s
         return ["LLM ledger: the chat turn wrote no llm_calls row"]
     if received is None:
         return []
-    mirrored = {
-        str(event.properties.get("llm_call_id"))
-        for event in received
-        if event.event == LEDGER_MIRROR
-    }
+    mirrored = _mirrored_ids(received)
     failures = [
         f"LLM ledger: {LEDGER_MIRROR} {label}: {sorted(ids)}"
         for label, ids in (
-            ("missing for rows", ledger - mirrored),
-            ("for no ledger row", mirrored - ledger),
+            ("missing for rows", ledger - mirrored.keys()),
+            ("for no ledger row", mirrored.keys() - ledger),
+            ("more than once for rows", {call for call, count in mirrored.items() if count > 1}),
         )
         if ids
+    ]
+    failures += [
+        f"LLM ledger: {LEDGER_MIRROR} {event.properties.get('llm_call_id')}: {problem}"
+        for event in received
+        if event.event == LEDGER_MIRROR
+        for problem in catalog_failures(event, stack)
     ]
     print(f"  {'XX' if failures else 'ok'} {LEDGER_MIRROR} mirrors every row: {len(mirrored)}")
     return failures
@@ -816,25 +844,28 @@ def run(args: argparse.Namespace) -> int:
         f"user {stack.owner().distinct_id}, browser session {stack.session_id}, from {started:%H:%M:%S}Z"
     )
     verdict = Verdict()
-    ledger = read_truth(
-        analytics_ground_truth.mirrored_llm_call_ids_since(stack.owner().distinct_id, started)
-    )
+
+    def read_ledger() -> set[str]:
+        return read_truth(
+            analytics_ground_truth.mirrored_llm_call_ids_since(stack.owner().distinct_id, started)
+        )
+
     for gap in Gap:
         names = sorted(name for name, why in UNCOVERED.items() if why is gap)
         print(f"NOT COVERED ({len(names)}, {gap.value}): {', '.join(names)}")
     if read is None:
-        verdict.failures += ledger_failures(ledger, None)
+        verdict.failures += ledger_failures(read_ledger(), None, stack)
         print("--no-assert: journeys driven, nothing asserted")
         return EXIT_NOT_ASSERTED
     expects = [expect for journey in journey_list for expect in journey.expects]
-    received = poll(read, stack, started, expects, args.timeout)
+    received, ledger = poll(read, stack, started, expects, read_ledger, args.timeout)
     strays = hogql_complete(
         read,
         STRAY_EVENTS_HOGQL,
         {"since": started.strftime("%Y-%m-%d %H:%M:%S"), "user": stack.owner().distinct_id},
     )
     judge(journey_list, received, strays, stack, verdict)
-    verdict.failures += ledger_failures(ledger, received)
+    verdict.failures += ledger_failures(ledger, received, stack)
     print(f"\n{len(verdict.failures)} failure(s)")
     return 1 if verdict.failures else 0
 

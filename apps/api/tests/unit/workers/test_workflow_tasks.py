@@ -2748,6 +2748,7 @@ class TestFireAttribution:
         [attribution] = [ctx.attribution for ctx in seen]
         assert (attribution.actor, attribution.trigger, attribution.surface) == expected
 
+    @pytest.mark.regression
     async def test_the_fire_keeps_the_browser_session_its_run_is_counted_in(self) -> None:
         users_click = AnalyticsContext(
             attribution=Attribution(

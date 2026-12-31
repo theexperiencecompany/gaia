@@ -367,6 +367,7 @@ async def test_a_workflow_fire_runs_in_the_background_on_its_own_record(seams: S
     assert turn.run_started.mode == "background"
 
 
+@pytest.mark.regression
 async def test_a_workflow_the_user_ran_from_the_browser_is_counted_in_their_session(
     seams: Seams,
 ) -> None:

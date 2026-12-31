@@ -7,6 +7,7 @@ them the way a real regression would.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 import itertools
 import json
@@ -719,11 +720,17 @@ def _rows(events: list[tuple[str, dict[str, object]]], uuid_prefix: str) -> list
     ]
 
 
-def _poll(reader: FakeReader, monkeypatch: pytest.MonkeyPatch) -> list[e2e.Received]:
+def _poll(
+    reader: FakeReader,
+    monkeypatch: pytest.MonkeyPatch,
+    ledger: Callable[[], set[str]] = set,
+    timeout_s: int = 5,
+) -> list[e2e.Received]:
     monkeypatch.setattr(e2e, "POLL_INTERVAL_S", 0)
     stack = Stack(api_url="http://unused", email="e", session_id=SESSION, user_id=UserId(USER))
     expects = [x for journey in e2e.build_journeys(Path("/dev/null")) for x in journey.expects]
-    return e2e.poll(reader, stack, datetime.now(UTC), expects, timeout_s=5)
+    received, _ = e2e.poll(reader, stack, datetime.now(UTC), expects, ledger, timeout_s=timeout_s)
+    return received
 
 
 def test_sdk_events_still_arriving_do_not_hold_the_poll_open(
@@ -787,28 +794,97 @@ def test_a_web_event_is_uncovered_only_as_a_browser_interaction() -> None:
         assert (gap is Gap.WEB_CLIENT) == (CATALOG[name].owner == "web"), name
 
 
+MIRROR: dict[str, object] = {
+    **AGENT_WEB,
+    "feature": "chat",
+    "agent_name": "comms",
+    "background": False,
+    "charge_to_budget": True,
+    "model": "openai/gpt-4.1-mini",
+    "input_tokens": 120,
+    "output_tokens": 40,
+    "cached_tokens": 0,
+    "cache_write_tokens": 0,
+    "reasoning_tokens": 0,
+    "total_tokens": 160,
+    "cost_usd": 0.0001,
+    "cost_source": "table",
+    "status": "ok",
+}
+LEDGER_STACK = Stack(
+    api_url="http://unused", email="e2e@gaia.local", session_id=SESSION, user_id=UserId(USER)
+)
+
+
 def _mirrored(*call_ids: str) -> list[e2e.Received]:
-    return _received([(e2e.LEDGER_MIRROR, {"llm_call_id": call_id}) for call_id in call_ids])
+    return _received(
+        [(e2e.LEDGER_MIRROR, {**MIRROR, "llm_call_id": call_id}) for call_id in call_ids]
+    )
+
+
+def _ledger_failures(ledger: set[str], received: list[e2e.Received] | None) -> list[str]:
+    return e2e.ledger_failures(ledger, received, LEDGER_STACK)
 
 
 def test_every_ledger_row_mirrored_once_passes() -> None:
-    assert e2e.ledger_failures({"c1", "c2"}, _mirrored("c1", "c2")) == []
+    assert _ledger_failures({"c1", "c2"}, _mirrored("c1", "c2")) == []
 
 
 def test_a_ledger_row_posthog_never_got_fails() -> None:
-    assert e2e.ledger_failures({"c1", "c2"}, _mirrored("c1")) == [
+    assert _ledger_failures({"c1", "c2"}, _mirrored("c1")) == [
         "LLM ledger: ai:llm_call_completed missing for rows: ['c2']"
     ]
 
 
 def test_a_mirrored_call_no_ledger_row_holds_fails() -> None:
-    assert e2e.ledger_failures({"c1"}, _mirrored("c1", "c9")) == [
+    assert _ledger_failures({"c1"}, _mirrored("c1", "c9")) == [
         "LLM ledger: ai:llm_call_completed for no ledger row: ['c9']"
     ]
 
 
+def test_a_ledger_row_mirrored_twice_fails() -> None:
+    assert _ledger_failures({"c1"}, _mirrored("c1", "c1")) == [
+        "LLM ledger: ai:llm_call_completed more than once for rows: ['c1']"
+    ]
+
+
+def test_a_mirror_on_another_distinct_id_fails() -> None:
+    mirror = _mirrored("c1")[0]
+    stray = e2e.Received(mirror.uuid, mirror.event, "6ac90c08c6a0326b0c4385c9", "t0", mirror.properties)
+
+    assert _ledger_failures({"c1"}, [stray]) == [
+        "LLM ledger: ai:llm_call_completed c1: distinct_id '6ac90c08c6a0326b0c4385c9', "
+        "expected the user's GAIA id"
+    ]
+
+
+def test_a_mirror_missing_a_required_catalog_field_fails() -> None:
+    mirror = _mirrored("c1")[0]
+    del mirror.properties["cost_usd"]
+
+    [failure] = _ledger_failures({"c1"}, [mirror])
+
+    assert failure.startswith("LLM ledger: ai:llm_call_completed c1: catalog validation:")
+    assert "cost_usd" in failure
+
+
 def test_a_run_whose_turns_wrote_no_ledger_row_fails() -> None:
-    assert e2e.ledger_failures(set(), None) == ["LLM ledger: the chat turn wrote no llm_calls row"]
+    assert _ledger_failures(set(), None) == ["LLM ledger: the chat turn wrote no llm_calls row"]
+
+
+def test_the_poll_waits_for_the_mirror_of_a_row_the_ledger_gained(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A late model call adds a ledger row after the journeys; the poll waits for PostHog's copy of it."""
+    polls = itertools.count()
+
+    def answer(_values: object) -> list[list[object]]:
+        late = [(e2e.LEDGER_MIRROR, {**MIRROR, "llm_call_id": "c1"})] if next(polls) >= 3 else []
+        return _rows([*CLEAN, *late], "c")
+
+    received = _poll(FakeReader({e2e.RUN_EVENTS_HOGQL: answer}), monkeypatch, ledger=lambda: {"c1"})
+
+    assert [event.properties["llm_call_id"] for event in received if event.event == e2e.LEDGER_MIRROR] == ["c1"]
 
 
 def test_the_ledgers_mirror_is_not_an_unexpected_event() -> None:

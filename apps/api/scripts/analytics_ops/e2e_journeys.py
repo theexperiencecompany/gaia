@@ -673,24 +673,7 @@ def bot(stack: Stack, transcript: Path) -> None:
         str(transcript),
         SIM_REPLY,
     ]
-    # Its own session, so a timeout stops nx's whole tree, not only nx: a stray sender kept
-    # polling the API long after a run that timed out.
-    with subprocess.Popen(
-        command,
-        cwd=REPO_ROOT,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
-        text=True,
-        start_new_session=True,
-    ) as sim:
-        try:
-            _, stderr = sim.communicate(timeout=BOT_SIM_TIMEOUT_S)
-        except subprocess.TimeoutExpired:
-            os.killpg(sim.pid, signal.SIGKILL)
-            sim.communicate()
-            raise JourneyError(f"gaia-sim did not finish in {BOT_SIM_TIMEOUT_S}s") from None
-    if sim.returncode != 0:
-        raise JourneyError(f"gaia-sim exited {sim.returncode}: {stderr[-1000:]}")
+    run_whole_tree(command, BOT_SIM_TIMEOUT_S)
     # A post the API failed still exits 0: the reply reaching the chat is the proof. A reply
     # streams as a send and its edits, so each bubble reads as its last text.
     bubbles: dict[str, str] = {}
@@ -700,6 +683,28 @@ def bot(stack: Stack, transcript: Path) -> None:
     sent = list(bubbles.values())
     if SIM_SAID not in sent:
         raise JourneyError(f"gaia-sim never delivered the reply {SIM_SAID!r}; it sent {sent}")
+
+
+def run_whole_tree(command: list[str], timeout_s: float) -> None:
+    """Run command from the repo root; on a timeout, kill it and every process it started."""
+    # Its own session, so a timeout stops nx's whole tree, not only nx: a stray sender kept
+    # polling the API long after a run that timed out.
+    with subprocess.Popen(
+        command,
+        cwd=REPO_ROOT,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    ) as child:
+        try:
+            _, stderr = child.communicate(timeout=timeout_s)
+        except subprocess.TimeoutExpired:
+            os.killpg(child.pid, signal.SIGKILL)
+            child.communicate()
+            raise JourneyError(f"{command[0]} did not finish in {timeout_s}s") from None
+    if child.returncode != 0:
+        raise JourneyError(f"{command[0]} exited {child.returncode}: {stderr[-1000:]}")
 
 
 #: A public app the journey registers; its redirect URI only receives the code, nothing listens there.
