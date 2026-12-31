@@ -1333,6 +1333,28 @@ class TestLedgerAutoMode:
         gate_seams.judge.assert_not_awaited()
         gate_seams.ledger.register.assert_awaited_once()
 
+    @pytest.mark.regression
+    async def test_unreadable_preferences_ask_instead_of_refusing_the_call(
+        self, gate_seams: GateSeams
+    ) -> None:
+        """The judge never runs without the never-auto rules (review finding 23); the user decides instead."""
+        gate_seams.policy.return_value = AUTO_POLICY
+        gate_seams.prefs.side_effect = ConnectionError("db down")
+
+        result = await gate.decide_tool_call(gated_request())
+
+        assert present(result).additional_kwargs[HIL_STATUS_KWARG] == "pending"
+        gate_seams.judge.assert_not_awaited()
+        gate_seams.ledger.register.assert_awaited_once()
+        (announced,) = gate_seams.announce.call_args.args
+        assert announced.why == WhyAsked(
+            HilAskReason.PREFERENCES_UNREADABLE, HilGuardSource.REVIEWED_LIST
+        )
+        assert (
+            last_await(gate_seams.requested).args[2].auto_reason
+            == ASK_SENTENCES[HilAskReason.PREFERENCES_UNREADABLE]
+        )
+
     async def test_a_tool_the_user_never_lets_auto_mode_run_reaches_the_judge_as_never_auto(
         self, gate_seams: GateSeams
     ) -> None:
@@ -1402,6 +1424,26 @@ class TestLedgerAutoMode:
 
         assert decision == IntentDecision(
             HilAskReason.INSTRUCTIONS_UNREADABLE, gate._INSTRUCTIONS_UNREADABLE_REASON
+        )
+        gate_seams.judge.assert_not_awaited()
+
+    @pytest.mark.regression
+    async def test_unreadable_preferences_are_not_judged_and_say_why(
+        self, gate_seams: GateSeams
+    ) -> None:
+        gate_seams.prefs.side_effect = ConnectionError("db down")
+
+        decision = await gate._judge(
+            gated_request(),
+            _JUDGED_RUN,
+            _call(GATED_TOOL),
+            "Email",
+            None,
+            HilGuardSource.REVIEWED_LIST,
+        )
+
+        assert decision == IntentDecision(
+            HilAskReason.PREFERENCES_UNREADABLE, gate._PREFERENCES_UNREADABLE_REASON
         )
         gate_seams.judge.assert_not_awaited()
 
@@ -1667,19 +1709,6 @@ class TestLedgerAutoMode:
                 "error_type": "RuntimeError",
             },
         }
-
-    async def test_an_unreadable_deny_rule_list_denies_the_call_instead_of_judging_it(
-        self, gate_seams: GateSeams
-    ) -> None:
-        """Regression for review finding 23: the judge ran without the deny rules, so a never-auto tool could be auto-approved."""
-        gate_seams.policy.return_value = AUTO_POLICY
-        gate_seams.prefs.side_effect = ConnectionError("prefs down")
-
-        result = await gate.decide_tool_call(gated_request())
-
-        gate_seams.judge.assert_not_awaited()
-        gate_seams.ledger.register.assert_not_awaited()
-        assert result is not None and "NOT performed" in str(result.content)
 
 
 @pytest.mark.unit

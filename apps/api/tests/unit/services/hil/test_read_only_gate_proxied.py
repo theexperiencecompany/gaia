@@ -62,7 +62,6 @@ async def test_a_read_only_run_may_run_a_read_tool_through_execute() -> None:
         patch(GATE_RESOLVE_TOOL, _resolving(tool)),
         patch(POLICY_RESOLVE_TOOL, _resolving(tool)),
         patch("app.services.hil.policy.get_hil_preferences", ALWAYS_ALLOW),
-        patch("app.services.hil.gate.get_hil_preferences", ALWAYS_ALLOW),
     ):
         verdict = await decide_tool_call(request)
 
@@ -82,7 +81,6 @@ async def test_a_read_only_run_leaves_a_write_tool_called_through_execute_to_dis
         patch(GATE_RESOLVE_TOOL, _resolving(tool)),
         patch(POLICY_RESOLVE_TOOL, _resolving(tool)),
         patch("app.services.hil.policy.get_hil_preferences", ALWAYS_ALLOW),
-        patch("app.services.hil.gate.get_hil_preferences", ALWAYS_ALLOW),
     ):
         verdict = await decide_tool_call(request)
 

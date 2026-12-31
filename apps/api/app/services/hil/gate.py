@@ -83,9 +83,9 @@ from app.services.hil.policy import (
     PolicyAllow,
     PolicyAuto,
     gated_tool_object,
+    read_preferences,
     resolve_policy,
 )
-from app.services.hil.preferences import get_hil_preferences
 from app.services.hil.prompts import (
     APPS_READ_ONLY_REFUSAL_TEMPLATE,
     GATE_ERROR_TEMPLATE,
@@ -122,6 +122,7 @@ Handler = Callable[[ToolCallRequest], Awaitable[ToolMessage | Command[str]]]
 _INSTRUCTIONS_UNREADABLE_REASON = (
     "Your saved instructions could not be read, so this waits for you."
 )
+_PREFERENCES_UNREADABLE_REASON = "Your approval settings could not be read, so this waits for you."
 # The analytics name of where the permission that ran a call reaches.
 _STANDING_SCOPE_EVENT: dict[PermissionScope, HilStandingScope] = {
     PermissionScope.TASK: "task",
@@ -496,9 +497,11 @@ async def _judge(
     if integration is None and tool is None:
         log.warning(f"{LogTag.HIL} tool and integration unresolved; asking", tool_name=call.name)
         return IntentDecision(HilAskReason.TOOL_UNRESOLVED, _TOOL_UNRESOLVED_REASON)
-    # A deny rule is a security input: unreadable, the gate fails closed rather than judging without it.
     configurable: AgentConfigurable = configurable_of(request)
-    prefs = await get_hil_preferences(context.user_id)
+    read = await read_preferences(context.user_id)
+    if not read.readable:  # a never-auto rule may cover this call: ask rather than judge without it
+        return IntentDecision(HilAskReason.PREFERENCES_UNREADABLE, _PREFERENCES_UNREADABLE_REASON)
+    prefs = read.prefs
     never_auto = (
         hil_call_key(call.name, mcp_tool_identity(tool), call.args) in prefs.never_auto_tools
     )

@@ -8,7 +8,8 @@ through gaia-sim, which runs the shared bot pipeline against the bot API route.
 from __future__ import annotations
 
 import base64
-from collections.abc import Iterable
+from collections.abc import Callable, Generator, Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 import hashlib
 from http import HTTPStatus
@@ -61,6 +62,7 @@ from app.models.workflow_models import (
     TriggerType,
     WorkflowStep,
 )
+from app.schemas.hil_schemas import ApprovalDecisionRequest, UpdateHILPreferencesRequest
 from scripts.evals.core.live_chat import TurnReader
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.attribution import EntrySurface
@@ -254,49 +256,60 @@ def payment(stack: Stack) -> None:
             _expect(api.post(DODO_WEBHOOK_PATH, content=payload, headers=headers), HTTPStatus.OK)
 
 
+@contextmanager
+def _events(
+    api: httpx.Client, stack: Stack, conversation_id: str, accepted: MessageAccepted
+) -> Generator[Iterator[str]]:
+    """Open the conversation's events stream from the accepted message, as the browser does."""
+    with api.stream(
+        "GET",
+        f"/conversations/{conversation_id}/events",
+        params={"after": accepted.seq - 1},
+        headers=stack.browser(),
+    ) as events:
+        if events.status_code != HTTPStatus.OK:
+            events.read()
+            _expect(events, HTTPStatus.OK)
+        yield events.iter_lines()
+
+
 def chat(stack: Stack) -> None:
     """Send one scripted message, follow the conversation's events until its reply settles, then press Stop."""
     conversation_id = str(uuid4())
     with stack.client() as api:
         sent = _expect(_send(api, stack, conversation_id), HTTPStatus.ACCEPTED)
         accepted = MessageAccepted.model_validate(sent.json())
-        with api.stream(
-            "GET",
-            f"/conversations/{conversation_id}/events",
-            params={"after": accepted.seq - 1},
-            headers=stack.browser(),
-        ) as events:
-            if events.status_code != HTTPStatus.OK:
-                events.read()
-                _expect(events, HTTPStatus.OK)
-            await_reply(
-                events.iter_lines(),
-                accepted.message_id,
-                deadline=time.monotonic() + REPLY_TIMEOUT_S,
-            )
+        with _events(api, stack, conversation_id, accepted) as lines:
+            await_reply(lines, accepted.message_id, deadline=time.monotonic() + REPLY_TIMEOUT_S)
         _expect(
             api.post(f"/conversations/{conversation_id}/stop", headers=stack.browser()),
             HTTPStatus.OK,
         )
 
 
-def await_reply(lines: Iterable[str], message_id: str, *, deadline: float) -> None:
-    """Read the events stream until the reply answering message_id settles answered."""
-    reader = TurnReader("", message_id, wait_for_work=False)
+def read_until(
+    lines: Iterable[str], reader: TurnReader, until: Callable[[], bool], *, deadline: float
+) -> None:
+    """Feed the events stream to reader until until() holds."""
     for line in lines:
         if time.monotonic() > deadline:
-            raise JourneyError(f"no reply to {message_id} settled in time")
+            raise JourneyError("the conversation did not get there in time")
         if not line.startswith(SSE_DATA_PREFIX):
             continue
         reader.feed(ConversationEvent.model_validate_json(line.removeprefix(SSE_DATA_PREFIX)).frame)
-        if not reader.answered:
-            continue
-        outcome = reader.turn().outcome
-        if outcome is not ReplyOutcome.ANSWERED:
-            settled = outcome.value if outcome else "without a reply"
-            raise JourneyError(f"the reply to {message_id} settled {settled}")
-        return
-    raise JourneyError(f"the events stream ended before the reply to {message_id} settled")
+        if until():
+            return
+    raise JourneyError("the events stream ended before the conversation got there")
+
+
+def await_reply(lines: Iterable[str], message_id: str, *, deadline: float) -> None:
+    """Read the events stream until the reply answering message_id settles answered."""
+    reader = TurnReader("", message_id, wait_for_work=False)
+    read_until(lines, reader, lambda: reader.answered, deadline=deadline)
+    outcome = reader.turn().outcome
+    if outcome is not ReplyOutcome.ANSWERED:
+        settled = outcome.value if outcome else "without a reply"
+        raise JourneyError(f"the reply to {message_id} settled {settled}")
 
 
 #: The program the sim stub's Responses route writes for the brief: grounded in its figures.
@@ -540,6 +553,54 @@ def workflow(stack: Stack) -> None:
             HTTPStatus.OK,
         )
         await_execution(api, workflow_id)
+
+
+#: The gated call the approval journey makes: it asks once the user sets it to always ask.
+APPROVAL_TOOL = "create_todo"
+APPROVAL_TODO_TITLE = "Analytics e2e approved todo"
+#: Asks before every todo GAIA adds and nothing else, as a user sets it in settings.
+ASK_BEFORE_TODOS = UpdateHILPreferencesRequest(
+    mode="always_allow", tool_overrides={APPROVAL_TOOL: True}, never_auto_tools=[]
+)
+
+
+def approval_card(stack: Stack) -> None:
+    """Set todos to always ask, have GAIA add one, and approve its card once the turn waits on it."""
+    tool = json.dumps({"title": APPROVAL_TODO_TITLE})
+    conversation_id = str(uuid4())
+    with stack.client() as api:
+        _expect(
+            api.put(
+                "/approvals/preferences",
+                json=ASK_BEFORE_TODOS.model_dump(mode="json"),
+                headers=stack.browser(),
+            ),
+            HTTPStatus.OK,
+        )
+        text = f"[[tool:{APPROVAL_TOOL} {tool}]] [[say:Added.]]"
+        sent = _expect(_send(api, stack, conversation_id, text), HTTPStatus.ACCEPTED)
+        accepted = MessageAccepted.model_validate(sent.json())
+        reader = TurnReader(text, accepted.message_id)
+        with _events(api, stack, conversation_id, accepted) as lines:
+            deadline = time.monotonic() + REPLY_TIMEOUT_S
+            # Decided only once the turn has answered, so no reply races the decision.
+            read_until(
+                lines,
+                reader,
+                lambda: reader.answered and reader.awaiting_approval,
+                deadline=deadline,
+            )
+            [approval_id] = {seen.approval_id for seen in reader.turn().approvals}
+            _expect(
+                api.post(
+                    f"/approvals/{approval_id}/decision",
+                    json=ApprovalDecisionRequest(decision="approve").model_dump(mode="json"),
+                    headers=stack.browser(),
+                ),
+                HTTPStatus.OK,
+            )
+            # Settled: the approved call ran and its write-up landed.
+            read_until(lines, reader, lambda: reader.settled, deadline=deadline)
 
 
 def await_execution(

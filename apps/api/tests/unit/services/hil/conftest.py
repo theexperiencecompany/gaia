@@ -206,7 +206,9 @@ def gate_seams(logged_work: AsyncMock) -> Iterator[GateSeams]:
         # The approval key resolves a proxied call's tool in the policy module, not through the gate.
         patch("app.services.hil.policy.resolve_tool", new=resolver_returning(tool)),
         patch(f"{LEDGER_ASK_MODULE}.announce_approval", autospec=True) as announce,
-        patch(f"{GATE_MODULE}.get_hil_preferences", new=AsyncMock(side_effect=_prefs)) as prefs,
+        patch(
+            "app.services.hil.policy.get_hil_preferences", new=AsyncMock(side_effect=_prefs)
+        ) as prefs,
         patch(
             f"{GATE_MODULE}.judge_intent",
             new=AsyncMock(return_value=IntentDecision(HilAskReason.JUDGE_NO_MATCH, "")),
