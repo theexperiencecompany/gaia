@@ -9,19 +9,23 @@ under tools:user:{user_id}:*, which the integration mutators bust via
 USER_INTEGRATION_CACHE_PATTERNS.
 """
 
-from app.agents.tools.core.registry import (
-    DESKTOP_TOOL_CATEGORY,
-    get_tool_registry,
-    integration_destructive_tools,
-)
-from app.config.oauth_config import get_integration_by_id
+import asyncio
+from dataclasses import dataclass
+
+from app.agents.tools.core.registry import DESKTOP_TOOL_CATEGORY, get_tool_registry
+from app.config.oauth_config import get_integration_by_id, get_integration_by_toolkit
 from app.constants.cache import ONE_DAY_TTL
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.decorators.caching import Cacheable
 from app.models.tools_models import ToolInfo, ToolsCategoryResponse, ToolsListResponse
 from app.schemas.integrations.responses import IntegrationToolApproval
-from app.services.hil.tool_key import MCPToolIdentity, mcp_tool_identity, mcp_tool_key, rule_keys
+from app.services.hil.classification import (
+    classified_description,
+    known_source,
+    mcp_destructive_hint,
+)
+from app.services.hil.tool_key import MCPToolIdentity, RuleKey, mcp_tool_identity, rule_keys
 from app.services.integrations.user_integrations import get_user_integration_records
 from app.services.mcp.mcp_tools_service import get_all_mcp_tools, get_integration_tools
 from app.services.mcp.tool_naming import master_rename
@@ -236,36 +240,40 @@ async def get_tool_categories() -> dict[str, int]:
     return category_counts
 
 
-async def get_integration_tool_list(integration_id: str) -> list[IntegrationToolApproval]:
+@dataclass(frozen=True)
+class ListedTool:
+    """One tool an integration lists: the keys a user's rule on it lands under, and what the gate reads."""
+
+    name: str
+    description: str | None
+    rules: tuple[RuleKey, ...]
+    destructive_hint: bool | None = None
+    mcp_tool: MCPToolIdentity | None = None
+
+
+async def list_integration_tools(integration_id: str) -> list[ListedTool]:
     """Return one integration's tools from the registry catalog, else the MCP store.
 
-    destructive is the curated HIL default (False for MCP tools). approval_key is
-    the key the gate reads the user's override under; stored MCP names are the
-    server's own names, which that key is built from.
+    Stored MCP names are the server's own names, which the gate's rule key is built from.
     """
     tool_registry = await get_tool_registry()
     for name, category_obj in tool_registry.get_all_category_objects().items():
         if category_obj.internal or name.lower() != integration_id.lower():
             continue
-        # One row per key the gate reads a tool's rule under (a browser_submit has one per kind
-        # a user may allow); destructive was stamped by the registry from the curated set and
-        # the classifier's write-backs, and a no-auth MCP's tools keep their server identity.
+        # A browser_submit has one rule key per kind a user may allow; a no-auth MCP's
+        # tools keep their server identity.
         return [
-            IntegrationToolApproval(
+            ListedTool(
                 name=tool.name,
-                description=tool.tool.description,
-                destructive=bool(tool.destructive),
-                approval_key=rule.key,
-                rule_value=rule.value,
+                description=classified_description(tool.tool),
+                rules=rule_keys(tool.name, mcp_tool_identity(tool.tool)),
+                destructive_hint=mcp_destructive_hint(tool.tool),
+                mcp_tool=mcp_tool_identity(tool.tool),
             )
             for tool in category_obj.tools
-            for rule in rule_keys(tool.name, mcp_tool_identity(tool.tool))
         ]
 
     stored = await get_integration_tools(integration_id)
-    destructive = (
-        integration_destructive_tools(integration_id, [tool.name for tool in stored]) or set()
-    )
     renamed = [tool.name for tool in stored if master_rename(tool) is not None]
     if renamed:
         # Master stored its GAIA rename, not the server's name, so a key built from it
@@ -275,15 +283,54 @@ async def get_integration_tool_list(integration_id: str) -> list[IntegrationTool
             integration_id=integration_id,
             tools=renamed,
         )
+    # A Composio toolkit no call has registered yet lists from the store too; its tools are no MCP server's.
+    composio = get_integration_by_toolkit(integration_id) is not None
+    listed: list[ListedTool] = []
+    for tool in stored:
+        if not tool.name or tool.name in renamed:
+            continue
+        identity = (
+            None
+            if composio
+            else MCPToolIdentity(integration_id=integration_id, server_name=tool.name)
+        )
+        listed.append(
+            ListedTool(
+                name=tool.name,
+                description=tool.description,
+                rules=rule_keys(tool.name, identity),
+                mcp_tool=identity,
+            )
+        )
+    return listed
+
+
+async def get_integration_tool_list(integration_id: str) -> list[IntegrationToolApproval]:
+    """Return one row per rule key of an integration's tools; destructive is whether the gate asks by default.
+
+    The default is the gate's known reading (known_source), which never calls the model: a
+    tool no call has classified yet asks, as the gate does until it learns otherwise.
+    """
+    rows = await asyncio.gather(
+        *(_approval_rows(tool) for tool in await list_integration_tools(integration_id))
+    )
+    return [row for tool_rows in rows for row in tool_rows]
+
+
+async def _approval_rows(tool: ListedTool) -> list[IntegrationToolApproval]:
+    guard = await known_source(
+        tool.name,
+        tool.description or "",
+        destructive_hint=tool.destructive_hint,
+        mcp_tool=tool.mcp_tool,
+    )
     return [
         IntegrationToolApproval(
             name=tool.name,
             description=tool.description,
-            destructive=tool.name in destructive,
-            approval_key=mcp_tool_key(
-                MCPToolIdentity(integration_id=integration_id, server_name=tool.name)
-            ),
+            destructive=guard is not None,
+            approval_key=rule.key,
+            rule_value=rule.value,
         )
-        for tool in stored
-        if tool.name and tool.name not in renamed
+        for rule in tool.rules
     ]

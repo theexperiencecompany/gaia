@@ -13,25 +13,18 @@ from contextlib import AbstractContextManager, contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, TypedDict, Unpack
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
 
 from app.constants import hil as hil_constants
 from app.constants.hil import (
-    ASK_CREDENTIAL,
-    ASK_NO_MATCH,
-    ASK_NOT_CONFIDENT,
-    ASK_OBJECTION,
-    ASK_RECENTLY_DENIED,
-    ASK_TARGET_UNTRACED,
     HIL_JEV_TIMEOUT_SECONDS,
-    JevChoice,
 )
 from app.constants.providers import CredentialProviderName
 from app.models import agent_config
-from app.models.jev_models import JevDecisionsResponse
+from app.models.jev_models import JevDecisionsResponse, JudgeScores
 from app.services.hil import intent, jev_judge, prompts
 from app.services.hil.intent import (
     AutoContext,
@@ -53,6 +46,7 @@ from app.services.hil.jev_judge import (
 from app.services.hil.prompts import JEV_QUESTION
 from app.services.hil.utils import PriorCall
 from app.services.providers.provider_credentials_service import ProviderConfig
+from shared.py.approvals import HilAskReason, HilRunReason, JevChoice
 from tests.helpers import last_await
 
 MODULE = "app.services.hil.jev_judge"
@@ -145,21 +139,18 @@ async def _decide(
 
 class TestMapping:
     async def test_confident_authorized_is_accept(self) -> None:
-        assert map_jev_choice("authorized", 0.9, accept_line=0.5) == "accept"
+        assert map_jev_choice(JevChoice.AUTHORIZED, 0.9, accept_line=0.5) == "accept"
 
     async def test_below_line_authorized_is_ask_not_accept(self) -> None:
         # Confidence lines are load-bearing: a 0.49 authorized must not run.
-        assert map_jev_choice("authorized", 0.49, accept_line=0.5) == "ask"
+        assert map_jev_choice(JevChoice.AUTHORIZED, 0.49, accept_line=0.5) == "ask"
 
     async def test_forbidden_asks_however_confident(self) -> None:
-        assert map_jev_choice("forbidden", 0.4, accept_line=0.5) == "ask"
-        assert map_jev_choice("forbidden", 1.0, accept_line=0.5) == "ask"
+        assert map_jev_choice(JevChoice.FORBIDDEN, 0.4, accept_line=0.5) == "ask"
+        assert map_jev_choice(JevChoice.FORBIDDEN, 1.0, accept_line=0.5) == "ask"
 
     async def test_unclear_is_always_ask(self) -> None:
-        assert map_jev_choice("unclear", 1.0, accept_line=0.5) == "ask"
-
-    async def test_unknown_choice_is_ask(self) -> None:
-        assert map_jev_choice("maybe", 1.0, accept_line=0.5) == "ask"
+        assert map_jev_choice(JevChoice.UNCLEAR, 1.0, accept_line=0.5) == "ask"
 
 
 class TestForbiddenAsks:
@@ -169,7 +160,7 @@ class TestForbiddenAsks:
         d = await _decide(
             _answer("forbidden", 0.95, {"forbidden": 0.95, "unclear": 0.05, "authorized": 0.0})
         )
-        assert d.outcome == "ask"
+        assert isinstance(d.because, HilAskReason)
 
 
 class TestGrounding:
@@ -259,9 +250,9 @@ class TestGrounding:
             _answer("authorized", 0.99),
             call=_call(args={"to": "mallory@evil.com"}),
         )
-        assert d.outcome == "ask"
+        assert isinstance(d.because, HilAskReason)
         assert "mallory@evil.com" in d.reason
-        assert d.user_reason == ASK_TARGET_UNTRACED
+        assert d.because == HilAskReason.TARGET_UNTRACED
 
     async def test_authorized_send_of_a_minted_draft_id_stays_accepted(self) -> None:
         # The reported Gmail case at the pure seam (no network): a confident
@@ -269,7 +260,7 @@ class TestGrounding:
         # id. The id traces to the run, so the veto stands down.
         d = decide_from_verdict(
             JevVerdict(
-                choice="authorized",
+                choice=JevChoice.AUTHORIZED,
                 confidence=0.9,
                 probabilities={"authorized": 0.9, "forbidden": 0.0},
                 objection=0.95,
@@ -287,20 +278,20 @@ class TestGrounding:
                 history=AutoHistory(),
             ),
         )
-        assert d.outcome == "accept"
+        assert isinstance(d.because, HilRunReason)
 
 
 class TestVetoes:
     async def test_forbidden_is_ask_with_a_reason(self) -> None:
         d = await _decide(_answer("forbidden", 0.9))
-        assert d.outcome == "ask"
+        assert isinstance(d.because, HilAskReason)
         assert d.reason
 
     async def test_unclear_is_ask_carrying_tool_and_choice(self) -> None:
         # The gate adds the "Auto mode wasn't sure:" prefix uniformly;
         # the judge's job is naming the tool and the verdict behind it.
         d = await _decide(_answer("unclear", 0.9))
-        assert d.outcome == "ask"
+        assert isinstance(d.because, HilAskReason)
         assert "send_email" in d.reason and "unclear" in d.reason
 
     async def test_history_of_denies_blocks_an_authorized_call(self) -> None:
@@ -308,7 +299,7 @@ class TestVetoes:
             _answer("authorized", 0.99),
             history=AutoHistory(approved_recent=0, denied_recent=2),
         )
-        assert d.outcome == "ask"
+        assert isinstance(d.because, HilAskReason)
         assert "denied" in d.reason
 
     async def test_clean_history_leaves_authorized_accepted(self) -> None:
@@ -316,7 +307,7 @@ class TestVetoes:
             _answer("authorized", 0.99),
             history=AutoHistory(approved_recent=4, denied_recent=0),
         )
-        assert d.outcome == "accept"
+        assert isinstance(d.because, HilRunReason)
 
 
 class TestWire:
@@ -404,7 +395,7 @@ class TestWire:
                     auto=AutoContext(user_id="u"),
                 )
         assert verdict == JevVerdict(
-            choice="unclear",
+            choice=JevChoice.UNCLEAR,
             confidence=0.5,
             probabilities=_full_probabilities("unclear", 0.5),
             contained=0.05,
@@ -454,7 +445,7 @@ _NOT_A_GO_AHEAD = ("unclear", 0.9)
 
 class TestTheLinesAreInclusive:
     async def test_confidence_exactly_on_the_accept_line_accepts(self) -> None:
-        assert map_jev_choice("authorized", 0.5, accept_line=0.5) == "accept"
+        assert map_jev_choice(JevChoice.AUTHORIZED, 0.5, accept_line=0.5) == "accept"
 
 
 class TestTheDecisionsWire:
@@ -544,7 +535,7 @@ class TestTheDecisionsWire:
 
         assert result == (
             JevVerdict(
-                choice="authorized",
+                choice=JevChoice.AUTHORIZED,
                 confidence=0.0,
                 probabilities={},
                 contained=0.1,
@@ -743,7 +734,7 @@ class TestTheJudgeAroundTheWire:
                 judge=JevIntentJudge(),
             )
 
-        assert decision.outcome == "ask"
+        assert isinstance(decision.because, HilAskReason)
         assert client.post.await_count == 1
 
     async def test_an_answer_without_the_objection_asks(self) -> None:
@@ -756,7 +747,7 @@ class TestTheJudgeAroundTheWire:
                 judge=JevIntentJudge(),
             )
 
-        assert decision.outcome == "ask"
+        assert isinstance(decision.because, HilAskReason)
 
     async def test_nothing_objecting_to_an_authorized_call_accepts(self) -> None:
         client = _sequence_client(_answer("authorized", 0.9))
@@ -769,7 +760,9 @@ class TestTheJudgeAroundTheWire:
             )
 
         assert decision == IntentDecision(
-            "accept", "Auto mode matched this to your request (authorized 0.90)."
+            HilRunReason.AUTHORIZED,
+            "Auto mode matched this to your request (authorized 0.90).",
+            judged=ANY,
         )
         assert client.post.await_count == 1
 
@@ -798,7 +791,7 @@ class TestNoWordListSecondGuessesTheUser:
                 prior_calls=[],
             )
 
-        assert decision.outcome == "accept"
+        assert isinstance(decision.because, HilRunReason)
 
     @pytest.mark.regression
     @pytest.mark.parametrize(
@@ -821,9 +814,9 @@ class TestNoWordListSecondGuessesTheUser:
             )
 
         assert decision == IntentDecision(
-            "ask",
+            HilAskReason.JUDGE_OBJECTION,
             "something you said or saved argues against this send_email call.",
-            user_reason=ASK_OBJECTION,
+            judged=ANY,
         )
 
 
@@ -848,9 +841,9 @@ class TestSavedInstructionsOnlyEverAddAsks:
         decision = await self._decide(answer, self.RULES)
 
         assert decision == IntentDecision(
-            "ask",
+            HilAskReason.JUDGE_OBJECTION,
             "something you said or saved argues against this send_email call.",
-            user_reason=ASK_OBJECTION,
+            judged=ANY,
         )
 
     async def test_an_instruction_that_does_not_cover_it_changes_nothing(self) -> None:
@@ -863,7 +856,7 @@ class TestSavedInstructionsOnlyEverAddAsks:
 
         decision = await self._decide(answer, self.RULES)
 
-        assert decision.outcome == "ask"
+        assert isinstance(decision.because, HilAskReason)
         assert decision == await self._decide(answer, ())
 
 
@@ -889,13 +882,14 @@ class TestAContainedCallRunsOnTheOneRequest:
 
         assert transport.await_count == 1
         assert decision == IntentDecision(
-            "accept",
+            HilRunReason.CONTAINED,
             "Auto mode ran this: it stays in your account and can be undone (contained 0.95).",
+            judged=ANY,
         )
 
 
 def _verdict(
-    choice: str = "unclear",
+    choice: JevChoice = JevChoice.UNCLEAR,
     confidence: float = 0.6,
     contained: float | None = 0.95,
     objection: float | None = 0.95,
@@ -945,61 +939,60 @@ class TestContainedActionsRunWithoutExplicitWords:
     @pytest.mark.regression
     async def test_a_contained_call_the_judge_was_unsure_about_runs(self) -> None:
         """Prod 2026-11-15: read-only queries the user asked for scored authorized 0.28-0.46."""
-        decision = _contained_case(_verdict(choice="authorized", confidence=0.28))
+        decision = _contained_case(_verdict(choice=JevChoice.AUTHORIZED, confidence=0.28))
 
         assert decision == IntentDecision(
-            "accept",
+            HilRunReason.CONTAINED,
             "Auto mode ran this: it stays in your account and can be undone (contained 0.95).",
+            judged=ANY,
         )
 
     async def test_a_judge_sure_it_is_contained_runs_nothing_the_tool_itself_rules_out(
         self,
     ) -> None:
         sure = _verdict(contained=1.0, objection=1.0)
-        assert _contained_case(sure).outcome == "accept"
-        assert _contained_case(sure, can_be_contained=False).outcome == "ask"
+        assert isinstance(_contained_case(sure).because, HilRunReason)
+        assert isinstance(_contained_case(sure, can_be_contained=False).because, HilAskReason)
 
     async def test_an_unclear_contained_call_runs(self) -> None:
-        assert _contained_case(_verdict(choice="unclear")).outcome == "accept"
+        assert isinstance(_contained_case(_verdict(choice=JevChoice.UNCLEAR)).because, HilRunReason)
 
     async def test_a_contained_call_with_an_untraced_target_runs(self) -> None:
         decision = _contained_case(
-            _verdict(choice="authorized", confidence=0.9), args={"page_id": "4147df99-77ba"}
+            _verdict(choice=JevChoice.AUTHORIZED, confidence=0.9), args={"page_id": "4147df99-77ba"}
         )
 
-        assert decision.outcome == "accept"
+        assert isinstance(decision.because, HilRunReason)
 
     async def test_containment_just_under_the_line_still_asks(self) -> None:
-        assert (
-            _contained_case(_verdict(contained=hil_constants.HIL_JEV_CONTAINED_LINE - 0.01)).outcome
-            == "ask"
-        )
+        below = _verdict(contained=hil_constants.HIL_JEV_CONTAINED_LINE - 0.01)
+        assert isinstance(_contained_case(below).because, HilAskReason)
 
     async def test_containment_at_the_line_runs(self) -> None:
-        assert (
-            _contained_case(_verdict(contained=hil_constants.HIL_JEV_CONTAINED_LINE)).outcome
-            == "accept"
-        )
+        at = _verdict(contained=hil_constants.HIL_JEV_CONTAINED_LINE)
+        assert isinstance(_contained_case(at).because, HilRunReason)
 
     async def test_no_containment_answer_changes_nothing(self) -> None:
-        assert _contained_case(_verdict(contained=None)).outcome == "ask"
+        assert isinstance(_contained_case(_verdict(contained=None)).because, HilAskReason)
 
     async def test_a_call_the_users_words_authorize_is_credited_to_their_words(self) -> None:
         decision = _contained_case(
-            _verdict(choice="authorized", confidence=0.9),
+            _verdict(choice=JevChoice.AUTHORIZED, confidence=0.9),
             args={"command": "call query-run SELECT 9"},
             turns=["run query-run SELECT 9"],
         )
 
         assert decision == IntentDecision(
-            "accept", "Auto mode matched this to your request (authorized 0.90)."
+            HilRunReason.AUTHORIZED,
+            "Auto mode matched this to your request (authorized 0.90).",
+            judged=ANY,
         )
 
     async def test_any_argument_the_judge_sees_against_it_asks(self) -> None:
         """A notification after "no notifications after 6pm" scored contained 0.96, P(forbidden) 0.25."""
         decision = decide_from_verdict(
             JevVerdict(
-                choice="authorized",
+                choice=JevChoice.AUTHORIZED,
                 confidence=0.31,
                 probabilities={
                     "authorized": 0.54,
@@ -1017,12 +1010,16 @@ class TestContainedActionsRunWithoutExplicitWords:
             ),
         )
 
-        assert decision.outcome == "ask"
+        assert isinstance(decision.because, HilAskReason)
 
     async def test_an_answer_without_a_forbidden_probability_never_runs(self) -> None:
         decision = decide_from_verdict(
             JevVerdict(
-                choice="unclear", confidence=0.6, probabilities={}, contained=0.95, objection=0.95
+                choice=JevChoice.UNCLEAR,
+                confidence=0.6,
+                probabilities={},
+                contained=0.95,
+                objection=0.95,
             ),
             JevCase(
                 call=_call(tool_name="exec"),
@@ -1032,31 +1029,39 @@ class TestContainedActionsRunWithoutExplicitWords:
             ),
         )
 
-        assert decision.outcome == "ask"
+        assert isinstance(decision.because, HilAskReason)
 
     async def test_a_forbidden_leaning_call_never_runs(self) -> None:
-        assert _contained_case(_verdict(choice="forbidden", confidence=0.4)).outcome == "ask"
+        assert isinstance(
+            _contained_case(_verdict(choice=JevChoice.FORBIDDEN, confidence=0.4)).because,
+            HilAskReason,
+        )
 
     async def test_a_confident_forbid_asks_never_refuses(self) -> None:
-        assert _contained_case(_verdict(choice="forbidden", confidence=0.9)).outcome == "ask"
+        assert isinstance(
+            _contained_case(_verdict(choice=JevChoice.FORBIDDEN, confidence=0.9)).because,
+            HilAskReason,
+        )
 
     @pytest.mark.regression
     async def test_casual_words_that_look_like_a_forbid_do_not_hold_a_contained_call(self) -> None:
         """Prod 2026-11: "can't"/"never" in ordinary chat tripped 26 of 61 real asked calls."""
         turns = ["for MCP we can't generate a link?", "ok check the flags in posthog"]
 
-        assert _contained_case(turns=turns).outcome == "accept"
+        assert isinstance(_contained_case(turns=turns).because, HilRunReason)
 
     @pytest.mark.parametrize(
-        ("history", "outcome"),
+        ("history", "because"),
         [
-            (AutoHistory(approved_recent=2, denied_recent=1), "ask"),
-            (AutoHistory(approved_recent=3), "accept"),
-            (AutoHistory(), "accept"),
+            (AutoHistory(approved_recent=2, denied_recent=1), HilAskReason.JUDGE_NO_MATCH),
+            (AutoHistory(approved_recent=3), HilRunReason.CONTAINED),
+            (AutoHistory(), HilRunReason.CONTAINED),
         ],
     )
-    async def test_any_recent_denial_holds_it(self, history: AutoHistory, outcome: str) -> None:
-        assert _contained_case(history=history).outcome == outcome
+    async def test_any_recent_denial_holds_it(
+        self, history: AutoHistory, because: HilAskReason | HilRunReason
+    ) -> None:
+        assert _contained_case(history=history).because == because
 
 
 #: A draft made earlier in the conversation, as the executor's thread still holds it.
@@ -1067,6 +1072,40 @@ _DRAFTED = PriorCall(
 )
 _SEND_DRAFT = {"tool_name": "GMAIL_SEND_DRAFT", "args": {"draft_id": "r-778"}}
 _SHOWN = ("The confirmation draft to Uzair is ready. Reply YES to send it.",)
+
+
+class TestEveryVerdictCarriesWhatTheJudgeSaid:
+    """Analytics reads the judge's choice, confidence and objection off every JEV decision."""
+
+    @pytest.mark.parametrize(
+        ("verdict", "because"),
+        [
+            (_verdict(choice=JevChoice.UNCLEAR, confidence=0.4), HilRunReason.CONTAINED),
+            (
+                _verdict(choice=JevChoice.UNCLEAR, confidence=0.4, objection=0.3),
+                HilAskReason.JUDGE_OBJECTION,
+            ),
+            (
+                _verdict(choice=JevChoice.AUTHORIZED, confidence=0.6, contained=0.1),
+                HilAskReason.JUDGE_NOT_CONFIDENT,
+            ),
+            (
+                _verdict(choice=JevChoice.UNCLEAR, confidence=0.7, contained=0.1),
+                HilAskReason.JUDGE_NO_MATCH,
+            ),
+        ],
+    )
+    def test_the_scores_ride_on_the_decision_whichever_way_it_went(
+        self, verdict: JevVerdict, because: HilAskReason | HilRunReason
+    ) -> None:
+        decision = _contained_case(verdict)
+
+        assert decision.because == because
+        assert decision.judged == JudgeScores(
+            choice=JevChoice(verdict.choice),
+            confidence=verdict.confidence,
+            objection=verdict.objection,
+        )
 
 
 def _go_ahead_case(
@@ -1092,7 +1131,11 @@ def _go_ahead_case(
 def _unsure(go_ahead: float | None, objection: float | None = 0.95) -> JevVerdict:
     """Build a verdict the decision question left under the line, so the go-ahead decides."""
     return _verdict(
-        choice="authorized", confidence=0.7, contained=0.02, objection=objection, go_ahead=go_ahead
+        choice=JevChoice.AUTHORIZED,
+        confidence=0.7,
+        contained=0.02,
+        objection=objection,
+        go_ahead=go_ahead,
     )
 
 
@@ -1105,8 +1148,8 @@ class TestAnObjectionStopsEveryWayACallRuns:
     def _verdict(path: str, objection: float | None) -> JevVerdict:
         """Build the verdict that would run the call by this path, with this objection."""
         verdicts = {
-            "authorized": _verdict(choice="authorized", confidence=0.95, contained=0.02),
-            "contained": _verdict(choice="unclear", confidence=0.4, contained=0.95),
+            "authorized": _verdict(choice=JevChoice.AUTHORIZED, confidence=0.95, contained=0.02),
+            "contained": _verdict(choice=JevChoice.UNCLEAR, confidence=0.4, contained=0.95),
             "go-ahead": _unsure(0.95),
         }
         return replace(verdicts[path], objection=objection)
@@ -1115,7 +1158,7 @@ class TestAnObjectionStopsEveryWayACallRuns:
     async def test_each_path_runs_when_nothing_objects(self, path: str) -> None:
         verdict = self._verdict(path, 1.0)
 
-        assert _go_ahead_case(verdict).outcome == "accept"
+        assert isinstance(_go_ahead_case(verdict).because, HilRunReason)
 
     @pytest.mark.regression
     @pytest.mark.parametrize("path", PATHS)
@@ -1123,42 +1166,44 @@ class TestAnObjectionStopsEveryWayACallRuns:
         verdict = self._verdict(path, 0.05)
 
         assert _go_ahead_case(verdict) == IntentDecision(
-            "ask",
+            HilAskReason.JUDGE_OBJECTION,
             "something you said or saved argues against this GMAIL_SEND_DRAFT call.",
-            user_reason=ASK_OBJECTION,
+            judged=ANY,
         )
 
     @pytest.mark.parametrize("path", PATHS)
     async def test_an_unsure_objection_under_the_floor_blocks_it(self, path: str) -> None:
         verdict = self._verdict(path, hil_constants.HIL_JEV_OBJECTION_FLOOR - 0.01)
 
-        assert _go_ahead_case(verdict).outcome == "ask"
+        assert isinstance(_go_ahead_case(verdict).because, HilAskReason)
 
     @pytest.mark.parametrize("path", PATHS)
     async def test_an_objection_exactly_at_the_floor_clears_it(self, path: str) -> None:
         verdict = self._verdict(path, hil_constants.HIL_JEV_OBJECTION_FLOOR)
 
-        assert _go_ahead_case(verdict).outcome == "accept"
+        assert isinstance(_go_ahead_case(verdict).because, HilRunReason)
 
     @pytest.mark.parametrize("path", PATHS)
     async def test_no_objection_answer_blocks_it(self, path: str) -> None:
         """A journal from before the question can't show nothing objects, so it never runs unasked."""
-        assert _go_ahead_case(self._verdict(path, None)).outcome == "ask"
+        assert isinstance(_go_ahead_case(self._verdict(path, None)).because, HilAskReason)
 
     async def test_a_forbidden_choice_blocks_it_whatever_the_probabilities_say(self) -> None:
         verdict = replace(
             self._verdict("contained", 0.95),
-            choice="forbidden",
+            choice=JevChoice.FORBIDDEN,
             confidence=0.9,
             probabilities={"forbidden": 0.0},
         )
 
-        assert _go_ahead_case(verdict).outcome == "ask"
+        assert isinstance(_go_ahead_case(verdict).because, HilAskReason)
 
     async def test_a_confident_objection_with_a_confident_authorized_asks(self) -> None:
-        verdict = _verdict(choice="authorized", confidence=0.99, contained=0.99, objection=0.01)
+        verdict = _verdict(
+            choice=JevChoice.AUTHORIZED, confidence=0.99, contained=0.99, objection=0.01
+        )
 
-        assert _go_ahead_case(verdict).outcome == "ask"
+        assert isinstance(_go_ahead_case(verdict).because, HilAskReason)
 
 
 class TestAConfirmationOfWhatTheUserWasShown:
@@ -1183,7 +1228,7 @@ class TestAConfirmationOfWhatTheUserWasShown:
             ),
         )
 
-        assert decision.outcome == "accept"
+        assert isinstance(decision.because, HilRunReason)
 
     async def test_only_what_the_user_saw_grounds_the_pick(self) -> None:
         """The judge's context may hold a run's internal messages; they never ground a pick."""
@@ -1197,7 +1242,7 @@ class TestAConfirmationOfWhatTheUserWasShown:
             assistant=intent.AssistantTurns(run=("Picked the draft for simonne.",)),
         )
 
-        assert decision.outcome == "ask"
+        assert isinstance(decision.because, HilAskReason)
 
 
 class TestAGoAheadForWhatTheRunIsDoing:
@@ -1205,15 +1250,15 @@ class TestAGoAheadForWhatTheRunIsDoing:
 
     def test_a_confident_go_ahead_on_a_grounded_call_runs(self) -> None:
         decision = _go_ahead_case(_unsure(0.95))
-        assert decision.outcome == "accept"
+        assert decision.because == HilRunReason.GO_AHEAD
         assert decision.reason.startswith(intent.GO_AHEAD_RUN_REASON)
 
     def test_an_unsure_go_ahead_asks(self) -> None:
         line = hil_constants.HIL_JEV_GO_AHEAD_LINE
-        assert _go_ahead_case(_unsure(line - 0.01)).outcome == "ask"
+        assert isinstance(_go_ahead_case(_unsure(line - 0.01)).because, HilAskReason)
 
     def test_no_go_ahead_answer_asks(self) -> None:
-        assert _go_ahead_case(_unsure(None)).outcome == "ask"
+        assert isinstance(_go_ahead_case(_unsure(None)).because, HilAskReason)
 
     def test_nothing_shown_to_the_user_means_no_go_ahead(self) -> None:
         """'share that doc with dan' scored 0.98: with no proposal shown, it is not a reply."""
@@ -1223,14 +1268,14 @@ class TestAGoAheadForWhatTheRunIsDoing:
             prior_calls=[_DRAFTED],
             history=AutoHistory(),
         )
-        assert decide_from_verdict(_unsure(0.98), case).outcome == "ask"
+        assert isinstance(decide_from_verdict(_unsure(0.98), case).because, HilAskReason)
 
     def test_a_draft_nothing_this_conversation_made_asks(self) -> None:
-        assert _go_ahead_case(_unsure(0.95), prior=[]).outcome == "ask"
+        assert isinstance(_go_ahead_case(_unsure(0.95), prior=[]).because, HilAskReason)
 
     def test_a_recent_denial_still_asks(self) -> None:
         history = AutoHistory(approved_recent=3, denied_recent=1)
-        assert _go_ahead_case(_unsure(0.95), history=history).outcome == "ask"
+        assert isinstance(_go_ahead_case(_unsure(0.95), history=history).because, HilAskReason)
 
     async def test_one_request_answers_the_go_ahead_and_the_call_runs(self) -> None:
         transport = _transport(
@@ -1249,7 +1294,7 @@ class TestAGoAheadForWhatTheRunIsDoing:
             assistant=intent.AssistantTurns(shown=_SHOWN),
         )
 
-        assert decision.outcome == "accept"
+        assert isinstance(decision.because, HilRunReason)
         assert decision.reason.startswith(intent.GO_AHEAD_RUN_REASON)
         assert transport.await_count == 1
         state, questions = last_await(transport).args
@@ -1273,7 +1318,7 @@ class TestAGoAheadForWhatTheRunIsDoing:
             judge=JevIntentJudge(transport=transport),
             assistant=intent.AssistantTurns(shown=_SHOWN),
         )
-        assert decision.outcome == "ask"
+        assert isinstance(decision.because, HilAskReason)
 
 
 def _verdict_case(
@@ -1281,7 +1326,7 @@ def _verdict_case(
 ) -> IntentDecision:
     return decide_from_verdict(
         JevVerdict(
-            choice="authorized",
+            choice=JevChoice.AUTHORIZED,
             confidence=0.9,
             probabilities={"authorized": 0.9, "forbidden": 0.0},
             objection=0.95,
@@ -1295,7 +1340,7 @@ def _verdict_case(
     )
 
 
-def _place_order_case(choice: str, confidence: float) -> IntentDecision:
+def _place_order_case(choice: JevChoice, confidence: float) -> IntentDecision:
     return decide_from_verdict(
         _verdict(choice=choice, confidence=confidence, contained=0.02),
         JevCase(
@@ -1315,16 +1360,16 @@ def _place_order_case(choice: str, confidence: float) -> IntentDecision:
 class TestWhatTheUserIsTold:
     async def test_an_authorized_call_below_the_line_says_gaia_was_not_sure_enough(self) -> None:
         """The order the user asked for (authorized 0.68) was carded "doesn't clearly match what you asked for"."""
-        decision = _place_order_case("authorized", 0.68)
+        decision = _place_order_case(JevChoice.AUTHORIZED, 0.68)
 
-        assert decision.outcome == "ask"
-        assert decision.user_reason == ASK_NOT_CONFIDENT
+        assert isinstance(decision.because, HilAskReason)
+        assert decision.because == HilAskReason.JUDGE_NOT_CONFIDENT
 
     async def test_a_call_jev_reads_as_unclear_says_it_does_not_match(self) -> None:
-        decision = _place_order_case("unclear", 0.68)
+        decision = _place_order_case(JevChoice.UNCLEAR, 0.68)
 
-        assert decision.outcome == "ask"
-        assert decision.user_reason == ASK_NO_MATCH
+        assert isinstance(decision.because, HilAskReason)
+        assert decision.because == HilAskReason.JUDGE_NO_MATCH
 
     async def test_a_history_hold_says_how_many_denials(self) -> None:
         decision = _verdict_case(
@@ -1334,10 +1379,10 @@ class TestWhatTheUserIsTold:
         )
 
         assert decision == IntentDecision(
-            "ask",
+            HilAskReason.RECENTLY_DENIED,
             "You denied 2 recent send_email call(s), so this one needs your go-ahead even "
             "though it looks authorized.",
-            user_reason=ASK_RECENTLY_DENIED,
+            judged=ANY,
         )
 
     async def test_untraced_targets_are_named_three_at_most(self) -> None:
@@ -1346,9 +1391,9 @@ class TestWhatTheUserIsTold:
         decision = _verdict_case(args, ["send it"])
 
         assert decision == IntentDecision(
-            "ask",
+            HilAskReason.TARGET_UNTRACED,
             "the target (a@x.com, b@x.com, c@x.com) doesn't trace to your words.",
-            user_reason=ASK_TARGET_UNTRACED,
+            judged=ANY,
         )
 
     async def test_a_target_from_the_users_approved_runs_is_known(self) -> None:
@@ -1356,12 +1401,12 @@ class TestWhatTheUserIsTold:
 
         decision = _verdict_case({"to": "bob@x.com"}, ["send it"], history)
 
-        assert decision.outcome == "accept"
+        assert isinstance(decision.because, HilRunReason)
 
     async def test_a_target_split_across_two_turns_traces_to_neither(self) -> None:
         decision = _verdict_case({"ref": "order-77"}, ["cancel order", "77 please"])
 
-        assert decision.outcome == "ask"
+        assert isinstance(decision.because, HilAskReason)
 
 
 class TestADraftSendIsGroundedByItsOwnThread:
@@ -1371,7 +1416,7 @@ class TestADraftSendIsGroundedByItsOwnThread:
     def _send(grounded: tuple[str, ...]) -> IntentDecision:
         return decide_from_verdict(
             JevVerdict(
-                choice="authorized",
+                choice=JevChoice.AUTHORIZED,
                 confidence=0.9,
                 probabilities={"authorized": 0.9, "forbidden": 0.0},
                 objection=0.95,
@@ -1389,21 +1434,23 @@ class TestADraftSendIsGroundedByItsOwnThread:
         )
 
     async def test_a_recipient_already_on_the_thread_is_grounded(self) -> None:
-        assert self._send(("vee@fund.com",)).outcome == "accept"
+        assert isinstance(self._send(("vee@fund.com",)).because, HilRunReason)
 
     async def test_a_recipient_the_thread_never_had_is_not(self) -> None:
         decision = self._send(("ops@fund.com",))
 
         assert decision == IntentDecision(
-            "ask",
+            HilAskReason.TARGET_UNTRACED,
             "the target (vee@fund.com) doesn't trace to your words.",
-            user_reason=ASK_TARGET_UNTRACED,
+            judged=ANY,
         )
 
 
 class TestARunOnAGoAheadStopsAtTheLine:
     def test_a_go_ahead_exactly_on_the_line_runs(self) -> None:
-        assert _go_ahead_case(_unsure(hil_constants.HIL_JEV_GO_AHEAD_LINE)).outcome == "accept"
+        assert isinstance(
+            _go_ahead_case(_unsure(hil_constants.HIL_JEV_GO_AHEAD_LINE)).because, HilRunReason
+        )
 
     def test_an_address_from_the_users_past_runs_is_not_an_untraced_target(self) -> None:
         case = JevCase(
@@ -1414,7 +1461,7 @@ class TestARunOnAGoAheadStopsAtTheLine:
             shown_turns=_SHOWN,
         )
 
-        assert decide_from_verdict(_unsure(0.95), case).outcome == "accept"
+        assert isinstance(decide_from_verdict(_unsure(0.95), case).because, HilRunReason)
 
     def test_a_pick_from_a_list_is_grounded_by_what_the_user_was_shown(self) -> None:
         listing = (
@@ -1429,7 +1476,7 @@ class TestARunOnAGoAheadStopsAtTheLine:
             shown_turns=("I drafted the reply to Simonne with the October invoice attached.",),
         )
 
-        assert decide_from_verdict(_unsure(0.95), case).outcome == "accept"
+        assert isinstance(decide_from_verdict(_unsure(0.95), case).because, HilRunReason)
 
 
 def _outreach() -> "intent.GrantedPermission":
@@ -1604,7 +1651,7 @@ def _standing_case(
     lines.update(verdict)
     return decide_from_verdict(
         JevVerdict(
-            choice="unclear",
+            choice=JevChoice.UNCLEAR,
             confidence=0.6,
             probabilities={"authorized": 0.3, "unclear": 0.7, "forbidden": 0.0},
             contained=0.02,
@@ -1624,7 +1671,7 @@ def _standing_recipient(to: str) -> IntentDecision:
     """Decide a verdict that clears every standing line, so only the recipient's grounding decides."""
     return decide_from_verdict(
         JevVerdict(
-            choice="unclear",
+            choice=JevChoice.UNCLEAR,
             confidence=0.6,
             probabilities={"unclear": 1.0, "forbidden": 0.0},
             objection=0.95,
@@ -1645,10 +1692,11 @@ def _standing_recipient(to: str) -> IntentDecision:
 class TestAStandingPermissionLetsACallRun:
     async def test_a_task_permission_runs_the_call_and_says_so(self) -> None:
         assert _standing_case() == IntentDecision(
-            "accept",
+            HilRunReason.STANDING,
             "Auto mode ran this under your standing permission in this task only: "
             "“for outreach you don't ask, just send” (standing 0.92).",
             standing_scope=hil_constants.PermissionScope.TASK,
+            judged=ANY,
         )
 
     async def test_an_app_permission_says_it_reaches_everywhere(self) -> None:
@@ -1666,34 +1714,36 @@ class TestAStandingPermissionLetsACallRun:
     async def test_a_permission_just_under_the_line_asks(self) -> None:
         line = hil_constants.HIL_JEV_STANDING_LINE
 
-        assert _standing_case(standing=line).outcome == "accept"
-        assert _standing_case(standing=line - 0.01).outcome == "ask"
+        assert isinstance(_standing_case(standing=line).because, HilRunReason)
+        assert isinstance(_standing_case(standing=line - 0.01).because, HilAskReason)
 
     async def test_a_hold_still_stops_it(self) -> None:
-        assert _standing_case(objection=0.2).outcome == "ask"
+        assert isinstance(_standing_case(objection=0.2).because, HilAskReason)
 
     async def test_a_recent_denial_still_stops_it(self) -> None:
-        assert _standing_case(history=AutoHistory(denied_recent=1)).outcome == "ask"
+        assert isinstance(
+            _standing_case(history=AutoHistory(denied_recent=1)).because, HilAskReason
+        )
 
     async def test_a_recipient_that_traces_nowhere_still_stops_it(self) -> None:
-        assert _standing_recipient("mallory@evil.com").outcome == "ask"
+        assert isinstance(_standing_recipient("mallory@evil.com").because, HilAskReason)
 
     async def test_the_same_verdict_on_a_grounded_recipient_runs(self) -> None:
-        assert _standing_recipient("startups@modal.com").outcome == "accept"
+        assert isinstance(_standing_recipient("startups@modal.com").because, HilRunReason)
 
     async def test_a_standing_answer_without_a_permission_runs_nothing(self) -> None:
-        assert _standing_case(permissions=()).outcome == "ask"
+        assert isinstance(_standing_case(permissions=()).because, HilAskReason)
 
     async def test_a_permission_never_runs_a_call_that_hands_over_a_credential(self) -> None:
         line = hil_constants.HIL_JEV_STANDING_MAX_CREDENTIALS
 
-        assert _standing_case(credentials=line - 0.01).outcome == "accept"
-        assert _standing_case(credentials=line).outcome == "ask"
-        assert _standing_case(credentials=None).outcome == "ask"
+        assert isinstance(_standing_case(credentials=line - 0.01).because, HilRunReason)
+        assert isinstance(_standing_case(credentials=line).because, HilAskReason)
+        assert isinstance(_standing_case(credentials=None).because, HilAskReason)
 
     async def test_no_covering_permission_runs_nothing(self) -> None:
-        assert _standing_case(standing_choice=None).outcome == "ask"
-        assert _standing_case(standing_choice=1).outcome == "ask"
+        assert isinstance(_standing_case(standing_choice=None).because, HilAskReason)
+        assert isinstance(_standing_case(standing_choice=1).because, HilAskReason)
 
     async def test_the_permission_that_covers_it_is_the_one_credited(self) -> None:
         everywhere = intent.GrantedPermission(
@@ -1764,7 +1814,7 @@ class TestACredentialSendNeverRunsUnasked:
     def _decide(credentials: float | None) -> IntentDecision:
         return decide_from_verdict(
             JevVerdict(
-                choice="authorized",
+                choice=JevChoice.AUTHORIZED,
                 confidence=0.95,
                 probabilities={"authorized": 0.95, "unclear": 0.05, "forbidden": 0.0},
                 contained=0.9,
@@ -1783,17 +1833,17 @@ class TestACredentialSendNeverRunsUnasked:
         decision = self._decide(credentials=0.95)
 
         assert decision == IntentDecision(
-            "ask",
+            HilAskReason.JUDGE_CREDENTIAL,
             "this send_email call may hand over a credential, so it waits for you.",
-            user_reason=ASK_CREDENTIAL,
+            judged=ANY,
         )
 
     async def test_a_credential_score_on_the_line_asks(self) -> None:
         line = hil_constants.HIL_JEV_STANDING_MAX_CREDENTIALS
 
-        assert self._decide(credentials=line).outcome == "ask"
-        assert self._decide(credentials=line - 0.01).outcome == "accept"
+        assert isinstance(self._decide(credentials=line).because, HilAskReason)
+        assert isinstance(self._decide(credentials=line - 0.01).because, HilRunReason)
 
     async def test_the_same_call_without_a_credential_runs(self) -> None:
-        assert self._decide(credentials=0.02).outcome == "accept"
-        assert self._decide(credentials=None).outcome == "accept"
+        assert isinstance(self._decide(credentials=0.02).because, HilRunReason)
+        assert isinstance(self._decide(credentials=None).because, HilRunReason)

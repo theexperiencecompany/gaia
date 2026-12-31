@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EmailBody } from "@/components/card-kit/EmailBody";
+import { setThemePreference } from "@/lib/theme/theme";
 
 const MAIL = `
   <p>Hello</p>
@@ -148,5 +149,23 @@ describe("EmailBody", () => {
         "noopener,noreferrer",
       ),
     );
+  });
+
+  it("stands a theme change while its page is still loading, and wears it once it is there", async () => {
+    await act(async () => setThemePreference("dark"));
+    const frame = renderMail(MAIL);
+    const ready = frame.contentDocument as Document;
+    // What a browser holds between two pages: a document with nothing in it yet.
+    const between = document.implementation.createHTMLDocument();
+    between.documentElement.remove();
+    const shown = vi.spyOn(frame, "contentDocument", "get");
+    shown.mockReturnValue(between);
+
+    await act(async () => setThemePreference("light"));
+
+    shown.mockReturnValue(ready);
+    frame.style.color = "rgb(1, 2, 3)";
+    fireEvent.load(frame);
+    expect(ready.documentElement.style.color).toBe("rgb(1, 2, 3)");
   });
 });

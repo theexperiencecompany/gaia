@@ -45,8 +45,10 @@ from app.agents.middleware.loop_guard import LoopGuardMiddleware
 from app.agents.middleware.runtime_adapter import BigtoolRuntime, BigtoolToolRuntime
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.override.langgraph_bigtool.utils import State
+from app.services.hil.utils import WhyAsked
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import ToolUsed
+from shared.py.approvals import HilAskReason, HilGuardSource
 from tests.helpers import at
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
@@ -1025,7 +1027,10 @@ class TestToolChainFailsClosed:
         invoke_fn = AsyncMock(return_value=ToolMessage(content="sent", tool_call_id="call_1"))
 
         with (
-            patch("app.services.hil.gate.resolve_policy", AsyncMock(return_value="ask")),
+            patch(
+                "app.services.hil.gate.resolve_policy",
+                AsyncMock(return_value=WhyAsked(HilAskReason.MODE, HilGuardSource.REVIEWED_LIST)),
+            ),
             patch(
                 "app.services.hil.gate.read_gate_context",
                 side_effect=RuntimeError("gate identity read failed"),

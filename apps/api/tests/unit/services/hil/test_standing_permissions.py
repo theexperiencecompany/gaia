@@ -444,7 +444,7 @@ class TestAGrantStoresTheIntegrationIdTheGateCompares:
                 f"{MODULE}.user_repository.add_standing_permission",
                 new=AsyncMock(side_effect=_stored),
             ),
-            patch(f"{MODULE}.get_integration_tool_list", new=tools),
+            patch(f"{MODULE}.list_integration_tools", new=tools),
         ):
             granted = await standing_permissions.grant_standing_permission(
                 USER, scope=APP, grant="just send", integration="GMAIL", active_todo_id=None
@@ -463,7 +463,7 @@ class TestAGrantStoresTheIntegrationIdTheGateCompares:
                 f"{MODULE}.user_repository.add_standing_permission",
                 new=AsyncMock(side_effect=_stored),
             ) as add,
-            patch(f"{MODULE}.get_integration_tool_list", new=AsyncMock(return_value=[])),
+            patch(f"{MODULE}.list_integration_tools", new=AsyncMock(return_value=[])),
             pytest.raises(AppError, match="No tools found for integration"),
         ):
             await standing_permissions.grant_standing_permission(
@@ -502,7 +502,7 @@ class TestAToolIsKnownToTheCatalogToo:
 class TestARefusedTargetTellsTheAgentWhatToDo:
     async def test_an_unknown_integration_is_a_404_that_says_where_ids_come_from(self) -> None:
         with (
-            patch(f"{MODULE}.get_integration_tool_list", new=AsyncMock(return_value=[])),
+            patch(f"{MODULE}.list_integration_tools", new=AsyncMock(return_value=[])),
             pytest.raises(AppError) as refused,
         ):
             await standing_permissions.grant_standing_permission(

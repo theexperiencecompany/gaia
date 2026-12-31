@@ -6,8 +6,7 @@ import SuspenseLoader from "@/components/shared/SuspenseLoader";
 import { useHeader } from "@/hooks/layout/useHeader";
 import { clientLazy } from "@/lib/clientLazy";
 
-import ChatHeader from "./ChatHeader";
-
+const ChatHeader = clientLazy(() => import("./ChatHeader"));
 const SettingsHeader = clientLazy(() => import("./SettingsHeader"));
 const TodosHeader = clientLazy(
   () => import("./TodosHeader"),

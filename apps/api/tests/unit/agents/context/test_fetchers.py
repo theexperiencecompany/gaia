@@ -496,7 +496,7 @@ class TestConnectedIntegrationsManifest:
     def no_tools_by_default(self) -> Iterator[AsyncMock]:
         """Pin the bare shape; the tool summary has its own tests."""
         with patch(
-            "app.agents.context.fetchers.get_integration_tool_list", AsyncMock(return_value=[])
+            "app.agents.context.fetchers.list_integration_tools", AsyncMock(return_value=[])
         ) as lister:
             yield lister
 

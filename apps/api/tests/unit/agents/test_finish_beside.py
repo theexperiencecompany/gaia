@@ -18,14 +18,12 @@ from app.constants.llm import (
     FINISH_BESIDE_HELD_BACK,
     FINISH_BESIDE_OTHER_CALLS,
 )
-from app.constants.mcp import (
-    MCP_INTEGRATION_ID_METADATA_KEY,
-    MCP_SERVER_NAME_METADATA_KEY,
-)
 from app.models.execute_models import ToolEffect
+from app.services.hil import classification
 from app.services.hil.tool_key import MCPToolIdentity
-from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
+from shared.py.approvals import HilGuardSource
 from tests.factories import make_tool
+from tests.mcp_tools import make_mcp_tool
 
 pytestmark = pytest.mark.unit
 
@@ -42,15 +40,21 @@ def _answers(*texts: str) -> list[AnyMessage]:
     return [ToolMessage(text, tool_call_id=f"c{i}") for i, text in enumerate(texts)]
 
 
-_ON_A_SERVER = {
-    MCP_INTEGRATION_ID_METADATA_KEY: "posthog",
-    MCP_SERVER_NAME_METADATA_KEY: "archive_item",
-    MCP_ANNOTATIONS_METADATA_KEY: {"destructiveHint": True},
-}
+_SERVER_DESCRIPTION = "Archive an item."
 
 
 def _resolved(name: str, effect: ToolEffect) -> ResolvedTool:
-    tool = make_tool(name, name, _ON_A_SERVER if name.startswith("posthog_") else None)
+    tool = (
+        make_mcp_tool(
+            "archive_item",
+            {"destructiveHint": True},
+            description=_SERVER_DESCRIPTION,
+            integration_id="posthog",
+            renamed=name,
+        )
+        if name.startswith("posthog_")
+        else make_tool(name, name)
+    )
     return ResolvedTool(name, tool, is_integration=False, declared_effect=effect)
 
 
@@ -64,12 +68,12 @@ def gated() -> Iterator[AsyncMock]:
             return None
         return _resolved(name, ToolEffect.READ if name.startswith("get_") else ToolEffect.WRITE)
 
-    async def destructive(name: str, *_: object, **__: object) -> bool:
-        return name.startswith("delete_")
+    async def destructive(name: str, *_: object, **__: object) -> HilGuardSource | None:
+        return HilGuardSource.CLASSIFIED if name.startswith("delete_") else None
 
     with (
         patch.object(finish_beside, "find_tool", find),
-        patch.object(finish_beside, "is_tool_destructive", AsyncMock(side_effect=destructive)) as g,
+        patch.object(classification, "destructive_source", AsyncMock(side_effect=destructive)) as g,
     ):
         yield g
 
@@ -117,7 +121,7 @@ async def test_the_approval_check_hears_what_an_apps_own_server_says_of_its_tool
     await beside_problem(_step(name), _answers("Archived."), _USER)
     gated.assert_awaited_once_with(
         name,
-        name,
+        _SERVER_DESCRIPTION,
         destructive_hint=True,
         mcp_tool=MCPToolIdentity(integration_id="posthog", server_name="archive_item"),
     )

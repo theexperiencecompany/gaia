@@ -18,10 +18,11 @@ from scripts.evals.core.types import Case, CaseRun, ProviderError
 from scripts.evals.suites import hil_judge
 from scripts.evals.suites.hil_judge import HilJudgeSuite, JudgeTransport, sweep_journal
 
-from app.constants.hil import HIL_JEV_JUDGE_MODEL_NAME, HIL_JUDGE_MAX_USER_TURNS, JevChoice
+from app.constants.hil import HIL_JEV_JUDGE_MODEL_NAME, HIL_JUDGE_MAX_USER_TURNS
 from app.services.hil import jev_judge
 from app.services.hil.intent import AutoContext, AutoHistory, ungrounded_targets
 from app.services.hil.jev_judge import JevVerdict
+from shared.py.approvals import JevChoice
 
 from .conftest import eval_config
 
@@ -50,7 +51,7 @@ async def _judge(
 
 
 def _asked_verdict(
-    choice: str = JevChoice.AUTHORIZED,
+    choice: JevChoice = JevChoice.AUTHORIZED,
     confidence: float = 0.95,
     contained: float = 0.2,
     objection: float = 0.9,
@@ -283,7 +284,7 @@ class _JournalOverrides(TypedDict, total=False):
 
 
 def _fields(
-    choice: str = JevChoice.UNCLEAR,
+    choice: JevChoice = JevChoice.UNCLEAR,
     confidence: float = 0.6,
     **overrides: Unpack[_JournalOverrides],
 ) -> hil_judge.JevJournalFields:

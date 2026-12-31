@@ -2,7 +2,7 @@
 
 An outside app has no GAIA conversation, so its asks land in the user's Connected apps
 chat, each as detached work parked on its approval: the same dedupe, card, ledger row and
-push as every other ask (gate.ask_once). The app is answered pending, with a link to that
+push as every other ask (ledger_ask.ask_once). The app is answered pending, with a link to that
 chat. It calls again with the same arguments, and the ask of that call answers: still
 pending, approved (run now, once, through the approve ticket's redeem), or declined or
 expired (refused for CONNECTED_APP_REFUSAL_WINDOW after). A call whose ask was withdrawn,
@@ -46,17 +46,10 @@ from app.services.conversation.work_log import (
 )
 from app.services.conversation_service import SystemChat, log_in_system_conversation
 from app.services.hil.draft_send import read_sent_mail
-from app.services.hil.gate import (
-    Collapsed,
-    LedgerCall,
-    Refused,
-    Twinned,
-    ask_once,
-    prior_denial_note,
-    run_clock,
-)
+from app.services.hil.gate import prior_denial_note, run_clock
+from app.services.hil.ledger_ask import Collapsed, LedgerCall, Refused, Twinned, ask_once
 from app.services.hil.ledger_decide import redeem_approved
-from app.services.hil.policy import call_policy
+from app.services.hil.policy import PolicyAllow, connected_app_policy
 from app.services.hil.utils import GatedCall
 from app.utils.artifact_utils import FILE_LINKS
 from shared.py.approvals import ApprovalOutcome
@@ -87,16 +80,14 @@ AppVerdict = AppPending | DispatchError | ToolExecutionResult
 
 
 async def app_call_verdict(call: AppCall) -> AppVerdict | None:
-    """Answer an outside app's call by the user's approval policy; None when it may run now.
-
-    Auto mode has no request of the user's to judge an app's call against, so it asks.
-    """
+    """Answer an outside app's call by the user's approval policy; None when it may run now."""
     name = call.resolved.name
 
     async def tool() -> BaseTool:
         return call.resolved.tool
 
-    if await call_policy(call.user_id, name, call.args, tool) == "allow":
+    why = await connected_app_policy(call.user_id, name, call.args, tool)
+    if isinstance(why, PolicyAllow):
         return None
     task_id = str(uuid4())
     gated = GatedCall(name=name, id=task_id, args=call.args, account=call.account)
@@ -117,6 +108,7 @@ async def app_call_verdict(call: AppCall) -> AppVerdict | None:
             owner_agent=call.app.grant_id,
             stream_id=task_id,
             background=True,
+            why=why,
             owner_run_type=CONNECTED_APP_OWNER,
             owner_id=call.app.grant_id,
             grant=call.app.grant_id,

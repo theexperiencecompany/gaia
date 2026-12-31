@@ -159,6 +159,42 @@ def test_python_and_ts_inline_ignore_detection_ignores_strings_and_moved_lines(r
     ]
 
 
+def test_an_ignore_moved_unchanged_to_another_file_is_not_new(repo: Path) -> None:
+    (repo / "app.py").write_text("def existing():\n    return 1\n")
+    (repo / "moved.py").write_text("x = 1  # noqa: F841 already on base\n")
+    assert find_new_ignores(repo, "master") == []
+
+
+def test_an_ignore_moved_out_of_a_deleted_file_is_not_new(repo: Path) -> None:
+    (repo / "app.py").unlink()
+    (repo / "moved.py").write_text("x = 1  # noqa: F841 already on base\n")
+    assert find_new_ignores(repo, "master") == []
+
+
+def test_an_ignore_changed_on_its_way_to_another_file_is_new(repo: Path) -> None:
+    (repo / "app.py").write_text("def existing():\n    return 1\n")
+    (repo / "moved.py").write_text("x = 1  # noqa: E501 different\n")
+    escapes = find_new_ignores(repo, "master")
+    assert [(e.path, e.kind, e.line) for e in escapes] == [("moved.py", "noqa", 1)]
+
+
+def test_an_ignore_already_paired_in_its_own_file_cannot_also_excuse_a_move(repo: Path) -> None:
+    (repo / "app.py").write_text("def existing():\n    x = 1  # noqa: S101 replaced\n")
+    (repo / "moved.py").write_text("x = 1  # noqa: F841 already on base\n")
+    escapes = find_new_ignores(repo, "master")
+    assert [(e.path, e.kind, e.line) for e in escapes] == [("moved.py", "noqa", 1)]
+
+
+def test_an_ignore_changed_past_its_shown_text_is_new(repo: Path) -> None:
+    long = "# noqa: F841 " + "x" * 100
+    (repo / "app.py").write_text(f"def existing():\n    x = 1  {long}\n")
+    _git(repo, "commit", "-qam", "long ignore")
+    (repo / "app.py").write_text("def existing():\n    return 1\n")
+    (repo / "moved.py").write_text(f"x = 1  {long},S307\n")
+    escapes = find_new_ignores(repo, "master")
+    assert [(e.path, e.kind, e.line) for e in escapes] == [("moved.py", "noqa", 1)]
+
+
 def test_config_level_ignores_are_detected(repo: Path) -> None:
     (repo / "pyproject.toml").write_text(
         '[tool.ruff.lint]\nignore = ["E501", "S101"]\n\n'

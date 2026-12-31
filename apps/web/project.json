@@ -133,6 +133,32 @@
         }
       }
     },
+    "perf-invariants": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "bash tools/web-review/run.sh perf",
+        "cwd": "{workspaceRoot}"
+      },
+      "cache": false,
+      "inputs": [
+        "default",
+        "^production",
+        "simStack",
+        "{workspaceRoot}/tools/web-review/**",
+        "{workspaceRoot}/scripts/ci/lib/web_perf_budgets.py",
+        "{workspaceRoot}/scripts/ci/load-web-perf-budgets.mjs",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "job": "web-perf",
+          "local": "bash tools/web-review/run.sh perf",
+          "events": ["merge_group", "push", "workflow_dispatch"]
+        }
+      }
+    },
     "clean": {
       "executor": "nx:run-commands",
       "options": {

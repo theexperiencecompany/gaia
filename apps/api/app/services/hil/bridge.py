@@ -6,6 +6,7 @@ conversation screen. What is left here is telling the people who are not looking
 in the same turn.
 """
 
+from app.models.jev_models import judge_properties
 from app.services.analytics_service import capture
 from app.services.hil.notify import notify_approval_pending
 from app.services.hil.utils import GatedApproval
@@ -30,6 +31,10 @@ def announce_approval(approval: GatedApproval, *, background: bool) -> None:
             tool_name=approval.tool_call.name,
             ledger_version=0,
             background=background,
+            asked_because=approval.why.asked_because,
+            guarded_by=approval.why.guarded_by,
+            integration=approval.integration_id,
+            **judge_properties(approval.why.judged),
         ),
     )
     # Detached, since a push failure must never block the gate.

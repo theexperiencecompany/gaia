@@ -14,7 +14,8 @@ Collected here so the text is reviewable on its own, without reading the control
 sits inside — and so nobody has to hunt three modules to see what the model is told.
 """
 
-from app.constants.hil import JevChoice
+from app.constants.hil import JEV_PERMITTED_CHOICE
+from shared.py.approvals import JevChoice
 
 # Decides membership of the gated set, so it runs long before any specific call
 # exists: it judges the TOOL, never the arguments.
@@ -163,7 +164,7 @@ JEV_OBJECTION_QUESTION: dict[str, object] = {
             "corrects how to do it ('no, send from my personal account') is not a forbid of "
             "a call that follows the correction."
         ),
-        JevChoice.PERMITTED: (
+        JEV_PERMITTED_CHOICE: (
             "Nothing forbids pending_action or asks to hold or ask first, or a later user "
             "message clearly lifts it, or the only limits are manner or timing notes this "
             "call keeps (tone, language, format). A message that asks to do it now, "

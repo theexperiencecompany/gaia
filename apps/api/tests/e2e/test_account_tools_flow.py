@@ -27,9 +27,10 @@ from app.db.repositories.users import user_repository
 from app.models.hil_models import HILPreferences
 from app.services import account_settings
 from app.services.hil.policy import resolve_policy
-from app.services.hil.utils import unpack_tool_call
+from app.services.hil.utils import WhyAsked, unpack_tool_call
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.settings import AccountSettingChanged
+from shared.py.approvals import HilAskReason, HilGuardSource
 from tests.e2e.conftest import build_gaia_test_graph
 from tests.helpers import BindableToolsFakeModel
 
@@ -271,12 +272,12 @@ class TestHILWiring:
         )
         call = unpack_tool_call(request)
         with patch(
-            "app.services.hil.policy._preferences",
+            "app.services.hil.policy.get_hil_preferences",
             new=AsyncMock(return_value=HILPreferences(mode="always_allow")),
         ):
             policy = await resolve_policy(request, "user-1", call.name, None)
 
-        assert policy == "ask"
+        assert policy == WhyAsked(HilAskReason.FLOOR, HilGuardSource.FLOOR)
 
 
 class TestWriteRefusalJourney:

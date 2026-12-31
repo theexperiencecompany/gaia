@@ -24,22 +24,22 @@ import re
 from typing import Literal, Protocol, cast
 
 from app.constants.email import EMAIL_ADDRESS
-from app.constants.hil import (
-    ASK_JUDGE_FAILED,
-    ASK_NEVER_AUTO,
-    ASK_NO_REQUEST,
-    HIL_JUDGE_MAX_ASSISTANT_TURNS,
-    PermissionScope,
-)
+from app.constants.hil import HIL_JUDGE_MAX_ASSISTANT_TURNS, PermissionScope
 from app.constants.log_tags import LogTag
 from app.models.agent_config import ConversationLine
 from app.models.hil_models import ApprovalLedgerDocument
+from app.models.jev_models import JudgeScores
 from app.services.hil.utils import (
     PriorCall,
     args_preview,
 )
 from app.utils.narrowing import is_json_object
-from shared.py.approvals import ActionResult, ApprovalOutcome
+from shared.py.approvals import (
+    ActionResult,
+    ApprovalOutcome,
+    HilAskReason,
+    HilRunReason,
+)
 from shared.py.wide_events import log
 
 NO_REQUEST_REASON = "Could not check this against anything you asked for."
@@ -75,8 +75,8 @@ class JudgedCall:
     only_tells_them: bool = False
 
 
-# What auto mode decided about one call: accept runs it, ask registers the normal
-# approval card. Auto never refuses on its own: a call it doubts goes to the user.
+# What JEV's decision answer comes to on its own: accept may run the call, ask registers the
+# normal approval card. Auto never refuses on its own: a call it doubts goes to the user.
 AutoOutcome = Literal["accept", "ask"]
 
 
@@ -101,17 +101,16 @@ class AutoHistory:
 
 @dataclass(frozen=True)
 class IntentDecision:
-    """The judge's call, plus the model-facing why: accept runs the call, ask raises a card.
+    """The judge's call and why: a run reason runs the call, an ask reason raises a card.
 
-    standing_scope is set only on a call a standing permission ran, naming where it reaches;
-    user_reason is what the ask card shows the user in place of reason.
+    reason is the model-facing why. standing_scope is set only on a call a standing permission
+    ran, naming where it reaches; judged only when JEV answered.
     """
 
-    outcome: AutoOutcome
+    because: HilAskReason | HilRunReason
     reason: str
     standing_scope: PermissionScope | None = None
-    # The ask card's one plain line: no tool names, scores or arguments. None is "no reason given".
-    user_reason: str | None = None
+    judged: JudgeScores | None = None
 
 
 # An approved action that then failed or vanished is not counted as a vote to let it run.
@@ -296,20 +295,19 @@ async def judge_intent(
     """
     if auto.never_auto:
         return IntentDecision(
-            "ask",
+            HilAskReason.NEVER_AUTO,
             f"{call.tool_name} is on your never-auto list, so it always asks.",
-            user_reason=ASK_NEVER_AUTO,
         )
 
     turns = [text for text in user_messages if text.strip()]
     if not turns and call.only_tells_them and auto.history.denied_recent == 0:
-        return IntentDecision("accept", _TOLD_YOU_RUN_REASON)
+        return IntentDecision(HilRunReason.ONLY_TELLS_THEM, _TOLD_YOU_RUN_REASON)
     if not turns and not auto.permissions:
         log.info(
             f"{LogTag.HIL} intent judge : nothing to verify against; asking",
             tool_name=call.tool_name,
         )
-        return IntentDecision("ask", NO_REQUEST_REASON, user_reason=ASK_NO_REQUEST)
+        return IntentDecision(HilAskReason.NO_REQUEST, NO_REQUEST_REASON)
 
     try:
         return await judge.decide(
@@ -326,7 +324,7 @@ async def judge_intent(
             error=str(e),
             error_type=type(e).__name__,
         )
-        return IntentDecision("ask", _JUDGE_FAILED_REASON, user_reason=ASK_JUDGE_FAILED)
+        return IntentDecision(HilAskReason.JUDGE_FAILED, _JUDGE_FAILED_REASON)
 
 
 def _history_blocks(history: AutoHistory) -> bool:

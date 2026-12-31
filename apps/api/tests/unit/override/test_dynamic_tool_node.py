@@ -37,6 +37,7 @@ from app.models.agent_config import AgentConfigurable
 from app.models.connected_app_models import ConnectedAppGrantDocument, ConnectedAppScope
 from app.models.hil_models import ApprovalLedgerDocument
 from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
+from app.services.hil.utils import WhyAsked
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.context import (
     AnalyticsContext,
@@ -44,6 +45,7 @@ from shared.py.analytics.context import (
     current_analytics_context,
     worker_context,
 )
+from shared.py.approvals import HilAskReason, HilGuardSource
 from tests._harness.loop_clock import LoopClock
 from tests._harness.waits import never, quiet
 from tests.helpers import BindableToolsFakeModel
@@ -537,7 +539,10 @@ class TestProductionStackFailsClosed:
         }
 
         with (
-            patch("app.services.hil.gate.resolve_policy", AsyncMock(return_value="ask")),
+            patch(
+                "app.services.hil.gate.resolve_policy",
+                AsyncMock(return_value=WhyAsked(HilAskReason.MODE, HilGuardSource.REVIEWED_LIST)),
+            ),
             patch(
                 "app.services.hil.gate.read_gate_context",
                 side_effect=RuntimeError("gate identity read failed"),

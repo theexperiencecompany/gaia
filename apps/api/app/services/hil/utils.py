@@ -31,8 +31,10 @@ from app.constants.hil import (
 )
 from app.models.agent_models import AgentConfigurable, runtime_configurable
 from app.models.hil_models import ApprovalDescription
+from app.models.jev_models import JudgeScores
 from app.utils.general_utils import clip_text
 from app.utils.narrowing import is_json_array
+from shared.py.approvals import HilAskReason, HilGuardSource
 
 
 @dataclass(frozen=True)
@@ -49,6 +51,16 @@ class GatedCall:
 
 
 @dataclass(frozen=True)
+class WhyAsked:
+    """Why a gated call asks: the one reason, why its tool is gated at all, what the judge said."""
+
+    asked_because: HilAskReason
+    guarded_by: HilGuardSource
+    #: Set only when auto mode's judge answered before the call asked.
+    judged: JudgeScores | None = None
+
+
+@dataclass(frozen=True)
 class GatedApproval:
     """Identity of a gated call being surfaced — shared by request and receipt."""
 
@@ -61,6 +73,9 @@ class GatedApproval:
     #: The call in plain words, the facts GAIA writes the ask from.
     description: ApprovalDescription
     integration_name: str | None
+    why: WhyAsked
+    #: The integration id the call acts in; None when the gate could not resolve one.
+    integration_id: str | None
 
 
 @dataclass(frozen=True)

@@ -882,7 +882,7 @@ jobs:
       # two runs of one commit. A fork or Dependabot run gets no secrets.
       # The project syncs only on a master push, so anything else is held to
       # what master synced it to.
-      - name: Sync the live PostHog actions and loop alert to the merged files
+      - name: Sync the live PostHog actions, loop alert and dashboards to the merged files
         id: analytics-sync
         continue-on-error: true
         shell: python3 scripts/ci/verdict.py check -- bash -e {0}
@@ -892,6 +892,7 @@ jobs:
         run: |
           python3 scripts/ci/analytics.py sync-actions --apply
           python3 scripts/ci/analytics.py sync-loop-alert --apply
+          python3 scripts/ci/analytics.py sync-dashboards --apply
       - name: Read the files the live PostHog project is synced to
         continue-on-error: true
         if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-mixed'], 'ci:analytics-check') && env.CI_EVENT != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && github.actor != 'dependabot[bot]'
@@ -901,6 +902,7 @@ jobs:
           git fetch --no-tags --depth=1 origin "$DEFAULT_BRANCH"
           git show FETCH_HEAD:libs/shared/ts/src/analytics/generated/analytics-catalog.json > "$RUNNER_TEMP/live-catalog.json"
           git show FETCH_HEAD:config/posthog/actions.json > "$RUNNER_TEMP/live-actions.json"
+          git show FETCH_HEAD:config/posthog/dashboards.json > "$RUNNER_TEMP/live-dashboards.json"
       - name: analytics-check — PostHog insights, settings and actions match the catalog
         id: analytics-check
         continue-on-error: true
@@ -909,7 +911,7 @@ jobs:
         env:
           POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
           LIVE: ${{ env.CI_EVENT != 'push' && runner.temp || '' }}
-        run: python3 scripts/ci/analytics.py check ${LIVE:+--live-catalog "$LIVE/live-catalog.json" --live-actions "$LIVE/live-actions.json"}
+        run: python3 scripts/ci/analytics.py check ${LIVE:+--live-catalog "$LIVE/live-catalog.json" --live-actions "$LIVE/live-actions.json" --live-dashboards "$LIVE/live-dashboards.json"}
       # Every failure run-job did not post (a step's check, a lost post), a verdict
       # per failed check, the record reuse-plan reads, then the job's verdict.
       - name: Post a commit status per failed check (fails if any check failed)
@@ -1803,6 +1805,112 @@ jobs:
           name: ${{ github.job }}-shard-${{ matrix.shard }}
           lane: ${{ env.LANE }}
 
+  # ── web-perf: deterministic runtime perf & mount-stability invariants ─────
+  # Boots a standalone production Next.js server against the live sim API and
+  # asserts every ratcheted invariant in tools/web-review/perf-invariants.mjs
+  # (0 _rsc on warm chat switch, shell/composer mount stability, typing/switch
+  # layouts, style recalcs, DOM nodes, JS heap, long tasks, API call budgets).
+  web-perf:
+    name: web-perf
+    needs: [detect]
+    if: ${{ !cancelled() && contains(fromJSON(needs.detect.outputs.jobs), 'web-perf') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
+      SIM_STACK_LOGS: ${{ github.workspace }}/sim-stack
+      SIM_STACK_WEB: "false"
+      REVIEW_API_PORT: "18400"
+      REVIEW_HOME: ${{ github.workspace }}/screens
+      LANE: web-perf
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &web-perf-checkout
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome == 'failure'
+        with: *web-perf-checkout
+      - parallel:
+          # The bundler needs the RAM the in-memory build output, node_modules and services hold:
+          # without swap the runner dies mid-build (run 52864257286).
+          - name: Add swap and mount tmpfs for Next.js build output
+            run: |
+              sudo fallocate -l 8G /web-build.swap
+              sudo chmod 600 /web-build.swap
+              sudo mkswap /web-build.swap >/dev/null
+              sudo swapon /web-build.swap
+              mkdir -p apps/web/.next
+              sudo mount -t tmpfs -o size=6G,mode=0755,uid=$(id -u),gid=$(id -g) tmpfs apps/web/.next
+          - name: Install web and review harness packages
+            uses: ./.github/actions/setup-node-pnpm
+            with:
+              filter: "{./apps/web}... {./tools/web-review}"
+          - name: Install Python and start the services
+            uses: ./.github/actions/setup-python-test-env
+      - parallel:
+          - uses: ./.github/actions/restore-nextjs-cache
+            with:
+              save: "false"
+          - name: Boot the sim API
+            env:
+              OUT_DIR: ${{ env.SIM_STACK_LOGS }}
+            run: python3 scripts/ci/verdict.py check --lane "$LANE/stack" -- bash scripts/ci/sim-stack.sh up
+      - name: Mint and seed the dev user
+        run: |
+          curl -fsS -X POST "$GAIA_API_URL/api/v1/dev/users" \
+            -H 'content-type: application/json' -d "{\"email\":\"$DEV_USER\"}" > /dev/null
+          curl -fsS -X POST "$GAIA_API_URL/api/v1/dev/seed" \
+            -H 'content-type: application/json' \
+            -d "{\"email\":\"$DEV_USER\",\"todos\":5,\"conversations\":5,\"postmarks\":0,\"editions\":0,\"pro\":true}" > /dev/null
+      - name: Build standalone web bundle
+        env:
+          PRERENDER_SAMPLE: "true"
+          NEXT_PUBLIC_API_BASE_URL: http://localhost:18400/api/v1/
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
+        run: |
+          if [ -d apps/web/.next ]; then
+            find apps/web/.next -mindepth 1 -maxdepth 1 ! -name cache -exec rm -rf {} +
+          fi
+          python3 scripts/ci/verdict.py check --lane "$LANE/build" -- pnpm --filter ./apps/web build:bundle
+      - name: Assert deterministic perf & mount-stability invariants
+        env:
+          CI: "true"
+          REUSE_BUILD: "1"
+        run: python3 scripts/ci/verdict.py check --lane "$LANE/invariants" -- pnpm nx run web:perf-invariants
+      - name: Upload the verdict so far (a step above failed)
+        if: always() && env.GAIA_VERDICT_PENDING == '1'
+        uses: ./.github/actions/upload-verdict
+        with:
+          status: ${{ job.status }}
+          name: web-perf
+          lane: ${{ env.LANE }}
+          partial: "true"
+      - name: Upload perf stack logs on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-perf-logs
+          path: |
+            ${{ env.REVIEW_HOME }}/run/*.log
+            ${{ env.SIM_STACK_LOGS }}
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Release the test services
+        if: always()
+        run: bash scripts/ci/test-services.sh down
+      - name: Upload the verdict
+        if: always()
+        uses: ./.github/actions/upload-verdict
+        with:
+          status: ${{ job.status }}
+          name: web-perf
+          lane: ${{ env.LANE }}
+
   # ── bot-harness-e2e: the same stack, through the real bot pipeline ────────
   # The scenarios in apps/bots/harness/scenarios on emulated platforms, sharded
   # the way web-e2e-screen is and for the same reason. Its own job because it
@@ -2225,6 +2333,7 @@ jobs:
       - desktop-build
       - selfhost-e2e
       - web-e2e-screen
+      - web-perf
       - bot-harness-e2e
       - e2e-agentic
       # changelog-sync deliberately excluded: non-blocking, it opens a fix PR.
@@ -2281,7 +2390,7 @@ jobs:
           # the family the shards report under and how many detect planned, so
           # a shard cancelled before its upload cannot be spoken for by another.
           EXPECT: >-
-            detect=${{ needs.detect.result }},lint-node=${{ needs.lint-node.result }},lint-python=${{ needs.lint-python.result }},verify-python=${{ needs.verify-python.result }},verify-ci-pipeline=${{ needs.verify-ci-pipeline.result }},verify-contracts=${{ needs.verify-contracts.result }},lint-mixed=${{ needs.lint-mixed.result }},test-harness=${{ needs.test-harness.result }},test-harness-tools=${{ needs.test-harness-tools.result }},ts-build-test=${{ needs.ts-build-test.result }},verify-ts=${{ needs.verify-ts.result }},web-test=${{ needs.web-test.result }},scan=${{ needs.scan.result }},test-python=${{ needs.test-python.result }},coverage=${{ needs.coverage.result }},docker-image=${{ needs.docker-image.result }},test-mutation@mutation*${{ needs.detect.outputs.mutation_count }}=${{ needs.test-mutation.result }},web-build=${{ needs.web-build.result }},desktop-build=${{ needs.desktop-build.result }},selfhost-e2e=${{ needs.selfhost-e2e.result }},web-e2e-screen@web-e2e-screen*6=${{ needs.web-e2e-screen.result }},bot-harness-e2e@bot-harness-e2e*6=${{ needs.bot-harness-e2e.result }},e2e-agentic=${{ needs.e2e-agentic.result }}
+            detect=${{ needs.detect.result }},lint-node=${{ needs.lint-node.result }},lint-python=${{ needs.lint-python.result }},verify-python=${{ needs.verify-python.result }},verify-ci-pipeline=${{ needs.verify-ci-pipeline.result }},verify-contracts=${{ needs.verify-contracts.result }},lint-mixed=${{ needs.lint-mixed.result }},test-harness=${{ needs.test-harness.result }},test-harness-tools=${{ needs.test-harness-tools.result }},ts-build-test=${{ needs.ts-build-test.result }},verify-ts=${{ needs.verify-ts.result }},web-test=${{ needs.web-test.result }},scan=${{ needs.scan.result }},test-python=${{ needs.test-python.result }},coverage=${{ needs.coverage.result }},docker-image=${{ needs.docker-image.result }},test-mutation@mutation*${{ needs.detect.outputs.mutation_count }}=${{ needs.test-mutation.result }},web-build=${{ needs.web-build.result }},desktop-build=${{ needs.desktop-build.result }},selfhost-e2e=${{ needs.selfhost-e2e.result }},web-e2e-screen@web-e2e-screen*6=${{ needs.web-e2e-screen.result }},web-perf=${{ needs.web-perf.result }},bot-harness-e2e@bot-harness-e2e*6=${{ needs.bot-harness-e2e.result }},e2e-agentic=${{ needs.e2e-agentic.result }}
         run: python3 scripts/ci/verdict.py consolidate "$RUNNER_TEMP/verdicts" --expect "$EXPECT" --out "$RUNNER_TEMP/gate-verdict"
       # Its own directory: the one above holds every lane's verdict, which this
       # job does not own.

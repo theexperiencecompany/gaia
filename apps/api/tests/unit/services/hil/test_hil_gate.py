@@ -23,12 +23,13 @@ from app.services.hil.gate import (
     _integration_name_for,
     read_gate_context,
 )
-from app.services.hil.policy import resolve_policy
+from app.services.hil.policy import PolicyAllow, resolve_policy
 from tests.factories import make_tool
 
 from .conftest import CONVERSATION_ID, STREAM_ID, USER_ID, make_request, run_through_gate
 
 MODULE = "app.services.hil.gate"
+LEDGER_ASK = "app.services.hil.ledger_ask"
 
 
 @pytest.fixture(autouse=True)
@@ -159,7 +160,7 @@ class TestGateBypasses:
 
     async def test_an_allowed_policy_runs_the_tool(self) -> None:
         handler = _Handler()
-        with patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="allow")):
+        with patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=PolicyAllow())):
             await run_through_gate(make_request(), handler)
         assert handler.ran is True
 
@@ -213,7 +214,7 @@ class TestAnAppsReadOnlyRun:
         handler = _Handler()
         with (
             patch(f"{MODULE}.resolve_tool", new=self._resolving(*resolved)),
-            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="allow")),
+            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=PolicyAllow())),
         ):
             result = await run_through_gate(request, handler)
         return handler, result
@@ -278,7 +279,7 @@ class TestAnAppsReadOnlyRun:
                 AsyncMock(return_value=ResolvedTool(browser.name, browser, False)),
             ),
             patch(f"{MODULE}.canonical_tool_name", AsyncMock(return_value=browser.name)),
-            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="allow")),
+            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value=PolicyAllow())),
         ):
             result = await run_through_gate(self._request("browser-open"), handler)
 
@@ -325,7 +326,8 @@ class TestTheApprovalCardNamesTheIntegration:
     async def test_a_registry_tool_names_its_category_without_resolving_the_tool(self) -> None:
         with (
             patch(
-                f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=self._registry("Gmail"))
+                f"{LEDGER_ASK}.get_tool_registry",
+                new=AsyncMock(return_value=self._registry("Gmail")),
             ),
             patch(f"{MODULE}.gated_tool_object", new=AsyncMock()) as gated,
         ):
@@ -340,10 +342,12 @@ class TestTheApprovalCardNamesTheIntegration:
         )
         request = make_request(name="delete_item")
         with (
-            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=self._registry(None))),
+            patch(
+                f"{LEDGER_ASK}.get_tool_registry", new=AsyncMock(return_value=self._registry(None))
+            ),
             patch(f"{MODULE}.gated_tool_object", new=AsyncMock(return_value=tool)) as gated,
             patch(
-                f"{MODULE}.IntegrationResolver.resolve",
+                f"{LEDGER_ASK}.IntegrationResolver.resolve",
                 new=AsyncMock(return_value=SimpleNamespace(name="Acme Tracker")),
             ) as resolve,
         ):
@@ -358,18 +362,22 @@ class TestTheApprovalCardNamesTheIntegration:
             metadata={"integration_id": "gone_srv", "mcp_server_name": "delete_item"},
         )
         with (
-            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=self._registry(None))),
+            patch(
+                f"{LEDGER_ASK}.get_tool_registry", new=AsyncMock(return_value=self._registry(None))
+            ),
             patch(f"{MODULE}.gated_tool_object", new=AsyncMock(return_value=tool)),
-            patch(f"{MODULE}.IntegrationResolver.resolve", new=AsyncMock(return_value=None)),
+            patch(f"{LEDGER_ASK}.IntegrationResolver.resolve", new=AsyncMock(return_value=None)),
         ):
             name = await _integration_name_for(make_request(), USER_ID, "delete_item")
         assert name == "gone_srv"
 
     async def test_a_tool_with_no_category_and_no_integration_names_nothing(self) -> None:
         with (
-            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=self._registry(None))),
+            patch(
+                f"{LEDGER_ASK}.get_tool_registry", new=AsyncMock(return_value=self._registry(None))
+            ),
             patch(f"{MODULE}.gated_tool_object", new=AsyncMock(return_value=make_tool())),
-            patch(f"{MODULE}.IntegrationResolver.resolve", new=AsyncMock()) as resolve,
+            patch(f"{LEDGER_ASK}.IntegrationResolver.resolve", new=AsyncMock()) as resolve,
         ):
             assert await _integration_name_for(make_request(), USER_ID, "send_email") is None
         resolve.assert_not_awaited()

@@ -65,6 +65,7 @@ from app.models.workflow_execution_models import (
 from app.override.langgraph_bigtool.create_agent import create_agent as real_create_agent
 from app.services.conversation.runtime import install_runtime_ports
 from app.services.conversation.work_log import record_work_carried
+from app.services.hil.policy import CallPolicy, PolicyAllow
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 from app.services.workflow.playbook.dry_run import DRY_RUN_READ_TOOLS, DryRun
 from app.services.workflow.playbook.evaluator import (
@@ -108,6 +109,7 @@ from app.services.workflow.playbook.tool_space import ToolSpace
 from app.utils.timezone import Timezone
 from tests.factories import make_user_id
 from tests.helpers import last_await, present
+from tests.unit.services.hil.conftest import ASK_POLICY
 
 #: A replay records every call it makes into its run record, which lives in Redis;
 #: a per-test fake keeps that hermetic and off the import-time client, whose loop
@@ -117,6 +119,8 @@ pytestmark = pytest.mark.usefixtures("fake_redis")
 MODULE = "app.services.workflow.playbook.runner"
 TOOL_GRAPH = "app.services.workflow.playbook.tool_graph"
 GATE = "app.services.hil.gate"
+LEDGER_ASK = "app.services.hil.ledger_ask"
+ALLOW = PolicyAllow()
 
 #: A real ObjectId: the gated tool call captures analytics, and UserId refuses anything else.
 USER_ID = make_user_id()
@@ -234,7 +238,7 @@ def _result_prompt(llm: AsyncMock) -> str:
 
 
 @contextmanager
-def _gate_policy(policy: str) -> Generator[AsyncMock]:
+def _gate_policy(policy: CallPolicy) -> Generator[AsyncMock]:
     """Run the REAL HIL gate with only its preference lookup replaced.
 
     resolve_policy is the gate's one I/O dependency (the user's HIL
@@ -268,7 +272,7 @@ async def _run(
     registry: _FakeRegistry,
     narration: PlaybookNarration | None = None,
     ask_fill: PlaybookAskFill | None = None,
-    policy: str = "allow",
+    policy: CallPolicy = ALLOW,
     seams: _Seams | None = None,
 ) -> tuple[PlaybookRunResult, AsyncMock]:
     """Run the playbook with mocked seams; hand back the result and the LLM mock.
@@ -439,11 +443,13 @@ async def test_a_ledger_gated_call_stops_the_replay_pending_without_invoking_the
     )
     with (
         patch(f"{GATE}.approval_ledger_repository", ledger),
-        patch(f"{GATE}.new_approval_id", return_value="ap_ledger01"),
+        patch(f"{LEDGER_ASK}.approval_ledger_repository", ledger),
+        patch(f"{LEDGER_ASK}.new_approval_id", return_value="ap_ledger01"),
         patch(f"{GATE}.integration_name_of", AsyncMock(return_value=None)),
-        patch(f"{GATE}.announce_approval", autospec=True) as publish,
+        patch(f"{LEDGER_ASK}.integration_name_of", AsyncMock(return_value=None)),
+        patch(f"{LEDGER_ASK}.announce_approval", autospec=True) as publish,
     ):
-        result, _ = await _run(_playbook(AGENDA_STEPS), registry, policy="ask")
+        result, _ = await _run(_playbook(AGENDA_STEPS), registry, policy=ASK_POLICY)
 
     assert recorder.calls == []
     assert result.ok is False
@@ -1428,7 +1434,7 @@ class TestFailureReport:
         recorder = _Recorder()
         registry = _FakeRegistry(_tools(recorder))
 
-        result, _ = await _run(_playbook(AGENDA_STEPS), registry, policy="ask")
+        result, _ = await _run(_playbook(AGENDA_STEPS), registry, policy=ASK_POLICY)
 
         assert result.ok is False
         assert present(result.failure).startswith(
@@ -3450,7 +3456,7 @@ class TestReplayCalls:
         with (
             patch(f"{MODULE}.get_tool_registry", AsyncMock(return_value=_FakeRegistry(tools))),
             patch("app.services.hil.gate.resolve_tool", AsyncMock(side_effect=resolve)),
-            _gate_policy("allow"),
+            _gate_policy(ALLOW),
         ):
             return await replay_calls(
                 _playbook(steps),

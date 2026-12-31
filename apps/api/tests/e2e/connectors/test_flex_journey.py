@@ -32,9 +32,16 @@ from app.services.connectors.connect import connect_connector
 from app.services.connectors.docker_runner import connector_image
 from app.services.connectors.service import load_connector
 from app.services.hil.connector_risk import read_connector_call
-from app.services.hil.policy import asks_every_time, resolve_policy
+from app.services.hil.policy import (
+    CallPolicy,
+    PolicyAllow,
+    asks_every_time,
+    resolve_policy,
+)
+from app.services.hil.utils import WhyAsked
 from app.services.mcp.connector_credential_store import ConnectorCredentialStore
 from app.services.mcp.credential_cipher import CredentialPurpose
+from shared.py.approvals import HilAskReason, HilGuardSource
 
 pytestmark = [
     pytest.mark.usefixtures(
@@ -176,17 +183,17 @@ async def test_a_call_asking_for_more_time_asks_first_then_outlives_the_default(
     connected = await connect_connector(user_id, connector_id, case.fields)
     assert connected.status == "connected", connected.error
 
-    async def policy(args: dict[str, object]) -> tuple[str, bool]:
+    async def policy(args: dict[str, object]) -> tuple[CallPolicy, bool]:
         connector = await read_connector_call(user_id, RUN_CONNECTOR_TOOL, args)
         assert connector is not None
         request = make_request(name=RUN_CONNECTOR_TOOL, args=args)
         decided = await resolve_policy(request, user_id, RUN_CONNECTOR_TOOL, connector)
-        return str(decided), asks_every_time(RUN_CONNECTOR_TOOL, args, connector)
+        return decided, asks_every_time(RUN_CONNECTOR_TOOL, args, connector)
 
     short: dict[str, object] = {"connector_id": connector_id, "argv": ["wait", "1"]}
     long: dict[str, object] = {**short, "argv": ["wait", str(seconds)], "timeout_seconds": 150}
-    assert await policy(short) == ("allow", False)
-    assert await policy(long) == ("ask", True)
+    assert await policy(short) == (PolicyAllow(), False)
+    assert await policy(long) == (WhyAsked(HilAskReason.CONNECTOR, HilGuardSource.CONNECTOR), True)
 
     started = time.monotonic()
     waited = _stdout(await _run(user_id, connector_id, ["wait", str(seconds)], timeout_seconds=150))

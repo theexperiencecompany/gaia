@@ -62,6 +62,28 @@ ARTIFACT_CREATED: dict[str, object] = {
     "first_component_ms": 2600.0,
     "total_ms": 5200.0,
 }
+APPROVAL_CONVERSATION = "8e15b915-e687-4dc5-9d2a-cb7d3a8f7411"
+APPROVAL_TURN: dict[str, object] = {
+    "conversation_id": APPROVAL_CONVERSATION,
+    "mode": "interactive",
+    "agent": "comms",
+}
+# The executor's run to the ask; the approval runs the stored call without it.
+APPROVAL_EXECUTOR: dict[str, object] = {
+    "conversation_id": APPROVAL_CONVERSATION,
+    "mode": "background",
+    "agent": "executor",
+}
+# Comms telling the user the work is waiting on their approval.
+FOLLOW_UP: dict[str, object] = {"actor": "agent", "trigger": "system", "surface": "worker"}
+CARD_SHOWN: dict[str, object] = {
+    "approval_id": "ap_c10a4e7c040b",
+    "tool_name": "create_todo",
+    "ledger_version": 0,
+    "background": False,
+    "asked_because": "override",
+    "guarded_by": "override",
+}
 WORKFLOW_RUN: dict[str, object] = {
     "conversation_id": WORKFLOW_CONVERSATION,
     "mode": "background",
@@ -167,6 +189,7 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
         {**WEB, "is_onboarding_demo": False, "is_system_generated": False},
     ),
     ("chat:conversation_renamed", {**AGENT_WEB, "conversation_id": CONVERSATION}),
+    ("tool:used", {**AGENT_WEB, "tool_name": "answered", "via": "bound"}),
     ("agent:run_started", {**AGENT_WEB, **TURN}),
     ("agent:run_completed", {**AGENT_WEB, **TURN}),
     (
@@ -292,6 +315,60 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
         },
     ),
     ("artifact:pdf_exported", {**WEB_SERVER, "kind": "dashboard", "pages": 1}),
+    ("settings:preferences_changed", {**WEB, "setting": "hil_approvals", "mode": "always_allow"}),
+    (
+        "chat:conversation_created",
+        {**WEB, "is_onboarding_demo": False, "is_system_generated": False},
+    ),
+    (
+        "chat:message_submitted",
+        {
+            **WEB,
+            "source": "web",
+            "stream_id": "s-approval",
+            "is_retry": False,
+            "has_files": False,
+            "is_new_conversation": True,
+        },
+    ),
+    ("chat:conversation_renamed", {**AGENT_WEB, "conversation_id": APPROVAL_CONVERSATION}),
+    ("agent:run_started", {**AGENT_WEB, **APPROVAL_TURN}),
+    ("tool:used", {**AGENT_WEB, "tool_name": "call_executor", "via": "bound"}),
+    ("agent:run_started", {**AGENT_WEB, **APPROVAL_EXECUTOR}),
+    ("tool:used", {**AGENT_WEB, "tool_name": "stay_silent", "via": "bound"}),
+    ("agent:run_completed", {**AGENT_WEB, **APPROVAL_TURN}),
+    ("hil:card_shown", {**AGENT_WEB, **CARD_SHOWN}),
+    ("agent:run_completed", {**AGENT_WEB, **APPROVAL_EXECUTOR}),
+    ("chat:background_update_resolved", {**FOLLOW_UP, "outcome": "message"}),
+    ("agent:run_started", {**FOLLOW_UP, **APPROVAL_TURN, "source": "web"}),
+    ("agent:run_completed", {**FOLLOW_UP, **APPROVAL_TURN, "source": "web"}),
+    ("approval:decided", {**WEB, "outcome": "approved"}),
+    (
+        "hil:decision_submitted",
+        {
+            **WEB,
+            "approval_id": "ap_c10a4e7c040b",
+            "card_age_seconds": 0.48,
+            "decision": "approved",
+            "ledger_version": 1,
+            "tool_name": "create_todo",
+            "via": "card",
+        },
+    ),
+    (
+        "todos:created",
+        {
+            **AGENT_WEB,
+            "priority": "none",
+            "has_due_date": False,
+            "has_description": False,
+            "labels_count": 0,
+            "subtasks_count": 0,
+            "has_project": False,
+            "is_sub_todo": False,
+        },
+    ),
+    ("tool:used", {**AGENT_WEB, "tool_name": "create_todo", "via": "execute"}),
     (
         "todos:created",
         {
@@ -497,6 +574,15 @@ def test_sdk_person_operations_are_not_judged() -> None:
     assert _judge([*CLEAN, ("$set", {}), ("$ai_generation", {"$ai_model": "stub"})]) == []
 
 
+def test_a_card_shown_without_why_it_asked_fails() -> None:
+    failures = _judge(_with(_index("hil:card_shown"), asked_because=None))
+
+    assert (
+        "approval card: hil:card_shown [tool_name=create_todo, asked_because=override, guarded_by=override, background=False]: arrived 0x, expected 1x"
+        in failures
+    )
+
+
 def test_two_journeys_expecting_the_same_event_each_need_their_own() -> None:
     first_created = _index("chat:conversation_created")
     events = [event for i, event in enumerate(CLEAN) if i != first_created]
@@ -519,8 +605,8 @@ def test_a_workflow_run_the_worker_never_finished_fails() -> None:
     events = [event for event in CLEAN if event[1].get("conversation_id") != WORKFLOW_CONVERSATION]
 
     assert _judge(events) == [
-        "workflow: agent:run_started [surface=web, mode=background]: arrived 0x, expected 1x",
-        "workflow: agent:run_completed [surface=web, mode=background]: arrived 0x, expected 1x",
+        "workflow: agent:run_started [surface=web, mode=background, agent=comms]: arrived 0x, expected 1x",
+        "workflow: agent:run_completed [surface=web, mode=background, agent=comms]: arrived 0x, expected 1x",
     ]
 
 

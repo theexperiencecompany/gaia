@@ -6,10 +6,12 @@ from unittest.mock import AsyncMock, call, patch
 import pytest
 
 from app.constants import hil as hil_constants
-from app.constants.mcp import MCP_INTEGRATION_ID_METADATA_KEY, MCP_SERVER_NAME_METADATA_KEY
 from app.schemas.integrations.responses import IntegrationToolApproval
 from app.services.hil import approval_rules
+from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 from app.utils.errors import AppError
+from tests.factories import make_tool
+from tests.mcp_tools import make_mcp_tool
 
 pytestmark = pytest.mark.unit
 
@@ -90,7 +92,7 @@ class TestAWholeIntegration:
 class TestOneTool:
     async def test_a_rule_lands_under_the_tools_approval_key(self) -> None:
         meta = SimpleNamespace(
-            name="GMAIL_SEND_EMAIL", tool=SimpleNamespace(metadata={}), destructive=True
+            name="GMAIL_SEND_EMAIL", tool=make_tool("GMAIL_SEND_EMAIL"), destructive=True
         )
         registry = SimpleNamespace(
             get_tool_meta=lambda name: meta if name == "GMAIL_SEND_EMAIL" else None
@@ -106,7 +108,7 @@ class TestOneTool:
 
     async def test_the_reply_names_the_tool_the_rule_was_saved_for(self) -> None:
         meta = SimpleNamespace(
-            name="GMAIL_SEND_EMAIL", tool=SimpleNamespace(metadata={}), destructive=True
+            name="GMAIL_SEND_EMAIL", tool=make_tool("GMAIL_SEND_EMAIL"), destructive=True
         )
         registry = SimpleNamespace(get_tool_meta=lambda name: meta)
         with (
@@ -122,11 +124,8 @@ class TestOneTool:
         """Two servers can expose one tool name; the rule must follow the server, not the name."""
         meta = SimpleNamespace(
             name="posthog_delete_item",
-            tool=SimpleNamespace(
-                metadata={
-                    MCP_INTEGRATION_ID_METADATA_KEY: "posthog",
-                    MCP_SERVER_NAME_METADATA_KEY: "delete_item",
-                }
+            tool=make_mcp_tool(
+                "delete_item", {}, integration_id="posthog", renamed="posthog_delete_item"
             ),
             destructive=True,
         )
@@ -142,7 +141,7 @@ class TestOneTool:
 
     async def test_ask_on_a_tool_that_asks_by_default_still_stores_the_rule(self) -> None:
         meta = SimpleNamespace(
-            name="GMAIL_SEND_EMAIL", tool=SimpleNamespace(metadata={}), destructive=True
+            name="GMAIL_SEND_EMAIL", tool=make_tool("GMAIL_SEND_EMAIL"), destructive=True
         )
         registry = SimpleNamespace(get_tool_meta=lambda name: meta)
         with (
@@ -153,6 +152,41 @@ class TestOneTool:
                 USER, rule=hil_constants.ApprovalRule.ASK, tool="GMAIL_SEND_EMAIL"
             )
         override.assert_awaited_once_with(USER, "GMAIL_SEND_EMAIL", True)
+
+    async def test_dont_ask_on_a_reviewed_safe_tool_stores_nothing(self) -> None:
+        """GMAIL_FETCH_EMAILS is on gmail's reviewed list as safe: it already runs without asking."""
+        meta = SimpleNamespace(name="GMAIL_FETCH_EMAILS", tool=make_tool("GMAIL_FETCH_EMAILS"))
+        registry = SimpleNamespace(get_tool_meta=lambda name: meta)
+        with (
+            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry)),
+            patch(f"{MODULE}.set_tool_override", new=AsyncMock()) as override,
+        ):
+            await approval_rules.set_approval_rule(
+                USER, rule=hil_constants.ApprovalRule.DONT_ASK, tool="GMAIL_FETCH_EMAILS"
+            )
+        override.assert_awaited_once_with(USER, "GMAIL_FETCH_EMAILS", None)
+
+    async def test_dont_ask_reads_the_tools_own_destructive_hint(self) -> None:
+        """The registry reviewed the name as safe, but this MCP tool says it destroys: it asks, so the rule is stored."""
+        tool = make_tool(
+            name="acme_wipe", metadata={MCP_ANNOTATIONS_METADATA_KEY: {"destructiveHint": True}}
+        )
+        meta = SimpleNamespace(name="acme_wipe", tool=tool)
+        registry = SimpleNamespace(
+            get_tool_meta=lambda name: meta, is_tool_destructive=lambda n: False
+        )
+        with (
+            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry)),
+            patch(
+                "app.services.hil.classification.get_tool_registry",
+                new=AsyncMock(return_value=registry),
+            ),
+            patch(f"{MODULE}.set_tool_override", new=AsyncMock()) as override,
+        ):
+            await approval_rules.set_approval_rule(
+                USER, rule=hil_constants.ApprovalRule.DONT_ASK, tool="acme_wipe"
+            )
+        override.assert_awaited_once_with(USER, "acme_wipe", False)
 
     async def test_an_unknown_tool_writes_nothing(self) -> None:
         registry = SimpleNamespace(get_tool_meta=lambda name: None)
@@ -212,7 +246,7 @@ class TestBrowserSubmitKinds:
     @staticmethod
     def _registry() -> SimpleNamespace:
         meta = SimpleNamespace(
-            name="browser_submit", tool=SimpleNamespace(metadata={}), destructive=True
+            name="browser_submit", tool=make_tool("browser_submit"), destructive=True
         )
         return SimpleNamespace(
             get_tool_meta=lambda name: meta if name == "browser_submit" else None

@@ -1101,6 +1101,35 @@
         }
       }
     },
+    "web-perf-config": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "python3 scripts/ci/check_web_perf_config.py"
+      },
+      "cache": false,
+      "inputs": [
+        "ciHarness",
+        "{workspaceRoot}/scripts/ci/check_web_perf_config.py",
+        "{workspaceRoot}/scripts/ci/lib/web_perf_budgets.py",
+        "{workspaceRoot}/scripts/ci/load-web-perf-budgets.mjs",
+        "{workspaceRoot}/apps/web/package.json",
+        "{workspaceRoot}/apps/web/next.config.mjs",
+        "{workspaceRoot}/apps/web/scripts/verify-page-bundles.mjs",
+        "{workspaceRoot}/tools/web-review/perf-invariants.mjs",
+        "{workspaceRoot}/libs/shared/ts/src/index.ts",
+        "{workspaceRoot}/libs/shared/ts/src/chat/index.ts",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "job": "lint-node",
+          "check": "web-perf-config",
+          "area": "contracts"
+        }
+      }
+    },
     "tool-pins": {
       "executor": "nx:run-commands",
       "options": {

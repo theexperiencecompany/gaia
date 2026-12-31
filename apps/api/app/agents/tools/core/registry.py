@@ -142,8 +142,8 @@ class Tool:
         self.tool = tool
         self.name = name or tool.name
         self.is_core = is_core
-        # HIL destructive flag: None = unclassified (LLM classifier decides
-        # later); True/False = reviewed (internal tools + curated slugs).
+        # HIL destructive flag: None = unclassified (the LLM classifier decides at gate
+        # time, never written back here); True/False = reviewed (internal tools + curated slugs).
         self.destructive = destructive
         self.effect = effect
         if effect is not None:
@@ -1044,12 +1044,6 @@ class ToolRegistry:
         or absent from the registry."""
         meta = self.get_tool_meta(tool_name)
         return meta.destructive if meta else None
-
-    def mark_tool_destructive(self, tool_name: str, value: bool) -> None:
-        """Write an LLM classification back onto the live registry (custom tools)."""
-        meta = self.get_tool_meta(tool_name)
-        if meta is not None:
-            meta.destructive = value
 
     def get_all_tools_for_search(self, include_delegated: bool = True) -> list[Tool]:
         """

@@ -30,6 +30,7 @@ from app.services.conversation.log import accept
 from app.services.conversation.runtime import install_runtime_ports
 from app.services.hil import gate
 from app.services.hil.intent import AutoContext, IntentDecision, JudgedCall
+from shared.py.approvals import HilAskReason, HilGuardSource, HilRunReason
 
 STREAM = "run-1"
 DRAFT_TOOL = "GMAIL_CREATE_EMAIL_DRAFT"
@@ -63,10 +64,15 @@ class PermissionReadingJudge:
     ) -> IntentDecision:
         if call.tool_name in RULE_SETTING_TOOLS:
             asked = any(GRANT in message for message in user_messages)
-            return IntentDecision("accept" if asked else "ask", "the user's words name the rule")
+            return IntentDecision(
+                HilRunReason.AUTHORIZED if asked else HilAskReason.JUDGE_NO_MATCH,
+                "the user's words name the rule",
+            )
         if any(p.grant == GRANT for p in auto.permissions):
-            return IntentDecision("accept", "covered", standing_scope=auto.permissions[0].scope)
-        return IntentDecision("ask", "no permission reaches it")
+            return IntentDecision(
+                HilRunReason.STANDING, "covered", standing_scope=auto.permissions[0].scope
+            )
+        return IntentDecision(HilAskReason.JUDGE_NO_MATCH, "no permission reaches it")
 
 
 @pytest.fixture
@@ -84,17 +90,23 @@ def store() -> Iterator[UserStore]:
         patch("app.services.hil.preferences.user_repository", new=users),
         patch("app.services.hil.standing_permissions.user_repository", new=users),
         patch(
-            "app.services.hil.standing_permissions.get_integration_tool_list",
+            "app.services.hil.standing_permissions.list_integration_tools",
             new=AsyncMock(return_value=[DRAFT_TOOL]),
         ),
-        patch("app.services.hil.policy.is_tool_destructive", new=AsyncMock(return_value=True)),
+        patch(
+            "app.services.hil.classification.destructive_source",
+            new=AsyncMock(return_value=HilGuardSource.CLASSIFIED),
+        ),
         patch("app.services.hil.gate.approval_ledger_repository", new=ledger),
-        patch("app.services.hil.gate.get_tool_registry", new=AsyncMock(return_value=registry)),
+        patch("app.services.hil.ledger_ask.approval_ledger_repository", new=ledger),
+        patch(
+            "app.services.hil.ledger_ask.get_tool_registry", new=AsyncMock(return_value=registry)
+        ),
         patch("app.services.hil.gate.get_all_instructions", new=AsyncMock(return_value={})),
         patch("app.services.hil.gate.get_account_record", new=AsyncMock(return_value=None)),
-        patch("app.services.hil.gate.record_approval_requested", new=AsyncMock()),
-        patch("app.services.hil.gate.announce_approval", autospec=True),
-        patch("app.services.hil.gate.new_approval_id", return_value="ap_abc1234567"),
+        patch("app.services.hil.ledger_ask.record_approval_requested", new=AsyncMock()),
+        patch("app.services.hil.ledger_ask.announce_approval", autospec=True),
+        patch("app.services.hil.ledger_ask.new_approval_id", return_value="ap_abc1234567"),
         patch("app.services.hil.gate.JevIntentJudge", new=PermissionReadingJudge),
     ):
         yield users

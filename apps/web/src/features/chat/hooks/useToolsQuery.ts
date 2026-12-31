@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
 
 import { integrationQueries } from "@/features/integrations/api/queries";
+import { useIdleReady } from "@/hooks/useIdleReady";
 
 import type { ToolInfo } from "../api/toolsApi";
 
@@ -12,28 +12,13 @@ export interface UseToolsQueryReturn {
   refetch: () => void;
 }
 
-const isTestEnv =
-  typeof process !== "undefined" && Boolean(process.env?.VITEST);
-
 /**
  * React Query hook for fetching available tools with caching.
  * Defers the initial network fetch until browser idle so cold /c hydration
  * doesn't compete with the tool catalog, unless immediately enabled (e.g. `/` opened).
  */
 export const useToolsQuery = (immediate = false): UseToolsQueryReturn => {
-  const [idleReady, setIdleReady] = useState(isTestEnv || immediate);
-
-  useEffect(() => {
-    if (idleReady || typeof window === "undefined") return;
-    if ("requestIdleCallback" in window) {
-      const id = window.requestIdleCallback(() => setIdleReady(true), {
-        timeout: 1500,
-      });
-      return () => window.cancelIdleCallback(id);
-    }
-    const timer = setTimeout(() => setIdleReady(true), 800);
-    return () => clearTimeout(timer);
-  }, [idleReady]);
+  const idleReady = useIdleReady(immediate);
 
   const { data, isLoading, error, refetch } = useQuery({
     ...integrationQueries.availableTools(),

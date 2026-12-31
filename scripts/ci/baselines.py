@@ -73,6 +73,18 @@ SPEED_BUDGET_TARGETS: tuple[tuple[str, str, bool, bool], ...] = (
     ("scripts/ci/tests/test_workflow_time_limits.py", "LONGER", True, False),
     # Adding a new key to MEMORY_BUDGETS tightens monitoring; raising or removing an existing one loosens it.
     ("scripts/ci/lib/memory_budgets.py", "MEMORY_BUDGETS", False, True),
+    # Adding a route or metric to web_perf_budgets tightens monitoring; raising or removing one loosens it.
+    ("scripts/ci/lib/web_perf_budgets.py", "WEB_JS_BUDGETS_KB", False, True),
+    ("scripts/ci/lib/web_perf_budgets.py", "WEB_CSS_BUDGETS_KB", False, True),
+    ("scripts/ci/lib/web_perf_budgets.py", "WEB_RUNTIME_BUDGETS", False, True),
+    ("scripts/ci/lib/web_perf_budgets.py", "WEB_DEV_BUDGETS", False, True),
+)
+# Ban lists whose entries may only grow without founder approval (removing a banned dependency loosens the gate).
+BANLIST_TARGETS: tuple[tuple[str, str], ...] = (
+    ("scripts/ci/lib/web_perf_budgets.py", "WEB_FORBIDDEN_LANDING_SOURCES"),
+    ("scripts/ci/lib/web_perf_budgets.py", "WEB_FORBIDDEN_APP_SOURCES"),
+    ("scripts/ci/lib/web_perf_budgets.py", "WEB_FORBIDDEN_CHAT_SOURCES"),
+    ("scripts/ci/lib/web_perf_budgets.py", "WEB_FORBIDDEN_LANDING_CSS"),
 )
 ALLOWLIST_NAME_MARKER = "ALLOWLIST"
 DEFERRAL_PREFIX = "deferred-until="
@@ -322,6 +334,32 @@ def speed_budget_entries(source: str, path: str, var_name: str) -> dict[str, lis
     return {}
 
 
+def banlist_entries(source: str, path: str, var_name: str) -> dict[str, list[Entry]]:
+    """Read a module-level sequence of banned entries (strings or `(label, pattern)` pairs)."""
+    tree = ast.parse(source, filename=path)
+    for statement in tree.body:
+        target: ast.expr | None = None
+        if isinstance(statement, ast.Assign) and len(statement.targets) == 1:
+            target = statement.targets[0]
+        elif isinstance(statement, ast.AnnAssign):
+            target = statement.target
+        value = statement.value if isinstance(statement, ast.Assign | ast.AnnAssign) else None
+        if (
+            not isinstance(target, ast.Name)
+            or target.id != var_name
+            or not isinstance(value, ast.Tuple | ast.List | ast.Set)
+        ):
+            continue
+        entries: list[Entry] = []
+        for element in value.elts:
+            lit = _literal(element, path)
+            label = lit[0] if isinstance(lit, tuple) and lit else lit
+            shown = repr(label)
+            entries.append(Entry(f"{var_name}[{shown}]", element.lineno, 0, shown))
+        return {var_name: entries}
+    return {}
+
+
 def _parse_yaml_key(raw: str) -> tuple[int, str, str] | None:
     stripped = raw.strip()
     if not stripped or stripped.startswith("#"):
@@ -507,6 +545,24 @@ def find_growth(root: Path, base: str, *, honor_comments: bool = True) -> list[G
             skip_entry_run=False,
             new_is_growth=new_is_growth,
             removed_is_growth=removed_is_growth,
+        )
+        found += _growth_in(
+            rel_path,
+            file.read_text(encoding="utf-8"),
+            base_source,
+            policy,
+            honor_comments=honor_comments,
+        )
+    for rel_path, var_name in BANLIST_TARGETS:
+        file = root / rel_path
+        if rel_path not in at_base or not file.is_file():
+            continue
+        base_source = _git(root, "show", f"{base}:{rel_path}")
+        policy = _CheckPolicy(
+            lambda src, p, vn=var_name: banlist_entries(src, p, vn),
+            skip_entry_run=False,
+            new_is_growth=False,
+            removed_is_growth=True,
         )
         found += _growth_in(
             rel_path,
