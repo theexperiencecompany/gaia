@@ -25,7 +25,7 @@
     "test": "vitest run",
     "prebuild": "npm run extract-icons && npm run extract-blog && npm run sync-wake-word-runtime && npm run image-dimensions && npm run area-css -- --check && npm run image-tones -- --check",
     "predev": "bash ../../scripts/dev/require-worktree-env.sh && npm run sync-wake-word-runtime && npm run area-css && npm run image-tones && node scripts/clean-corrupt-dev-manifest.mjs",
-    "dev": "NODE_OPTIONS=\"${NODE_OPTIONS:---max-old-space-size=3072}\" next dev --turbopack --port=${WEB_PORT:-3000}",
+    "dev": "NODE_OPTIONS=\"${NODE_OPTIONS:---max-old-space-size=1024}\" next dev --turbopack --port=${WEB_PORT:-3000}",
     "build": "npm run type-check && NODE_OPTIONS=\"${NODE_OPTIONS:---max-old-space-size=3072}\" next build",
     "build:bundle": "npm run prebuild && next build",
     "start": "next start",

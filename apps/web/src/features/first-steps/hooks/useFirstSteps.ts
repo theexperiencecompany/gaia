@@ -6,6 +6,7 @@ import {
   FIRST_STEPS_POLL_INTERVAL_MS,
   FIRST_STEPS_QUERY_KEY,
 } from "@/features/first-steps/constants";
+import { useIdleReady } from "@/hooks/useIdleReady";
 import type {
   FirstStepStatus,
   FirstStepsResponse,
@@ -38,10 +39,12 @@ export function useFirstSteps(): UseFirstSteps {
   const qc = useQueryClient();
   const pathname = usePathname();
   const section = routeSection(pathname);
+  const idleReady = useIdleReady();
 
   const { data } = useQuery({
     queryKey: FIRST_STEPS_QUERY_KEY,
     queryFn: firstStepsApi.fetch,
+    enabled: idleReady,
     staleTime: 15_000,
     refetchInterval: ({ state }) =>
       state.data && hasOpenStep(state.data)

@@ -6,6 +6,7 @@ import { GaiaIcon } from "@/components/shared/icons";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { SystemPurpose } from "@/features/chat/api/chatApi";
 import { useConversationDisplay } from "@/features/chat/live/useLiveChat";
+import { handleClientChatLinkClick } from "@/features/chat/utils/chatNavigation";
 import ChatOptionsDropdown from "./ChatOptionsDropdown";
 
 const ICON_WIDTH = "20";
@@ -69,9 +70,13 @@ export const ChatTab = memo(function ChatTab({
   const readTone = isActive ? "body" : "muted";
 
   return (
-    <div className="group/chat-tab relative z-0 flex">
+    <div className="group/chat-tab relative z-0 flex [content-visibility:auto] [contain-intrinsic-size:auto_32px]">
       <LinkButton
         href={`/c/${id}`}
+        prefetch={false}
+        onClick={(e) => {
+          handleClientChatLinkClick(e, id);
+        }}
         className={`w-full justify-start font-light text-sm ${isUnread ? "font-normal" : ""}`}
         size="sm"
         inset="tight"

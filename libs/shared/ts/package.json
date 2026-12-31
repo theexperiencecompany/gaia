@@ -20,6 +20,8 @@
     "./chat": "./src/chat/index.ts",
     "./chat/fixtures": "./src/chat/fixtures.ts",
     "./conversation": "./src/conversation/index.ts",
+    "./conversation/list": "./src/conversation/list.ts",
+    "./conversation/list.types": "./src/conversation/list.types.ts",
     "./conversation/live": "./src/conversation/live.ts",
     "./conversation/testing": "./src/conversation/testing.ts",
     "./constants/*": "./src/constants/*.ts",
@@ -91,7 +93,7 @@
     "tailwind-variants": "^3.3.1",
     "unified": "^11.0.5",
     "unist-util-visit": "^5.1.0",
-    "ws": "^8.23.1",
+    "ws": "^8.23.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {

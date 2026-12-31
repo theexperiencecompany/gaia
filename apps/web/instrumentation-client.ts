@@ -71,8 +71,18 @@ if (typeof window !== "undefined") {
         const loadReplay = () => {
           Sentry.lazyLoadIntegration("replayIntegration")
             .then((replayIntegration) => {
-              const client = Sentry.getClient();
-              if (client) client.addIntegration(replayIntegration());
+              // rrweb's initial snapshot reads layout across the document (~20
+              // forced layouts). Wait past the initial interaction burst before
+              // attaching at idle so it never stalls the user's first typing.
+              globalThis.setTimeout(() => {
+                whenIdle(
+                  () => {
+                    const client = Sentry.getClient();
+                    if (client) client.addIntegration(replayIntegration());
+                  },
+                  { timeoutMs: 2500, fallbackDelayMs: 1000 },
+                );
+              }, 2000);
             })
             .catch(() => {
               // Replay is best-effort: a load failure must not break the page.

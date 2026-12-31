@@ -195,13 +195,14 @@ const nextConfig = {
     ...(process.env.NODE_ENV === "production"
       ? { turbopackRustReactCompiler: true }
       : {}),
-    // Warm-start new git/Conductor worktrees from the main checkout's Turbopack
-    // dev cache instead of cold-compiling from scratch.
-    turbopackSeedCacheFromWorktree: true,
     // Skip extracting hundreds of MB of third-party node_modules input source
-    // maps during `next dev`; production builds keep full maps.
+    // maps and emitting dev source maps during `next dev` unless DEV_SOURCE_MAPS=true;
+    // production builds keep full maps.
     ...(process.env.NODE_ENV === "development"
-      ? { turbopackInputSourceMaps: false }
+      ? {
+          turbopackInputSourceMaps: false,
+          turbopackSourceMaps: process.env.DEV_SOURCE_MAPS === "true",
+        }
       : {}),
     // Size static-generation workers conservatively on developer laptops (instead
     // of spawning one worker per CPU core) and keep Turbopack's multi-GB build

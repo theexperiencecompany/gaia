@@ -33,6 +33,7 @@ vi.mock("@livekit/components-react", () => ({
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "conv-1" }),
+  usePathname: () => "/c/conv-1",
   useRouter: () => ({ push: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
 }));

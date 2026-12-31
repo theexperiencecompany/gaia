@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef } from "react";
 import { useDeployment } from "@/features/settings/hooks/useSetupStatus";
+import { useIdleReady } from "@/hooks/useIdleReady";
 import { useWhatsNewStore } from "@/stores/whatsNewStore";
 import type { Release, ReleasesResponse } from "../types";
 
@@ -29,10 +30,11 @@ export function useReleases(): {
   error: Error | null;
 } {
   const selfHosted = useDeployment().kind === "selfhost";
+  const idleReady = useIdleReady();
   const { data, isLoading, error } = useQuery({
     queryKey: RELEASES_QUERY_KEY,
     queryFn: fetchReleasesFeed,
-    enabled: !selfHosted,
+    enabled: !selfHosted && idleReady,
     staleTime: REVALIDATE_MS,
     refetchOnWindowFocus: true,
   });

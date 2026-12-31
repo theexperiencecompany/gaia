@@ -1,9 +1,7 @@
-import {
-  AvatarFallback,
-  AvatarImage,
-  Avatar as RadixAvatar,
-} from "@radix-ui/react-avatar";
+"use client";
+
 import Image from "next/image";
+import { useState } from "react";
 import { cn } from "@/lib/utils";
 
 interface PictureProps {
@@ -31,18 +29,35 @@ interface AvatarProps {
 
 /** A person's photo, or their initial until it loads. */
 export function Avatar({ src, name, className }: Readonly<AvatarProps>) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const showImage = Boolean(src) && failedSrc !== src;
+  const isLoaded = showImage && loadedSrc === src;
+
   return (
-    <RadixAvatar
-      className={cn("shrink-0 overflow-hidden rounded-full", className)}
+    <span
+      className={cn(
+        "relative inline-flex shrink-0 overflow-hidden rounded-full",
+        className,
+      )}
     >
-      <AvatarImage
-        src={src ?? undefined}
-        alt={name}
-        className="h-full w-full object-cover"
-      />
-      <AvatarFallback className="flex h-full w-full items-center justify-center bg-accent-soft font-semibold text-accent">
-        {name[0]?.toUpperCase() || "?"}
-      </AvatarFallback>
-    </RadixAvatar>
+      {!isLoaded && (
+        <span className="flex h-full w-full items-center justify-center bg-accent-soft font-semibold text-accent">
+          {name[0]?.toUpperCase() || "?"}
+        </span>
+      )}
+      {showImage && src && (
+        <Image
+          src={src}
+          alt={name}
+          fill
+          unoptimized
+          sizes="40px"
+          onLoad={() => setLoadedSrc(src)}
+          onError={() => setFailedSrc(src)}
+          className={cn("object-cover", !isLoaded && "opacity-0")}
+        />
+      )}
+    </span>
   );
 }

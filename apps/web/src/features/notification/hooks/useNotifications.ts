@@ -48,7 +48,9 @@ interface UseNotificationsReturn {
 // `offset` is deliberately not accepted: the UI does not page. The query key
 // still carries offset (notificationKeys.list), so a future paged caller gets
 // a new key, not the cache collision the old single-entry store couldn't avoid.
-type UseNotificationsHookOptions = Omit<UseNotificationsOptions, "offset">;
+type UseNotificationsHookOptions = Omit<UseNotificationsOptions, "offset"> & {
+  enabled?: boolean;
+};
 
 // One canonical request for the whole app: the first unfiltered page at the
 // API's max size. Caller status/channel/limit are view-level, applied
@@ -96,6 +98,7 @@ export function useNotifications(
   const query = useQuery({
     queryKey: listKey,
     queryFn: () => NotificationsAPI.getNotifications(CANONICAL_FILTERS),
+    enabled: options.enabled ?? true,
     staleTime: 30_000,
   });
 

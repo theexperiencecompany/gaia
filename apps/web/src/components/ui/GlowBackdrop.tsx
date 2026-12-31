@@ -1,6 +1,5 @@
 import Image from "next/image";
 import type { ReactNode } from "react";
-import { getImageDimensions } from "@/lib/imageDimensions";
 import { cn } from "@/lib/utils";
 
 /** The glow wallpapers' light versions, transparent where the original is black (scripts/generate-light-glows.mjs). */
@@ -23,7 +22,6 @@ interface GlowBackdropProps {
  */
 export function GlowBackdrop({ glow, children, className }: GlowBackdropProps) {
   const src = LIGHT_GLOWS[glow];
-  const { width, height } = getImageDimensions(src);
   return (
     <>
       <div className="show-on-dark pointer-events-none absolute inset-0">
@@ -32,8 +30,7 @@ export function GlowBackdrop({ glow, children, className }: GlowBackdropProps) {
       <Image
         src={src}
         alt=""
-        width={width}
-        height={height}
+        fill
         sizes="100vw"
         className={cn(
           "show-on-light pointer-events-none absolute inset-0 h-full w-full select-none object-cover",

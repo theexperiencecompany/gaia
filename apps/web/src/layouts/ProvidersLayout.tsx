@@ -3,7 +3,6 @@
 import { type ReactNode, Suspense, useState } from "react";
 import { ElectronRouteGuard } from "@/components/electron/ElectronRouteGuard";
 import KeyboardShortcutsProvider from "@/components/providers/KeyboardShortcutsProvider";
-import { Toaster } from "@/components/ui/Toaster";
 import { useCalendarChangesWebSocket } from "@/features/calendar/hooks/useCalendarChangesWebSocket";
 import { useDesktopToolRequests } from "@/features/chat/hooks/useDesktopToolRequests";
 import { useIntegrationStatusWebSocket } from "@/features/integrations/hooks/useIntegrationStatusWebSocket";
@@ -16,9 +15,14 @@ import useAxiosInterceptor from "@/hooks/api/useAxiosInterceptor";
 import GlobalAuth from "@/hooks/providers/GlobalAuth";
 import GlobalInterceptor from "@/hooks/providers/GlobalInterceptor";
 import { useDesktopUpdatedToast } from "@/hooks/useDesktopUpdatedToast";
+import { useIdleReady } from "@/hooks/useIdleReady";
 import { clientLazy } from "@/lib/clientLazy";
 import { useWebSocketConnection } from "@/lib/websocket/useWebSocketConnection";
 import { useIntegrationModalOpen } from "@/stores/uiStore";
+
+const Toaster = clientLazy(() =>
+  import("@/components/ui/Toaster").then((m) => ({ default: m.Toaster })),
+);
 
 const GlobalIntegrationModal = clientLazy(() =>
   import("@/features/integrations/components/GlobalIntegrationModal").then(
@@ -32,11 +36,13 @@ const GlobalIntegrationModal = clientLazy(() =>
  * plan is read and allows them; an unpaid account on /onboarding fires none.
  */
 function PaidSessionEffects() {
+  const idleReady = useIdleReady();
+
   // Initialize global WebSocket connection
   useWebSocketConnection();
 
-  // Warm the notification query cache on app load
-  useNotifications({ limit: 100 });
+  // Warm the notification query cache at browser idle so boot stays lean
+  useNotifications({ limit: 100, enabled: idleReady });
 
   // Subscribe to notification events — writes the shared query cache
   useNotificationWebSocket();

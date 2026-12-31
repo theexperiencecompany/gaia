@@ -1,19 +1,40 @@
+const CHAT_PATH_PREFIX_RE =
+  /^(\/[a-z]{2}(?:-[A-Za-z]{2})?)?\/c(?:\/([^/?#]+))?(?:\/?(?:[?#].*)?)$/;
+const SAFE_CONVERSATION_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** Extract a safe conversation id from `/c/<id>` or `/<locale>/c/<id>`, or undefined. */
+export function extractConversationIdFromPath(
+  pathname: string | null | undefined,
+): string | undefined {
+  if (!pathname) return undefined;
+  const match = CHAT_PATH_PREFIX_RE.exec(pathname);
+  const id = match?.[2];
+  return id && SAFE_CONVERSATION_ID_RE.test(id) ? id : undefined;
+}
+
+/** True when pathname is `/c`, `/c/<id>`, or their locale-prefixed equivalents. */
+export function isChatPathname(pathname: string | null | undefined): boolean {
+  if (!pathname) return false;
+  return CHAT_PATH_PREFIX_RE.test(pathname);
+}
+
+/** Build `/c` or `/c/<id>` preserving any locale prefix on `currentPathname`. */
+export function buildChatPathname(
+  currentPathname: string,
+  conversationId: string | null,
+): string {
+  const localePrefix = CHAT_PATH_PREFIX_RE.exec(currentPathname)?.[1] ?? "";
+  return conversationId
+    ? `${localePrefix}/c/${conversationId}`
+    : `${localePrefix}/c`;
+}
+
 /**
  * The conversation id the browser is currently on, or undefined for a new chat.
- *
- * `useParams` can be stale: the chat route is replaced via `replaceState` when
- * the server mints a conversation, and Next's param snapshot does not always
- * follow. The pathname is the source of truth, so both the artifact-URL
- * resolver and the upload path read it through here — one implementation, not
- * two regexes that drift.
+ * Reads `window.location.pathname` directly so `pushState`/`replaceState` updates
+ * are always reflected immediately without waiting for Next's param snapshot.
  */
 export function currentConversationId(): string | undefined {
   if (globalThis.window === undefined) return undefined;
-  const match = /\/(?:[a-z]{2}(?:-[A-Z]{2})?\/)?c\/([^/?#]+)/.exec(
-    globalThis.window.location.pathname,
-  );
-  const id = match?.[1];
-  // Mirrors the backend's SafePathId. Prevents `/c/..` or a stray segment in
-  // a non-chat path from becoming a conversation id in an API URL.
-  return id && /^[A-Za-z0-9_-]{1,64}$/.test(id) ? id : undefined;
+  return extractConversationIdFromPath(globalThis.window.location.pathname);
 }

@@ -11,15 +11,12 @@ import {
   useRef,
   useState,
 } from "react";
+import { Press } from "@/components/card-kit/press";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/components/ui/accordion";
+import { ChevronDown } from "@/components/shared/icons";
 import { useInfiniteConversations } from "@/features/chat/hooks/useInfiniteConversations";
+import { extractConversationIdFromPath } from "@/features/chat/utils/currentConversationId";
 import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import { useSyncStatus } from "@/hooks/useBackgroundSync";
 import { conversationActions } from "@/services/syncService";
@@ -79,13 +76,10 @@ export default function ChatsList() {
 
   // Derive active conversation id once for the whole list so switching chats
   // re-renders only the 2 rows whose isActive changed instead of all N rows.
-  const activeConvoId = useMemo(() => {
-    if (!pathname) return null;
-    const match = pathname.match(
-      /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?c\/([^/?#]+)/,
-    );
-    return match ? match[1] : null;
-  }, [pathname]);
+  const activeConvoId = useMemo(
+    () => extractConversationIdFromPath(pathname) ?? null,
+    [pathname],
+  );
 
   const handleRequestRename = useCallback(
     (chatId: string, chatName: string) => {
@@ -122,22 +116,17 @@ export default function ChatsList() {
   const isLoading = conversations.length === 0 && !initialSyncCompleted;
 
   // Every section starts expanded; only the ones the user closed stay closed.
-  const [collapsedSections, setCollapsedSections] = useState<string[]>([]);
-  const openAccordions = useMemo(() => {
-    const collapsed = new Set(collapsedSections);
-    return sections.flatMap(({ label }) =>
-      collapsed.has(label) ? [] : [label],
-    );
-  }, [collapsedSections, sections]);
-  const setOpenAccordions = useCallback(
-    (open: string[]) => {
-      const opened = new Set(open);
-      setCollapsedSections(
-        sections.flatMap(({ label }) => (opened.has(label) ? [] : [label])),
-      );
-    },
-    [sections],
+  const [collapsedSections, setCollapsedSections] = useState<Set<string>>(
+    () => new Set(),
   );
+  const toggleSection = useCallback((label: string) => {
+    setCollapsedSections((prev) => {
+      const next = new Set(prev);
+      if (next.has(label)) next.delete(label);
+      else next.add(label);
+      return next;
+    });
+  }, []);
 
   // Direct scroll listener for infinite scroll - throttled with requestAnimationFrame
   useEffect(() => {
@@ -194,47 +183,55 @@ export default function ChatsList() {
         </div>
       ) : (
         <>
-          <Accordion
-            type="multiple"
-            className="w-full p-0"
-            value={openAccordions}
-            onValueChange={setOpenAccordions}
-          >
-            {sections.map(({ label, conversations: chats }) => (
-              <AccordionItem
-                key={label}
-                value={label}
-                className="my-1 flex min-h-fit w-full flex-col items-start justify-start overflow-hidden py-1"
-              >
-                <AccordionTrigger className="w-full px-2 pt-0 pb-1 text-xs font-normal text-ink-ghost hover:text-ink-faint hover:no-underline">
-                  {label}
-                </AccordionTrigger>
-                <AccordionContent className="w-full p-0!">
-                  <div className="flex w-full flex-col gap-1">
-                    {chats.map((conversation) => (
-                      <ChatTab
-                        key={conversation.id}
-                        id={conversation.id}
-                        name={conversation.description || conversation.title}
-                        starred={conversation.starred ?? false}
-                        selection={
-                          conversation.id === activeConvoId ? "active" : "idle"
-                        }
-                        isSystemGenerated={
-                          conversation.isSystemGenerated ?? false
-                        }
-                        systemPurpose={conversation.systemPurpose ?? undefined}
-                        isUnread={conversation.isUnread ?? false}
-                        hasPendingApproval={conversation.awaitingApproval}
-                        onRequestRename={handleRequestRename}
-                        onRequestDelete={handleRequestDelete}
-                      />
-                    ))}
-                  </div>
-                </AccordionContent>
-              </AccordionItem>
-            ))}
-          </Accordion>
+          <div className="w-full p-0">
+            {sections.map(({ label, conversations: chats }) => {
+              const isOpen = !collapsedSections.has(label);
+              return (
+                <div
+                  key={label}
+                  className="my-1 flex min-h-fit w-full flex-col items-start justify-start overflow-hidden py-1"
+                >
+                  <Press
+                    aria-expanded={isOpen}
+                    onPress={() => toggleSection(label)}
+                    className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2 pt-0 pb-1 text-left text-xs font-normal text-ink-ghost transition-colors hover:text-ink-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <span>{label}</span>
+                    <ChevronDown
+                      className={`size-3.5 shrink-0 transition-transform duration-150 ${isOpen ? "rotate-180" : ""}`}
+                    />
+                  </Press>
+                  {isOpen && (
+                    <div className="flex w-full flex-col gap-1">
+                      {chats.map((conversation) => (
+                        <ChatTab
+                          key={conversation.id}
+                          id={conversation.id}
+                          name={conversation.description || conversation.title}
+                          starred={conversation.starred ?? false}
+                          selection={
+                            conversation.id === activeConvoId
+                              ? "active"
+                              : "idle"
+                          }
+                          isSystemGenerated={
+                            conversation.isSystemGenerated ?? false
+                          }
+                          systemPurpose={
+                            conversation.systemPurpose ?? undefined
+                          }
+                          isUnread={conversation.isUnread ?? false}
+                          hasPendingApproval={conversation.awaitingApproval}
+                          onRequestRename={handleRequestRename}
+                          onRequestDelete={handleRequestDelete}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
 
           {/* Sentinel element for IntersectionObserver - detects when user scrolls near bottom */}
           <div ref={sentinelRef} className="h-1" aria-hidden="true" />

@@ -11,9 +11,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import type { TextStreamReader } from "livekit-client";
 import { Room } from "livekit-client";
-import { useParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-
 import { AgentControlBar } from "@/features/chat/components/voice-agent/agent-control-bar";
 import useConnectionDetails from "@/features/chat/components/voice-agent/hooks/useConnectionDetails";
 import { useVoiceMessages } from "@/features/chat/components/voice-agent/hooks/useVoiceMessages";
@@ -29,6 +27,7 @@ import {
   type VoiceSessionValue,
 } from "@/features/chat/components/voice-agent/VoiceSessionContext";
 import { temporaryChats } from "@/features/chat/live/temporaryChat";
+import { useActiveChatRouteId } from "@/features/chat/utils/chatNavigation";
 import { track } from "@/lib/analytics";
 import { db, type IConversation } from "@/lib/db/chatDb";
 import { toast } from "@/lib/toast";
@@ -137,7 +136,7 @@ function resolveSpectrumSource(
 function VoiceSessionInner({
   children,
 }: Readonly<{ children?: React.ReactNode }>) {
-  const { id: convoIdParam } = useParams<{ id: string }>();
+  const convoIdParam = useActiveChatRouteId();
   const { state: agentState, audioTrack: agentAudioTrack } =
     useVoiceAssistant();
   const room = useRoomContext();
@@ -354,7 +353,7 @@ function VoiceSessionInner({
 export function VoiceControlBarContainer({
   children,
 }: Readonly<VoiceControlBarContainerProps>) {
-  const { id: convoIdParam } = useParams<{ id: string }>();
+  const convoIdParam = useActiveChatRouteId();
   const room = useMemo(() => new Room(), []);
   const [sessionStarted, setSessionStarted] = useState(false);
   // Use the store's discoveredConversationId (seeded by enterVoiceMode) so the

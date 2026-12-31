@@ -8,7 +8,6 @@ import {
 } from "@shared/conversation";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
-import { useParams } from "next/navigation";
 import {
   memo,
   type ReactNode,
@@ -37,6 +36,7 @@ import {
 } from "@/features/chat/live/liveConversationStore";
 import { useActiveLiveLoading } from "@/features/chat/live/useLiveChat";
 import { TemporaryChatBanner } from "@/features/chat/temporary/TemporaryChatBanner";
+import { useActiveChatRouteId } from "@/features/chat/utils/chatNavigation";
 import { clientLazy } from "@/lib/clientLazy";
 import { useChatStore } from "@/stores/chatStore";
 import type {
@@ -294,7 +294,7 @@ export default function ChatRenderer({
   // Once the answer itself is there to read, GAIA is beside it.
   const showsLine = isLoading && !compact && !isAnswering;
   const newestTurn = showsLine ? "working" : "newest";
-  const { id: convoIdParam } = useParams<{ id: string }>();
+  const convoIdParam = useActiveChatRouteId() ?? "";
   // While GAIA owes a reply, the newest bubble's follow-ups and action row
   // (they belong to a finished answer) are suppressed; finished turns keep theirs.
   const isConversationBusy = isLoading;

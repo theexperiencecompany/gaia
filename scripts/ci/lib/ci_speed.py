@@ -75,6 +75,7 @@ BUDGET_SECONDS: Mapping[str, float] = {
     f"{QUEUE}: selfhost-e2e / Self-host end to end (gaia up + e2e)": 6 * 60,
     f"{QUEUE}: web-screens (max shard)": 5 * 60,
     f"{QUEUE}: web-e2e-screen (max shard)": 3.5 * 60,
+    f"{QUEUE}: web-perf": 5 * 60,
     f"{QUEUE}: bot-harness-e2e (max shard)": 3.5 * 60,
     f"{QUEUE}: e2e-agentic / e2e (web)": 4.5 * 60,
     f"{PR}: detect": 65,
