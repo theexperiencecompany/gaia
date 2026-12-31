@@ -850,7 +850,9 @@ def test_a_ledger_row_mirrored_twice_fails() -> None:
 
 def test_a_mirror_on_another_distinct_id_fails() -> None:
     mirror = _mirrored("c1")[0]
-    stray = e2e.Received(mirror.uuid, mirror.event, "6ac90c08c6a0326b0c4385c9", "t0", mirror.properties)
+    stray = e2e.Received(
+        mirror.uuid, mirror.event, "6ac90c08c6a0326b0c4385c9", "t0", mirror.properties
+    )
 
     assert _ledger_failures({"c1"}, [stray]) == [
         "LLM ledger: ai:llm_call_completed c1: distinct_id '6ac90c08c6a0326b0c4385c9', "
@@ -884,7 +886,9 @@ def test_the_poll_waits_for_the_mirror_of_a_row_the_ledger_gained(
 
     received = _poll(FakeReader({e2e.RUN_EVENTS_HOGQL: answer}), monkeypatch, ledger=lambda: {"c1"})
 
-    assert [event.properties["llm_call_id"] for event in received if event.event == e2e.LEDGER_MIRROR] == ["c1"]
+    assert [
+        event.properties["llm_call_id"] for event in received if event.event == e2e.LEDGER_MIRROR
+    ] == ["c1"]
 
 
 def test_the_ledgers_mirror_is_not_an_unexpected_event() -> None:
