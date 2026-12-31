@@ -320,3 +320,76 @@ def test_raising_or_removing_memory_budget_fails_while_tightening_passes(repo: P
     removed = _run(repo)
     assert removed.returncode == 1
     assert "baseline budget removed `'voice:boot_rss_mb': 120`" in removed.stdout
+
+
+def test_web_perf_budgets_and_banlists_are_ratcheted(repo: Path) -> None:
+    web_lib = repo / "scripts/ci/lib/web_perf_budgets.py"
+    web_lib.parent.mkdir(parents=True, exist_ok=True)
+    web_lib.write_text(
+        'WEB_JS_BUDGETS_KB = {\n    "en/c": 760,\n}\n'
+        'WEB_CSS_BUDGETS_KB = {\n    "en/c": 78,\n}\n'
+        'WEB_RUNTIME_BUDGETS = {\n    "typing_layouts_max": 30,\n}\n'
+        'WEB_DEV_BUDGETS = {\n    "dev_node_max_old_space_mb": 1024,\n}\n'
+        'WEB_FORBIDDEN_APP_SOURCES = (\n    ("mermaid", r"mermaid/"),\n)\n'
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "add web perf budgets")
+
+    # Tightening a budget and adding a newly banned dep both pass without approval.
+    _edit(repo, "scripts/ci/lib/web_perf_budgets.py", '"en/c": 760,', '"en/c": 720,')
+    _edit(
+        repo,
+        "scripts/ci/lib/web_perf_budgets.py",
+        '    ("mermaid", r"mermaid/"),\n',
+        '    ("mermaid", r"mermaid/"),\n    ("recharts", r"recharts/"),\n',
+    )
+    assert _run(repo).returncode == 0
+
+    # Raising JS budget fails without approval.
+    _edit(repo, "scripts/ci/lib/web_perf_budgets.py", '"en/c": 720,', '"en/c": 800,')
+    raised_js = _run(repo)
+    assert raised_js.returncode == 1
+    assert "'en/c': 760` -> `'en/c': 800`" in raised_js.stdout
+    _edit(repo, "scripts/ci/lib/web_perf_budgets.py", '"en/c": 800,', '"en/c": 720,')
+
+    # Raising CSS budget fails without approval.
+    _edit(repo, "scripts/ci/lib/web_perf_budgets.py", '"en/c": 78,', '"en/c": 95,')
+    raised_css = _run(repo)
+    assert raised_css.returncode == 1
+    assert "'en/c': 78` -> `'en/c': 95`" in raised_css.stdout
+    _edit(repo, "scripts/ci/lib/web_perf_budgets.py", '"en/c": 95,', '"en/c": 78,')
+
+    # Raising runtime or dev RAM budget fails without approval.
+    _edit(
+        repo,
+        "scripts/ci/lib/web_perf_budgets.py",
+        '"typing_layouts_max": 30,',
+        '"typing_layouts_max": 50,',
+    )
+    assert _run(repo).returncode == 1
+    _edit(
+        repo,
+        "scripts/ci/lib/web_perf_budgets.py",
+        '"typing_layouts_max": 50,',
+        '"typing_layouts_max": 30,',
+    )
+
+    _edit(
+        repo,
+        "scripts/ci/lib/web_perf_budgets.py",
+        '"dev_node_max_old_space_mb": 1024,',
+        '"dev_node_max_old_space_mb": 2048,',
+    )
+    assert _run(repo).returncode == 1
+    _edit(
+        repo,
+        "scripts/ci/lib/web_perf_budgets.py",
+        '"dev_node_max_old_space_mb": 2048,',
+        '"dev_node_max_old_space_mb": 1024,',
+    )
+
+    # Removing a banned dependency fails without approval.
+    _edit(repo, "scripts/ci/lib/web_perf_budgets.py", '    ("mermaid", r"mermaid/"),\n', "")
+    removed_ban = _run(repo)
+    assert removed_ban.returncode == 1
+    assert "baseline budget removed `'mermaid'`" in removed_ban.stdout

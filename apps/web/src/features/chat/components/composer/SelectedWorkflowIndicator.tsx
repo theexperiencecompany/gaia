@@ -5,7 +5,11 @@ import * as m from "motion/react-m";
 import { useRouter } from "next/navigation";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import type { SelectedWorkflowData } from "@/features/chat/hooks/useWorkflowSelection";
-import UnifiedWorkflowCard from "@/features/workflows/components/shared/UnifiedWorkflowCard";
+import { clientLazy } from "@/lib/clientLazy";
+
+const UnifiedWorkflowCard = clientLazy(
+  () => import("@/features/workflows/components/shared/UnifiedWorkflowCard"),
+);
 
 interface SelectedWorkflowIndicatorProps {
   workflow: SelectedWorkflowData | null;

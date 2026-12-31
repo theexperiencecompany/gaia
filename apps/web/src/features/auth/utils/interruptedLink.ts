@@ -1,4 +1,3 @@
-import { z } from "zod";
 import { CONSENT_PATH } from "@/features/connected-apps/constants";
 
 const INTERRUPTED_LINK_KEY = "gaia_interrupted_link";
@@ -11,8 +10,19 @@ const LINK_PATHS = [
   "/settings/devices/approve",
 ];
 
-const InterruptedLinkSchema = z.object({ href: z.string(), at: z.number() });
-type InterruptedLink = z.infer<typeof InterruptedLinkSchema>;
+interface InterruptedLink {
+  href: string;
+  at: number;
+}
+
+function isInterruptedLink(value: unknown): value is InterruptedLink {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as { href?: unknown }).href === "string" &&
+    typeof (value as { at?: unknown }).at === "number"
+  );
+}
 
 /** Whether somebody was sent here to do one thing, rather than walking around the app. */
 const asksForSomething = (pathname: string, query: URLSearchParams): boolean =>
@@ -33,10 +43,14 @@ export function readInterruptedLink(): string | null {
   if (typeof window === "undefined") return null;
   const raw = sessionStorage.getItem(INTERRUPTED_LINK_KEY);
   if (!raw) return null;
-  const link = InterruptedLinkSchema.safeParse(JSON.parse(raw));
-  if (!link.success) return null;
-  const { href, at } = link.data;
-  return Date.now() - at < INTERRUPTED_LINK_TTL_MS ? href : null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!isInterruptedLink(parsed)) return null;
+  return Date.now() - parsed.at < INTERRUPTED_LINK_TTL_MS ? parsed.href : null;
 }
 
 export function clearInterruptedLink(): void {

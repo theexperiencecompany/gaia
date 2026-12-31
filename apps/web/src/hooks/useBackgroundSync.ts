@@ -2,11 +2,8 @@ import { useEffect, useRef } from "react";
 import { create } from "zustand";
 
 import { wsManager } from "@/lib/websocket/WebSocketManager";
-import {
-  batchSyncConversations,
-  readConversationOnReturn,
-  syncPushedConversations,
-} from "@/services/syncService";
+
+const loadSyncService = () => import("@/services/syncService");
 
 const MIN_SYNC_INTERVAL = 30000; // 30 seconds between syncs
 
@@ -75,6 +72,7 @@ export const useBackgroundSync = (enabled: boolean) => {
         lastSyncTimeRef.current = now;
         setSyncError(null);
         // Mount, focus, reconnect and pushes all fire with no user action.
+        const { batchSyncConversations } = await loadSyncService();
         await batchSyncConversations({ background: true });
       } catch (err) {
         const errorMessage =
@@ -99,6 +97,7 @@ export const useBackgroundSync = (enabled: boolean) => {
         while (pushed.size > 0 && !cancelled) {
           const conversationIds = [...pushed];
           pushed.clear();
+          const { syncPushedConversations } = await loadSyncService();
           await syncPushedConversations(conversationIds, { background: true });
         }
       })()
@@ -117,9 +116,11 @@ export const useBackgroundSync = (enabled: boolean) => {
     };
 
     const handleFocus = () => {
-      readConversationOnReturn().catch((err: unknown) => {
-        console.error("[BackgroundSync] Marking as read failed:", err);
-      });
+      void loadSyncService()
+        .then(({ readConversationOnReturn }) => readConversationOnReturn())
+        .catch((err: unknown) => {
+          console.error("[BackgroundSync] Marking as read failed:", err);
+        });
     };
 
     const handleOnline = () => {

@@ -1,20 +1,15 @@
 "use client";
 
-import { PencilEdit02Icon } from "@icons";
 import {
   createContext,
+  type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
+  useCallback,
   useContext,
+  useRef,
   useState,
 } from "react";
-import {
-  ContextMenu,
-  ContextMenuCheckboxItem,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuTrigger,
-} from "@/components/ui/context-menu";
 import { useMascot } from "@/features/mascot/hooks/useMascot";
 import { preloadCustomiser } from "@/features/mascot/lib/customiserCode";
 import { clientLazy } from "@/lib/clientLazy";
@@ -24,6 +19,8 @@ const MascotModal = clientLazy(() =>
     default: m.MascotModal,
   })),
 );
+
+const MascotMenuPopover = clientLazy(() => import("./MascotMenuPopover"));
 
 const CustomiseContext = createContext<(() => void) | null>(null);
 
@@ -50,30 +47,40 @@ export function MascotMenuProvider({
 const GAP_PX = 8;
 /** Wider than this there is room beside it; a small one stands next to its words. */
 const LARGE_PX = 80;
+const ESTIMATED_MENU_WIDTH_PX = 192;
+const ESTIMATED_MENU_HEIGHT_PX = 96;
 
-/** Open the menu next to GAIA, wherever on it the click was, and never over its face. */
-function openBeside(event: MouseEvent<HTMLElement>) {
-  if (!event.nativeEvent.isTrusted) return;
-  event.preventDefault();
-  event.stopPropagation();
-  const { left, right, top, bottom, width, height } =
-    event.currentTarget.getBoundingClientRect();
-  const isLarge = width > LARGE_PX;
-  event.target.dispatchEvent(
-    new window.MouseEvent("contextmenu", {
-      bubbles: true,
-      cancelable: true,
-      clientX: isLarge ? right + GAP_PX : left,
-      clientY: isLarge ? top + height / 3 : bottom + GAP_PX,
-    }),
-  );
+function computeMenuPosition(rect: DOMRect): { x: number; y: number } {
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  const isLarge = rect.width > LARGE_PX;
+
+  let x = isLarge ? rect.right + GAP_PX : rect.left;
+  if (x + ESTIMATED_MENU_WIDTH_PX > viewportWidth - GAP_PX) {
+    x = isLarge
+      ? rect.left - ESTIMATED_MENU_WIDTH_PX - GAP_PX
+      : viewportWidth - ESTIMATED_MENU_WIDTH_PX - GAP_PX;
+  }
+  x = Math.max(GAP_PX, x);
+
+  let y = isLarge ? rect.top + rect.height / 3 : rect.bottom + GAP_PX;
+  if (y + ESTIMATED_MENU_HEIGHT_PX > viewportHeight - GAP_PX) {
+    y = isLarge
+      ? viewportHeight - ESTIMATED_MENU_HEIGHT_PX - GAP_PX
+      : rect.top - ESTIMATED_MENU_HEIGHT_PX - GAP_PX;
+  }
+  y = Math.max(GAP_PX, y);
+
+  return { x, y };
 }
 
 interface MascotMenuProps {
   /** Something it has with it that can be put away. */
-  held?:
-    | { label: string; isHeld: boolean; onChange: (isHeld: boolean) => void }
-    | undefined;
+  held?: {
+    label: string;
+    isHeld: boolean;
+    onChange: (isHeld: boolean) => void;
+  };
   children: ReactNode;
 }
 
@@ -81,28 +88,70 @@ interface MascotMenuProps {
 export function MascotMenu({ held, children }: Readonly<MascotMenuProps>) {
   const customise = useContext(CustomiseContext);
   const { name } = useMascot();
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const [menuPosition, setMenuPosition] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
+
+  const openMenuFromElement = useCallback((element: HTMLElement) => {
+    preloadCustomiser();
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    setMenuPosition(computeMenuPosition(element.getBoundingClientRect()));
+  }, []);
+
+  const handleContextMenu = useCallback(
+    (event: MouseEvent<HTMLDivElement>) => {
+      event.preventDefault();
+      event.stopPropagation();
+      openMenuFromElement(event.currentTarget);
+    },
+    [openMenuFromElement],
+  );
+
+  const handleKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>) => {
+      if (
+        event.key === "ContextMenu" ||
+        (event.shiftKey && event.key === "F10")
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        openMenuFromElement(event.currentTarget);
+      }
+    },
+    [openMenuFromElement],
+  );
+
+  const closeMenu = useCallback(() => {
+    setMenuPosition(null);
+    previousFocusRef.current?.focus();
+    previousFocusRef.current = null;
+  }, []);
+
   if (!customise) return children;
   return (
-    <ContextMenu onOpenChange={(isOpen) => isOpen && preloadCustomiser()}>
-      <ContextMenuTrigger asChild>
-        <div className="size-fit" onContextMenuCapture={openBeside}>
-          {children}
-        </div>
-      </ContextMenuTrigger>
-      <ContextMenuContent>
-        <ContextMenuItem onSelect={customise}>
-          <PencilEdit02Icon />
-          Customise {name}
-        </ContextMenuItem>
-        {held && (
-          <ContextMenuCheckboxItem
-            checked={held.isHeld}
-            onCheckedChange={held.onChange}
-          >
-            {held.label}
-          </ContextMenuCheckboxItem>
-        )}
-      </ContextMenuContent>
-    </ContextMenu>
+    <>
+      <div
+        className="size-fit"
+        onContextMenu={handleContextMenu}
+        onKeyDown={handleKeyDown}
+      >
+        {children}
+      </div>
+      {menuPosition && (
+        <MascotMenuPopover
+          x={menuPosition.x}
+          y={menuPosition.y}
+          name={name}
+          onCustomise={customise}
+          held={held}
+          onClose={closeMenu}
+        />
+      )}
+    </>
   );
 }

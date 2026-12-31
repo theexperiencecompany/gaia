@@ -1,12 +1,5 @@
-import { Switch } from "@heroui/react";
+import { Popover, Separator, Switch } from "@heroui/react";
 import type { ReactNode } from "react";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 
 interface OptionToggleProps {
   "aria-label": string;
@@ -30,29 +23,33 @@ export function OptionToggle({
   children,
 }: Readonly<OptionToggleProps>) {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
+    <Popover>
+      <Popover.Trigger>
         <button type="button" className={className} aria-label={label}>
           {children}
         </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-40">
-        <DropdownMenuLabel>{title}</DropdownMenuLabel>
-        <DropdownMenuSeparator className="bg-control" />
-        <div className="px-2 py-2">
-          <div className="flex items-center justify-between">
-            <span className="text-sm">{options[0]}</span>
-            <Switch isSelected={isSelected} onChange={onChange}>
-              <Switch.Content>
-                <Switch.Control>
-                  <Switch.Thumb />
-                </Switch.Control>
-              </Switch.Content>
-            </Switch>
-            <span className="text-sm">{options[1]}</span>
+      </Popover.Trigger>
+      <Popover.Content placement="bottom end" className="w-44">
+        <Popover.Dialog>
+          <div className="px-1.5 pb-1.5 text-xs font-medium text-ink-muted">
+            {title}
           </div>
-        </div>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          <Separator />
+          <div className="px-1.5 pt-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm">{options[0]}</span>
+              <Switch isSelected={isSelected} onChange={onChange}>
+                <Switch.Content>
+                  <Switch.Control>
+                    <Switch.Thumb />
+                  </Switch.Control>
+                </Switch.Content>
+              </Switch>
+              <span className="text-sm">{options[1]}</span>
+            </div>
+          </div>
+        </Popover.Dialog>
+      </Popover.Content>
+    </Popover>
   );
 }

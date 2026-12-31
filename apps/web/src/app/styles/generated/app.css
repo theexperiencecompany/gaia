@@ -65,6 +65,7 @@
 @source "../../../hooks/useDesktopUpdatedToast.ts";
 @source "../../../hooks/useElectron.ts";
 @source "../../../hooks/useHomePage.ts";
+@source "../../../hooks/useIdleReady.ts";
 @source "../../../hooks/useLinkConfirmation.ts";
 @source "../../../hooks/useOAuthSuccessToast.ts";
 @source "../../../hooks/useOwnDeviceChats.ts";
@@ -95,7 +96,6 @@
 @source "../../../lib/gaiaPoseDimensions.ts";
 @source "../../../lib/hubPagination.ts";
 @source "../../../lib/idle.ts";
-@source "../../../lib/imageDimensions.ts";
 @source "../../../lib/internalApiHeaders.ts";
 @source "../../../lib/open-url.ts";
 @source "../../../lib/privateBlob.ts";
@@ -233,7 +233,6 @@
 @source "../../../components/shared/tabsVariants.ts";
 @source "../../../components/shared/terminalVariants.ts";
 @source "../../../components/shared/TruncatedText.tsx";
-@source "../../../components/ui/accordion.tsx";
 @source "../../../components/ui/avatar.tsx";
 @source "../../../components/ui/blur-stack.tsx";
 @source "../../../components/ui/button-variants.ts";
@@ -241,7 +240,6 @@
 @source "../../../components/ui/chart-loader.ts";
 @source "../../../components/ui/chart.tsx";
 @source "../../../components/ui/CompactMarkdown.tsx";
-@source "../../../components/ui/context-menu.tsx";
 @source "../../../components/ui/CopyButton.tsx";
 @source "../../../components/ui/dropdown-menu.tsx";
 @source "../../../components/ui/GlowBackdrop.tsx";
@@ -257,7 +255,6 @@
 @source "../../../components/ui/sidebar.tsx";
 @source "../../../components/ui/skeleton.tsx";
 @source "../../../components/ui/Toaster.tsx";
-@source "../../../components/ui/tooltip.tsx";
 @source "../../../config/openui/genericLibrary.tsx";
 @source "../../../config/openui/OpenUIErrorBoundary.tsx";
 @source "../../../config/openui/palette.ts";
@@ -820,6 +817,7 @@
 @source "../../../features/chat/temporary/TemporaryChatPage.tsx";
 @source "../../../features/chat/utils/AutoInvertIcon.tsx";
 @source "../../../features/chat/utils/callToolResult.ts";
+@source "../../../features/chat/utils/chatNavigation.ts";
 @source "../../../features/chat/utils/currentConversationId.ts";
 @source "../../../features/chat/utils/logoSrc.ts";
 @source "../../../features/chat/utils/mathPlugin.ts";
@@ -966,6 +964,7 @@
 @source "../../../features/mascot/components/MascotCanvas.tsx";
 @source "../../../features/mascot/components/MascotCustomiser.tsx";
 @source "../../../features/mascot/components/MascotMenu.tsx";
+@source "../../../features/mascot/components/MascotMenuPopover.tsx";
 @source "../../../features/mascot/components/MascotModal.tsx";
 @source "../../../features/mascot/components/MascotPreview.tsx";
 @source "../../../features/mascot/components/MascotSpinner.tsx";

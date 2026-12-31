@@ -2,18 +2,18 @@
 
 import { Chip } from "@heroui/react";
 import { Clock04Icon } from "@icons";
-import { useParams } from "next/navigation";
 import { SidebarHeaderButton } from "@/components/layout/headers/SidebarHeaderButton";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import {
   temporaryChats,
   useTemporaryChatStore,
 } from "@/features/chat/live/temporaryChat";
+import { useActiveChatRouteId } from "@/features/chat/utils/chatNavigation";
 import { useChatStore } from "@/stores/chatStore";
 
 /** In the top bar: makes a new chat temporary, then says that it is and ends it. */
 export function TemporaryChatControls() {
-  const { id } = useParams<{ id?: string }>();
+  const id = useActiveChatRouteId();
   const isNewChat = useChatStore(
     (state) => state.activeConversationId === null,
   );

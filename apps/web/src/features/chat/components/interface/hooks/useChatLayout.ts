@@ -1,9 +1,10 @@
 import { rowShows, screenRows } from "@shared/conversation";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useRef } from "react";
 
 import { SystemPurpose } from "@/features/chat/api/chatApi";
 import { useLiveConversationStore } from "@/features/chat/live/liveConversationStore";
+import { useActiveChatRouteId } from "@/features/chat/utils/chatNavigation";
 import { useChatStore } from "@/stores/chatStore";
 
 interface UseChatLayoutReturn {
@@ -19,7 +20,7 @@ interface UseChatLayoutReturn {
 
 export const useChatLayout = (): UseChatLayoutReturn => {
   const router = useRouter();
-  const { id: convoIdParam } = useParams<{ id: string }>();
+  const convoIdParam = useActiveChatRouteId() ?? "";
   const activeConversationId = useChatStore(
     (state) => state.activeConversationId,
   );

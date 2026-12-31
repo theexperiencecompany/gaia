@@ -1,8 +1,5 @@
 import Image from "next/image";
 import { GlowBackdrop } from "@/components/ui/GlowBackdrop";
-import { getImageDimensions } from "@/lib/imageDimensions";
-
-const BACKDROP = getImageDimensions("/images/wallpapers/bands_gradient_1.webp");
 
 /**
  * Full-bleed wallpaper for the payment result pages: the shared bands glow
@@ -18,8 +15,7 @@ export function PaymentBackdrop() {
         <Image
           src="/images/wallpapers/bands_gradient_1.webp"
           alt=""
-          width={BACKDROP.width}
-          height={BACKDROP.height}
+          fill
           priority
           sizes="100vw"
           className="absolute inset-0 h-full w-full object-cover"

@@ -3,11 +3,15 @@
 import { Kbd, Tooltip } from "@heroui/react";
 import { BubbleChatAddIcon } from "@icons";
 import { usePathname } from "next/navigation";
-import ChatsList from "@/components/layout/sidebar/ChatsList";
 import { LinkButton } from "@/components/shared/LinkButton";
 import SuspenseLoader from "@/components/shared/SuspenseLoader";
+import { handleClientChatLinkClick } from "@/features/chat/utils/chatNavigation";
 import { prepareNewChat } from "@/features/chat/utils/newChatNavigation";
 import { clientLazy } from "@/lib/clientLazy";
+
+const ChatsList = clientLazy(
+  () => import("@/components/layout/sidebar/ChatsList"),
+);
 
 const IntegrationsSidebar = clientLazy(
   () => import("@/components/layout/sidebar/variants/IntegrationsSidebar"),
@@ -49,7 +53,11 @@ export default function Sidebar() {
           <LinkButton
             variant="nav-accent"
             href="/c"
-            onClick={prepareNewChat}
+            prefetch={false}
+            onClick={(e) => {
+              prepareNewChat();
+              handleClientChatLinkClick(e, null);
+            }}
             size="sm"
             fullWidth
             className="mb-4 flex justify-start text-sm font-medium"
