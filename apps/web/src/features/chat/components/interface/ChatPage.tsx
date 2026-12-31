@@ -21,7 +21,7 @@ import { useActiveConversation } from "@/features/chat/components/interface/hook
 import { useChatLayout } from "@/features/chat/components/interface/hooks/useChatLayout";
 import { useVoiceModeControls } from "@/features/chat/components/interface/hooks/useVoiceModeControls";
 import { useWorkflowAutoSend } from "@/features/chat/components/interface/hooks/useWorkflowAutoSend";
-import { LiveChatStage } from "@/features/chat/components/interface/layouts/ChatStage";
+import { LiveChatStage } from "@/features/chat/components/interface/layouts/LiveChatStage";
 import { VoiceControlBarPending } from "@/features/chat/components/voice-agent/VoiceControlBarPending";
 import { VoiceModeBackground } from "@/features/chat/components/voice-agent/VoiceModeBackground";
 import { useConversationSync } from "@/features/chat/hooks/useConversationSync";

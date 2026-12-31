@@ -251,6 +251,7 @@ test.describe("screen over time — chat", {
     await box.click();
     await browser.evaluate(() => {
       document.activeElement?.setAttribute("data-first-box", "");
+      return null;
     });
     const words = ["first", "second", "third"];
     await sendAndOpen(view, `${words[0]} [[wait:3000]] [[say:Reply one.]]`);

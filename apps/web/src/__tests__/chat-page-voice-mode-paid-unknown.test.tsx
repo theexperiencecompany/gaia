@@ -85,7 +85,7 @@ vi.mock("@/features/chat/components/interface/hooks/useChatLayout", () => ({
   }),
 }));
 
-vi.mock("@/features/chat/components/interface/layouts/ChatStage", () => ({
+vi.mock("@/features/chat/components/interface/layouts/LiveChatStage", () => ({
   LiveChatStage: ({ bottomBar }: { bottomBar: React.ReactNode }) => bottomBar,
 }));
 

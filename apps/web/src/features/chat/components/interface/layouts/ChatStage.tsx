@@ -8,8 +8,6 @@ import {
   NewChatHeader,
   NewChatSuggestionsTray,
 } from "@/features/chat/components/interface/NewChatPage";
-import { useNewChatOpening } from "@/features/chat/gaia/useNewChatOpening";
-import { useTemporaryChatStore } from "@/features/chat/live/temporaryChat";
 import { MemorySwitch } from "@/features/chat/temporary/MemorySwitch";
 import { TemporaryChatHeader } from "@/features/chat/temporary/TemporaryChatHeader";
 import { SetupChecklistBanner } from "@/features/setup-wizard/components/SetupChecklistBanner";
@@ -22,7 +20,7 @@ export interface NewChat {
   dragHandlers: React.DOMAttributes<HTMLDivElement>;
 }
 
-interface ChatStageProps {
+export interface ChatStageProps {
   /** Set while the chat has nothing in it yet; null shows the transcript. */
   newChat: NewChat | null;
   transcript: React.ReactNode;
@@ -84,30 +82,5 @@ export function ChatStage({
         </div>
       </div>
     </div>
-  );
-}
-
-interface LiveChatStageProps extends Omit<ChatStageProps, "newChat"> {
-  isNewChat: boolean;
-  inputRef: NewChat["inputRef"];
-  dragHandlers: NewChat["dragHandlers"];
-}
-
-/** The stage for the signed-in user's own chat. */
-export function LiveChatStage({
-  isNewChat,
-  inputRef,
-  dragHandlers,
-  ...stage
-}: Readonly<LiveChatStageProps>) {
-  const opening = useNewChatOpening({ enabled: isNewChat });
-  const temporary = useTemporaryChatStore((state) => state.next);
-  return (
-    <ChatStage
-      {...stage}
-      newChat={
-        isNewChat ? { opening, temporary, inputRef, dragHandlers } : null
-      }
-    />
   );
 }
