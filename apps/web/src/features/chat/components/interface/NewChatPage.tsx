@@ -1,33 +1,26 @@
 "use client";
 
 import type { Opening } from "@shared/mascot/moments";
-import type { ReactNode, RefObject } from "react";
+import type { RefObject } from "react";
 import { ChatSuggestions } from "@/features/chat/components/interface/sections/ChatSuggestions";
 import { GaiaSlot } from "@/features/chat/gaia/GaiaSlot";
 import { useNewChatGaia } from "@/features/chat/gaia/useNewChatOpening";
 import { useIsTyping } from "@/stores/composerStore";
 
-interface NewChatPageProps {
+interface NewChatHeaderProps {
   opening: Opening;
   /** The message box, which GAIA looks at while someone writes. */
   inputRef: RefObject<HTMLTextAreaElement | null>;
-  composer: ReactNode;
 }
 
 /** Isolated hero mascot so per-keystroke gaze updates never re-render the new-chat heading or suggestions. */
-function NewChatHeroGaia({
-  opening,
-  inputRef,
-}: Readonly<{
-  opening: Opening;
-  inputRef: RefObject<HTMLTextAreaElement | null>;
-}>) {
+function NewChatHeroGaia({ opening, inputRef }: Readonly<NewChatHeaderProps>) {
   const { act } = useNewChatGaia(opening, inputRef);
   return <GaiaSlot name="hero" act={act} />;
 }
 
 /** Fades suggestions on a boolean typing selector instead of every character typed. */
-function NewChatSuggestionsTray({
+export function NewChatSuggestionsTray({
   suggestions,
 }: Readonly<{ suggestions: Opening["suggestions"] }>) {
   const isWriting = useIsTyping();
@@ -41,14 +34,13 @@ function NewChatSuggestionsTray({
   );
 }
 
-/** A chat with nothing in it yet: GAIA in the middle of your day, the message box, and a few things to ask for under it. */
-export function NewChatPage({
+/** What stands over a new chat's message box: GAIA in the middle of your day. */
+export function NewChatHeader({
   opening,
   inputRef,
-  composer,
-}: Readonly<NewChatPageProps>) {
+}: Readonly<NewChatHeaderProps>) {
   return (
-    <div className="flex min-h-full flex-col items-center justify-center px-4 py-8">
+    <>
       <NewChatHeroGaia opening={opening} inputRef={inputRef} />
       <h1 className="pt-6 text-center font-serif text-4xl leading-display font-semibold tracking-tight text-balance text-ink-strong">
         {opening.greeting}
@@ -58,10 +50,6 @@ export function NewChatPage({
           {opening.line}
         </p>
       )}
-      {/* Clear of the tab that stands up behind the message box. */}
-      <div className="w-full pt-16">{composer}</div>
-      {/* Its room stays while it is gone, so the message box never moves. */}
-      <NewChatSuggestionsTray suggestions={opening.suggestions} />
-    </div>
+    </>
   );
 }

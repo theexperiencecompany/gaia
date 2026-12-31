@@ -13,12 +13,11 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import { MessageScrollerProvider } from "@/components/ui/message-scroller";
 import type { UserInfo } from "@/features/auth/api/authApi";
 import { CURRENT_USER_QUERY_KEY } from "@/features/auth/hooks/useCurrentUser";
-import { ChatWithMessages } from "@/features/chat/components/interface/layouts/ChatWithMessages";
-import { NewChatPage } from "@/features/chat/components/interface/NewChatPage";
+import { ChatStage } from "@/features/chat/components/interface/layouts/ChatStage";
+import { ChatTranscript } from "@/features/chat/components/interface/layouts/ChatTranscript";
 import { GaiaStage } from "@/features/chat/gaia/GaiaStage";
 import { useLiveConversationStore } from "@/features/chat/live/liveConversationStore";
 import { useTemporaryChatStore } from "@/features/chat/live/temporaryChat";
-import { TemporaryChatPage } from "@/features/chat/temporary/TemporaryChatPage";
 import DummyComposer from "@/features/landing/components/demo/DummyComposer";
 import { useIsMobile } from "@/hooks/ui/useMobile";
 import { setThemePreference, useTheme } from "@/lib/theme/theme";
@@ -112,30 +111,28 @@ function NewChat({
   const chosen = useTemporaryChatStore((state) => state.next);
   const { setInputText } = useComposerTextActions();
   useEffect(() => () => setInputText(""), [setInputText]);
-  const page = {
-    opening,
-    inputRef,
-    composer: (
-      <TextArea
-        ref={inputRef}
-        aria-label="Message"
-        placeholder="What can I do for you today?"
-        value={text}
-        onChange={(event) => setInputText(event.target.value)}
-        className={inputVariants({
-          className: "mx-auto block w-full max-w-xl",
-        })}
-      />
-    ),
-  };
   return (
-    <div className="h-full overflow-y-auto">
-      {temporary ? (
-        <TemporaryChatPage kind={chosen ?? temporary} {...page} />
-      ) : (
-        <NewChatPage {...page} />
-      )}
-    </div>
+    <ChatStage
+      newChat={{
+        opening,
+        temporary: temporary ? (chosen ?? temporary) : null,
+        inputRef,
+        dragHandlers: NO_DROPS,
+      }}
+      transcript={null}
+      bottomBar={
+        <TextArea
+          ref={inputRef}
+          aria-label="Message"
+          placeholder="What can I do for you today?"
+          value={text}
+          onChange={(event) => setInputText(event.target.value)}
+          className={inputVariants({
+            className: "mx-auto block w-full max-w-xl",
+          })}
+        />
+      }
+    />
   );
 }
 
@@ -151,9 +148,11 @@ function Stage({ moment, run }: Readonly<{ moment: ChatMoment; run: number }>) {
             temporary={moment.temporary}
           />
         ) : (
-          <ChatWithMessages
-            chatRef={chatRef}
-            dragHandlers={NO_DROPS}
+          <ChatStage
+            newChat={null}
+            transcript={
+              <ChatTranscript chatRef={chatRef} dragHandlers={NO_DROPS} />
+            }
             bottomBar={
               <div className="mx-auto w-full max-w-3xl px-6">
                 <DummyComposer hideIntegrationBanner />

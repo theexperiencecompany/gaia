@@ -459,7 +459,7 @@ export function VoiceControlBarContainer({
 /**
  * The actual voice-mode bottom bar UI — connection-status chip + control
  * buttons. Must live inside `<VoiceControlBarContainer/>`. Use this as the
- * `bottomBar` prop to `ChatWithMessages` when voice mode is active.
+ * `bottomBar` prop to `LiveChatStage` when voice mode is active.
  */
 export function VoiceControlBarSlot({
   onEndCall,

@@ -813,8 +813,8 @@
 @source "../../../features/chat/temporary/MemorySwitch.tsx";
 @source "../../../features/chat/temporary/TemporaryChatBanner.tsx";
 @source "../../../features/chat/temporary/TemporaryChatControls.tsx";
+@source "../../../features/chat/temporary/TemporaryChatHeader.tsx";
 @source "../../../features/chat/temporary/TemporaryChatOver.tsx";
-@source "../../../features/chat/temporary/TemporaryChatPage.tsx";
 @source "../../../features/chat/utils/AutoInvertIcon.tsx";
 @source "../../../features/chat/utils/callToolResult.ts";
 @source "../../../features/chat/utils/chatNavigation.ts";
@@ -1679,8 +1679,8 @@
 @source "../../../features/chat/components/interface/hooks/useChatLayout.ts";
 @source "../../../features/chat/components/interface/hooks/useVoiceModeControls.ts";
 @source "../../../features/chat/components/interface/hooks/useWorkflowAutoSend.ts";
-@source "../../../features/chat/components/interface/layouts/ChatWithMessages.tsx";
-@source "../../../features/chat/components/interface/layouts/NewChatLayout.tsx";
+@source "../../../features/chat/components/interface/layouts/ChatStage.tsx";
+@source "../../../features/chat/components/interface/layouts/ChatTranscript.tsx";
 @source "../../../features/chat/components/interface/rows/DayDivider.tsx";
 @source "../../../features/chat/components/interface/rows/GaiaRow.tsx";
 @source "../../../features/chat/components/interface/rows/NoticeLinks.tsx";
