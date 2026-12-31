@@ -9,14 +9,17 @@ from unittest.mock import AsyncMock
 import pytest
 
 from app.agents.tools.execute.resolver import ResolvedTool
+from app.browser_host.page_reads import PASSWORD_SET
 from app.browser_host.sandbox_wire import RefusalKind
 from app.browser_host.wire import FieldValue, RefusalInfo
 from app.constants.browser import IrreversibleKind, UserOnlyStep
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.models.hil_models import HILPreferences
-from app.services.browser import host_client
+from app.schemas.browser import BrowserSecret
+from app.services.browser import host_client, live
 from app.services.browser.names import browser_key
 from app.services.browser.paused import PausedBrowser, save_paused, take_paused
+from app.services.browser.secrets import RunSecrets
 from app.services.browser.stopped import NO_LIVE_BROWSER
 from app.services.browser.store import FinalStep, StoppedStep, save_record, take_record
 from app.services.hil import stamps
@@ -27,7 +30,12 @@ from shared.py.approvals import HilAskReason, HilGuardSource
 from tests.browser_factories import refusal_info
 from tests.factories import make_tool
 from tests.helpers import captured_wide_event
-from tests.unit.services.browser.conftest import FakeHostClient, record
+from tests.unit.services.browser.conftest import (
+    FakeHostClient,
+    browser_owner,
+    live_browser,
+    record,
+)
 from tests.unit.services.hil.conftest import CONVERSATION_ID, USER_ID, make_request
 
 pytestmark = pytest.mark.usefixtures("fake_redis")
@@ -338,3 +346,20 @@ async def test_any_other_call_is_left_as_the_model_wrote_it() -> None:
     request = make_request(name="send_email", args={"kind": "pay"})
 
     assert await stamped_request(request) is request
+
+
+async def test_what_a_form_holds_is_shown_without_the_secret_typed_into_it(
+    host: FakeHostClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A token in a plain field would reach the approval card in the clear."""
+    secret = BrowserSecret(value="98", site="shop.test")
+    opened = live_browser(
+        owner=browser_owner(user_id=USER_ID, conversation_id=CONVERSATION_ID),
+        secrets=RunSecrets({"token": secret}),
+    )
+    monkeypatch.setattr(live, "_LIVE", {CONVERSATION_ID: opened})
+    opened.record.secret_names = ["token"]
+    await save_record(CONVERSATION_ID, opened.record)
+    host.refusals["r1"] = _refusal(RefusalKind.NEEDS_APPROVAL, IrreversibleKind.SUBMIT)
+
+    assert (await _stamped())["filled_in"] == f"Full name: Ada\nPhone: {PASSWORD_SET}"

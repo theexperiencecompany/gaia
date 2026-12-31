@@ -76,11 +76,10 @@ async def _stop(
         step = FinalStep(final=refusal.final, summary=refusal.summary, site=host_of(refusal.url))
         return step, await filled_fields(key, record), record.host.session_id
     paused = await load_paused(key)
-    if paused is None or paused.user_id != user_id or paused.stopped is None:
+    stopped = paused.stopped if paused is not None and paused.user_id == user_id else None
+    if paused is None or stopped is None or stopped.refusal_id != refusal_id:
         raise LookupError(NO_LIVE_BROWSER)
-    if paused.stopped.refusal_id != refusal_id:
-        raise LookupError(NO_LIVE_BROWSER)
-    return paused.stopped.step, paused.fields, paused.stopped.session_id
+    return stopped.step, paused.fields, stopped.session_id
 
 
 def _filled(fields: Sequence[FieldValue]) -> str | None:

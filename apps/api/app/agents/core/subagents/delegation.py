@@ -386,7 +386,7 @@ async def _leave(
     """End a background run's hold on the chat: its handle, its browsers, then its stream, whose log takes their last cards."""
     await RunningSubagents(conversation_id).deregister(record)
     try:
-        await after_subagent(conversation_id, user_id, stream_id, stopped=stopped)
+        await after_subagent(conversation_id, stream_id, stopped=stopped)
     finally:
         await close_folded_stream(stream_id, conversation_id=conversation_id, user_id=user_id)
 

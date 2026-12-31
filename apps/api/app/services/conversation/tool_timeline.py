@@ -47,8 +47,8 @@ class _GroupedCard:
     """The one card a grouped tool's calls fold into."""
 
     tool_name: str
-    #: The browser session it shows; None for every other tool.
-    session: str | None
+    #: The browser session a tool's first card shows, once one named it.
+    session: str | None = None
     data: list[JsonValue] = field(default_factory=list)
     #: When it last changed: a client orders two cards on one browser by it.
     at: str | None = None
@@ -143,13 +143,12 @@ def _group_of(groups: dict[str, _GroupedCard], name: str, data: JsonValue) -> _G
     """
     session = _text(data.get("session_id")) or None if isinstance(data, dict) else None
     bare = f"grouped-{name}"
-    first = groups.setdefault(bare, _GroupedCard(name, session))
-    if session is None or first.session == session:
-        return first
+    first = groups.setdefault(bare, _GroupedCard(name))
     if first.session is None:
         first.session = session
+    if session is None or first.session == session:
         return first
-    return groups.setdefault(f"{bare}-{session}", _GroupedCard(name, session))
+    return groups.setdefault(f"{bare}-{session}", _GroupedCard(name))
 
 
 def _text(value: JsonValue) -> str:

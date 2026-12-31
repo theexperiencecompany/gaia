@@ -92,7 +92,8 @@ def _owner(config: RunnableConfig, browser: str | None) -> BrowserOwner:
     conversation_id = configurable.get("conversation_id")
     if not user_id or not conversation_id:
         raise ValueError("A browser tool ran with no user or conversation in its config.")
-    worker = str(configurable.get("thread_id") or "").startswith(SPAWN_THREAD_PREFIX)
+    thread_id = configurable.get("thread_id")
+    worker = thread_id is not None and thread_id.startswith(SPAWN_THREAD_PREFIX)
     name = " ".join((browser or "").split()) or None
     if worker and name is None:
         raise BrowserNotOpen(WORKER_BROWSER_UNNAMED)

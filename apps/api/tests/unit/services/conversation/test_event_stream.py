@@ -48,6 +48,7 @@ from app.services.conversation.event_stream import (
     until_stopped,
 )
 from app.services.conversation.ports import ConversationLog
+from app.services.conversation.tool_timeline import tool_timeline
 from shared.py.conversation_wire import (
     BubbleTextDelta,
     ReplyDeltaFrame,
@@ -716,3 +717,16 @@ async def test_a_head_older_than_everything_a_long_stream_holds_opens_on_the_who
     assert await _opening(runtime, 2) == ["u1", "u2", "u3"]
     grown = EVENTS_RESUME_PAGE * EVENTS_RESUME_PAGE_GROWTH
     assert [count for count in pages_read if count != 1] == [EVENTS_RESUME_PAGE, grown]
+
+
+def test_a_run_with_two_browsers_counts_every_card_and_each_browsers_own() -> None:
+    cards: list[ToolDataEntry] = [
+        {"tool_name": "browser_task_data", "data": {"session_id": session, "kind": "step"}}
+        for session in ("s1", "s2", "s1")
+    ]
+
+    assert event_stream._card_counts(tool_timeline(cards).cards) == {
+        "browser_task_data": 3,
+        "grouped-browser_task_data": 2,
+        "grouped-browser_task_data-s2": 1,
+    }

@@ -578,12 +578,15 @@ async def after_run(
     """
     for key, record in (await chat_records(conversation_id)).items():
         if key == conversation_id or (task_id is not None and record.task_id == task_id):
-            await _settle_run(key, user_id, task_id, ended, waits_on_user=waits_on_user)
+            if ended is WorkOutcome.DONE:
+                await _keep(key, task_id, waits_on_user=waits_on_user)
+                continue
+            end = BrowserEnd.STOPPED if ended is WorkOutcome.CANCELLED else BrowserEnd.RUN_FAILED
+            show = ended_work_sink(conversation_id, user_id, task_id)
+            await end_browser(key, Ending.of(end), show)
 
 
-async def after_subagent(
-    conversation_id: str, user_id: str, stream_id: str, *, stopped: bool
-) -> None:
+async def after_subagent(conversation_id: str, stream_id: str, *, stopped: bool) -> None:
     """Settle the browsers a background subagent leaves: closed on a Stop, else kept for the run it reports to.
 
     Kept after a failure too: what it filled in is there to carry on from.
@@ -595,28 +598,23 @@ async def after_subagent(
             show = work_sink(conversation_id, stream_id)
             await end_browser(key, Ending.of(BrowserEnd.STOPPED), show)
         else:
-            await _settle_run(key, user_id, stream_id, WorkOutcome.DONE, waits_on_user=True)
+            await _keep(key, stream_id, waits_on_user=True)
 
 
-async def _settle_run(
-    key: str, user_id: str, task_id: str | None, ended: WorkOutcome, *, waits_on_user: bool
-) -> None:
-    conversation_id = conversation_of(key)
-    if ended is WorkOutcome.DONE:
-        kept = await update_record(key, lambda record: _mark_awaiting(record, waits_on_user))
-        if kept is not None and waits_on_user and task_id is not None:
-            waiting = BrowserSessionSnapshot(
-                task=kept.task,
-                status=BrowserSessionStatus.AWAITING_USER,
-                session_id=kept.host.session_id,
-                browser=kept.name,
-            )
-            # pragma: no mutate start — a work's cards take no words: its reply says them
-            await work_sink(conversation_id, task_id)(card_entry(waiting), kept.task)
-            # pragma: no mutate end
+async def _keep(key: str, task_id: str | None, *, waits_on_user: bool) -> None:
+    """Leave a browser open for the next run; one the user is asked about says so on its work's card."""
+    kept = await update_record(key, lambda record: _mark_awaiting(record, waits_on_user))
+    if kept is None or not waits_on_user or task_id is None:
         return
-    end = BrowserEnd.STOPPED if ended is WorkOutcome.CANCELLED else BrowserEnd.RUN_FAILED
-    await end_browser(key, Ending.of(end), ended_work_sink(conversation_id, user_id, task_id))
+    waiting = BrowserSessionSnapshot(
+        task=kept.task,
+        status=BrowserSessionStatus.AWAITING_USER,
+        session_id=kept.host.session_id,
+        browser=kept.name,
+    )
+    # pragma: no mutate start — a work's cards take no words: its reply says them
+    await work_sink(conversation_of(key), task_id)(card_entry(waiting), kept.task)
+    # pragma: no mutate end
 
 
 def _mark_awaiting(record: BrowserRecord, waiting: bool) -> BrowserRecord:

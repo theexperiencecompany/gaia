@@ -468,7 +468,7 @@ def _card_counts(cards: Sequence[TimelineCard]) -> dict[str, int]:
         held = len(card.data) if isinstance(card.data, list) else 1
         counts[card.tool_name] += held
         if isinstance(card.data, list):
-            counts[shown.key] += held
+            counts[shown.key] = held
     return dict(counts)
 
 

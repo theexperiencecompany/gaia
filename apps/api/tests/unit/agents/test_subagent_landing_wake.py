@@ -173,7 +173,7 @@ class TestARunWhoseServerDied:
 
         assert await landing.land_lost_run(CONVERSATION, "u1", "subagent_s1")
 
-        after.assert_awaited_once_with(CONVERSATION, "u1", "subagent_s1", stopped=stopped)
+        after.assert_awaited_once_with(CONVERSATION, "subagent_s1", stopped=stopped)
 
     async def test_one_the_user_had_stopped_starts_nothing(
         self, spawned: AsyncMock, closed: AsyncMock

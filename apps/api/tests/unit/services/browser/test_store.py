@@ -10,7 +10,9 @@ from redis.exceptions import WatchError
 from app.constants.browser import (
     BROWSER_AWAIT_USER_SECONDS,
     BROWSER_CARRIED_APPROVAL_SECONDS,
+    BROWSER_CHAT_PREFIX,
     BROWSER_IDLE_SECONDS,
+    BROWSER_PAUSED_SECONDS,
     BROWSER_RECORD_PREFIX,
     BROWSER_RELEASE_GRACE_SECONDS,
     BROWSER_USER_PREFIX,
@@ -21,6 +23,7 @@ from app.constants.browser import (
 )
 from app.schemas.browser import BrowserTaskFrame
 from app.services.browser.exceptions import BrowserRecordStale
+from app.services.browser.names import browser_key
 from app.services.browser.registry import (
     SessionRegistryEntry,
     get_handoff_entry,
@@ -33,6 +36,7 @@ from app.services.browser.store import (
     FinalStep,
     PendingHandoff,
     StoppedStep,
+    chat_browser_keys,
     load_record,
     save_record,
     take_record,
@@ -267,3 +271,13 @@ def test_a_carried_approval_lapses_at_its_deadline(monkeypatch: pytest.MonkeyPat
     assert carried.lets_through(_STEP)
     monkeypatch.setattr(time, "time", lambda: 1000.0)
     assert not carried.lets_through(_STEP)
+
+
+async def test_a_chats_named_browsers_stay_listed_as_long_as_one_can_be_paused(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    await save_record(browser_key("c1", "Tally"), record("s1"))
+    await save_record("c1", record("s2"))
+
+    assert await chat_browser_keys("c1") == ["c1", browser_key("c1", "Tally")]
+    assert await fake_redis.ttl(f"{BROWSER_CHAT_PREFIX}c1") == BROWSER_PAUSED_SECONDS

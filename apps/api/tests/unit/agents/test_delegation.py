@@ -888,11 +888,9 @@ class TestABackgroundRunsStreamLifecycle:
         """Stopped, they close; else they stay for the run it reports to."""
         settled: list[tuple[Any, ...]] = []
 
-        async def after_subagent(
-            conversation_id: str, user_id: str, stream_id: str, *, stopped: bool
-        ) -> None:
+        async def after_subagent(conversation_id: str, stream_id: str, *, stopped: bool) -> None:
             assert await RunningSubagents(conversation_id).live() == []
-            settled.append((conversation_id, user_id, stream_id, stopped))
+            settled.append((conversation_id, stream_id, stopped))
 
         with (
             patch(
@@ -904,9 +902,8 @@ class TestABackgroundRunsStreamLifecycle:
             await delegate(_delegation(), background=True)
             await _drain()
 
-        [(conversation_id, user_id, stream_id, was_stopped)] = settled
+        [(conversation_id, stream_id, was_stopped)] = settled
         assert (conversation_id, was_stopped) == (CONVERSATION, stopped)
-        assert user_id == _delegation().ctx.user_id
         assert stream_id.startswith(SUBAGENT_STREAM_ID_PREFIX)
 
     async def test_a_stopped_run_logs_its_work_cancelled(
