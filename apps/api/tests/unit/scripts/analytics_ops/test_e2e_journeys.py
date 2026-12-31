@@ -10,7 +10,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import time
 
 import httpx
 import pytest
@@ -45,6 +44,7 @@ from app.models.payment_models import PlanDuration, PlanResponse, PlanTier
 from app.models.workflow_models import CreateWorkflowRequest
 from shared.py.analytics import UserId
 from shared.py.conversation_wire import FailureReason, ReplyItem, ReplyOutcome
+from tests._harness.waits import until_blocking
 from tests.unit.evals.test_live_chat import reply, user
 
 WORKFLOW = "wf_1"
@@ -452,10 +452,7 @@ def test_a_sender_that_times_out_leaves_no_process_behind(tmp_path: Path) -> Non
         run_whole_tree(command, timeout_s=1)
 
     descendant = int(pid_file.read_text())
-    deadline = time.monotonic() + 5
-    while _alive(descendant) and time.monotonic() < deadline:
-        time.sleep(0.05)
-    assert not _alive(descendant)
+    until_blocking(lambda: not _alive(descendant), "the sender's descendant to exit", within=5)
 
 
 def test_a_sender_that_fails_says_how() -> None:
