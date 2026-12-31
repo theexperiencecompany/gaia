@@ -52,6 +52,12 @@ Subcommands:
     regression-proof-select <pr_file> <base_file> [<pr_file> <base_file> ...]
         Print one pytest node id per line for every `@pytest.mark.regression`
         test the PR ADDS. Driven by `pytest.sh regression-proof`.
+    regression-proof-base-support --head-repo DIR --base-repo DIR <test file> ...
+        Print the PR's test files the base's own version stands in for when these are proved
+        on base: the support that needs product code the PR adds (lib/base_imports.py). Driven
+        by `pytest.sh regression-proof`.
+    regression-proof-importable <junit.xml> <node id> ...
+        Print the node ids whose test module that collect-only run could import.
     regression-proof-verdict [<junit.xml> ...] [--run <junit.xml> <log> ...]
                              [--base-root DIR] [--head-repo DIR] [--base-repo DIR] [--lane L] [--path-prefix P] [--out DIR]
         Decide whether the base-revision run actually proved anything: every
@@ -113,12 +119,12 @@ import re
 import subprocess
 import sys
 import time
-import tomllib
 from typing import NamedTuple, TypedDict, cast
 import urllib.parse
 import zipfile
 
 from lib import nx_affected, output_findings, test_slices
+from lib.base_imports import TESTS, Imports, Tree
 from lib.github import (
     STATUS_DESCRIPTION_LIMIT,
     GitHub,
@@ -1314,6 +1320,12 @@ def _uncollectable_from_log(log: str, base_root: str, path_prefix: str) -> Uncol
     return Uncollectable(file, location[1], _first_error_line(text))
 
 
+def _module_file(case: JUnitCase, path_prefix: str) -> str:
+    """Return the test module a collection failure is of, by its name where no frame of it was printed."""
+    named = f"{path_prefix}{case.name.replace('.', '/')}.py"
+    return case.file if case.file.endswith(".py") else named
+
+
 def _read_regression_run(
     junit: str, log: str | None, base_root: str, path_prefix: str
 ) -> tuple[list[JUnitCase], list[Uncollectable]]:
@@ -1329,7 +1341,9 @@ def _read_regression_run(
             raise
         cases = []
     blocked = [
-        Uncollectable(c.file, c.line, _unrooted(_first_error_line(c.detail), base_root))
+        Uncollectable(
+            _module_file(c, path_prefix), c.line, _unrooted(_first_error_line(c.detail), base_root)
+        )
         for c in cases
         if c.collection_failure
     ]
@@ -1343,11 +1357,6 @@ def _read_regression_run(
 # without its fix: base cannot run it because the fix is missing. Any other
 # collection error (a syntax error, a missing third-party package, a name base
 # does have) proves nothing, so it stays a rejection.
-_IMPORTED_NAME = re.compile(r"cannot import name '(?P<name>\w+)' from '(?P<module>[\w.]+)'")
-_MODULE_ATTRIBUTE = re.compile(r"module '(?P<module>[\w.]+)' has no attribute '(?P<name>\w+)'")
-_MISSING_MODULE = re.compile(r"No module named '(?P<module>[\w.]+)'")
-
-
 class AddedImport(NamedTuple):
     """A test module that cannot import on base because the name or module it needs is this PR's."""
 
@@ -1355,90 +1364,76 @@ class AddedImport(NamedTuple):
     imported: str
 
 
-def _importable_roots(repo: Path) -> list[Path]:
-    """Return the directories ``repo``'s uv workspace members install packages from.
-
-    A member's roots are its setuptools ``packages.find.where`` (default ``.``), so a new
-    workspace member or a moved package dir is picked up without touching this file.
-    """
-    workspace = tomllib.loads((repo / "pyproject.toml").read_text())["tool"]["uv"]["workspace"]
-    roots: list[Path] = []
-    for pattern in workspace["members"]:
-        for member in sorted(repo.glob(pattern)):
-            config = tomllib.loads((member / "pyproject.toml").read_text())
-            find = config.get("tool", {}).get("setuptools", {}).get("packages", {}).get("find", {})
-            roots += [member / where for where in find.get("where", ["."])]
-    return roots
+def _setups_ahead(cases: list[JUnitCase], imports: Imports) -> dict[str, str]:
+    """Map each test whose setup needs product code base lacks and this PR adds to that code's name."""
+    return {
+        case.name: name
+        for case in cases
+        if case.errored and (name := imports.missing_in(case.detail)) is not None
+    }
 
 
-def _module_source(roots: list[Path], module: str) -> Path | None:
-    """Return the file that defines dotted ``module`` under one of ``roots``, if there is one."""
-    for root in roots:
-        stem = root.joinpath(*module.split("."))
-        for candidate in (stem.with_suffix(".py"), stem / "__init__.py"):
-            if candidate.is_file():
-                return candidate
-    return None
+def cmd_regression_proof_base_support(args: list[str]) -> int:
+    """Print the test files, from apps/api, that are the base's own version in its run."""
+    parser = argparse.ArgumentParser(prog="verdict.py regression-proof-base-support")
+    parser.add_argument("--head-repo", required=True)
+    parser.add_argument("--base-repo", required=True)
+    parser.add_argument("proved", nargs="+", help="the test files whose tests are proved")
+    opts = parser.parse_args(args)
+    api = Path(opts.head_repo, "apps", "api")
+    support = {
+        ".".join(path.relative_to(api).with_suffix("").parts)
+        for path in (api / TESTS).rglob("*.py")
+        if not path.name.startswith("test_")
+    }
+    proved = {".".join(Path(file).with_suffix("").parts) for file in opts.proved}
+    imports = Imports(Tree(Path(opts.head_repo)), Tree(Path(opts.base_repo)))
+    for module in sorted(imports.bases_own(support, proved)):
+        print(f"{module.replace('.', '/')}.py")
+    return 0
 
 
-def _top_level_names(source: Path) -> set[str]:
-    """Return the names ``source`` binds at module level: defs, classes, assignments and imports."""
-    names: set[str] = set()
-    for node in ast.parse(source.read_text()).body:
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
-            names.add(node.name)
-        elif isinstance(node, ast.Assign):
-            names.update(n.id for t in node.targets for n in ast.walk(t) if isinstance(n, ast.Name))
-        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-            names.add(node.target.id)
-        elif isinstance(node, ast.Import | ast.ImportFrom):
-            names.update(a.asname or a.name.split(".")[0] for a in node.names)
-    return names
-
-
-def _provides(roots: list[Path], module: str, name: str) -> bool:
-    """Whether ``from module import name`` resolves under ``roots``: a bound name or a submodule."""
-    source = _module_source(roots, module)
-    bound = source is not None and name in _top_level_names(source)
-    return bound or _module_source(roots, f"{module}.{name}") is not None
-
-
-def _added_by_this_pr(error: str, head: list[Path], base: list[Path]) -> str | None:
-    """Name what ``error`` says base lacks when the PR's own source defines it, else None."""
-    named = _IMPORTED_NAME.search(error) or _MODULE_ATTRIBUTE.search(error)
-    if named:
-        module, name = cast("str", named["module"]), cast("str", named["name"])
-        added = _provides(head, module, name) and not _provides(base, module, name)
-        return name if added else None
-    missing = _MISSING_MODULE.search(error)
-    if missing:
-        module = cast("str", missing["module"])
-        added = _module_source(head, module) is not None and _module_source(base, module) is None
-        return module if added else None
-    return None
+def cmd_regression_proof_importable(args: list[str]) -> int:
+    """Print the node ids whose test module a collect-only run could import."""
+    parser = argparse.ArgumentParser(prog="verdict.py regression-proof-importable")
+    parser.add_argument("junit")
+    parser.add_argument("ids", nargs="+")
+    opts = parser.parse_args(args)
+    broken = {
+        f"{case.name.replace('.', '/')}.py"
+        for case in _read_junit(opts.junit)
+        if case.collection_failure
+    }
+    for node_id in opts.ids:
+        if node_id.partition("::")[0] not in broken:
+            print(node_id)
+    return 0
 
 
 def _split_added_imports(
-    blocked: list[Uncollectable], head_repo: str, base_repo: str
+    blocked: list[Uncollectable], imports: Imports
 ) -> tuple[list[Uncollectable], list[AddedImport]]:
-    """Separate the test modules that fail on base for an import this PR adds from the rest."""
-    if not head_repo or not base_repo:
-        return blocked, []
-    head, base = _importable_roots(Path(head_repo)), _importable_roots(Path(base_repo))
+    """Separate the test modules that need code this PR adds, so fail on base, from the rest.
+
+    Read off the module when the error says nothing of it: its support can break on base first.
+    """
     rejected: list[Uncollectable] = []
     added: list[AddedImport] = []
     for item in dict.fromkeys(blocked):
-        imported = (
-            _added_by_this_pr(item.error, head, base)
-            if Path(item.file).name.startswith("test_")
-            else None
-        )
+        path = Path(item.file)
+        imported = None
+        if path.name.startswith("test_") and TESTS in path.parts:
+            module = ".".join(path.with_suffix("").parts[path.parts.index(TESTS) :])
+            imported = imports.missing_in(item.error) or imports.product_behind(module)
         if imported is None:
             rejected.append(item)
         else:
             added.append(AddedImport(item, imported))
     return rejected, added
 
+
+#: More than this that need the PR's own code are counted in the summary, not named.
+_NAMED_IN_SUMMARY = 3
 
 # What each way of not failing on base means, in the order a reader needs it.
 REGRESSION_REJECTIONS: tuple[tuple[str, str], ...] = (
@@ -1515,6 +1510,52 @@ def _blocked_verdict(blocked: list[Uncollectable]) -> tuple[list[Finding], list[
     return findings, [f"cannot run on base — {first.file}: {first.error}{more}"], [advice]
 
 
+def _rejected_verdict(
+    rejected: dict[str, list[str]], where: dict[str, tuple[str, int]]
+) -> tuple[list[Finding], list[str], list[str]]:
+    """Return the findings, summary parts and advice for the tests that ran on base without failing."""
+    findings: list[Finding] = []
+    summary: list[str] = []
+    advice: list[str] = []
+    for label, label_advice in REGRESSION_REJECTIONS:
+        names = rejected[label]
+        if not names:
+            continue
+        print(f"ERROR: regression-proof — {len(names)} test(s) {label} on base:")
+        for name in names:
+            print(f"  {name}")
+        findings += [
+            {
+                "file": where[name][0],
+                "line": where[name][1],
+                "message": f"{label} on base — a regression test must go red without its fix",
+            }
+            for name in names
+        ]
+        summary.append(f"{len(names)} regression test(s) {label} on base instead of failing")
+        advice.append(label_advice)
+    return findings, summary, advice
+
+
+def _need_added_code(
+    cases: list[JUnitCase],
+    blocked: list[Uncollectable],
+    rejected: dict[str, list[str]],
+    imports: Imports,
+) -> tuple[list[Uncollectable], list[str]]:
+    """Take what fails on base for want of code this PR adds out of the rejected; return what stays blocked, and a line on each."""
+    blocked, added = _split_added_imports(blocked, imports)
+    setups = _setups_ahead(cases, imports)
+    rejected["ERRORED"] = [name for name in rejected["ERRORED"] if name not in setups]
+    return blocked, [
+        *(f"{a.item.file} fails on base: imports {a.imported}, which this PR adds" for a in added),
+        *(
+            f"{name} fails on base: its setup needs {needed}, which this PR adds"
+            for name, needed in setups.items()
+        ),
+    ]
+
+
 def cmd_regression_proof_verdict(args: list[str]) -> int:
     """Exit 0 when every regression test failed on base, 1 otherwise."""
     parser = _verdict_parser("regression-proof-verdict", default_lane="regression-proof")
@@ -1568,35 +1609,25 @@ def cmd_regression_proof_verdict(args: list[str]) -> int:
 
     # Every outcome in one verdict: an unimportable file must not hide what its
     # siblings proved or failed to prove.
-    blocked, added_imports = _split_added_imports(blocked, opts.head_repo, opts.base_repo)
+    accepted: list[str] = []
+    if opts.head_repo and opts.base_repo:
+        imports = Imports(Tree(Path(opts.head_repo)), Tree(Path(opts.base_repo)))
+        blocked, accepted = _need_added_code(cases, blocked, rejected, imports)
     findings, summary, advice = _blocked_verdict(blocked)
-    for label, label_advice in REGRESSION_REJECTIONS:
-        names = rejected[label]
-        if not names:
-            continue
-        print(f"ERROR: regression-proof — {len(names)} test(s) {label} on base:")
-        for name in names:
-            print(f"  {name}")
-        findings += [
-            {
-                "file": where[name][0],
-                "line": where[name][1],
-                "message": f"{label} on base — a regression test must go red without its fix",
-            }
-            for name in names
-        ]
-        summary.append(f"{len(names)} regression test(s) {label} on base instead of failing")
-        advice.append(label_advice)
+    more_findings, more_summary, more_advice = _rejected_verdict(rejected, where)
+    findings, summary, advice = (
+        findings + more_findings,
+        summary + more_summary,
+        advice + more_advice,
+    )
 
     print(f"regression-proof: {len(proven)} regression test(s) fail on base as required")
     for name in proven:
         print(f"  FAILED {name}")
-    accepted = [
-        f"{a.item.file} fails on base: imports {a.imported}, which this PR adds"
-        for a in added_imports
-    ]
     for line in accepted:
         print(f"  {line}")
+    if len(accepted) > _NAMED_IN_SUMMARY:
+        accepted = [f"{len(accepted)} more fail on base: each needs code this PR adds"]
     if findings:
         report(
             opts.lane,
@@ -2698,6 +2729,8 @@ SUBCOMMANDS = {
     "pytest-verdict": cmd_pytest_verdict,
     "regression-proof-scope": cmd_regression_proof_scope,
     "regression-proof-select": cmd_regression_proof_select,
+    "regression-proof-base-support": cmd_regression_proof_base_support,
+    "regression-proof-importable": cmd_regression_proof_importable,
     "regression-proof-verdict": cmd_regression_proof_verdict,
     "check": cmd_check,
     "sarif": cmd_sarif,

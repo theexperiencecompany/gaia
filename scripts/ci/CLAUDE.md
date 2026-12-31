@@ -79,7 +79,8 @@ the founder has approved the growth in so many words.
 (what a tool printed, read back as findings at file:line — pytest, vitest,
 Playwright, ty, tsc, ruff, biome, the lints, workflow annotations — behind
 `verdict.py check` and `collect`), `test_slices.py` (the slice definitions and
-each run's packing of the pooled ones), `only_checks.py` (the checks a run is limited
+each run's packing of the pooled ones), `base_imports.py` (which of a PR's test
+files can load on its base, for the regression proof), `only_checks.py` (the checks a run is limited
 to, ci.yml's `only`), `github.py` (the one
 GitHub REST client `runner.py`, `verdict.py` and `test_impact.py` call the API
 through — retries, timeouts, and a raised `GitHubError` instead of an empty
@@ -312,26 +313,33 @@ leave the other three files behind and hide where the tool really lives.
 ## regression-proof: what counts as proof on base
 
 `pytest.sh regression-proof` runs this diff's new `@pytest.mark.regression`
-tests in a worktree of the base, with the PR's whole test tree copied over, and
+tests in a worktree of the base, with the PR's test tree copied over, and
 `verdict.py regression-proof-verdict` requires each to FAIL there. PASSED,
-SKIPPED and ERRORED (never reached its assertions) are rejected. So is a test
-that cannot be collected on base at all: a conftest or test module importing a
-head-only name aborts pytest (exit 4, or 2) before anything runs, and the
-verdict says `cannot run on base — <file>: <first error line>` at that file's
-line, with the advice to import only what base has. The exception is a test
-module (never a conftest) whose import error is `cannot import name 'X' from
-'m'`, `module 'm' has no attribute 'X'` or `No module named 'm'` where the PR's
-tree defines X (a top-level name or a submodule) and base does not: base
-cannot run it because the fix is missing, so it counts as FAILING on base and
-the verdict says `<file> fails on base: imports X, which this PR adds`
-(`--head-repo` and `--base-repo` are the two checkouts; the importable roots are
-read from the uv workspace members' setuptools `where`, so `apps/api`, `libs`
-(`shared.py.…`) and any later member count alike). A syntax
-error, a missing third-party package or a name base has stays rejected. Only
-then is each test
-file rerun alone, so the broken file voids only the tests under it and every
-other one still gets its own outcome; when everything imports, the lane stays
-one pytest start. All outcomes land in one verdict. `--services false` (in
+SKIPPED and ERRORED (never reached its assertions) are rejected, and so is a
+test module that cannot be collected: the verdict says `cannot run on base —
+<file>: <first error line>` at that file's line.
+
+**Base lacking the product code a test is for is a failure on base; base lacking
+only a test helper is not.** So a test counts as FAILING when its own module, or
+its setup, needs a name or a module that the PR's sources define and base's do
+not. `lib/base_imports.py` decides that from the imports in the two checkouts
+(`--head-repo`, `--base-repo`), not from the error text alone: a module that
+needs new test support counts only for the product code behind that support. The
+importable roots are the uv workspace members' setuptools `where`, so `apps/api`,
+`libs` (`shared.py.…`) and any later member count alike. A syntax error, a missing
+third-party package or a name nobody defines stays rejected. The verdict names
+each one: `<file> fails on base: imports X, which this PR adds`.
+
+**A conftest or a factory that needs such code excuses no test.** It would stop
+pytest before the first test under it, so base's own version stands in for that
+file, with whatever that version imports (`verdict.py
+regression-proof-base-support` lists them). A conftest base does not have is left
+out. The tests under it then run and are judged like any other.
+
+When every selected module imports, the lane is one pytest start. When one does
+not, a collect-only start finds which do and one more runs those. Only where a
+conftest stops even that is each test file run alone, so it voids only the tests
+under it. All outcomes land in one verdict. `--services false` (in
 verify-contracts) and `--services true` (in the integration slice) share this one
 path. The selection runs first, with the main venv's python; the base's own venv
 (when `uv.lock` differs) is synced only once a regression test is selected, and

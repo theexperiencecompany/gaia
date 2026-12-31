@@ -8,6 +8,7 @@ ran.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 import json
 import os
 from pathlib import Path
@@ -580,9 +581,12 @@ WORKSPACE_FILES = {
 
 
 def _base_and_head(
-    tmp_path: Path, head_files: dict[str, str], base_files: dict[str, str] | None = None
+    tmp_path: Path,
+    head_files: dict[str, str],
+    base_files: dict[str, str] | None = None,
+    dropped: Sequence[str] = (),
 ) -> Path:
-    """Commit a base whose app.y lacks X (plus ``base_files``), then a head that adds X and ``head_files``."""
+    """Commit a base whose app.y lacks X (plus ``base_files``), then a head that adds X and ``head_files`` and lacks what is ``dropped``."""
     root = _repo(tmp_path)
     api = root / "apps" / "api"
     (api / "app").mkdir()
@@ -598,6 +602,8 @@ def _base_and_head(
     for rel, body in head_files.items():
         (api / rel).parent.mkdir(parents=True, exist_ok=True)
         (api / rel).write_text(body)
+    for rel in dropped:
+        (api / rel).unlink()
     _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "add", "-A")
     _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "head")
     return root
@@ -639,12 +645,12 @@ def _locations(verdict: dict[str, object]) -> list[tuple[object, object]]:
     return [(f["file"], f["line"]) for f in cast("list[dict[str, object]]", findings)]
 
 
-def test_regression_proof_names_a_conftest_that_imports_a_head_only_name(tmp_path: Path) -> None:
+def test_regression_proof_names_a_conftest_that_imports_what_nobody_has(tmp_path: Path) -> None:
     """Run 44942765526: a head-only conftest import aborted the base run with exit 4, reported causeless."""
     root = _base_and_head(
         tmp_path,
         {
-            "tests/contracts/conftest.py": "from app.y import X\n",
+            "tests/contracts/conftest.py": "from app.y import NOWHERE\n",
             "tests/contracts/test_c.py": PROVEN_ON_BASE,
         },
     )
@@ -655,10 +661,189 @@ def test_regression_proof_names_a_conftest_that_imports_a_head_only_name(tmp_pat
     assert verdict["status"] == "fail"
     assert verdict["summary"] == (
         "cannot run on base — apps/api/tests/contracts/conftest.py: "
-        "ImportError: cannot import name 'X' from 'app.y' (app/y.py)"
+        "ImportError: cannot import name 'NOWHERE' from 'app.y' (app/y.py)"
     ), verdict
     assert _locations(verdict) == [("apps/api/tests/contracts/conftest.py", 1)]
     assert "::error file=apps/api/tests/contracts/conftest.py,line=1::" in result.stdout
+
+
+# The support of a PR that replaces a part of the product: its conftest needs what only the PR has.
+AHEAD = "from app.y import X\n"
+PASSES_ON_BASE = (
+    "import pytest\n\nfrom app import y\n\n\n@pytest.mark.regression\n"
+    "def test_pins_nothing():\n    assert y.Y == 1\n"
+)
+
+
+def test_regression_proof_runs_a_test_with_the_bases_support_when_the_prs_conftest_is_ahead(
+    tmp_path: Path,
+) -> None:
+    """One import of new code in the root conftest, and no test of the whole suite could be proven."""
+    root = _base_and_head(
+        tmp_path,
+        {
+            "app/fresh.py": "Z = 1\n",
+            "tests/conftest.py": AHEAD,
+            "tests/unit/test_red.py": PROVEN_ON_BASE.replace("test_pins_x()", "test_red(ready)"),
+            "tests/unit/test_new_code.py": _unimportable_on_base("from app import fresh"),
+        },
+        base_files={
+            "tests/conftest.py": (
+                "import pytest\n\n\n@pytest.fixture\ndef ready():\n    return True\n"
+            )
+        },
+    )
+    result, starts = _prove_on_base(tmp_path, root)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    # By its assertion, with the base's fixture; the other has nothing on base to run against.
+    assert "FAILED tests.unit.test_red::test_red" in result.stdout
+    assert _verdicts(tmp_path)["regression-proof"]["summary"] == (
+        "1 regression test(s) fail on base as required; "
+        "apps/api/tests/unit/test_new_code.py fails on base: imports fresh, which this PR adds"
+    )
+    # The start the conftest stopped, one that only collects, one that runs what could be.
+    assert starts == 3
+
+
+def test_regression_proof_still_rejects_a_test_that_passes_on_base_under_a_conftest_that_is_ahead(
+    tmp_path: Path,
+) -> None:
+    """What the conftest needs excuses no test under it."""
+    root = _base_and_head(
+        tmp_path,
+        {
+            "tests/conftest.py": AHEAD,
+            "tests/unit/test_red.py": PROVEN_ON_BASE,
+            "tests/unit/test_green.py": PASSES_ON_BASE,
+            "tests/unit/test_gone.py": _unimportable_on_base("from app.y import NOWHERE"),
+        },
+        base_files={"tests/conftest.py": ""},
+    )
+    result, _ = _prove_on_base(tmp_path, root)
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    verdict = _verdicts(tmp_path)["regression-proof"]
+    assert "1 regression test(s) PASS on base instead of failing" in str(verdict["summary"])
+    assert "tests.unit.test_green::test_pins_nothing" in result.stdout
+    assert ("apps/api/tests/unit/test_gone.py", 2) in _locations(verdict)
+
+
+def test_regression_proof_gives_a_stand_in_the_support_it_was_written_against(
+    tmp_path: Path,
+) -> None:
+    """The base's conftest takes a helper by a name the PR no longer has, and one from a file it deleted."""
+    root = _base_and_head(
+        tmp_path,
+        {
+            "tests/conftest.py": AHEAD + "from tests.helpers import renamed\n",
+            "tests/helpers.py": "renamed = 1\n",
+            "tests/unit/test_red.py": PROVEN_ON_BASE,
+        },
+        base_files={
+            "tests/__init__.py": "",
+            "tests/conftest.py": "from tests.helpers import helper\nimport tests.dropped\n",
+            "tests/helpers.py": "helper = 1\n",
+            "tests/dropped.py": "",
+        },
+        dropped=["tests/dropped.py"],
+    )
+    result, starts = _prove_on_base(tmp_path, root)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "FAILED tests.unit.test_red::test_pins_x" in result.stdout
+    assert "stands in for 3 test support file(s)" in result.stdout
+    assert starts == 1
+
+
+def test_regression_proof_reads_what_a_module_needs_when_its_support_breaks_first(
+    tmp_path: Path,
+) -> None:
+    """A fake repository of the PR's could not be declared on base, before the new module was reached."""
+    root = _base_and_head(
+        tmp_path,
+        {
+            "app/parts/fresh.py": "Z = 1\n",
+            "tests/fakes.py": "from app import y\n\nassert y.Y != 1 or hasattr(y, 'X')\n",
+            "tests/unit/test_both.py": _unimportable_on_base(
+                "import tests.fakes\nfrom app.parts import fresh"
+            ),
+        },
+        base_files={"tests/__init__.py": ""},
+    )
+    result, _ = _prove_on_base(tmp_path, root)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _verdicts(tmp_path)["regression-proof"]["summary"] == (
+        "apps/api/tests/unit/test_both.py fails on base: imports fresh, which this PR adds"
+    )
+
+
+def test_regression_proof_keeps_the_prs_support_outside_a_conftest_that_is_ahead(
+    tmp_path: Path,
+) -> None:
+    uses_new_fixture = PROVEN_ON_BASE.replace("test_pins_x()", "test_other(new_fixture)")
+    root = _base_and_head(
+        tmp_path,
+        {
+            "tests/contracts/conftest.py": AHEAD,
+            "tests/contracts/test_c.py": PROVEN_ON_BASE,
+            "tests/unit/conftest.py": (
+                "import pytest\n\n\n@pytest.fixture\ndef new_fixture():\n    return 1\n"
+            ),
+            "tests/unit/test_u.py": uses_new_fixture,
+        },
+    )
+    result, _ = _prove_on_base(tmp_path, root)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "FAILED tests.contracts.test_c::test_pins_x" in result.stdout
+    assert "FAILED tests.unit.test_u::test_other" in result.stdout
+
+
+@pytest.mark.parametrize(("seam", "status"), [("X", "pass"), ("NOWHERE", "fail")])
+def test_regression_proof_counts_a_setup_that_replaces_code_the_pr_adds(
+    tmp_path: Path, seam: str, status: str
+) -> None:
+    """A fixture that cannot find what it stands in for is an import by another name."""
+    root = _base_and_head(
+        tmp_path,
+        {
+            "tests/unit/test_seam.py": (
+                "from unittest.mock import patch\n\nimport pytest\n\n\n"
+                f"@pytest.fixture\ndef seam():\n    with patch('app.y.{seam}') as it:\n"
+                "        yield it\n\n\n"
+                "@pytest.mark.regression\ndef test_calls_it(seam):\n    assert True\n"
+            )
+        },
+    )
+    result, _ = _prove_on_base(tmp_path, root)
+
+    verdict = _verdicts(tmp_path)["regression-proof"]
+    assert verdict["status"] == status, result.stdout + result.stderr
+    if status == "pass":
+        assert "its setup needs X, which this PR adds" in str(verdict["summary"])
+
+
+@pytest.mark.parametrize(
+    ("helper", "status"), [(AHEAD + "make = X\n", "pass"), ("make = 1\n", "fail")]
+)
+def test_regression_proof_counts_new_support_only_for_the_product_code_it_is_for(
+    tmp_path: Path, helper: str, status: str
+) -> None:
+    """A test that lacks only a helper on base says nothing of the product there."""
+    root = _base_and_head(
+        tmp_path,
+        {
+            "tests/conftest.py": AHEAD,
+            "tests/factories.py": helper,
+            "tests/unit/test_made.py": _unimportable_on_base("from tests.factories import make"),
+        },
+        base_files={"tests/__init__.py": "", "tests/conftest.py": "", "tests/factories.py": ""},
+    )
+    result, _ = _prove_on_base(tmp_path, root)
+
+    assert _verdicts(tmp_path)["regression-proof"]["status"] == status, result.stdout
 
 
 def test_regression_proof_still_proves_the_sibling_of_an_unimportable_module(
