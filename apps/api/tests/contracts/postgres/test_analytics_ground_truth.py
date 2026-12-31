@@ -12,6 +12,7 @@ from sqlalchemy import insert, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
+from app.constants.llm_ledger import LlmStep
 from app.constants.payments import SUBSCRIPTION_UNCHANGED_MESSAGE
 from app.db.repositories.analytics_ground_truth import (
     UserCreated,
@@ -496,15 +497,26 @@ async def test_the_backfill_reads_nothing_earliest_from_an_empty_database() -> N
     assert await analytics_ground_truth.user_emails() == []
 
 
-async def test_a_users_calls_count_from_the_since_instant_inclusive(make_user: MakeUser) -> None:
+async def test_a_users_mirrored_calls_are_read_from_the_since_instant_inclusive(
+    make_user: MakeUser,
+) -> None:
     await make_user(USER)
-    for at in (BEFORE, INSIDE, INSIDE):
-        await llm_calls_repository.create(_call(user_id=USER, created_at=at, cost_usd=0.1))
+    before, *inside = [
+        (await llm_calls_repository.create(_call(user_id=USER, created_at=at, cost_usd=0.1))).id
+        for at in (BEFORE, INSIDE, INSIDE)
+    ]
+    # An embedding stays in the ledger alone, as capture_llm_call leaves it.
+    await llm_calls_repository.create(
+        _call(user_id=USER, created_at=INSIDE, cost_usd=0.1, step=LlmStep.EMBEDDING)
+    )
     other = await make_user(new_object_id())
     await llm_calls_repository.create(_call(user_id=other, created_at=INSIDE, cost_usd=0.1))
 
-    assert await analytics_ground_truth.llm_calls_for_user_since(USER, INSIDE) == 2
-    assert await analytics_ground_truth.llm_calls_for_user_since(USER, BEFORE) == 3
+    assert await analytics_ground_truth.mirrored_llm_call_ids_since(USER, INSIDE) == set(inside)
+    assert await analytics_ground_truth.mirrored_llm_call_ids_since(USER, BEFORE) == {
+        before,
+        *inside,
+    }
 
 
 async def test_a_window_includes_its_start_and_excludes_its_end(

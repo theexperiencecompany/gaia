@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 import hashlib
 import json
+import os
+from pathlib import Path
 
 import httpx
 import pytest
@@ -27,6 +29,7 @@ from scripts.analytics_ops.e2e_journeys import (
     own_gaia,
     payment,
     phone_notifications,
+    run_whole_tree,
     workflow,
 )
 
@@ -41,6 +44,7 @@ from app.models.payment_models import PlanDuration, PlanResponse, PlanTier
 from app.models.workflow_models import CreateWorkflowRequest
 from shared.py.analytics import UserId
 from shared.py.conversation_wire import FailureReason, ReplyItem, ReplyOutcome
+from tests._harness.waits import until_blocking
 from tests.unit.evals.test_live_chat import reply, user
 
 WORKFLOW = "wf_1"
@@ -429,3 +433,28 @@ def test_the_connected_app_journey_declines_then_connects_narrows_and_disconnect
 
 def _s256(verifier: str) -> str:
     return base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def test_a_sender_that_times_out_leaves_no_process_behind(tmp_path: Path) -> None:
+    """Regression: killing only nx on a timeout left its sender polling the API for 52 minutes."""
+    pid_file = tmp_path / "descendant.pid"
+    command = ["bash", "-c", f"sleep 300 >/dev/null 2>&1 & echo $! > {pid_file}; wait"]
+
+    with pytest.raises(JourneyError, match="did not finish"):
+        run_whole_tree(command, timeout_s=1)
+
+    descendant = int(pid_file.read_text())
+    until_blocking(lambda: not _alive(descendant), "the sender's descendant to exit", within=5)
+
+
+def test_a_sender_that_fails_says_how() -> None:
+    with pytest.raises(JourneyError, match="exited 3: boom"):
+        run_whole_tree(["bash", "-c", "echo boom >&2; exit 3"], timeout_s=10)

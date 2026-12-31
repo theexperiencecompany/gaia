@@ -2192,6 +2192,7 @@ def _workflow_run(
     execution_id: str,
 ) -> WorkflowRun:
     """Build what a fire runs, for either run path; run_user is already in the run's zone."""
+    fired_by = current_analytics_context()
     return WorkflowRun(
         workflow=build_selected_workflow_data(workflow),
         execution_id=execution_id,
@@ -2204,7 +2205,8 @@ def _workflow_run(
                 "workflow_id": workflow.id,
             }
         ),
-        attribution=current_analytics_context().attribution,
+        attribution=fired_by.attribution,
+        posthog_session_id=fired_by.posthog_session_id,
     )
 
 

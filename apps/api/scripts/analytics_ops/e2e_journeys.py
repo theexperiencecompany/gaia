@@ -18,6 +18,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import signal
 import subprocess
 import time
 from typing import cast
@@ -85,10 +86,14 @@ HTTP_TIMEOUT_S = 120.0
 # The sim reply settles in seconds; past this the step is stuck.
 REPLY_TIMEOUT_S = 120.0
 BOT_SIM_TIMEOUT_S = 300
-SIM_REPLY = "[[say:analytics e2e]]"
+SIM_SAID = "analytics e2e"
+SIM_REPLY = f"[[say:{SIM_SAID}]]"
 # The ARQ worker runs a manual workflow; a sim run finishes in seconds.
 WORKFLOW_RUN_TIMEOUT_S = 120.0
 WORKFLOW_POLL_INTERVAL_S = 1.0
+# The log shows a card a moment before its ledger row lands (ask_on_ledger); until then a
+# decision reads 410, as an expired one does.
+APPROVAL_ROW_TIMEOUT_S = 5.0
 EXECUTION_RUNNING = "running"
 EXECUTION_SUCCEEDED = "success"
 # A schedule other than the default, so the PUT is a real change.
@@ -293,7 +298,7 @@ def read_until(
     """Feed the events stream to reader until until() holds."""
     for line in lines:
         if time.monotonic() > deadline:
-            raise JourneyError("the conversation did not get there in time")
+            raise JourneyError(f"the conversation did not get there in time ({reader.progress()})")
         if not line.startswith(SSE_DATA_PREFIX):
             continue
         reader.feed(ConversationEvent.model_validate_json(line.removeprefix(SSE_DATA_PREFIX)).frame)
@@ -373,12 +378,17 @@ def artifact(stack: Stack) -> None:
         if not link:
             raise JourneyError("create_artifact left the artifact without a link")
         slug = link["slug"]
+        # GAIA attaches a link that opens for the owner alone; sharing it widens it.
+        _expect(
+            api.patch(f"/l/{slug}", json={"access": "unlisted"}, headers=stack.browser()),
+            HTTPStatus.OK,
+        )
         _expect(api.get(f"/l/{slug}"), HTTPStatus.OK)
         # the page's open beacon, from a reader who is not the owner
         _expect(api.post(DEV_USERS_PATH, json={"email": ARTIFACT_READER}), HTTPStatus.OK)
         _expect(
             api.post(f"/l/{slug}/opened", headers={DEV_USER_HEADER: ARTIFACT_READER}),
-            HTTPStatus.NO_CONTENT,
+            HTTPStatus.OK,
         )
         _expect(api.get(f"/l/{slug}/pdf"), HTTPStatus.OK)
 
@@ -408,12 +418,12 @@ def link_share(stack: Stack) -> None:
                 f"/l/{slug}/opened",
                 headers={DEV_USER_HEADER: ARTIFACT_READER, "User-Agent": SLACKBOT_USER_AGENT},
             ),
-            HTTPStatus.NO_CONTENT,
+            HTTPStatus.OK,
         )
         for _ in range(2):
             _expect(
                 api.post(f"/l/{slug}/opened", headers={DEV_USER_HEADER: ARTIFACT_READER}),
-                HTTPStatus.NO_CONTENT,
+                HTTPStatus.OK,
             )
         _expect(
             api.patch(
@@ -591,16 +601,23 @@ def approval_card(stack: Stack) -> None:
                 deadline=deadline,
             )
             [approval_id] = {seen.approval_id for seen in reader.turn().approvals}
-            _expect(
-                api.post(
-                    f"/approvals/{approval_id}/decision",
-                    json=ApprovalDecisionRequest(decision="approve").model_dump(mode="json"),
-                    headers=stack.browser(),
-                ),
-                HTTPStatus.OK,
-            )
+            _expect(_decide(api, stack, approval_id), HTTPStatus.OK)
             # Settled: the approved call ran and its write-up landed.
             read_until(lines, reader, lambda: reader.settled, deadline=deadline)
+
+
+def _decide(api: httpx.Client, stack: Stack, approval_id: str) -> httpx.Response:
+    """Approve a card as the browser does, once its ledger row has landed."""
+    deadline = time.monotonic() + APPROVAL_ROW_TIMEOUT_S
+    while True:
+        decided = api.post(
+            f"/approvals/{approval_id}/decision",
+            json=ApprovalDecisionRequest(decision="approve").model_dump(mode="json"),
+            headers=stack.browser(),
+        )
+        if decided.status_code != HTTPStatus.GONE or time.monotonic() >= deadline:
+            return decided
+        time.sleep(WORKFLOW_POLL_INTERVAL_S)
 
 
 def await_execution(
@@ -656,16 +673,38 @@ def bot(stack: Stack, transcript: Path) -> None:
         str(transcript),
         SIM_REPLY,
     ]
-    result = subprocess.run(
+    run_whole_tree(command, BOT_SIM_TIMEOUT_S)
+    # A post the API failed still exits 0: the reply reaching the chat is the proof. A reply
+    # streams as a send and its edits, so each bubble reads as its last text.
+    bubbles: dict[str, str] = {}
+    for event in map(json.loads, transcript.read_text(encoding="utf-8").splitlines()):
+        if event["type"] in ("send", "edit"):
+            bubbles[event["messageId"]] = event["text"]
+    sent = list(bubbles.values())
+    if SIM_SAID not in sent:
+        raise JourneyError(f"gaia-sim never delivered the reply {SIM_SAID!r}; it sent {sent}")
+
+
+def run_whole_tree(command: list[str], timeout_s: float) -> None:
+    """Run command from the repo root; on a timeout, kill it and every process it started."""
+    # Its own session, so a timeout stops nx's whole tree, not only nx: a stray sender kept
+    # polling the API long after a run that timed out.
+    with subprocess.Popen(
         command,
         cwd=REPO_ROOT,
-        capture_output=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
         text=True,
-        timeout=BOT_SIM_TIMEOUT_S,
-        check=False,
-    )
-    if result.returncode != 0:
-        raise JourneyError(f"gaia-sim exited {result.returncode}: {result.stderr[-1000:]}")
+        start_new_session=True,
+    ) as child:
+        try:
+            _, stderr = child.communicate(timeout=timeout_s)
+        except subprocess.TimeoutExpired:
+            os.killpg(child.pid, signal.SIGKILL)
+            child.communicate()
+            raise JourneyError(f"{command[0]} did not finish in {timeout_s}s") from None
+    if child.returncode != 0:
+        raise JourneyError(f"{command[0]} exited {child.returncode}: {stderr[-1000:]}")
 
 
 #: A public app the journey registers; its redirect URI only receives the code, nothing listens there.

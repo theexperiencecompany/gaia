@@ -158,6 +158,8 @@ class WorkflowRun(BaseModel):
     trigger: WorkflowTriggerContext
     # Who fired it, so the run that answers the fire is attributed to its schedule, trigger or user.
     attribution: Attribution
+    # The browser session a user's own run came from; absent for a schedule or a trigger.
+    posthog_session_id: Identifier | None = None
 
 
 class WorkflowFired(_Entry):

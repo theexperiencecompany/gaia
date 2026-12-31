@@ -7,6 +7,7 @@ them the way a real regression would.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 import itertools
 import json
@@ -53,6 +54,12 @@ ARTIFACT_TURN: dict[str, object] = {
     "conversation_id": ARTIFACT_CONVERSATION,
     "mode": "interactive",
     "agent": "comms",
+}
+# The executor making the artifact the turn handed it.
+ARTIFACT_EXECUTOR: dict[str, object] = {
+    "conversation_id": ARTIFACT_CONVERSATION,
+    "mode": "background",
+    "agent": "executor",
 }
 ARTIFACT_CREATED: dict[str, object] = {
     "kind": "dashboard",
@@ -102,7 +109,7 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
     ("onboarding:completed", {**WEB, "needs": ["inbox"], "has_other_need": False}),
     (
         "chat:conversation_created",
-        {**WEB, "is_onboarding_demo": False, "is_system_generated": True},
+        {**WEB, "is_onboarding_demo": False, "is_system_generated": True, "is_temporary": False},
     ),
     ("onboarding:started", WEB),
     (
@@ -146,6 +153,15 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
     ("account:deletion_requested", {**WEB, "asked_on": "web", "plan": "free"}),
     ("account:restored", WEB),
     (
+        "feature_flag:evaluated",
+        {
+            **WEB,
+            "flag": "ACCOUNT_DELETION",
+            "enabled": True,
+            "fallback_reason": "flag_unevaluated",
+        },
+    ),
+    (
         "subscription:activated",
         {
             **WEBHOOK,
@@ -186,7 +202,7 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
     ),
     (
         "chat:conversation_created",
-        {**WEB, "is_onboarding_demo": False, "is_system_generated": False},
+        {**WEB, "is_onboarding_demo": False, "is_system_generated": False, "is_temporary": False},
     ),
     ("chat:conversation_renamed", {**AGENT_WEB, "conversation_id": CONVERSATION}),
     ("tool:used", {**AGENT_WEB, "tool_name": "answered", "via": "bound"}),
@@ -229,10 +245,35 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
     # The ARQ worker's run of that workflow.
     (
         "chat:conversation_created",
-        {**AGENT_WEB, "is_system_generated": True, "system_purpose": "workflow_execution"},
+        {
+            **AGENT_WEB,
+            "is_system_generated": True,
+            "is_temporary": False,
+            "system_purpose": "workflow_execution",
+        },
     ),
     ("agent:run_started", {**AGENT_WEB, **WORKFLOW_RUN}),
     ("agent:run_completed", {**AGENT_WEB, **WORKFLOW_RUN}),
+    (
+        "short_link:created",
+        {
+            **AGENT_WEB,
+            "target_type": "workflow_run",
+            "access": "owner",
+            "origin": "gaia_attached",
+            "has_expiry": False,
+        },
+    ),
+    (
+        "workflow:result_delivered",
+        {
+            **AGENT_WEB,
+            "workflow_id": "wf_6a6bee23afaf",
+            "outcome": "delivered",
+            "destination": "in_app",
+            "destination_basis": "no_chat_app",
+        },
+    ),
     (
         "settings:briefing_schedule_updated",
         {
@@ -289,22 +330,39 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
     ),
     (
         "chat:conversation_created",
-        {**WEB, "is_onboarding_demo": False, "is_system_generated": False},
+        {**WEB, "is_onboarding_demo": False, "is_system_generated": False, "is_temporary": False},
     ),
+    ("chat:conversation_renamed", {**AGENT_WEB, "conversation_id": ARTIFACT_CONVERSATION}),
     ("agent:run_started", {**AGENT_WEB, **ARTIFACT_TURN}),
+    ("tool:used", {**AGENT_WEB, "tool_name": "call_executor", "via": "bound"}),
+    ("agent:run_started", {**AGENT_WEB, **ARTIFACT_EXECUTOR}),
+    ("tool:used", {**AGENT_WEB, "tool_name": "stay_silent", "via": "bound"}),
     ("agent:run_completed", {**AGENT_WEB, **ARTIFACT_TURN}),
+    ("artifact:created", {**AGENT_WEB, **ARTIFACT_CREATED}),
     (
-        "chat:message_completed",
+        "short_link:created",
         {
-            **WEB,
-            **COMPLETED,
-            "conversation_id": ARTIFACT_CONVERSATION,
-            "stream_id": "s-artifact",
-            "source": "web",
-            "is_new_conversation": True,
+            **AGENT_WEB,
+            "target_type": "openui_artifact",
+            "access": "owner",
+            "origin": "gaia_attached",
+            "has_expiry": False,
         },
     ),
-    ("artifact:created", {**AGENT_WEB, **ARTIFACT_CREATED}),
+    ("tool:used", {**AGENT_WEB, "tool_name": "create_artifact", "via": "bound"}),
+    ("agent:run_completed", {**AGENT_WEB, **ARTIFACT_EXECUTOR}),
+    ("chat:background_update_resolved", {**FOLLOW_UP, "outcome": "message"}),
+    ("agent:run_started", {**FOLLOW_UP, **ARTIFACT_TURN, "source": "web"}),
+    ("agent:run_completed", {**FOLLOW_UP, **ARTIFACT_TURN, "source": "web"}),
+    (
+        "short_link:access_changed",
+        {
+            **WEB,
+            "target_type": "openui_artifact",
+            "from_access": "owner",
+            "to_access": "unlisted",
+        },
+    ),
     (
         "short_link:opened",
         {
@@ -318,7 +376,7 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
     ("settings:preferences_changed", {**WEB, "setting": "hil_approvals", "mode": "always_allow"}),
     (
         "chat:conversation_created",
-        {**WEB, "is_onboarding_demo": False, "is_system_generated": False},
+        {**WEB, "is_onboarding_demo": False, "is_system_generated": False, "is_temporary": False},
     ),
     (
         "chat:message_submitted",
@@ -426,10 +484,11 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
     ),
     (
         "chat:conversation_created",
-        {**BOT, "is_onboarding_demo": False, "is_system_generated": False},
+        {**BOT, "is_onboarding_demo": False, "is_system_generated": False, "is_temporary": False},
     ),
     ("agent:run_started", {**AGENT_BOT, **BOT_TURN}),
     ("bot:message_received", {"interaction_type": "chat", "message_length": 21}),
+    ("tool:used", {**AGENT_BOT, "tool_name": "answered", "via": "bound"}),
     ("agent:run_completed", {**AGENT_BOT, **BOT_TURN}),
     (
         "chat:message_completed",
@@ -522,6 +581,23 @@ def test_a_property_of_the_wrong_kind_fails_catalog_validation() -> None:
     [failure] = _judge(_with(_index("workflow:created"), steps_count="one"))
 
     assert failure.startswith("workflow: workflow:created: catalog validation")
+
+
+def test_a_nullable_field_capture_left_out_as_none_passes() -> None:
+    events = _with(_index("artifact:created"))
+    del events[_index("artifact:created")][1]["first_component_ms"]
+
+    assert _judge(events) == []
+
+
+def test_a_required_field_left_out_fails_catalog_validation() -> None:
+    events = _with(_index("artifact:created"))
+    del events[_index("artifact:created")][1]["components"]
+
+    [failure] = _judge(events)
+
+    assert failure.startswith("artifact: artifact:created [kind=dashboard]: catalog validation")
+    assert "'components'" in failure
 
 
 @pytest.mark.parametrize(
@@ -644,11 +720,17 @@ def _rows(events: list[tuple[str, dict[str, object]]], uuid_prefix: str) -> list
     ]
 
 
-def _poll(reader: FakeReader, monkeypatch: pytest.MonkeyPatch) -> list[e2e.Received]:
+def _poll(
+    reader: FakeReader,
+    monkeypatch: pytest.MonkeyPatch,
+    ledger: Callable[[], set[str]] = set,
+    timeout_s: int = 5,
+) -> list[e2e.Received]:
     monkeypatch.setattr(e2e, "POLL_INTERVAL_S", 0)
     stack = Stack(api_url="http://unused", email="e", session_id=SESSION, user_id=UserId(USER))
     expects = [x for journey in e2e.build_journeys(Path("/dev/null")) for x in journey.expects]
-    return e2e.poll(reader, stack, datetime.now(UTC), expects, timeout_s=5)
+    received, _ = e2e.poll(reader, stack, datetime.now(UTC), expects, ledger, timeout_s=timeout_s)
+    return received
 
 
 def test_sdk_events_still_arriving_do_not_hold_the_poll_open(
@@ -685,7 +767,10 @@ def test_a_read_the_query_api_timed_out_is_retried_within_the_deadline(
 
 
 def _expected_by_journeys() -> set[str]:
-    return {x.event for journey in e2e.build_journeys(Path("/dev/null")) for x in journey.expects}
+    expected = {
+        x.event for journey in e2e.build_journeys(Path("/dev/null")) for x in journey.expects
+    }
+    return expected | {e2e.LEDGER_MIRROR}
 
 
 def test_every_catalog_event_is_expected_by_a_journey_or_declared_uncovered() -> None:
@@ -707,3 +792,104 @@ def test_a_web_event_is_uncovered_only_as_a_browser_interaction() -> None:
     """The e2e drives no browser, so a web event's one honest reason is WEB_CLIENT, and only its."""
     for name, gap in UNCOVERED.items():
         assert (gap is Gap.WEB_CLIENT) == (CATALOG[name].owner == "web"), name
+
+
+MIRROR: dict[str, object] = {
+    **AGENT_WEB,
+    "feature": "chat",
+    "agent_name": "comms",
+    "background": False,
+    "charge_to_budget": True,
+    "model": "openai/gpt-4.1-mini",
+    "input_tokens": 120,
+    "output_tokens": 40,
+    "cached_tokens": 0,
+    "cache_write_tokens": 0,
+    "reasoning_tokens": 0,
+    "total_tokens": 160,
+    "cost_usd": 0.0001,
+    "cost_source": "table",
+    "status": "ok",
+}
+LEDGER_STACK = Stack(
+    api_url="http://unused", email="e2e@gaia.local", session_id=SESSION, user_id=UserId(USER)
+)
+
+
+def _mirrored(*call_ids: str) -> list[e2e.Received]:
+    return _received(
+        [(e2e.LEDGER_MIRROR, {**MIRROR, "llm_call_id": call_id}) for call_id in call_ids]
+    )
+
+
+def _ledger_failures(ledger: set[str], received: list[e2e.Received] | None) -> list[str]:
+    return e2e.ledger_failures(ledger, received, LEDGER_STACK)
+
+
+def test_every_ledger_row_mirrored_once_passes() -> None:
+    assert _ledger_failures({"c1", "c2"}, _mirrored("c1", "c2")) == []
+
+
+def test_a_ledger_row_posthog_never_got_fails() -> None:
+    assert _ledger_failures({"c1", "c2"}, _mirrored("c1")) == [
+        "LLM ledger: ai:llm_call_completed missing for rows: ['c2']"
+    ]
+
+
+def test_a_mirrored_call_no_ledger_row_holds_fails() -> None:
+    assert _ledger_failures({"c1"}, _mirrored("c1", "c9")) == [
+        "LLM ledger: ai:llm_call_completed for no ledger row: ['c9']"
+    ]
+
+
+def test_a_ledger_row_mirrored_twice_fails() -> None:
+    assert _ledger_failures({"c1"}, _mirrored("c1", "c1")) == [
+        "LLM ledger: ai:llm_call_completed more than once for rows: ['c1']"
+    ]
+
+
+def test_a_mirror_on_another_distinct_id_fails() -> None:
+    mirror = _mirrored("c1")[0]
+    stray = e2e.Received(
+        mirror.uuid, mirror.event, "6ac90c08c6a0326b0c4385c9", "t0", mirror.properties
+    )
+
+    assert _ledger_failures({"c1"}, [stray]) == [
+        "LLM ledger: ai:llm_call_completed c1: distinct_id '6ac90c08c6a0326b0c4385c9', "
+        "expected the user's GAIA id"
+    ]
+
+
+def test_a_mirror_missing_a_required_catalog_field_fails() -> None:
+    mirror = _mirrored("c1")[0]
+    del mirror.properties["cost_usd"]
+
+    [failure] = _ledger_failures({"c1"}, [mirror])
+
+    assert failure.startswith("LLM ledger: ai:llm_call_completed c1: catalog validation:")
+    assert "cost_usd" in failure
+
+
+def test_a_run_whose_turns_wrote_no_ledger_row_fails() -> None:
+    assert _ledger_failures(set(), None) == ["LLM ledger: the chat turn wrote no llm_calls row"]
+
+
+def test_the_poll_waits_for_the_mirror_of_a_row_the_ledger_gained(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A late model call adds a ledger row after the journeys; the poll waits for PostHog's copy of it."""
+    polls = itertools.count()
+
+    def answer(_values: object) -> list[list[object]]:
+        late = [(e2e.LEDGER_MIRROR, {**MIRROR, "llm_call_id": "c1"})] if next(polls) >= 3 else []
+        return _rows([*CLEAN, *late], "c")
+
+    received = _poll(FakeReader({e2e.RUN_EVENTS_HOGQL: answer}), monkeypatch, ledger=lambda: {"c1"})
+
+    assert [
+        event.properties["llm_call_id"] for event in received if event.event == e2e.LEDGER_MIRROR
+    ] == ["c1"]
+
+
+def test_the_ledgers_mirror_is_not_an_unexpected_event() -> None:
+    assert _judge([*CLEAN, (e2e.LEDGER_MIRROR, {"llm_call_id": "c1"})]) == []

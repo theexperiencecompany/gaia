@@ -2748,6 +2748,23 @@ class TestFireAttribution:
         [attribution] = [ctx.attribution for ctx in seen]
         assert (attribution.actor, attribution.trigger, attribution.surface) == expected
 
+    @pytest.mark.regression
+    async def test_the_fire_keeps_the_browser_session_its_run_is_counted_in(self) -> None:
+        users_click = AnalyticsContext(
+            attribution=Attribution(
+                actor=Actor.USER, trigger=Trigger.INTERACTIVE, surface=EntrySurface.WEB
+            ),
+            posthog_session_id="session-1",
+        )
+        workflow = _make_workflow()
+        workflow.delivery = WorkflowDelivery.NOW
+        with analytics_context(users_click):
+            run = workflow_tasks._workflow_run(
+                workflow, AuthenticatedUser(user_id=USER_ID), {}, "exec_1"
+            )
+
+        assert (run.attribution, run.posthog_session_id) == (users_click.attribution, "session-1")
+
 
 class TestABlockedRunsFacts:
     """A run the monthly allowance stopped names the day it resumes, not 'today'."""

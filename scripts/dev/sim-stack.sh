@@ -150,6 +150,8 @@ cmd_up() {
   # A scripted model's traces mean nothing, and exporting them logs an OTEL ERROR per
   # batch whenever the Langfuse host is unreachable; blank is "not configured".
   export LANGFUSE_HOST=""
+  # Forced: PDF and image renders load this machine's web, which a remote Browser Run session cannot reach.
+  export RENDER_BROWSER_PROVIDER=local
   # The keys settings validation needs, when Infisical or apps/api/.env did not give them.
   # shellcheck source=scripts/ci/lib/fixture-env.sh
   source "$root/scripts/ci/lib/fixture-env.sh"

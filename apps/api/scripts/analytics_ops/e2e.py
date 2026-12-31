@@ -11,6 +11,7 @@ gaia-test token, so nothing reaches the dev or prod project.
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -31,7 +32,12 @@ from app.models.chat_models import SystemPurpose
 from app.workers.config.worker_settings import WorkerSettings
 from shared.py.analytics import is_user_id
 from shared.py.analytics.catalog import CATALOG
-from shared.py.analytics.catalog.agents import AgentRunCompleted, AgentRunStarted, ToolUsed
+from shared.py.analytics.catalog.agents import (
+    AgentRunCompleted,
+    AgentRunStarted,
+    AiLlmCallCompleted,
+    ToolUsed,
+)
 from shared.py.analytics.catalog.artifacts import (
     ArtifactCreated,
     ArtifactPdfExported,
@@ -70,6 +76,7 @@ from shared.py.analytics.catalog.onboarding import (
     OnboardingStep,
 )
 from shared.py.analytics.catalog.settings import (
+    FeatureFlagEvaluated,
     SettingsBriefingScheduleUpdated,
     SettingsBriefsOffBlocked,
     SettingsBriefsOffResolved,
@@ -89,6 +96,7 @@ from shared.py.analytics.catalog.todos import TodosCreated
 from shared.py.analytics.catalog.workflows import (
     WorkflowCreated,
     WorkflowExecuted,
+    WorkflowResultDelivered,
 )
 from shared.py.analytics.context import POSTHOG_SESSION_PROPERTY
 from shared.py.approvals import ApprovalOutcome, HilAskReason, HilGuardSource
@@ -109,6 +117,8 @@ from .posthog_api import (
 DEFAULT_TIMEOUT_S = 900
 POLL_INTERVAL_S = 10
 SDK_PREFIX = "$"
+# One per ledger row, however many calls a turn makes: checked against Postgres, not a journey.
+LEDGER_MIRROR = AiLlmCallCompleted.event
 # user:active is stamped at the start of the IST day, up to a day before the run.
 LOOKBACK = timedelta(days=1)
 EXIT_NOT_ASSERTED = 2
@@ -126,6 +136,7 @@ NO_SYSTEM_PURPOSE = ("system_purpose", None)
 WORKFLOW_EXECUTION_PURPOSE = SystemPurpose.WORKFLOW_EXECUTION.value
 # The agent acting inside the run tree a user's request started.
 BROWSER_AGENT = BROWSER.model_copy(update={"actor": Actor.AGENT})
+BOT_AGENT = BOT.model_copy(update={"actor": Actor.AGENT})
 # Comms telling the user about work that finished after their turn ended.
 FOLLOW_UP = Attribution(actor=Actor.AGENT, trigger=Trigger.SYSTEM, surface=EntrySurface.WORKER)
 
@@ -230,6 +241,35 @@ def _workflow_run() -> tuple[Expect, ...]:
         ),
         Expect(AgentRunStarted.event, BROWSER_AGENT, True, run),
         Expect(AgentRunCompleted.event, BROWSER_AGENT, True, run),
+        # The run page GAIA links in the result, then the result itself.
+        Expect(
+            ShortLinkCreated.event,
+            BROWSER_AGENT,
+            True,
+            (("target_type", "workflow_run"), ("origin", "gaia_attached")),
+        ),
+        Expect(WorkflowResultDelivered.event, BROWSER_AGENT, True, (("outcome", "delivered"),)),
+    )
+
+
+def _hand_off(source: str) -> tuple[Expect, ...]:
+    """Return what a web turn handing its work to the executor emits: comms goes quiet, the executor runs, comms wakes."""
+    executor = (("surface", BROWSER.surface.value), ("mode", "background"), ("agent", "executor"))
+    wake = (("surface", EntrySurface.WORKER.value), ("mode", "interactive"))
+    return (
+        *_agent_turn(BROWSER, True, source, answered=False),
+        *(
+            Expect(ToolUsed.event, BROWSER_AGENT, True, (("tool_name", tool), ("via", "bound")))
+            for tool in ("call_executor", "stay_silent")
+        ),
+        *(
+            Expect(event, BROWSER_AGENT, True, executor)
+            for event in (AgentRunStarted.event, AgentRunCompleted.event)
+        ),
+        *(
+            Expect(event, FOLLOW_UP, False, wake)
+            for event in (AgentRunStarted.event, AgentRunCompleted.event)
+        ),
     )
 
 
@@ -238,7 +278,6 @@ def build_journeys(transcript: Path) -> list[Journey]:
     web = ConversationSource.WEB.value
     telegram = ConversationSource.TELEGRAM.value
     browser_surface = (("surface", BROWSER.surface.value),)
-    executor = (*browser_surface, ("mode", "background"))
     return [
         Journey("signup", journeys.mint, ()),
         Journey(
@@ -296,6 +335,13 @@ def build_journeys(transcript: Path) -> list[Journey]:
             (
                 Expect(AccountDeletionRequested.event, BROWSER, True, (("asked_on", "web"),)),
                 Expect(AccountRestored.event, BROWSER, True),
+                # gaia-test defines no ACCOUNT_DELETION flag, so the deploy's own setting answers.
+                Expect(
+                    FeatureFlagEvaluated.event,
+                    BROWSER,
+                    True,
+                    (("flag", "ACCOUNT_DELETION"), ("fallback_reason", "flag_unevaluated")),
+                ),
             ),
         ),
         Journey(
@@ -400,8 +446,32 @@ def build_journeys(transcript: Path) -> list[Journey]:
             journeys.artifact,
             (
                 Expect(ChatMessageSubmitted.event, BROWSER, True, (("source", web),)),
-                *_agent_turn(BROWSER, True, web),
+                Expect(ChatConversationRenamed.event, BROWSER_AGENT, True),
+                # Comms has no artifact tool: the executor makes it, then comms says it is done.
+                *_hand_off(web),
+                Expect(
+                    ToolUsed.event,
+                    BROWSER_AGENT,
+                    True,
+                    (("tool_name", "create_artifact"), ("via", "bound")),
+                ),
                 Expect(ArtifactCreated.event, BROWSER_AGENT, True, (("kind", "dashboard"),)),
+                # GAIA links what it made, for the owner alone until they share it.
+                Expect(
+                    ShortLinkCreated.event,
+                    BROWSER_AGENT,
+                    True,
+                    (("target_type", "openui_artifact"), ("origin", "gaia_attached")),
+                ),
+                Expect(
+                    ChatBackgroundUpdateResolved.event, FOLLOW_UP, False, (("outcome", "message"),)
+                ),
+                Expect(
+                    ShortLinkAccessChanged.event,
+                    None,
+                    True,
+                    (("from_access", "owner"), ("to_access", "unlisted")),
+                ),
                 Expect(ShortLinkOpened.event, None, False, (("target_type", "openui_artifact"),)),
                 Expect(ArtifactPdfExported.event, None, False, (("kind", "dashboard"),)),
             ),
@@ -418,20 +488,13 @@ def build_journeys(transcript: Path) -> list[Journey]:
                 ),
                 Expect(ChatMessageSubmitted.event, BROWSER, True, (("source", web),)),
                 Expect(ChatConversationRenamed.event, BROWSER_AGENT, True),
-                # The turn settles silent while the card waits.
-                *_agent_turn(BROWSER, True, web, answered=False),
-                *(
-                    Expect(ToolUsed.event, BROWSER_AGENT, True, (("tool_name", tool), ("via", via)))
-                    for tool, via in (
-                        ("call_executor", "bound"),
-                        ("stay_silent", "bound"),
-                        (journeys.APPROVAL_TOOL, "execute"),
-                    )
-                ),
                 # The executor runs to the ask; the approval runs the stored call without it.
-                *(
-                    Expect(event, BROWSER_AGENT, True, (*executor, ("agent", "executor")))
-                    for event in (AgentRunStarted.event, AgentRunCompleted.event)
+                *_hand_off(web),
+                Expect(
+                    ToolUsed.event,
+                    BROWSER_AGENT,
+                    True,
+                    (("tool_name", journeys.APPROVAL_TOOL), ("via", "execute")),
                 ),
                 Expect(
                     HilCardShown.event,
@@ -464,12 +527,6 @@ def build_journeys(transcript: Path) -> list[Journey]:
                 # Comms tells the user the work is waiting on them.
                 Expect(
                     ChatBackgroundUpdateResolved.event, FOLLOW_UP, False, (("outcome", "message"),)
-                ),
-                *(
-                    Expect(
-                        event, FOLLOW_UP, False, (("surface", "worker"), ("mode", "interactive"))
-                    )
-                    for event in (AgentRunStarted.event, AgentRunCompleted.event)
                 ),
             ),
         ),
@@ -522,6 +579,7 @@ def build_journeys(transcript: Path) -> list[Journey]:
             (
                 Expect(ChatMessageSubmitted.event, BOT, False, (("source", telegram),)),
                 *_agent_turn(BOT, False, telegram),
+                Expect(ToolUsed.event, BOT_AGENT, False, (("tool_name", "answered"),)),
                 Expect(BotMessageReceived.event, None, False),
             ),
         ),
@@ -559,7 +617,7 @@ def assign(
     assigned: dict[Expect, list[Received]] = {expect: [] for expect in expects}
     unexpected: list[Received] = []
     for event in received:
-        if event.event.startswith(SDK_PREFIX):
+        if event.event.startswith(SDK_PREFIX) or event.event == LEDGER_MIRROR:
             continue
         candidates = [expect for expect in expects if expect.matches(event)]
         if not candidates:
@@ -581,26 +639,31 @@ def poll(
     stack: journeys.Stack,
     since: datetime,
     expects: list[Expect],
+    read_ledger: Callable[[], set[str]],
     timeout_s: int,
-) -> list[Received]:
-    """Poll until every expectation has arrived and two polls in a row read the same catalog events.
+) -> tuple[list[Received], set[str]]:
+    """Poll until every expectation and every ledger row's mirror has arrived, and two polls agree.
 
+    The ledger is read with each poll, so a model call that lands late is waited for too.
     A read the query API times out is one failed poll, retried until the deadline.
     """
     deadline = time.monotonic() + timeout_s
     previous: frozenset[str] | None = None
     received: list[Received] = []
+    ledger: set[str] = set()
     while True:
         try:
+            ledger = read_ledger()
             received = fetch(read, stack, since)
         except TimeoutError as error:
             print(f"PostHog read timed out ({error}); retrying until the {timeout_s}s deadline")
         else:
             assigned, _ = assign(expects, received)
             missing = [expect.label() for expect in expects if len(assigned[expect]) < expect.count]
+            missing += sorted(ledger - _mirrored_ids(received).keys())
             asserted = _asserted(received)
             if not missing and asserted == previous:
-                return received
+                return received, ledger
             previous = asserted if not missing else None
             print(
                 f"poll: {len(asserted)} catalog events, {len(missing)} expectations still missing"
@@ -610,12 +673,12 @@ def poll(
                 f"ingestion timeout after {timeout_s}s: PostHog had not made every event queryable; "
                 "asserting what arrived (raise --timeout if the misses below are only late)"
             )
-            return received
+            return received, ledger
         time.sleep(POLL_INTERVAL_S)
 
 
-def property_failures(event: Received, expect: Expect, stack: journeys.Stack) -> list[str]:
-    """Return what is wrong with one received event: identity, catalog shape, attribution, session."""
+def catalog_failures(event: Received, stack: journeys.Stack) -> list[str]:
+    """Return what is wrong with one received event's identity and catalog shape."""
     failures: list[str] = []
     if event.distinct_id != stack.owner().distinct_id:
         failures.append(f"distinct_id {event.distinct_id!r}, expected the user's GAIA id")
@@ -630,10 +693,19 @@ def property_failures(event: Received, expect: Expect, stack: journeys.Stack) ->
     if undeclared:
         failures.append(f"properties not in the catalog: {sorted(undeclared)}")
     try:
-        model.model_validate({key: custom[key] for key in model.model_fields if key in custom})
+        # Capture leaves None out of the properties, so an absent field is read back as None.
+        model.model_validate({key: custom.get(key) for key in model.model_fields})
     except ValidationError as error:
         failures.append(f"catalog validation: {error.errors(include_url=False)}")
-    attribution = {key: custom.get(key) for key in base}
+    return failures
+
+
+def property_failures(event: Received, expect: Expect, stack: journeys.Stack) -> list[str]:
+    """Return what is wrong with one received event: identity, catalog shape, attribution, session."""
+    failures = catalog_failures(event, stack)
+    model = CATALOG[event.event]
+    base = model.base_properties.model_fields.keys() if model.base_properties else set()
+    attribution = {key: event.properties.get(key) for key in base}
     if expect.attribution is not None and attribution != expect.attribution.model_dump(mode="json"):
         failures.append(
             f"attribution {attribution}, expected {expect.attribution.model_dump(mode='json')}"
@@ -690,13 +762,47 @@ def judge(
     print(f"\n{sdk} SDK/person-operation events ($set, $ai_*, ...) seen and not asserted")
 
 
-def ledger_failures(stack: journeys.Stack, since: datetime) -> list[str]:
-    """Return a failure unless the chat turn wrote at least one llm_calls ledger row."""
-    rows = read_truth(
-        analytics_ground_truth.llm_calls_for_user_since(stack.owner().distinct_id, since)
+def _mirrored_ids(received: list[Received]) -> Counter[str]:
+    """Count PostHog's copies of each ledger row, by its llm_call_id."""
+    return Counter(
+        str(event.properties.get("llm_call_id"))
+        for event in received
+        if event.event == LEDGER_MIRROR
     )
-    print(f"\nLLM ledger\n  {'ok' if rows else 'XX'} llm_calls rows for the run user: {rows}")
-    return [] if rows else ["LLM ledger: the chat turn wrote no llm_calls row"]
+
+
+def ledger_failures(
+    ledger: set[str], received: list[Received] | None, stack: journeys.Stack
+) -> list[str]:
+    """Return what is wrong with the run's model calls: none in the ledger, or PostHog's copy differs.
+
+    received is None when nothing is asserted against PostHog.
+    """
+    print(
+        f"\nLLM ledger\n  {'ok' if ledger else 'XX'} llm_calls rows for the run user: {len(ledger)}"
+    )
+    if not ledger:
+        return ["LLM ledger: the chat turn wrote no llm_calls row"]
+    if received is None:
+        return []
+    mirrored = _mirrored_ids(received)
+    failures = [
+        f"LLM ledger: {LEDGER_MIRROR} {label}: {sorted(ids)}"
+        for label, ids in (
+            ("missing for rows", ledger - mirrored.keys()),
+            ("for no ledger row", mirrored.keys() - ledger),
+            ("more than once for rows", {call for call, count in mirrored.items() if count > 1}),
+        )
+        if ids
+    ]
+    failures += [
+        f"LLM ledger: {LEDGER_MIRROR} {event.properties.get('llm_call_id')}: {problem}"
+        for event in received
+        if event.event == LEDGER_MIRROR
+        for problem in catalog_failures(event, stack)
+    ]
+    print(f"  {'XX' if failures else 'ok'} {LEDGER_MIRROR} mirrors every row: {len(mirrored)}")
+    return failures
 
 
 def wait_for_worker(
@@ -738,21 +844,28 @@ def run(args: argparse.Namespace) -> int:
         f"user {stack.owner().distinct_id}, browser session {stack.session_id}, from {started:%H:%M:%S}Z"
     )
     verdict = Verdict()
-    verdict.failures += ledger_failures(stack, started)
+
+    def read_ledger() -> set[str]:
+        return read_truth(
+            analytics_ground_truth.mirrored_llm_call_ids_since(stack.owner().distinct_id, started)
+        )
+
     for gap in Gap:
         names = sorted(name for name, why in UNCOVERED.items() if why is gap)
         print(f"NOT COVERED ({len(names)}, {gap.value}): {', '.join(names)}")
     if read is None:
+        verdict.failures += ledger_failures(read_ledger(), None, stack)
         print("--no-assert: journeys driven, nothing asserted")
         return EXIT_NOT_ASSERTED
     expects = [expect for journey in journey_list for expect in journey.expects]
-    received = poll(read, stack, started, expects, args.timeout)
+    received, ledger = poll(read, stack, started, expects, read_ledger, args.timeout)
     strays = hogql_complete(
         read,
         STRAY_EVENTS_HOGQL,
         {"since": started.strftime("%Y-%m-%d %H:%M:%S"), "user": stack.owner().distinct_id},
     )
     judge(journey_list, received, strays, stack, verdict)
+    verdict.failures += ledger_failures(ledger, received, stack)
     print(f"\n{len(verdict.failures)} failure(s)")
     return 1 if verdict.failures else 0
 

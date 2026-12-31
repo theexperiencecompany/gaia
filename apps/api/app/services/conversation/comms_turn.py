@@ -269,7 +269,9 @@ def _analytics(said: list[UserMessage], fired: WorkflowRun | None) -> AnalyticsC
     if said:
         return spoken_context(said[-1])
     if fired is not None:
-        return AnalyticsContext(attribution=fired.attribution)
+        return AnalyticsContext(
+            attribution=fired.attribution, posthog_session_id=fired.posthog_session_id
+        )
     return UNPROMPTED
 
 

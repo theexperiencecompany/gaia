@@ -211,12 +211,16 @@ class AnalyticsGroundTruth:
         )
         return float(str(totals[0][0]))
 
-    async def llm_calls_for_user_since(self, user_id: str, since: datetime) -> int:
-        return await _count(
-            select(func.count()).where(
-                LLMCallRow.user_id == user_id, LLMCallRow.created_at >= since
+    async def mirrored_llm_call_ids_since(self, user_id: str, since: datetime) -> set[str]:
+        """Return the ids of a user's calls since since that PostHog mirrors: all but embeddings."""
+        rows = await _rows(
+            select(LLMCallRow.id).where(
+                LLMCallRow.user_id == user_id,
+                LLMCallRow.created_at >= since,
+                LLMCallRow.step.is_distinct_from(LlmStep.EMBEDDING.value),
             )
         )
+        return {str(call_id) for (call_id,) in rows}
 
     async def user_messages_by_source_between(
         self, start: datetime, end: datetime
