@@ -551,13 +551,15 @@ BROWSER_HARMLESS_KEPT = 64
 #: The cost backstop on one executor run in the browser. A stuck run ends far sooner, by the run
 #: watcher (agents/core/run_watcher.py); at this one the browser is paused, its form kept.
 BROWSER_RUN_CAP_SECONDS = 45 * 60
-#: The share of that cap after which the executor is told, once, to finish what it is on.
+#: The share of that cap after which the executor is told, once, what it can do with the time left.
 BROWSER_RUN_WARN_SHARE = 0.8
 #: What the executor reads with a browser tool's result once it is close to the cap.
 NEARLY_OUT_OF_TIME = (
-    "[Time check: this run has driven the browser for {spent} minutes and is stopped in about "
-    "{left}. Finish the form or page you are on and start no other. Then end the run saying "
-    "exactly which parts are done and which are not, so the next run carries on from there.]"
+    "[Time check: this browser has worked for {spent} minutes and is paused in about {left}. "
+    "Nothing is lost either way, so choose what the task needs. Carry on here: at the pause the "
+    "page and its fields are kept (passwords are not), and the next run reopens them. Or, once "
+    "the form you are on is sent or no longer needed, browser_close it and browser_open the next "
+    "one: a new browser starts with its full time.]"
 )
 #: What a run answers when it reaches its cap: what it did, and that the task is not finished.
 OUT_OF_TIME = (

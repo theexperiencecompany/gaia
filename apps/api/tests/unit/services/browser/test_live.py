@@ -1208,6 +1208,23 @@ async def test_a_browser_paused_under_a_working_run_shows_that_runs_own_ending(
     assert browser.host.session_id in [released[0] for released in host.released]
 
 
+async def test_a_browser_opened_after_closing_one_in_the_same_run_starts_with_its_full_time(
+    host: _Host,
+) -> None:
+    """The time check offers a new browser as fresh time, so its clock must not carry over."""
+    first = await _open()
+    first.this_run().started_at = 0.0
+    first.this_run().warned = True
+    await first.touch()
+    await end_browser("c1", Ending(BrowserEnd.CLOSED, "Sent form 1"), host.sink("stream"))
+
+    second = await _open()
+
+    assert second.owner.stream_id == first.owner.stream_id
+    assert second.this_run().started_at > 0.0
+    assert not second.this_run().warned
+
+
 async def test_the_cap_closes_an_idle_browser_before_one_waiting_on_the_user(
     host: _Host,
 ) -> None:

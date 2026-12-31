@@ -89,7 +89,7 @@ def test_a_run_is_warned_from_four_fifths_of_its_cap_with_the_minutes_spent_and_
     warned = time_warning(100.0, 100.0 + 36 * 60)
 
     assert warned is not None
-    assert "for 36 minutes and is stopped in about 9." in warned
+    assert "for 36 minutes and is paused in about 9." in warned
 
 
 def test_a_run_at_its_cap_is_stopped_not_warned() -> None:

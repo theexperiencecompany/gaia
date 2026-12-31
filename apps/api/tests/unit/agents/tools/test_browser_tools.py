@@ -508,7 +508,8 @@ class TestBrowserTools:
         assert isinstance(first, list)
         page, warning = first
         assert page == {"type": "text", "text": _PAGE}
-        assert "start no other" in str(warning["text"])
+        assert "Carry on here" in str(warning["text"])
+        assert "a new browser starts with its full time" in str(warning["text"])
         assert second == _PAGE
 
     async def test_a_cell_that_showed_an_image_keeps_it_behind_the_reopen_note(
