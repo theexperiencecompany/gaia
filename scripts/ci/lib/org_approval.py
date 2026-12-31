@@ -36,6 +36,7 @@ COMMENTS_PER_PAGE = 100
 PR_SUBJECT_RE = re.compile(r"\(#(\d+)\)\s*$")
 
 _TS_SUFFIXES = frozenset({".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".css"})
+_INLINE_SUFFIXES = _TS_SUFFIXES | {".py"}
 _IGNORED_FIXTURE_MARKERS = ("/fixtures/",)
 
 _PY_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -499,7 +500,7 @@ def find_new_ignores(root: Path, base: str) -> list[IgnoreEscape]:
         added.extend((rel, hit) for hit in new)
         removed.update(hit.key for hit in gone)
     for rel in _deleted_files(root, base):
-        if not _is_fixture(rel):
+        if Path(rel).suffix in _INLINE_SUFFIXES and not _is_fixture(rel):
             removed.update(hit.key for hit in _inline_hits(rel, _git_show(root, base, rel) or ""))
     for rel, hit in added:
         if removed[hit.key] > 0:
