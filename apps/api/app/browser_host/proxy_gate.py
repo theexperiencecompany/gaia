@@ -59,8 +59,10 @@ from app.browser_host.irreversible import (
 from app.browser_host.page_inspector import GateUnreadable, Located, PageInspector
 from app.browser_host.sandbox_wire import (
     CALL_FUNCTION_METHOD,
+    EVALUATE_METHOD,
     FILE_PART_METHOD,
     MOUSE_PRESSED,
+    PAGE_STATE_SCRIPT,
     PICK_VALUE_FUNCTION,
     REFUSAL_KEY,
     RefusalKind,
@@ -133,6 +135,11 @@ def picks_a_value(command: GatedCommand) -> bool:
             return True
         case _:
             return False
+
+
+def _reads_page_state(command: GatedCommand) -> bool:
+    """Whether a command is GAIA's own settle read, word for word."""
+    return command.method == EVALUATE_METHOD and command.params.expression == PAGE_STATE_SCRIPT
 
 
 def _key_gestures(params: CommandParams) -> tuple[Gesture, ...]:
@@ -266,7 +273,7 @@ class CdpGate:
 
     async def _evaluate(self, command: GatedCommand, message: CdpFrame) -> CdpFrame | Refusal:
         """Run page JavaScript side-effect free unless its code is permitted; hold what V8 stops."""
-        if picks_a_value(command):
+        if picks_a_value(command) or _reads_page_state(command):
             return await self._send(message)
         session = command.session_id
         code = _code_of(command)
