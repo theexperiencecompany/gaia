@@ -8,12 +8,15 @@ it, over the live socket, and checked by what the page itself then says in its t
 from __future__ import annotations
 
 import asyncio
+import base64
 from collections.abc import AsyncIterator, Callable
 import contextlib
+import io
 import json
 from typing import Any
 
 import httpx
+from PIL import Image
 import pytest
 import pytest_asyncio
 import websockets
@@ -38,6 +41,8 @@ _CODE_AT, _PLAIN_AT = (30, 150), (100, 220)
 _ASK_AT, _NAME_AT, _SIGN_IN_AT = (100, 280), (100, 340), (100, 400)
 _PARTNER_AT = (100, 520)
 _ALLOW_AT = (100, 40)
+#: Darker than this is something drawn on the white page; a button's face is 239.
+_DRAWN_BELOW = 250
 
 
 class _User:
@@ -51,6 +56,7 @@ class _User:
         self.question: dict[str, Any] | None = None
         #: The title of the page last pictured; None before the first picture.
         self.pictured: str | None = None
+        self._picture: dict[str, Any] | None = None
         self._heard = asyncio.Event()
         self._watching: asyncio.Task[None] | None = None
 
@@ -75,7 +81,7 @@ class _User:
             said = json.loads(raw)
             match said["type"]:
                 case "frame":
-                    self.pictured = said["title"]
+                    self.pictured, self._picture = said["title"], said
                     await self.say(type="drawn", seq=said["seq"])
                 case "controls":
                     self.controls = said["controls"]
@@ -96,6 +102,16 @@ class _User:
     async def click(self, at: tuple[int, int]) -> None:
         for event in ("mousePressed", "mouseReleased"):
             await self.say(type="mouse", event=event, x=at[0], y=at[1], button="left", clickCount=1)
+
+    def sees_something_at(self, at: tuple[int, int]) -> bool:
+        """Whether the page last pictured has anything drawn there, so a person could press it."""
+        if self._picture is None:
+            return False
+        with Image.open(io.BytesIO(base64.b64decode(self._picture["data"]))) as picture:
+            scale = picture.width / self._picture["cssWidth"]
+            shade = picture.convert("L").getpixel((int(at[0] * scale), int(at[1] * scale)))
+        assert isinstance(shade, int)
+        return shade < _DRAWN_BELOW
 
     async def title(self) -> str:
         info = await self.http.get(f"/sessions/{self.session['session_id']}")
@@ -309,6 +325,8 @@ async def test_a_sign_in_popup_comes_to_the_front_and_gives_way_when_it_closes(
 
 @pytest.mark.regression
 async def test_a_popup_opened_from_another_sites_frame_comes_to_the_front(user: _User) -> None:
+    # The frame loads after the page around it: pressed before it is drawn, there is no button yet.
+    await user.until(lambda: user.sees_something_at(_PARTNER_AT))
     await user.click(_PARTNER_AT)
 
     await user.until(lambda: user.pictured == "Popup")
