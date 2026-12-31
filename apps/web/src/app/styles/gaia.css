@@ -858,13 +858,9 @@
     line-height: 1rem;
   }
 
-  /* A menu, popover or tooltip is the sheet everything else is. With no shadow,
-     a gap of page white parts it from a sheet it opens over. */
-  .popover,
-  .dropdown__popover,
-  .select__popover,
-  .combo-box__popover {
-    outline: 3px solid var(--color-gap);
+  /* No focus ring round a whole menu: the keyboard is shown on the row it is on. */
+  .menu {
+    outline: none;
   }
   .tooltip [data-slot="overlay-arrow"],
   .popover [data-slot="popover-overlay-arrow"] {
@@ -877,6 +873,7 @@
     --overlay: transparent;
     background-color: transparent;
     padding: 0;
+    box-shadow: none;
   }
   /* overlayVariants({ surface: accent | foreground | danger }): v2's coloured
      tooltips, body and arrow alike. */

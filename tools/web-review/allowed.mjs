@@ -6,6 +6,7 @@ export const ALLOWED = [
   { rule: "a faded icon", match: /./, page: /^\/(todos\/completed|c\/)/, reason: "a finished todo is dimmed whole" },
   { rule: "text is hard to read", match: /./, page: /^\/wake-listener$/, reason: "a hidden window that only listens; nobody reads it" },
   { rule: "a grey outside the approved few", match: /h-14 w-14 .*rounded-full/, reason: "the dark veil that asks for a new photo" },
+  { rule: "a shadow", match: /__popover|(modal|alert-dialog|drawer)__dialog|(^| )(popover|tooltip|floats)( |$)/, reason: "HeroUI's own elevation of what floats over the page" },
   { rule: "a shadow", match: /^div$/, page: /^\/settings\/profile$/, reason: "the colour picker's own handles (react-best-gradient-color-picker)" },
   { rule: "a grey outside the approved few", match: /^div$/, page: /^\/settings\/profile$/, reason: "the colour picker's own tabs" },
   { rule: "text is hard to read", match: /^div$/, page: /^\/settings\/profile$/, reason: "the colour picker's own tabs" },

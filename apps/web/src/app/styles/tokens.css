@@ -168,12 +168,11 @@ html {
   --tooltip-close-delay: 500ms;
 }
 
-/* Nothing in the interface casts a shadow, so HeroUI's own three are off at their source. */
+/* No card or field casts a shadow; what floats keeps HeroUI's own --overlay-shadow. */
 :root,
 .dark,
 .light {
   --surface-shadow: 0 0 transparent;
-  --overlay-shadow: 0 0 transparent;
   --field-shadow: 0 0 transparent;
 }
 

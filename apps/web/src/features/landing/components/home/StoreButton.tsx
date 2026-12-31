@@ -56,7 +56,7 @@ export function StoreButton({
           className: "max-w-none",
         })}
       >
-        <div className="rounded-3xl bg-control p-2.5 text-center outline-3 outline-gap">
+        <div className="rounded-3xl bg-control p-2.5 text-center floats">
           {/* A code needs white around it, four of its dots wide, or cameras miss its corners. */}
           <div className="flex justify-center rounded-2xl bg-sheet p-5">
             <GaiaQr
