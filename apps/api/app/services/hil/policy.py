@@ -58,8 +58,11 @@ _OVERRIDE_ASK = WhyAsked(HilAskReason.OVERRIDE, HilGuardSource.OVERRIDE)
 
 
 @dataclass(frozen=True)
-class _PreferencesRead:
-    """The user's preferences, or the fail-closed ones an unreadable store reads as."""
+class PreferencesRead:
+    """The user's preferences, or the fail-closed ones an unreadable store reads as.
+
+    The fail-closed ones list no never-auto tools, so a reader of more than the mode checks readable.
+    """
 
     prefs: HILPreferences
     readable: bool
@@ -70,7 +73,7 @@ class _PreferencesRead:
 
 
 # Fails closed, so no destructive call runs unasked while the store is down.
-_UNREADABLE = _PreferencesRead(HILPreferences(mode="always_ask"), readable=False)
+_UNREADABLE = PreferencesRead(HILPreferences(mode="always_ask"), readable=False)
 
 
 class _AnyValue(enum.Enum):
@@ -202,7 +205,7 @@ async def call_policy(
     """
     if _forced_ask(tool_name, args):
         return WhyAsked(HilAskReason.FLOOR, HilGuardSource.FLOOR)
-    read = await _preferences(user_id)
+    read = await read_preferences(user_id)
     prefs = read.prefs
     if prefs.mode == "always_allow" and not prefs.tool_overrides:
         return _ALLOW  # nothing can ask, so skip resolving the tool
@@ -228,7 +231,7 @@ async def _connector_policy(user_id: str, risk: ConnectorCall) -> CallPolicy:
     """
     if not risk.plan.is_write:
         return _ALLOW
-    read = await _preferences(user_id)
+    read = await read_preferences(user_id)
     override = read.prefs.tool_overrides.get(risk.key)
     if override is not None:
         return _OVERRIDE_ASK if override else _ALLOW
@@ -265,10 +268,10 @@ async def is_gated(
     return await tool_guard(tool_name, tool)
 
 
-async def _preferences(user_id: str) -> _PreferencesRead:
+async def read_preferences(user_id: str) -> PreferencesRead:
     """Read the user's HIL preferences; an unreadable store reads as the fail-closed ones."""
     try:
-        return _PreferencesRead(await get_hil_preferences(user_id), readable=True)
+        return PreferencesRead(await get_hil_preferences(user_id), readable=True)
     except Exception as e:
         log.warning(
             f"{LogTag.HIL} Preferences unavailable; requiring approval",

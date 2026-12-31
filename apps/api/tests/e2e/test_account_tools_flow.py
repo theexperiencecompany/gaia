@@ -272,7 +272,7 @@ class TestHILWiring:
         )
         call = unpack_tool_call(request)
         with patch(
-            "app.services.hil.policy._preferences",
+            "app.services.hil.policy.get_hil_preferences",
             new=AsyncMock(return_value=HILPreferences(mode="always_allow")),
         ):
             policy = await resolve_policy(request, "user-1", call.name, None)

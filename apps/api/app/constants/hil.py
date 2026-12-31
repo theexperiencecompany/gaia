@@ -178,12 +178,13 @@ HIL_JEV_STANDING_MAX_CREDENTIALS = 0.15
 STANDING_PERMISSION_MAX_CHARS = 500
 
 # The card's plain-words line for each reason a call asks. They carry no tool names, scores,
-# addresses or arguments: those stay in the model-facing reason. A policy ask shows none.
+# addresses or arguments: those stay in the model-facing reason. A policy ask shows none,
+# unless the user's approval settings could not be read.
 ASK_SENTENCES: Final[dict[HilAskReason, str | None]] = {
     HilAskReason.FLOOR: None,
     HilAskReason.OVERRIDE: None,
     HilAskReason.MODE: None,
-    HilAskReason.PREFERENCES_UNREADABLE: None,
+    HilAskReason.PREFERENCES_UNREADABLE: "GAIA couldn't read your approval settings to check this.",
     HilAskReason.CONNECTED_APP: None,
     HilAskReason.CONNECTOR: None,
     HilAskReason.REPLACES_CONNECTOR: None,
