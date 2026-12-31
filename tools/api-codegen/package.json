@@ -9,5 +9,10 @@
   },
   "scripts": {
     "generate": "openapi-typescript ../../apps/api/openapi.json --alphabetize --default-non-nullable=false --root-types --root-types-no-schema-prefix --root-types-keep-casing --output ../../libs/shared/ts/src/api/generated/schema.d.ts"
+  },
+  "pnpm": {
+    "overrides": {
+      "js-yaml@>=4.0.0 <4.3.3": "4.3.3"
+    }
   }
 }
