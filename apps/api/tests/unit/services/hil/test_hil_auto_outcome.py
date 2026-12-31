@@ -16,7 +16,7 @@ from app.constants.hil import (
     HIL_STATUS_KWARG,
 )
 from app.models.hil_models import HILPreferences
-from app.services.hil import gate, intent
+from app.services.hil import gate, intent, policy
 from app.services.hil.intent import (
     AutoContext,
     AutoHistory,
@@ -168,7 +168,7 @@ async def test_gate_threads_never_auto_prefs_into_the_judge() -> None:
     assert context is not None
     with (
         patch.object(
-            gate,
+            policy,
             "get_hil_preferences",
             new=AsyncMock(
                 return_value=HILPreferences(mode="auto", never_auto_tools=["send_email"])
@@ -193,7 +193,7 @@ async def _never_auto_for(request: ToolCallRequest, never_auto_tools: list[str])
     assert context is not None
     with (
         patch.object(
-            gate,
+            policy,
             "get_hil_preferences",
             new=AsyncMock(
                 return_value=HILPreferences(mode="auto", never_auto_tools=never_auto_tools)
@@ -285,7 +285,7 @@ async def test_a_forbidden_verdict_asks_the_user_instead_of_refusing() -> None:
         ),
         patch("app.services.hil.gate._auto_history", new=AsyncMock(return_value=AutoHistory())),
         patch(
-            "app.services.hil.gate.get_hil_preferences",
+            "app.services.hil.policy.get_hil_preferences",
             new=AsyncMock(return_value=HILPreferences()),
         ),
         patch("app.services.hil.gate.gated_tool_object", new=AsyncMock(return_value=None)),

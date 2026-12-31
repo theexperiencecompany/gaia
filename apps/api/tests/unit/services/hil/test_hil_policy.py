@@ -391,7 +391,7 @@ class TestAlwaysGate:
         # The check runs BEFORE the preference lookup, so a dead preference
         # store cannot wave an account mutation through.
         with patch(
-            f"{MODULE}._preferences",
+            f"{MODULE}.read_preferences",
             new=AsyncMock(side_effect=AssertionError("must not read prefs")),
         ) as prefs_read:
             assert (
@@ -475,7 +475,7 @@ class TestArgumentGate:
             name="manage_linked_account", args={"platform": "slack", "action": "disconnect"}
         )
         with patch(
-            f"{MODULE}._preferences",
+            f"{MODULE}.read_preferences",
             new=AsyncMock(side_effect=AssertionError("must not read prefs")),
         ):
             assert (
