@@ -171,6 +171,16 @@ def test_an_ignore_moved_out_of_a_deleted_file_is_not_new(repo: Path) -> None:
     assert find_new_ignores(repo, "master") == []
 
 
+def test_a_deleted_or_renamed_image_is_not_read_as_text(repo: Path) -> None:
+    (repo / "cover.webp").write_bytes(b"RIFF\x00\xa1\xff")
+    (repo / "old.png").write_bytes(b"\x89PNG\xff")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "images")
+    _git(repo, "mv", "cover.webp", "cover-new.webp")
+    _git(repo, "rm", "-q", "old.png")
+    assert find_new_ignores(repo, "HEAD") == []
+
+
 def test_an_ignore_changed_on_its_way_to_another_file_is_new(repo: Path) -> None:
     (repo / "app.py").write_text("def existing():\n    return 1\n")
     (repo / "moved.py").write_text("x = 1  # noqa: E501 different\n")
