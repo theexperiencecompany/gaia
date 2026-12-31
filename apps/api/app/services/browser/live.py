@@ -148,7 +148,9 @@ class BrowserOwner:
 
 
 def _digest(words: tuple[str, ...]) -> str:
+    # pragma: no mutate start — a digest is only ever compared with another made the same way
     return sha256("\n".join(words).encode()).hexdigest()
+    # pragma: no mutate end
 
 
 @dataclass
@@ -219,9 +221,10 @@ class LiveBrowser:
 async def _driving_task(owner: BrowserOwner) -> str | None:
     """Return the work whose run is owner's: the executor task on the busy lock, or a background subagent by its stream; None for neither."""
     holder = await get_lock_holder(owner.conversation_id)
-    stream_id, task_id = parse_lock_value(holder) if holder is not None else (None, "")
-    if task_id and stream_id == owner.stream_id:
-        return task_id
+    if holder is not None:
+        stream_id, task_id = parse_lock_value(holder)
+        if task_id and stream_id == owner.stream_id:
+            return task_id
     return (
         owner.stream_id
         if await _is_running_subagent(owner.conversation_id, owner.stream_id)

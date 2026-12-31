@@ -157,6 +157,24 @@ class TestARunWhoseServerDied:
         # Its thread is free for the executor to run the rest on.
         assert await RunningSubagents(CONVERSATION).claim(self.RUN)
 
+    @pytest.mark.parametrize("stopped", [False, True])
+    async def test_its_browsers_close_only_when_the_user_had_stopped_it(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        spawned: AsyncMock,
+        closed: AsyncMock,
+        stopped: bool,
+    ) -> None:
+        after = AsyncMock()
+        monkeypatch.setattr(landing, "after_subagent", after)
+        await RunningSubagents(CONVERSATION).claim(self.RUN)
+        if stopped:
+            await request_stop("subagent_s1")
+
+        assert await landing.land_lost_run(CONVERSATION, "u1", "subagent_s1")
+
+        after.assert_awaited_once_with(CONVERSATION, "u1", "subagent_s1", stopped=stopped)
+
     async def test_one_the_user_had_stopped_starts_nothing(
         self, spawned: AsyncMock, closed: AsyncMock
     ) -> None:

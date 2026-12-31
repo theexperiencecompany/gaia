@@ -206,6 +206,37 @@ async def test_an_approval_given_after_the_browser_paused_reads_as_it_did_when_a
     assert (await _stamped({**_ARGS, "refusal_id": "r2"}))["kind"] is None
 
 
+@pytest.mark.parametrize(
+    ("holder", "stopped"),
+    [("65a1b2c3d4e5f6a7b8c9d0ff", True), (USER_ID, False)],
+    ids=["another-users", "stopped-at-nothing"],
+)
+async def test_a_paused_browser_that_cannot_vouch_for_the_stop_reads_no_kind(
+    host: FakeHostClient, holder: str, stopped: bool
+) -> None:
+    step = FinalStep(final=IrreversibleKind.SUBMIT, summary="Click Pay", site="shop.test")
+    paused = PausedBrowser(user_id=holder, task="Buy", source=None, url="https://shop.test/pay")
+    if stopped:
+        paused.stopped = StoppedStep(refusal_id="r1", session_id="s1", step=step)
+    await save_paused(CONVERSATION_ID, paused)
+
+    async with captured_wide_event() as event:
+        assert (await _stamped())["kind"] is None
+    assert [warning["error"] for warning in event["warnings"]] == [NO_LIVE_BROWSER]
+
+
+async def test_a_paused_named_browsers_stop_is_read_under_its_own_name(
+    host: FakeHostClient,
+) -> None:
+    step = FinalStep(final=IrreversibleKind.SUBMIT, summary="Click Join", site="tally.so")
+    paused = PausedBrowser(user_id=USER_ID, task="Join", source=None, url="https://tally.so/f")
+    paused.stopped = StoppedStep(refusal_id="r1", session_id="s-tally", step=step)
+    await save_paused(browser_key(CONVERSATION_ID, "Tally"), paused)
+
+    assert (await _stamped({**_ARGS, "browser": "Tally"}))["session"] == "s-tally"
+    assert (await _stamped({**_ARGS, "refusal_id": "r2", "browser": "Tally"}))["session"] is None
+
+
 async def test_arguments_with_no_refusal_read_no_kind(host: FakeHostClient) -> None:
     await _open()
 

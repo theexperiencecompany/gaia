@@ -11,6 +11,7 @@ from app.schemas.browser import BrowserTaskFrame
 from app.services.browser import run_stop
 from app.services.browser.ending import Ending
 from app.services.browser.exceptions import BrowserUnavailableError
+from app.services.browser.names import browser_key, conversation_of
 from app.services.browser.sinks import CardSink
 from app.services.browser.store import BrowserRecord, BrowserRun, load_record, save_record
 from shared.py.conversation_wire import ToolDataEntry
@@ -71,7 +72,7 @@ def paused(monkeypatch: pytest.MonkeyPatch, ended: list[Ending]) -> list[Ending]
     async def pause_browser(
         conversation_id: str, held: BrowserRecord, ending: Ending, show: CardSink
     ) -> None:
-        assert conversation_id == "c1"
+        assert conversation_of(conversation_id) == "c1"
         assert held.run.stream_id == _RUN
         assert show is run_stop.stream_sink()
         endings.append(ending)
@@ -154,3 +155,15 @@ def test_the_out_of_time_status_says_nothing_was_done_when_no_step_was_captioned
     browser.run = BrowserRun(stream_id=_RUN, started_at=0.0)
 
     assert "Done: nothing yet." in run_stop._out_of_time_status(browser, 60.0)
+
+
+async def test_a_run_past_its_cap_in_a_named_browser_is_stopped_beside_one_another_run_drives(
+    paused: list[Ending],
+) -> None:
+    await _saved(BrowserRun(stream_id="run-0"))
+    mine = record("s2")
+    mine.run = BrowserRun(stream_id=_RUN, started_at=0.0)
+    await save_record(browser_key("c1", "Tally"), mine)
+
+    assert await run_stop.stop_run("c1", _RUN) is not None
+    assert [ending.end for ending in paused] == [BrowserEnd.OUT_OF_TIME]

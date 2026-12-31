@@ -9,6 +9,7 @@ from app.browser_host.wire import BrowserHolder
 from app.config.settings import settings
 from app.constants.browser import (
     HANDOFF_ASKED,
+    HANDOFF_ASKED_BY_WORKER,
     HandoffDecision,
     HandoffKind,
     HandoffMode,
@@ -536,3 +537,19 @@ async def test_only_a_take_over_gives_the_user_the_browser(
     await hand_over(await _browser(), "Sign in", HandoffKind.SIGN_IN, mode)
 
     assert shown.host.holders == given
+
+
+async def test_a_subagents_handoff_tells_it_to_finish_and_waits_for_the_users_own_words(
+    shown: _Shown,
+) -> None:
+    """A subagent cannot ask the user: the run that sent it does, so it must report the browser by name."""
+    browser = await _browser()
+    browser.owner = replace(browser.owner, browser="YC", worker=True)
+    browser.record.generation = 0
+
+    said = await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
+
+    assert said == HANDOFF_ASKED_BY_WORKER.format(name='"YC"')
+    handed, step = browser.record.handoff, browser.record.user_step
+    assert handed is not None and step is not None
+    assert handed.said == step.said == browser.owner.said_so_far is not None

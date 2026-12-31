@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass, field
+import contextlib
+from dataclasses import dataclass, field, replace
 import re
 import time
 
@@ -24,6 +25,7 @@ from app.constants.browser import (
     SUBMIT_NOT_PERMITTABLE,
     UNREACHABLE,
     UNSAFE_URL,
+    WORKER_BROWSER_UNNAMED,
     BrowserEnd,
     HandoffKind,
     HandoffMode,
@@ -132,6 +134,7 @@ def service(
     async def hand_over(
         browser: LiveBrowser, reason: str, kind: HandoffKind, mode: HandoffMode
     ) -> str:
+        assert browser is seen.browser
         seen.handed.append((reason, kind, mode))
         return "Handed over."
 
@@ -600,3 +603,61 @@ async def test_only_a_chat_with_memories_off_keeps_the_browsers_python_from_the_
     off = temporary is TemporaryChat.WITHOUT_MEMORY
     assert service.blind == [off]
     assert service.owners[0].memories_off is off
+
+
+_WORKER_CONFIG: RunnableConfig = {
+    "configurable": {"user_id": _USER, "conversation_id": "c1", "thread_id": "spawn_c1_call1"}
+}
+
+
+class TestNamedBrowsers:
+    @pytest.mark.parametrize(
+        ("tool", "args"),
+        [
+            (tools.browser_open, {"task": "Join", "url": _SAFE_URL, "goal": _OPEN_GOAL}),
+            (tools.browser_python, _PYTHON),
+            (tools.browser_submit, {"refusal_id": "r1", "why": "Joins."}),
+            (tools.browser_handoff, {"reason": "Look", "kind": "review", "mode": "take_over"}),
+            (tools.browser_close, {"summary": "Done"}),
+        ],
+        ids=lambda value: getattr(value, "name", ""),
+    )
+    async def test_every_tool_drives_the_browser_it_names(
+        self, service: _BrowserService, tool: BaseTool, args: dict[str, object]
+    ) -> None:
+        service.browser.owner = browser_owner(user_id=_USER, conversation_id="c1")
+
+        with contextlib.suppress(BrowserNotOpen):  # the fixture holds the main browser alone
+            await _call(tool, {**args, "browser": "  Tally   form "})
+
+        assert [owner.browser for owner in service.owners] == ["Tally form"]
+        assert not service.owners[0].worker
+
+    async def test_a_handoff_and_a_close_act_on_the_browser_they_reached(
+        self, service: _BrowserService
+    ) -> None:
+        named = replace(service.browser.owner, browser="Tally")
+        service.browser.owner = named
+
+        await _call(
+            tools.browser_handoff,
+            {"reason": "Look", "kind": "review", "mode": "take_over", "browser": "Tally"},
+        )
+        await _call(tools.browser_close, {"summary": "Done", "browser": "Tally"})
+
+        assert service.handed == [("Look", HandoffKind.REVIEW, HandoffMode.TAKE_OVER)]
+        assert service.ended == [(named.key, Ending(BrowserEnd.CLOSED, "Done"))]
+
+    async def test_a_subagent_must_name_its_browser(self, service: _BrowserService) -> None:
+        """Unnamed, two siblings would type into the executor's one page."""
+        with pytest.raises(BrowserNotOpen, match=re.escape(WORKER_BROWSER_UNNAMED)):
+            await _call(tools.browser_python, _PYTHON, _WORKER_CONFIG)
+        assert service.owners == []
+
+    async def test_a_subagents_browser_is_known_as_a_workers(
+        self, service: _BrowserService
+    ) -> None:
+        with pytest.raises(BrowserNotOpen):
+            await _call(tools.browser_python, {**_PYTHON, "browser": "Tally"}, _WORKER_CONFIG)
+
+        assert [(owner.browser, owner.worker) for owner in service.owners] == [("Tally", True)]

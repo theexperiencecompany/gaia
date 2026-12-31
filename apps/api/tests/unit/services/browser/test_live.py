@@ -39,6 +39,7 @@ from app.constants.browser import (
     HandoffMode,
     IrreversibleKind,
     SensitiveCategory,
+    UserOnlyStep,
 )
 from app.constants.cache import EXECUTOR_BUSY_PREFIX
 from app.constants.chat import ConversationSource
@@ -1707,3 +1708,85 @@ async def test_a_subagents_handoff_is_not_answered_until_the_user_says_something
     answered = replace(told, stream_id="stream-2", said_by_user=(*told.said_by_user, "done"))
     after = present(await attached_browser(answered))
     assert after.record.handoff is None
+
+
+async def test_a_subagents_refused_step_is_not_taken_as_done_until_the_user_says_something(
+    host: _Host,
+) -> None:
+    worker = await _open_named("YC")
+    worker.met_user_step(UserOnlyStep.HUMAN_CHECK, "https://yc.test/check")
+    await worker.touch()
+    told = replace(_OWNER, browser="YC", stream_id="stream")
+
+    before = present(await attached_browser(told))
+    assert present(before.record.user_step).waiting
+
+    answered = replace(told, stream_id="stream-2", said_by_user=(*told.said_by_user, "done"))
+    after = present(await attached_browser(answered))
+    assert not present(after.record.user_step).waiting
+
+
+async def test_the_executors_own_step_is_answered_by_any_later_run(host: _Host) -> None:
+    browser = await _open()
+    browser.met_user_step(UserOnlyStep.HUMAN_CHECK, "https://yc.test/check")
+    await browser.touch()
+
+    later = present(await attached_browser(replace(_OWNER, stream_id="stream-2")))
+
+    assert not present(later.record.user_step).waiting
+
+
+async def test_the_named_browser_the_executor_drives_is_never_paused_to_make_room(
+    host: _Host, fake_redis: fakeredis.aioredis.FakeRedis
+) -> None:
+    await _open_named("Driven", stream_id="stream", worker=False)
+    await _open_named("Left", stream_id="earlier", worker=False)
+    await fake_redis.set(f"{EXECUTOR_BUSY_PREFIX}c1", "stream:task")
+
+    await _open_named("Next", stream_id="stream", worker=False)
+
+    assert [paused.name for paused in (await chat_paused("c1")).values()] == ["Left"]
+
+
+async def test_a_run_settles_the_named_browsers_it_drove_and_no_other(
+    host: _Host, fake_redis: fakeredis.aioredis.FakeRedis
+) -> None:
+    await fake_redis.set(f"{EXECUTOR_BUSY_PREFIX}c1", "stream:task")
+    async with (await _open_named("Mine", stream_id="stream", worker=False)).in_use():
+        pass
+    await _open_named("Another's")
+
+    await live.after_run("c1", _USER, "task", WorkOutcome.FAILED, waits_on_user=False)
+
+    assert [record.name for record in (await chat_records("c1")).values()] == ["Another's"]
+
+
+async def test_a_subagents_browser_says_how_it_ended_in_that_subagents_own_work(
+    host: _Host,
+) -> None:
+    for name, stopped in (("Kept", False), ("Stopped", True)):
+        await _working(name)
+        async with (await _open_named(name, stream_id=name)).in_use():
+            pass
+        await live.after_subagent("c1", _USER, name, stopped=stopped)
+
+    waiting = [(where, card.status, card.browser) for where, card in host.sessions]
+    assert waiting == [("work:c1:Kept", BrowserSessionStatus.AWAITING_USER, "Kept")]
+    assert [(shown.sink, shown.card.status) for shown in host.shown] == [
+        ("work:c1:Stopped", BrowserSessionStatus.CANCELLED)
+    ]
+
+
+async def test_a_named_open_that_cannot_be_recorded_gives_its_context_back(
+    host: _Host, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def fails(key: str, saved: BrowserRecord) -> int:
+        raise RedisTimeoutError("down")
+
+    monkeypatch.setattr(live, "save_record", fails)
+
+    with pytest.raises(RedisTimeoutError):
+        await _open_named("Tally")
+
+    assert [released[:2] for released in host.released] == [("s1", _USER)]
+    assert host.shown == []

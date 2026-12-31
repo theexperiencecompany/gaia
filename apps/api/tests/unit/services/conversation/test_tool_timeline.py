@@ -307,6 +307,20 @@ def test_a_run_that_drives_several_browsers_shows_a_card_for_each() -> None:
     ]
 
 
+def test_a_browser_named_only_after_its_first_card_keeps_the_first_card() -> None:
+    cards = [
+        _browser({"kind": "step", "index": 1}),
+        _browser({"kind": "step", "session_id": "s1", "index": 2}),
+        _browser({"kind": "step", "session_id": "s2", "index": 1}),
+        _browser({"kind": "step", "session_id": "s1", "index": 3}),
+    ]
+
+    assert [(card.key, len(card.card["data"])) for card in tool_timeline(cards).cards] == [
+        ("grouped-browser_task_data", 3),
+        ("grouped-browser_task_data-s2", 1),
+    ]
+
+
 def _browser(data: dict[str, object]) -> ToolDataEntry:
     return {"tool_name": "browser_task_data", "data": data, "timestamp": None}
 

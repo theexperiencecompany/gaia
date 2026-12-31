@@ -96,3 +96,25 @@ def test_a_name_in_any_script_has_a_key_of_its_own_in_its_conversation() -> None
     assert len(keys) == 3
     assert {conversation_of(key) for key in keys} == {"c1"}
     assert all(key.isascii() for key in keys)
+
+
+def test_a_names_key_never_changes_between_versions() -> None:
+    """Live and paused browsers are stored under it: another spelling of the key loses them at a deploy."""
+    assert browser_key("c1", "  Tally   Form ") == "c1#281909b26956"
+
+
+async def test_a_browser_left_open_and_one_paused_at_its_final_step_say_so() -> None:
+    await _live("Open")
+    stopped = StoppedStep(refusal_id="r9", session_id="s", step=_STEP)
+    await save_paused(
+        browser_key("c1", "Asked"),
+        PausedBrowser(
+            user_id="u1", name="Asked", task="Fill it", source=None, url="u", stopped=stopped
+        ),
+    )
+
+    said = await describe_chat_browsers("c1")
+
+    assert '- "Open": Fill Open | open where the last run left it' in said
+    assert "paused, reopens as it was; filled and stopped before a final step" in said
+    assert "(refusal_id=r9)" in said
