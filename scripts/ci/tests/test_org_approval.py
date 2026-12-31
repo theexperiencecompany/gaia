@@ -159,6 +159,25 @@ def test_python_and_ts_inline_ignore_detection_ignores_strings_and_moved_lines(r
     ]
 
 
+def test_an_ignore_moved_unchanged_to_another_file_is_not_new(repo: Path) -> None:
+    (repo / "app.py").write_text("def existing():\n    return 1\n")
+    (repo / "moved.py").write_text("x = 1  # noqa: F841 already on base\n")
+    assert find_new_ignores(repo, "master") == []
+
+
+def test_an_ignore_moved_out_of_a_deleted_file_is_not_new(repo: Path) -> None:
+    (repo / "app.py").unlink()
+    (repo / "moved.py").write_text("x = 1  # noqa: F841 already on base\n")
+    assert find_new_ignores(repo, "master") == []
+
+
+def test_an_ignore_changed_on_its_way_to_another_file_is_new(repo: Path) -> None:
+    (repo / "app.py").write_text("def existing():\n    return 1\n")
+    (repo / "moved.py").write_text("x = 1  # noqa: E501 different\n")
+    escapes = find_new_ignores(repo, "master")
+    assert [(e.path, e.kind, e.line) for e in escapes] == [("moved.py", "noqa", 1)]
+
+
 def test_config_level_ignores_are_detected(repo: Path) -> None:
     (repo / "pyproject.toml").write_text(
         '[tool.ruff.lint]\nignore = ["E501", "S101"]\n\n'

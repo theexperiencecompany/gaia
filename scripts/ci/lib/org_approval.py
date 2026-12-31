@@ -444,20 +444,32 @@ def _scan_file_ignores(path: str, head_source: str, base_source: str) -> list[Ig
     )
     if extractor is not None:
         return _diff_config_sets(path, head_source, base_source, extractor)
-    suffix = Path(path).suffix
-    scanner = (
-        _scan_python_ignores
-        if suffix == ".py"
-        else (_scan_ts_ignores if suffix in _TS_SUFFIXES else None)
-    )
-    if scanner is None:
+    return _diff_hits(path, _inline_hits(path, base_source), _inline_hits(path, head_source))
+
+
+def _inline_hits(path: str, source: str) -> list[_CommentHit]:
+    """Return the inline ignore comments in one source file, or none for a file kind not scanned."""
+    if not source or any(marker in f"/{path}" for marker in _IGNORED_FIXTURE_MARKERS):
         return []
-    return _diff_hits(path, scanner(base_source) if base_source else [], scanner(head_source))
+    suffix = Path(path).suffix
+    if suffix == ".py":
+        return _scan_python_ignores(source)
+    return _scan_ts_ignores(source) if suffix in _TS_SUFFIXES else []
+
+
+def _deleted_files(root: Path, base: str) -> list[str]:
+    """Files deleted since base, renamed-away paths included."""
+    out = _git(root, "diff", "--name-only", "--no-renames", "--diff-filter=D", base)
+    return sorted(line.strip() for line in out.splitlines() if line.strip())
 
 
 def find_new_ignores(root: Path, base: str) -> list[IgnoreEscape]:
-    """Return every newly added inline or config ignore in changed files against base."""
+    """Return every newly added inline or config ignore in changed files against base.
+
+    An inline ignore removed from one file and added unchanged to another was moved, not added.
+    """
     escapes: list[IgnoreEscape] = []
+    removed: Counter[tuple[str, str]] = Counter()
     for rel in _changed_files(root, base):
         try:
             head_source = (root / rel).read_text(encoding="utf-8")
@@ -465,7 +477,21 @@ def find_new_ignores(root: Path, base: str) -> list[IgnoreEscape]:
             continue
         base_source = _git_show(root, base, rel) or ""
         escapes.extend(_scan_file_ignores(rel, head_source, base_source))
-    return escapes
+        removed += _hit_keys(rel, base_source) - _hit_keys(rel, head_source)
+    for rel in _deleted_files(root, base):
+        removed += _hit_keys(rel, _git_show(root, base, rel) or "")
+    added: list[IgnoreEscape] = []
+    for escape in escapes:
+        key = (escape.kind, escape.detail)
+        if removed[key] > 0:
+            removed[key] -= 1
+        else:
+            added.append(escape)
+    return added
+
+
+def _hit_keys(path: str, source: str) -> Counter[tuple[str, str]]:
+    return Counter((hit.kind, hit.detail) for hit in _inline_hits(path, source))
 
 
 def approved_org_reviewers(reviews: Sequence[Json]) -> list[str]:
