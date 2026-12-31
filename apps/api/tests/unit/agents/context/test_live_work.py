@@ -42,6 +42,7 @@ from app.constants.log_tags import LogTag
 from app.models.agent_models import RunningSubagent
 from app.models.executor_activity_models import ExecutorActivitySnapshot
 from app.services.conversation.running_work import RunningWork
+from app.services.hil.when import UserClock
 
 pytestmark = pytest.mark.unit
 
@@ -278,6 +279,9 @@ async def test_work_outside_the_chat_is_listed_with_what_tells_it_apart(
 
 
 async def test_a_start_is_told_in_the_users_own_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A moment in another year names it, so the year this runs in must not matter.
+    now = datetime(2026, 1, 20, 9, tzinfo=UTC)
+    monkeypatch.setattr(UserClock, "current", lambda tz: UserClock(tz, now))
     _elsewhere(monkeypatch, _running("f1", 'workflow "Morning digest"'))
 
     block = await build_running_elsewhere_block(_ctx(user_timezone="Asia/Kolkata"))
