@@ -440,6 +440,11 @@ _renamed_from() {
   printf '%s' "$2"
 }
 
+# Print the test file of each node id given, once, in the order they came.
+_files_of() {
+  printf '%s\n' "${@%%::*}" | awk '!seen[$0]++'
+}
+
 cmd_regression_proof() {
   local BASE API_DIR SERVICES="" LANE="regression-proof"
   while [ "$#" -gt 1 ]; do
@@ -558,8 +563,25 @@ cmd_regression_proof() {
   # pytest.ini in place, and --strict-markers then rejected markers this branch
   # introduces ('regression', 'stress') — every run aborted during collection.
   # The base keeps app/, which is the old product code these tests must catch.
+  # Support that needs product code the PR adds cannot load there, and one such conftest
+  # stops every test under it: for those files the base's own version stands in. No test
+  # is excused by that. Each runs, or its own module needs the code the base lacks.
+  local stand_ins stand_in proved
+  proved="$(_files_of "${new_regression_ids[@]}")"
+  # shellcheck disable=SC2086 # deliberate word splitting: test paths hold no spaces
+  stand_ins="$("$MAIN_PY" "$SCRIPT_DIR/verdict.py" regression-proof-base-support \
+    --head-repo "$REPO_ROOT" --base-repo "$WT" $proved)"
   rm -rf "$WT/apps/api/tests"
   cp -R "$API_DIR/tests" "$WT/apps/api/tests"
+  while IFS= read -r stand_in; do
+    [ -n "$stand_in" ] || continue
+    if git -C "$WT" cat-file -e "HEAD:apps/api/$stand_in" 2>/dev/null; then
+      git -C "$WT" checkout -q HEAD -- "apps/api/$stand_in"
+    elif [ "${stand_in##*/}" = conftest.py ]; then
+      rm -f "$WT/apps/api/$stand_in"
+    fi
+  done <<< "$stand_ins"
+  [ -z "$stand_ins" ] || echo "regression-proof: the base's own version stands in for $(wc -l <<< "$stand_ins" | tr -d ' ') test support file(s) that need code this PR adds"
   cp -f "$API_DIR/pytest.ini" "$WT/apps/api/pytest.ini"
   # Except offline_env.py: it is the environment the APP needs to boot (export_openapi and
   # alembic_offline import it too), so it has to match the base's Settings. A PR that
@@ -611,16 +633,33 @@ cmd_regression_proof() {
 
   # Any other exit but 0/1 is a collection abort (2, or 4 for a conftest or a
   # node id whose module would not import): pytest ran nothing, so one head-only
-  # import voided every test. Only then is each test file run alone, so the abort
-  # costs only the tests under the broken file and every other one still gets its
-  # own result. The everything-imports path stays one pytest start.
-  local runs=(--run "$JUNIT" "$LOG")
+  # import voided every test. Only then one start asks which modules import and one
+  # more runs those. Where a conftest stops even that, each test file is run alone, so
+  # the abort costs only the tests under it. The everything-imports path stays one start.
+  local runs=(--run "$JUNIT" "$LOG") files=() importable=() file node_id listed
   if [ "$rc" -ne 0 ] && [ "$rc" -ne 1 ]; then
-    local files=() file node_id file_ids n=0
-    for node_id in "${new_regression_ids[@]}"; do
-      file="${node_id%%::*}"
-      case " ${files[*]-} " in *" $file "*) ;; *) files+=("$file") ;; esac
-    done
+    while IFS= read -r file; do files+=("$file"); done <<< "$proved"
+    set +e
+    regression_proof_run "$RUNS/collected.xml" "$RUNS/collected.log" "${files[@]}" \
+      --collect-only --continue-on-collection-errors
+    set -e
+    if [ -s "$RUNS/collected.xml" ]; then
+      listed="$(uv run --no-project "$SCRIPT_DIR/verdict.py" regression-proof-importable \
+        "$RUNS/collected.xml" "${new_regression_ids[@]}")"
+      while IFS= read -r node_id; do [ -n "$node_id" ] && importable+=("$node_id"); done <<< "$listed"
+    fi
+  fi
+  if [ -s "$RUNS/collected.xml" ] && [ "${#importable[@]}" -lt "${#new_regression_ids[@]}" ]; then
+    echo "regression-proof: ${#importable[@]} of ${#new_regression_ids[@]} test(s) are in modules that import on base"
+    runs=(--run "$RUNS/collected.xml" "$RUNS/collected.log")
+    if [ "${#importable[@]}" -gt 0 ]; then
+      set +e
+      regression_proof_run "$JUNIT" "$LOG" "${importable[@]}"
+      set -e
+      runs+=(--run "$JUNIT" "$LOG")
+    fi
+  elif [ "$rc" -ne 0 ] && [ "$rc" -ne 1 ]; then
+    local file_ids n=0
     echo "regression-proof: the base run could not collect (pytest exit $rc); running each of ${#files[@]} test file(s) alone"
     runs=()
     for file in "${files[@]}"; do
