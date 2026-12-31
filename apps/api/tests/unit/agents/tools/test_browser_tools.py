@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 import re
+import time
 
 import fakeredis.aioredis
 from langchain_core.runnables.config import RunnableConfig
@@ -13,6 +14,7 @@ from app.agents.llm.multimodal import ContentBlock, text_content_block
 from app.agents.tools import browser_tools as tools
 from app.browser_host.sandbox_wire import RefusalKind
 from app.browser_host.wire import PageLoad
+from app.config.settings import settings
 from app.constants.browser import (
     ALREADY_ON_PAGE,
     BROWSER_CLOSED,
@@ -492,6 +494,21 @@ class TestBrowserTools:
         second = await _call(tools.browser_python, _PYTHON)
 
         assert first == f"Reopened on https://shop.test/apply.\n{_PAGE}"
+        assert second == _PAGE
+
+    async def test_a_run_near_its_time_cap_is_told_so_once_after_the_page(
+        self, service: _BrowserService
+    ) -> None:
+        run = service.browser.this_run()
+        run.started_at = time.time() - settings.BROWSER_RUN_CAP_SECONDS * 0.9
+
+        first = await _call(tools.browser_python, _PYTHON)
+        second = await _call(tools.browser_python, _PYTHON)
+
+        assert isinstance(first, list)
+        page, warning = first
+        assert page == {"type": "text", "text": _PAGE}
+        assert "start no other" in str(warning["text"])
         assert second == _PAGE
 
     async def test_a_cell_that_showed_an_image_keeps_it_behind_the_reopen_note(

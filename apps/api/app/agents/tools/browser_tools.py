@@ -13,6 +13,7 @@ import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from functools import partial
+import time
 from typing import Annotated
 from urllib.parse import urlsplit
 
@@ -52,7 +53,13 @@ from app.services.browser.live import (
     open_browser,
 )
 from app.services.browser.python_cell import run_python
-from app.services.browser.run_rules import as_written, refused, unreachable, users_site
+from app.services.browser.run_rules import (
+    as_written,
+    refused,
+    time_warning,
+    unreachable,
+    users_site,
+)
 from app.services.browser.sandbox_runner import navigation_cell, prepare_sandbox, start_cell_runner
 from app.services.browser.sinks import stream_sink
 from app.services.browser.store import BrowserToolCall
@@ -96,7 +103,7 @@ def _owner(config: RunnableConfig) -> BrowserOwner:
 def _said(
     tool: BrowserTool, browser: LiveBrowser, answer: str | list[ContentBlock]
 ) -> str | list[ContentBlock]:
-    """Return the tool's answer, led by any resume note, logging its length, never its text."""
+    """Return the tool's answer, led by any resume note and followed once by a time warning, logging its length, never its text."""
     note = browser.take_resume_note()
     said: str | list[ContentBlock] = answer
     if note is not None:
@@ -104,6 +111,10 @@ def _said(
             f"{note}\n{answer}" if isinstance(answer, str) else [text_content_block(note), *answer]
         )
     run = browser.this_run()
+    if not run.warned and (warning := time_warning(run.started_at, time.time())) is not None:
+        run.warned = True
+        said = [*_blocks(said), text_content_block(warning)]
+        log.set_ns("browser", time_warned=True)
     chars = len(extract_text_content(said))
     called = BrowserToolCall(tool=tool, chars=chars)
     run.tool_calls = [*run.tool_calls, called][-BROWSER_LOGGED_RESULTS:]

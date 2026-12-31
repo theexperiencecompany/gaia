@@ -13,6 +13,7 @@ import time
 
 import pytest
 
+from app.services.browser.paused import load_paused
 from app.services.browser.store import load_record
 from tests.integration.real.browser._stack.fake_models import ExecutorCall
 from tests.integration.real.browser._stack.scenario import Play, cell, fill, scenario
@@ -156,4 +157,7 @@ async def test_a_run_that_reaches_its_time_cap_ends_saying_what_was_and_was_not_
     ran = stack.models.calls_for(play.markers[0], "executor")
     assert ran < len(waits) + 2, ran
     assert await load_record(reply.conversation_id) is None
+    kept = await load_paused(reply.conversation_id)
+    assert kept is not None and kept.url == apply
+    assert _NAME in [field.value for field in kept.fields]
     assert len(await play.recaps_shown()) == 1, play.said()

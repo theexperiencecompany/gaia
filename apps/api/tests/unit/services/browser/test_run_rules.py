@@ -5,7 +5,14 @@ import pytest
 from app.browser_host.wire import PageLoad
 from app.config.settings import settings
 from app.constants.browser import SECURITY_WARNING_UNNAMED, SERVER_ERROR_STATUS
-from app.services.browser.run_rules import as_written, out_of_time, refused, unreachable, users_site
+from app.services.browser.run_rules import (
+    as_written,
+    out_of_time,
+    refused,
+    time_warning,
+    unreachable,
+    users_site,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -71,6 +78,25 @@ def test_a_run_is_out_of_time_exactly_at_its_cap() -> None:
     cap = settings.BROWSER_RUN_CAP_SECONDS
     assert out_of_time(100.0, 100.0 + cap)
     assert not out_of_time(100.0, 100.0 + cap - 1)
+
+
+def test_a_run_is_warned_from_four_fifths_of_its_cap_with_the_minutes_spent_and_left(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "BROWSER_RUN_CAP_SECONDS", 45 * 60)
+
+    assert time_warning(100.0, 100.0 + 36 * 60 - 1) is None
+    warned = time_warning(100.0, 100.0 + 36 * 60)
+
+    assert warned is not None
+    assert "for 36 minutes and is stopped in about 9." in warned
+
+
+def test_a_run_at_its_cap_is_stopped_not_warned() -> None:
+    cap = float(settings.BROWSER_RUN_CAP_SECONDS)
+
+    assert time_warning(0.0, cap - 1) is not None
+    assert time_warning(0.0, cap) is None
 
 
 def test_a_written_url_is_matched_in_lower_case_only_after_its_slashes_are_trimmed() -> None:
