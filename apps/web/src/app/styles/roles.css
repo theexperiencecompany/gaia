@@ -174,9 +174,9 @@
 @utility on-page {
   --color-panel: light-dark(#f7f6f4, #18181b);
 }
-/* What floats is the same sheet as what it may float over, so a soft shadow parts them. */
+/* What floats without being a HeroUI overlay takes the same elevation as one. */
 @utility floats {
-  box-shadow: var(--float-shadow);
+  box-shadow: var(--overlay-shadow);
 }
 
 /* Onboarding: GAIA's bubbles are white on the sky. */

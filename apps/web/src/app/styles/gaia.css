@@ -858,15 +858,7 @@
     line-height: 1rem;
   }
 
-  /* What floats has one soft shadow, and no rim or focus ring of its own: the keyboard is shown
-     on the row it is on. */
-  .popover,
-  .dropdown__popover,
-  .select__popover,
-  .combo-box__popover {
-    outline: none;
-    box-shadow: var(--float-shadow);
-  }
+  /* No focus ring round a whole menu: the keyboard is shown on the row it is on. */
   .menu {
     outline: none;
   }

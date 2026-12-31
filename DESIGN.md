@@ -451,7 +451,7 @@ mostly numbers (usage, analytics, billing) — where the difference between
 
 ## Elevation & Depth
 
-Depth is conveyed through **tonal layering**, never shadows: `page`, `panel`, `card`, `control` in dark; in light, one sheet for every panel, card and menu, with white inside it. Nothing on the page casts a shadow. What floats over it (a menu, a popover, a select's list) is `panel` with one soft shadow and a hairline, `--float-shadow`, and never a rim in the page's colour. The linter rejects every shadow class. The one exception is a picture of a real thing (a letter, a stamp, a receipt, a phone, a map pin), which uses `shadow-object`.
+Depth is conveyed through **tonal layering**, never shadows: `page`, `panel`, `card`, `control` in dark; in light, one sheet for every panel, card and menu, with white inside it. Nothing on the page casts a shadow; what floats over it (a menu, popover, select's list, tooltip or dialog) is `panel` with HeroUI's own overlay elevation (`--overlay-shadow`, the `floats` utility for what is not HeroUI's), never one of ours and never a rim in the page's colour. The linter rejects every shadow class. The one exception is a picture of a real thing (a letter, a stamp, a receipt, a phone, a map pin), which uses `shadow-object`.
 
 An icon wears its role's full colour while the words beside it take the readable one. A coloured text role passes that colour down to every icon under it, so an icon never needs a colour of its own.
 
