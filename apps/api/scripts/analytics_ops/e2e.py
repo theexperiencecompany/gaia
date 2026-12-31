@@ -31,7 +31,7 @@ from app.models.chat_models import SystemPurpose
 from app.workers.config.worker_settings import WorkerSettings
 from shared.py.analytics import is_user_id
 from shared.py.analytics.catalog import CATALOG
-from shared.py.analytics.catalog.agents import AgentRunCompleted, AgentRunStarted
+from shared.py.analytics.catalog.agents import AgentRunCompleted, AgentRunStarted, ToolUsed
 from shared.py.analytics.catalog.artifacts import (
     ArtifactCreated,
     ArtifactPdfExported,
@@ -45,6 +45,7 @@ from shared.py.analytics.catalog.billing import (
 )
 from shared.py.analytics.catalog.bots import BotMessageReceived
 from shared.py.analytics.catalog.chat import (
+    ChatBackgroundUpdateResolved,
     ChatConversationCreated,
     ChatConversationRenamed,
     ChatMessageCompleted,
@@ -57,6 +58,7 @@ from shared.py.analytics.catalog.connected_apps import (
     ConnectedAppConsentDeclined,
     ConnectedAppRevoked,
 )
+from shared.py.analytics.catalog.hil import ApprovalDecided, HilCardShown, HilDecisionSubmitted
 from shared.py.analytics.catalog.notifications import (
     NotificationPushDisabled,
     NotificationPushEnabled,
@@ -73,6 +75,7 @@ from shared.py.analytics.catalog.settings import (
     SettingsBriefsOffResolved,
     SettingsEmailTopicsToggled,
     SettingsMascotUpdated,
+    SettingsPreferencesChanged,
 )
 from shared.py.analytics.catalog.short_links import (
     ShortLinkAccessChanged,
@@ -88,6 +91,7 @@ from shared.py.analytics.catalog.workflows import (
     WorkflowExecuted,
 )
 from shared.py.analytics.context import POSTHOG_SESSION_PROPERTY
+from shared.py.approvals import ApprovalOutcome, HilAskReason, HilGuardSource
 
 from . import e2e_journeys as journeys
 from .e2e_coverage import UNCOVERED, Gap
@@ -122,6 +126,8 @@ NO_SYSTEM_PURPOSE = ("system_purpose", None)
 WORKFLOW_EXECUTION_PURPOSE = SystemPurpose.WORKFLOW_EXECUTION.value
 # The agent acting inside the run tree a user's request started.
 BROWSER_AGENT = BROWSER.model_copy(update={"actor": Actor.AGENT})
+# Comms telling the user about work that finished after their turn ended.
+FOLLOW_UP = Attribution(actor=Actor.AGENT, trigger=Trigger.SYSTEM, surface=EntrySurface.WORKER)
 
 RUN_EVENTS_HOGQL = (
     "SELECT toString(uuid), event, distinct_id, toString(timestamp), properties FROM events "
@@ -191,8 +197,10 @@ class Verdict:
         self.failures.append(message)
 
 
-def _agent_turn(attribution: Attribution, in_session: bool, source: str) -> tuple[Expect, ...]:
-    """Return what one agent turn emits after its submit: the conversation, the run, the completion."""
+def _agent_turn(
+    attribution: Attribution, in_session: bool, source: str, *, answered: bool = True
+) -> tuple[Expect, ...]:
+    """Return what one agent turn emits after its submit: the conversation, the run, and the completion unless it settled silent."""
     surface = (("surface", attribution.surface.value),)
     run = (*surface, ("mode", "interactive"))
     agent = attribution.model_copy(update={"actor": Actor.AGENT})
@@ -200,14 +208,19 @@ def _agent_turn(attribution: Attribution, in_session: bool, source: str) -> tupl
         Expect(ChatConversationCreated.event, attribution, in_session, (*surface, NOT_SYSTEM)),
         Expect(AgentRunStarted.event, agent, in_session, run),
         Expect(AgentRunCompleted.event, agent, in_session, run),
-        Expect(ChatMessageCompleted.event, attribution, in_session, (("source", source),)),
+        *(
+            (Expect(ChatMessageCompleted.event, attribution, in_session, (("source", source),)),)
+            if answered
+            else ()
+        ),
     )
 
 
 def _workflow_run() -> tuple[Expect, ...]:
     """Return what the worker's run of a manual workflow emits: its own conversation and a background run."""
     surface = (("surface", BROWSER_AGENT.surface.value),)
-    run = (*surface, ("mode", "background"))
+    # Named comms: an executor's background run in the same session is another journey's.
+    run = (*surface, ("mode", "background"), ("agent", "comms"))
     return (
         Expect(
             ChatConversationCreated.event,
@@ -225,6 +238,7 @@ def build_journeys(transcript: Path) -> list[Journey]:
     web = ConversationSource.WEB.value
     telegram = ConversationSource.TELEGRAM.value
     browser_surface = (("surface", BROWSER.surface.value),)
+    executor = (*browser_surface, ("mode", "background"))
     return [
         Journey("signup", journeys.mint, ()),
         Journey(
@@ -300,6 +314,7 @@ def build_journeys(transcript: Path) -> list[Journey]:
                 # The agent titles the conversation.
                 Expect(ChatConversationRenamed.event, BROWSER_AGENT, True),
                 *_agent_turn(BROWSER, True, web),
+                Expect(ToolUsed.event, BROWSER_AGENT, True, (("tool_name", "answered"),)),
                 # The journey presses Stop once the turn is done.
                 Expect(ChatWorkStopped.event, BROWSER, True),
             ),
@@ -389,6 +404,73 @@ def build_journeys(transcript: Path) -> list[Journey]:
                 Expect(ArtifactCreated.event, BROWSER_AGENT, True, (("kind", "dashboard"),)),
                 Expect(ShortLinkOpened.event, None, False, (("target_type", "openui_artifact"),)),
                 Expect(ArtifactPdfExported.event, None, False, (("kind", "dashboard"),)),
+            ),
+        ),
+        Journey(
+            "approval card",
+            journeys.approval_card,
+            (
+                Expect(
+                    SettingsPreferencesChanged.event,
+                    BROWSER,
+                    True,
+                    (("setting", "hil_approvals"), ("mode", journeys.ASK_BEFORE_TODOS.mode)),
+                ),
+                Expect(ChatMessageSubmitted.event, BROWSER, True, (("source", web),)),
+                Expect(ChatConversationRenamed.event, BROWSER_AGENT, True),
+                # The turn settles silent while the card waits.
+                *_agent_turn(BROWSER, True, web, answered=False),
+                *(
+                    Expect(ToolUsed.event, BROWSER_AGENT, True, (("tool_name", tool), ("via", via)))
+                    for tool, via in (
+                        ("call_executor", "bound"),
+                        ("stay_silent", "bound"),
+                        (journeys.APPROVAL_TOOL, "execute"),
+                    )
+                ),
+                # The executor runs to the ask; the approval runs the stored call without it.
+                *(
+                    Expect(event, BROWSER_AGENT, True, (*executor, ("agent", "executor")))
+                    for event in (AgentRunStarted.event, AgentRunCompleted.event)
+                ),
+                Expect(
+                    HilCardShown.event,
+                    BROWSER_AGENT,
+                    True,
+                    (
+                        ("tool_name", journeys.APPROVAL_TOOL),
+                        ("asked_because", HilAskReason.OVERRIDE.value),
+                        ("guarded_by", HilGuardSource.OVERRIDE.value),
+                        ("background", False),
+                    ),
+                ),
+                Expect(
+                    HilDecisionSubmitted.event,
+                    BROWSER,
+                    True,
+                    (
+                        ("tool_name", journeys.APPROVAL_TOOL),
+                        ("via", "card"),
+                        ("decision", ApprovalOutcome.APPROVED.value),
+                    ),
+                ),
+                Expect(
+                    ApprovalDecided.event,
+                    BROWSER,
+                    True,
+                    (("outcome", ApprovalOutcome.APPROVED.value),),
+                ),
+                Expect(TodosCreated.event, BROWSER_AGENT, True),
+                # Comms tells the user the work is waiting on them.
+                Expect(
+                    ChatBackgroundUpdateResolved.event, FOLLOW_UP, False, (("outcome", "message"),)
+                ),
+                *(
+                    Expect(
+                        event, FOLLOW_UP, False, (("surface", "worker"), ("mode", "interactive"))
+                    )
+                    for event in (AgentRunStarted.event, AgentRunCompleted.event)
+                ),
             ),
         ),
         Journey(
