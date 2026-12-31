@@ -37,6 +37,8 @@ class BrowserSessionSnapshot(BaseModel):
     task: str
     status: BrowserSessionStatus
     session_id: str | None = None
+    #: What the chat calls this browser; None for its main one.
+    browser: str | None = None
     detail: str | None = None
 
 
@@ -60,6 +62,8 @@ class BrowserStepSnapshot(BaseModel):
     """Immutable snapshot of one agent step for the task record."""
 
     kind: Literal[BrowserEventKind.STEP] = BrowserEventKind.STEP
+    #: The browser it was taken in; None only on a card logged before a chat could hold several.
+    session_id: str | None = None
     index: int
     goal: str
     actions: list[BrowserAction] = Field(default_factory=list)
@@ -97,6 +101,8 @@ class BrowserResultSnapshot(BaseModel):
     """Immutable snapshot of the final result for the task record."""
 
     kind: Literal[BrowserEventKind.RESULT] = BrowserEventKind.RESULT
+    #: As BrowserStepSnapshot.session_id.
+    session_id: str | None = None
     status: BrowserSessionStatus
     success: bool
     summary: str

@@ -1,4 +1,4 @@
-"""A conversation's live browser as Redis holds it, so any process can reattach to it.
+"""A chat's live browsers as Redis holds them, each under its key (names.py), so any process can reattach.
 
 The record names the host context and what the browser has shown so far (its
 step count, its photos for the recap). Every write is the next generation of
@@ -21,7 +21,9 @@ from redis.exceptions import WatchError
 from app.constants.browser import (
     BROWSER_AWAIT_USER_SECONDS,
     BROWSER_CARRIED_APPROVAL_SECONDS,
+    BROWSER_CHAT_PREFIX,
     BROWSER_IDLE_SECONDS,
+    BROWSER_PAUSED_SECONDS,
     BROWSER_RECORD_PREFIX,
     BROWSER_RELEASE_GRACE_SECONDS,
     BROWSER_USER_PREFIX,
@@ -37,6 +39,7 @@ from app.constants.chat import ConversationSource
 from app.db.redis import redis_cache
 from app.schemas.browser import BrowserTaskFrame
 from app.services.browser.exceptions import BrowserRecordStale
+from app.services.browser.names import conversation_of
 from app.services.browser.registry import SessionRegistryEntry, handoff_key, registry_key
 from app.services.browser.session import BrowserHostSession
 
@@ -51,6 +54,9 @@ class PendingHandoff(BaseModel):
     url: str
     #: The executor run that asked; any later run reaching the browser acts on the user's answer.
     asked_by: str | None = None
+    #: The user's words so far when a subagent asked, digested; the run it reports to is their answer
+    #: only once they said more. None when the executor asked: any later run is.
+    said: str | None = None
 
 
 class UserStep(BaseModel):
@@ -60,6 +66,8 @@ class UserStep(BaseModel):
     url: str
     #: The executor run that met it; a later run reaching the browser is the user's answer.
     met_by: str | None = None
+    #: As PendingHandoff.said.
+    said: str | None = None
     #: Whether the user has yet to take it.
     waiting: bool = True
 
@@ -116,9 +124,11 @@ class BrowserRun(BaseModel):
 
 
 class BrowserRecord(BaseModel):
-    """One conversation's live browser context on its host."""
+    """One live browser context on its host."""
 
     user_id: str
+    #: What the chat calls it; None for the main one.
+    name: str | None = None
     host: BrowserHostSession
     #: What the user asked the browser for, as browser_open said it; the history's title.
     task: str
@@ -202,27 +212,58 @@ class BrowserRecord(BaseModel):
         return self.deadline - self.window_seconds()
 
 
-def _key(conversation_id: str) -> str:
-    return f"{BROWSER_RECORD_PREFIX}{conversation_id}"
+def _key(browser: str) -> str:
+    return f"{BROWSER_RECORD_PREFIX}{browser}"
+
+
+def _chat_key(conversation_id: str) -> str:
+    return f"{BROWSER_CHAT_PREFIX}{conversation_id}"
+
+
+async def note_named(browser: str) -> None:
+    """List a named browser under its conversation, for as long as it can still be paused there."""
+    conversation_id = conversation_of(browser)
+    if browser == conversation_id:
+        return
+    await redis_cache.client.sadd(_chat_key(conversation_id), browser)
+    await redis_cache.client.expire(_chat_key(conversation_id), BROWSER_PAUSED_SECONDS)
+
+
+async def chat_browser_keys(conversation_id: str) -> list[str]:
+    """Return the keys a conversation's browsers may be under, the main one first; one may hold none now."""
+    named = await redis_cache.client.smembers(_chat_key(conversation_id))
+    return [conversation_id, *sorted(named)]
+
+
+async def chat_records(conversation_id: str) -> dict[str, BrowserRecord]:
+    """Return a conversation's live browsers by key, the main one first."""
+    keys = await chat_browser_keys(conversation_id)
+    return {key: record for key in keys if (record := await load_record(key)) is not None}
 
 
 def _user_key(user_id: str) -> str:
     return f"{BROWSER_USER_PREFIX}{user_id}"
 
 
-async def save_record(conversation_id: str, record: BrowserRecord) -> int:
+async def save_record(browser: str, record: BrowserRecord) -> int:
     """Write record as the next generation and restart its window; return the seconds it lives.
 
     The record becomes the one written: its generation and deadline move on. Raises
     BrowserRecordStale when another write came first.
     """
-    key = _key(conversation_id)
+    if record.generation == 0:
+        # Before the record: a browser no Stop can find is worse than a listed one that never opened.
+        await note_named(browser)
+    key = _key(browser)
     window = record.window_seconds()
     written = record.model_copy(
         update={"generation": record.generation + 1, "deadline": time.time() + window}
     )
     entry = SessionRegistryEntry(
-        owner=record.user_id, conversation_id=conversation_id, live_ws=record.host.live_ws
+        owner=record.user_id,
+        conversation_id=conversation_of(browser),
+        browser=browser,
+        live_ws=record.host.live_ws,
     )
     ttl = window + BROWSER_RELEASE_GRACE_SECONDS
     async with redis_cache.client.pipeline() as pipe:
@@ -230,7 +271,7 @@ async def save_record(conversation_id: str, record: BrowserRecord) -> int:
         raw = await pipe.get(key)
         stored = None if raw is None else BrowserRecord.model_validate_json(raw)
         if (0 if stored is None else stored.generation) != record.generation:
-            raise BrowserRecordStale(conversation_id)
+            raise BrowserRecordStale(browser)
         pipe.multi()
         pipe.set(key, written.model_dump_json(), ex=ttl)
         pipe.set(registry_key(record.host.session_id), entry.model_dump_json(), ex=ttl)
@@ -238,46 +279,46 @@ async def save_record(conversation_id: str, record: BrowserRecord) -> int:
             pipe.delete(handoff_key(stored.handoff.handoff_id))
         if record.handoff is not None:
             pipe.set(handoff_key(record.handoff.handoff_id), entry.model_dump_json(), ex=ttl)
-        pipe.sadd(_user_key(record.user_id), conversation_id)
+        pipe.sadd(_user_key(record.user_id), browser)
         pipe.expire(_user_key(record.user_id), ttl)
         try:
             await pipe.execute()
         except WatchError as raced:
-            raise BrowserRecordStale(conversation_id) from raced
+            raise BrowserRecordStale(browser) from raced
     record.generation, record.deadline = written.generation, written.deadline
     return ttl
 
 
-async def load_record(conversation_id: str) -> BrowserRecord | None:
-    """Return the conversation's live browser, or None when none is open.
+async def load_record(browser: str) -> BrowserRecord | None:
+    """Return the live browser under this key, or None when none is open.
 
     Read off the client itself, so a Redis failure raises: read as "no record", it
     released a healthy browser and opened a second one.
     """
-    raw = await redis_cache.client.get(_key(conversation_id))
+    raw = await redis_cache.client.get(_key(browser))
     return None if raw is None else BrowserRecord.model_validate_json(raw)
 
 
-async def take_record(conversation_id: str) -> BrowserRecord | None:
+async def take_record(browser: str) -> BrowserRecord | None:
     """Remove the record and return it, to the one caller that ends the browser; None when none is open."""
-    raw = await redis_cache.client.getdel(_key(conversation_id))
+    raw = await redis_cache.client.getdel(_key(browser))
     if raw is None:
         return None
     record = BrowserRecord.model_validate_json(raw)
     await redis_cache.client.delete(registry_key(record.host.session_id))
     if record.handoff is not None:
         await redis_cache.client.delete(handoff_key(record.handoff.handoff_id))
-    await redis_cache.client.srem(_user_key(record.user_id), conversation_id)
+    await redis_cache.client.srem(_user_key(record.user_id), browser)
     return record
 
 
 async def user_records(user_id: str) -> dict[str, BrowserRecord]:
-    """Return the user's live browsers by conversation, forgetting the ones whose record lapsed."""
+    """Return the user's live browsers by key, forgetting the ones whose record lapsed."""
     records: dict[str, BrowserRecord] = {}
-    for conversation_id in await redis_cache.client.smembers(_user_key(user_id)):
-        record = await load_record(conversation_id)
+    for browser in await redis_cache.client.smembers(_user_key(user_id)):
+        record = await load_record(browser)
         if record is None:
-            await redis_cache.client.srem(_user_key(user_id), conversation_id)
+            await redis_cache.client.srem(_user_key(user_id), browser)
         else:
-            records[conversation_id] = record
+            records[browser] = record
     return records

@@ -25,6 +25,12 @@ class SessionRegistryEntry(BaseModel):
     owner: str
     conversation_id: str
     live_ws: str | None
+    #: The browser's key; None on an entry from before a chat could hold several: the main one.
+    browser: str | None = None
+
+    @property
+    def key(self) -> str:
+        return self.browser or self.conversation_id
 
 
 def registry_key(session_id: str) -> str:

@@ -53,9 +53,10 @@ _CENTRE = (
 )
 
 
-def cell(goal: str, *lines: str) -> ExecutorCall:
-    """Return one browser_python call running lines, browser-use's helpers in scope."""
-    return ExecutorCall("browser_python", {"code": "\n".join(lines), "goal": goal})
+def cell(goal: str, *lines: str, browser: str | None = None) -> ExecutorCall:
+    """Return one browser_python call running lines in the named browser, browser-use's helpers in scope."""
+    named = {"browser": browser} if browser else {}
+    return ExecutorCall("browser_python", {"code": "\n".join(lines), "goal": goal, **named})
 
 
 def click(selector: str) -> str:

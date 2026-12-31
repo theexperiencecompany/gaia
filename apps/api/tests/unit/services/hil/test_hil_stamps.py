@@ -10,14 +10,15 @@ import pytest
 
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.browser_host.sandbox_wire import RefusalKind
-from app.browser_host.wire import RefusalInfo
+from app.browser_host.wire import FieldValue, RefusalInfo
 from app.constants.browser import IrreversibleKind, UserOnlyStep
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.models.hil_models import HILPreferences
 from app.services.browser import host_client
+from app.services.browser.names import browser_key
 from app.services.browser.paused import PausedBrowser, save_paused, take_paused
 from app.services.browser.stopped import NO_LIVE_BROWSER
-from app.services.browser.store import save_record
+from app.services.browser.store import FinalStep, StoppedStep, save_record, take_record
 from app.services.hil import stamps
 from app.services.hil.policy import asks_every_time, resolve_policy
 from app.services.hil.stamps import stamped, stamped_request
@@ -52,7 +53,12 @@ def _refusal(
 @pytest.fixture
 def host(monkeypatch: pytest.MonkeyPatch) -> FakeHostClient:
     fake = FakeHostClient()
+    fake.fields = [
+        FieldValue(label="Full name", value="Ada"),
+        FieldValue(label="Phone", value="98"),
+    ]
     monkeypatch.setattr(host_client, "read_refusal", fake.read_refusal)
+    monkeypatch.setattr(host_client, "read_fields", fake.read_fields)
     return fake
 
 
@@ -77,6 +83,7 @@ async def test_a_stopped_click_is_stamped_with_the_hosts_kind_step_site_and_sess
         "kind": "pay",
         "step": "Click Pay $20",
         "site": "shop.test",
+        "filled_in": "Full name: Ada\nPhone: 98",
         "session": "s1",
     }
 
@@ -146,7 +153,14 @@ async def test_another_users_browser_reads_no_kind(host: FakeHostClient) -> None
     async with captured_wide_event() as event:
         stamped = await _stamped()
 
-    assert stamped == {**_ARGS, "kind": None, "step": None, "site": None, "session": None}
+    assert stamped == {
+        **_ARGS,
+        "kind": None,
+        "step": None,
+        "site": None,
+        "filled_in": None,
+        "session": None,
+    }
     assert [(warning["error_type"], warning["error"]) for warning in event["warnings"]] == [
         ("LookupError", NO_LIVE_BROWSER)
     ]
@@ -158,6 +172,38 @@ async def test_the_gate_never_reopens_a_paused_browser(host: FakeHostClient) -> 
 
     assert (await _stamped())["kind"] is None
     assert await take_paused(CONVERSATION_ID) == paused
+
+
+async def test_a_named_browsers_stop_is_read_from_that_browser_alone(host: FakeHostClient) -> None:
+    """Approving Tally must never send Luma."""
+    await save_record(browser_key(CONVERSATION_ID, "Tally"), record("s-tally", USER_ID))
+    host.refusals["r1"] = _refusal(RefusalKind.NEEDS_APPROVAL, IrreversibleKind.SUBMIT)
+
+    assert (await _stamped({**_ARGS, "browser": "Tally"}))["session"] == "s-tally"
+    assert (await _stamped({**_ARGS, "browser": "Luma"}))["session"] is None
+
+
+async def test_an_approval_given_after_the_browser_paused_reads_as_it_did_when_asked(
+    host: FakeHostClient,
+) -> None:
+    """Four forms reviewed an hour later: every one was refused, its live browser gone."""
+    await _open()
+    host.refusals["r1"] = _refusal(RefusalKind.NEEDS_APPROVAL, IrreversibleKind.SUBMIT)
+    asked = await _stamped()
+    await take_record(CONVERSATION_ID)
+    step = FinalStep(final=IrreversibleKind.SUBMIT, summary="Click Pay $20", site="shop.test")
+    paused = PausedBrowser(
+        user_id=USER_ID,
+        task="Buy",
+        source=None,
+        url="https://shop.test/pay",
+        fields=host.fields,
+        stopped=StoppedStep(refusal_id="r1", session_id="s1", step=step),
+    )
+    await save_paused(CONVERSATION_ID, paused)
+
+    assert await _stamped() == asked
+    assert (await _stamped({**_ARGS, "refusal_id": "r2"}))["kind"] is None
 
 
 async def test_arguments_with_no_refusal_read_no_kind(host: FakeHostClient) -> None:

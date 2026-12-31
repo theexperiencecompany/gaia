@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from app.constants.browser import (
+    BROWSER_ARGUMENT,
+    SUBMIT_FILLED_ARGUMENT,
     SUBMIT_KIND_ARGUMENT,
     SUBMIT_REFUSAL_ARGUMENT,
     SUBMIT_SESSION_ARGUMENT,
@@ -64,6 +66,8 @@ class DetailField:
     label: str
     keys: tuple[str, ...]
     role: DetailRole = DetailRole.OTHER
+    #: The user may answer by this value ("yes to Tally"), though the sentence leaves it out.
+    names_it: bool = False
 
 
 @dataclass(frozen=True)
@@ -195,6 +199,8 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
         (
             DetailField("Step", (SUBMIT_STEP_ARGUMENT,), DetailRole.TITLE),
             DetailField("Site", (SUBMIT_SITE_ARGUMENT,), DetailRole.PLACE),
+            DetailField("Browser", (BROWSER_ARGUMENT,), names_it=True),
+            DetailField("Filled in", (SUBMIT_FILLED_ARGUMENT,), DetailRole.CONTENT),
             DetailField("Final step", (SUBMIT_KIND_ARGUMENT,)),
             DetailField("What it does", ("why",), DetailRole.CONTENT),
         ),

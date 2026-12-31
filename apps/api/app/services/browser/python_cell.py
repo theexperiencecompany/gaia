@@ -131,7 +131,9 @@ async def _stopped_for_approval(browser: LiveBrowser, refusal_id: str, refusal: 
     record.stopped = StoppedStep(
         refusal_id=refusal_id, session_id=browser.host.session_id, step=step
     )
-    submit = SUBMIT_CALL.format(refusal_id=refusal_id)
+    submit = SUBMIT_CALL.format(
+        refusal_id=refusal_id, browser=f", browser={record.name!r}" if record.name else ""
+    )
     return BROWSER_STOPPED_FOR_APPROVAL.format(summary=refusal.summary, submit=submit)
 
 
@@ -169,7 +171,7 @@ async def run_python(browser: LiveBrowser, code: str, goal: str) -> str | list[C
     await host_client.give_browser(browser.host, BrowserHolder.AGENT)
     result = await run_cell(
         owner.user_id,
-        owner.conversation_id,
+        owner.key,
         browser.host,
         code,
         partial(_answer, browser),

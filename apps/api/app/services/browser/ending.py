@@ -54,6 +54,7 @@ async def finish(
     outcome = BROWSER_END_OUTCOME[ending.end]
     status = BROWSER_OUTCOME_STATUS[outcome]
     result = BrowserResultSnapshot(
+        session_id=record.host.session_id,
         status=status,
         success=status is BrowserSessionStatus.COMPLETED,
         summary=ending.summary,

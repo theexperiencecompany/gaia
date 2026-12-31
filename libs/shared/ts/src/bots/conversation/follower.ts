@@ -69,8 +69,9 @@ import { chunkResponse } from "../utils/text";
 import {
   BROWSER_CARD_TOOL,
   BrowserProgress,
-  browserCards,
+  browserRuns,
   browserStillOpen,
+  heldBrowserCards,
 } from "./browser-progress";
 import type {
   DeliveryCursor,
@@ -157,8 +158,8 @@ export class ConversationFollower {
   private readonly owedReactions: OwedReactions;
   /** Work items whose usage limit was told: a limit ends the work, so it is told once. */
   private readonly limitTold = new Set<string>();
-  /** Each work item's browser run, by item id. */
-  private readonly browserRuns = new Map<string, BrowserProgress>();
+  /** Each browser a work item shows, by item id and card key. */
+  private readonly browserProgress = new Map<string, BrowserProgress>();
   /** How many entries of each timeline card have already been rendered or held as history, per item id. */
   private readonly seenCardCounts = new Map<string, Map<string, number>>();
   /** Items at or below the floor already taken as history. */
@@ -260,7 +261,7 @@ export class ConversationFollower {
       (item) =>
         item.kind === SCREEN_ITEM_KIND.WORK &&
         item.status === WORK_STATUS.RUNNING &&
-        browserStillOpen(browserCards(item.timeline)),
+        browserStillOpen(browserRuns(item.timeline)),
     );
   }
 
@@ -293,7 +294,7 @@ export class ConversationFollower {
   close(): void {
     this.closed = true;
     this.clearPreview();
-    for (const run of this.browserRuns.values()) run.stop();
+    for (const run of this.browserProgress.values()) run.stop();
     this.stopTyping?.();
     this.stopTyping = null;
   }
@@ -402,13 +403,13 @@ export class ConversationFollower {
     if (item.asked_seq <= this.floor)
       for (const request of item.asking) this.asked.add(request.approval_id);
     const { links } = this.surface;
-    const steps = held
-      ? (held[BROWSER_CARD_TOOL] ?? 0)
-      : browserCards(item.timeline).length;
     const limits = held
       ? (held[RATE_LIMIT_TOOL] ?? 0)
       : rateLimitCards(item.timeline, links).length;
-    this.browserRun(item.id).skip(steps);
+    for (const { key, cards } of browserRuns(item.timeline))
+      this.browserRun(item.id, key).skip(
+        held ? heldBrowserCards(held, key) : cards.length,
+      );
     // Work that never hit a limit may still hit one when it runs again.
     if (limits > 0) this.limitTold.add(item.id);
     const counts = this.seenCardCountsFor(item.id);
@@ -441,10 +442,11 @@ export class ConversationFollower {
             item.asking.some(({ approval_id }) => !this.asked.has(approval_id))
           )
             await this.askApproval();
-          await this.browserRun(item.id).render(
-            browserCards(item.timeline),
-            !LIVE_WORK_STATUS.has(item.status),
-          );
+          for (const { key, cards } of browserRuns(item.timeline))
+            await this.browserRun(item.id, key).render(
+              cards,
+              !LIVE_WORK_STATUS.has(item.status),
+            );
           await this.tellLimit(item.id, item.timeline);
           if (!LIVE_WORK_STATUS.has(item.status)) {
             await this.renderTimelineCards(
@@ -587,8 +589,9 @@ export class ConversationFollower {
     }
   }
 
-  private browserRun(itemId: string): BrowserProgress {
-    let run = this.browserRuns.get(itemId);
+  private browserRun(itemId: string, cardKey: string): BrowserProgress {
+    const id = `${itemId} ${cardKey}`;
+    let run = this.browserProgress.get(id);
     if (!run) {
       const { requester } = this.surface;
       run = new BrowserProgress(requester, {
@@ -598,7 +601,7 @@ export class ConversationFollower {
         enqueue: (call) => this.enqueue(call),
         editIntervalMs: this.options.editIntervalMs,
       });
-      this.browserRuns.set(itemId, run);
+      this.browserProgress.set(id, run);
     }
     return run;
   }

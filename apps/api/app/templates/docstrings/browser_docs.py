@@ -1,6 +1,6 @@
 """Docstrings for the executor's own browser tools."""
 
-from app.constants.browser import BROWSER_APPROVAL_STOP
+from app.constants.browser import BROWSER_APPROVAL_STOP, BROWSER_MAX_LIVE_PER_USER
 
 #: The caption under a step's photo is GAIA narrating its own work, never a line addressed to the user.
 STEP_CAPTION = (
@@ -9,7 +9,12 @@ STEP_CAPTION = (
     'never an instruction to the user ("Check the case page").'
 )
 
-BROWSER_OPEN = """
+BROWSER_NAME = (
+    'Which browser of this chat, by the short name it was opened under ("Tally form"); leave it '
+    "out for the main one. The same name reaches the same page from any run, a subagent's included."
+)
+
+BROWSER_OPEN = f"""
 Open a page in this conversation's browser and return it as a numbered list. You drive the
 browser yourself with browser_python: there is no separate browser agent, so you keep
 everything you know (the conversation, the user's memory, earlier pages) and use it.
@@ -24,6 +29,21 @@ Open the browser when no suitable direct tool exists and the task needs a
 live session or UI interaction. Prefer web_search / fetch_webpages for
 reading public pages.
 
+Several independent jobs (forms, applications, bookings on different sites) go to
+subagents, one job and one named browser each, spawned in the same turn so they run side
+by side; up to {BROWSER_MAX_LIVE_PER_USER} browsers work at once, so spawn the rest as results arrive. Filled one after
+another in one browser, a slow or failed one holds up all the others. In each brief give
+the browser's name, the form's address, every value you know, and how far to go. You
+decide that, and when the user is asked:
+- Review together: "fill everything, press the final button so the browser stops there,
+  do not call browser_submit, report the refusal_id and what you guessed". When enough are ready, call
+  browser_submit for each of them in one turn, with its browser and refusal_id: the user
+  reads one numbered review and can approve all.
+- As each is ready: let the subagent call browser_submit itself.
+Ask together when they would finish close to each other; do not hold ready ones long for a slow one.
+A change the user wants ("change the phone in 2") is made in that one browser, by its name;
+then submit it again and revoke its earlier approval. To look or edit themselves, hand it over with browser_handoff(kind="review").
+
 Args:
     task: What the user wants done in the browser, one sentence; shown to the user.
     url: The page to open (http or https), exactly as the user gave it: never
@@ -31,7 +51,7 @@ Args:
     goal: The caption of the opening step, in your own voice ("Opened your AWS
         support case"); never the bare URL.
     secrets: Credentials the user gave for this task, by a short name, each with
-        its site, e.g. {"password": {"value": "...", "site": "github.com"}}. In
+        its site, e.g. {{"password": {{"value": "...", "site": "github.com"}}}}. In
         browser_python, type one with type_secret("password"); never the value.
 """
 
@@ -125,11 +145,12 @@ for that kind. why says in one plain sentence what the step does, naming any val
 guessed ("Submit the Acme application; city guessed as Pune"); the user reads it in
 the approval, the only time they are asked. Once approved, repeat exactly the stopped
 step in browser_python: it goes through once.
+Approved from another run, look() first when you do not know the page.
 """
 
 BROWSER_HANDOFF = """
 Hand one step to the user: a login you have no credentials for, a one-time code
-or 2FA, payment card details, or a CAPTCHA (mode take_over: they do it in a live
+or 2FA, payment card details, a CAPTCHA, or a page they want to look over or edit themselves (mode take_over: they do it in a live
 view of this browser), or a question only they can answer about this page (mode
 reply: they answer in chat). It shows them a card and returns at once; then end
 your run with ask_user. Their Done or reply starts your next run on this same

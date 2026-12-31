@@ -120,7 +120,7 @@ def call_titles(tool_name: str, args: Mapping[str, object]) -> tuple[str, ...]:
     return tuple(
         item
         for field in spec.fields
-        if field.role is DetailRole.TITLE
+        if field.role is DetailRole.TITLE or field.names_it
         for key in field.keys
         for item in _values(args, key)
     )

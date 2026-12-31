@@ -20,7 +20,6 @@ import re
 from types import MappingProxyType
 from typing import Final
 
-from app.constants.browser import BROWSER_SESSION_TOOLS
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
 from app.constants.general import ASK_USER_TOOL_NAME
 
@@ -130,14 +129,13 @@ SUBAGENT_STEERING_TOOL_NAMES: Final = (
 )
 
 #: Executor tools a spawn never gets: subagent steering, the briefed run's playbook decision,
-#: global instructions (a spawn mines untrusted output) and the executor's own browser.
+#: and global instructions (a spawn mines untrusted output). It drives browsers of its own, by name.
 #: activate_integration stays: a spawn loads the integration its own slice needs.
 EXECUTOR_SPAWN_EXCLUDED_TOOLS = frozenset(
     {
         *SUBAGENT_STEERING_TOOL_NAMES,
         *PLAYBOOK_TOOL_NAMES,
         "update_user_instructions",
-        *BROWSER_SESSION_TOOLS,
         # Only the executor's run can wait on the user; a spawn reports back to it.
         ASK_USER_TOOL_NAME,
     }

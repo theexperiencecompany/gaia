@@ -190,7 +190,7 @@ async def test_a_waiting_handoff_is_found_by_its_id_until_the_record_goes(
     await save_record("c1", saved)
 
     assert await get_handoff_entry("s1~h") == SessionRegistryEntry(
-        owner="u7", conversation_id="c1", live_ws="ws://host/live/s9"
+        owner="u7", conversation_id="c1", live_ws="ws://host/live/s9", browser="c1"
     )
     assert await fake_redis.ttl(handoff_key("s1~h")) == await fake_redis.ttl(_KEY)
 
@@ -228,7 +228,7 @@ async def test_the_session_registry_entry_lives_and_goes_with_the_record(
 ) -> None:
     await save_record("c1", record("s9"))
     assert await get_session_entry("s9") == SessionRegistryEntry(
-        owner="u1", conversation_id="c1", live_ws="ws://host/live/s9"
+        owner="u1", conversation_id="c1", live_ws="ws://host/live/s9", browser="c1"
     )
     assert await session_owner("s9") == "u1"
     assert await fake_redis.ttl("browser:sess:s9") == await fake_redis.ttl(_KEY)

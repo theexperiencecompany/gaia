@@ -501,13 +501,17 @@ async def test_a_resumed_screen_names_the_cards_finished_work_showed_before_it_r
 
     assert whole.held_cards == {}
     assert [item.id for item in resumed.items] == ["u1", "work:t1"]
-    assert resumed.held_cards == {"work:t1": {"browser_task_data": 2, "plain_card": 2}}
+    assert resumed.held_cards == {
+        "work:t1": {"browser_task_data": 2, "grouped-browser_task_data": 2, "plain_card": 2}
+    }
 
     # The stream no longer holds the client's head: the whole screen, and still what the log says it held.
     await fake_redis.delete(f"{EVENTS_KEY_PREFIX}{CONVERSATION}")
     unvouched = await _resumed(runtime, 3)
     assert [item.id for item in unvouched.items] == ["u1", "work:t1"]
-    assert unvouched.held_cards == {"work:t1": {"browser_task_data": 2, "plain_card": 2}}
+    assert unvouched.held_cards == {
+        "work:t1": {"browser_task_data": 2, "grouped-browser_task_data": 2, "plain_card": 2}
+    }
 
 
 async def test_a_resumed_screen_names_no_cards_for_work_that_was_running_at_the_client_s_head(

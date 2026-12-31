@@ -302,8 +302,11 @@ class IrreversibleKind(StrEnum):
 #: The browser_submit arguments the gate stamps from the host's record of the stop: the final
 #: kind it takes, the step and the site the user is asked about, and the host context.
 SUBMIT_KIND_ARGUMENT = "kind"
+#: The browser tools' argument naming which of the chat's browsers they drive.
+BROWSER_ARGUMENT = "browser"
 SUBMIT_STEP_ARGUMENT = "step"
 SUBMIT_SITE_ARGUMENT = "site"
+SUBMIT_FILLED_ARGUMENT = "filled_in"
 SUBMIT_SESSION_ARGUMENT = "session"
 #: The host refusal browser_submit approves: it binds the approval to exactly one stopped step.
 SUBMIT_REFUSAL_ARGUMENT = "refusal_id"
@@ -334,12 +337,14 @@ BROWSER_RUNNER_IDLE_SECONDS = max(BROWSER_IDLE_SECONDS, BROWSER_AWAIT_USER_SECON
 BROWSER_CARRIED_APPROVAL_SECONDS = 5 * 60
 #: How long a paused browser can still be reopened where it was.
 BROWSER_PAUSED_SECONDS = 24 * 3600
-#: Redis key of a conversation's paused browser.
+#: Redis key of a paused browser.
 BROWSER_PAUSED_PREFIX = "browser:paused:"
-#: Redis key of the set of conversations a user has a live browser in.
+#: Redis key of the set of a conversation's named browsers, live or paused, by key.
+BROWSER_CHAT_PREFIX = "browser:chat:"
+#: Redis key of the set of a user's live browsers, by key.
 BROWSER_USER_PREFIX = "browser:user:"
-#: Live browsers one user may hold; opening another closes their oldest idle one.
-BROWSER_MAX_LIVE_PER_USER = 2
+#: Live browsers one user may hold; opening another makes room by their oldest idle one.
+BROWSER_MAX_LIVE_PER_USER = 4
 #: Redis lock a user's opens take one at a time, so two chats never both find room under the cap.
 BROWSER_OPENING_PREFIX = "browser:opening:"
 #: The opening lock's lease, renewal and caps: an open (a host context, maybe a pause) takes seconds.
@@ -354,7 +359,7 @@ BROWSER_RELEASE_GRACE_SECONDS = int(3 * BROWSER_DEADLINE_CHECK_SECONDS)
 BROWSER_SESSION_LEASE_MAX_SECONDS = BROWSER_AWAIT_USER_SECONDS + BROWSER_RELEASE_GRACE_SECONDS
 #: The origin of the notice that says a browser closed while no run was reporting.
 BROWSER_NOTICE_ORIGIN = "browser"
-#: Redis key of a conversation's live browser record.
+#: Redis key of a live browser's record.
 #: v2: a record from before browser-use 1.0 names tools it no longer has; it lapses unread.
 BROWSER_RECORD_PREFIX = "browser:live:v2:"
 
@@ -443,7 +448,28 @@ BROWSER_RESUMED = (
 BROWSER_RESUMED_NOTHING_FILLED = "none"
 BROWSER_RESUMED_PASSWORDS = "; type any password again, it is never kept"
 OPENING_BUSY = "Another of your browsers is still opening; try again in a moment."
-TOO_MANY_BROWSERS = "You already have {limit} browsers working in other chats; one must finish before another opens."
+TOO_MANY_BROWSERS = (
+    "All {limit} of your browsers are working; one must finish before another opens."
+)
+
+
+#: What a hand-off asked by a subagent answers with: only the run that sent it can ask the user.
+HANDOFF_ASKED_BY_WORKER = (
+    "The user has browser {name} now. Touch it no more. Call finish_task: say this browser "
+    "waits on the user, and for what. The run that sent you asks them and carries on from there."
+)
+#: A run reaching for a browser a subagent works in right now.
+BROWSER_IN_USE = (
+    "A subagent is working in browser {name} right now. Leave it: its result arrives on its own, "
+    "or message_subagent / cancel_subagent it first."
+)
+#: A subagent that named no browser: the chat's main one is the executor's, and siblings would share it.
+WORKER_BROWSER_UNNAMED = (
+    'Give this browser a short name of its own, e.g. browser="Tally form", in every browser call '
+    "and in your result: the run that sent you finds it by that name."
+)
+#: How the chat's main browser is named to the model.
+MAIN_BROWSER_NAME = "main"
 
 
 class HandoffKind(StrEnum):
@@ -453,6 +479,8 @@ class HandoffKind(StrEnum):
     VERIFICATION = "verification"
     PAYMENT = "payment"
     CAPTCHA = "captcha"
+    #: The user wants to look at the page, or change it, themselves.
+    REVIEW = "review"
 
 
 class UserOnlyStep(StrEnum):

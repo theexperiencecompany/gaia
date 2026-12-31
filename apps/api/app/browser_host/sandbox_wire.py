@@ -228,4 +228,4 @@ ATTACH_MAX_BYTES = 10_000_000
 #: The bytes one part carries: a multiple of 3, and as base64 inside browser-harness's 64 KiB request.
 FILE_PART_BYTES = 45_000
 #: How a cell names the stopped step the executor asks the user about.
-SUBMIT_CALL = "browser_submit(refusal_id={refusal_id!r})"
+SUBMIT_CALL = "browser_submit(refusal_id={refusal_id!r}{browser})"

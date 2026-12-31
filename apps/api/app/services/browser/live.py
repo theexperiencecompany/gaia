@@ -1,18 +1,17 @@
-"""One conversation's live browser, kept across the executor's tool calls and runs.
+"""A chat's live browsers, each kept across tool calls and runs, whichever run drives it.
 
-The executor's browser tools share one host context per conversation, driven from
-the user's sandbox (sandbox_runner). This process keeps its copy of the record in
-memory; any other process reattaches over the Redis record (store.py), and when
-Redis holds a newer record than this process's copy, Redis wins: the copy is dropped. A
-renewer holds the host lease while the record lives and releases the browser
-once its deadline passes: paused (kept to reopen where it was) when it waited on
-the user, else closed. A user holds at most BROWSER_MAX_LIVE_PER_USER
-browsers; opening another closes their oldest idle one. Every release, whoever asks for it (browser_close,
-a run's end, a Stop, the idle window, the host losing it), goes through
-end_browser, which takes the record so exactly one release runs. A process
-that dies leaves the context to the host's own lease. An unattended run is
-refused a site where a step only the user can take still waits on them
-(tasks.site_waiting_on_user).
+Every browser is one host context under its own key (names.py): the chat's main one, or one
+named for a part of a bigger job. It is driven from the user's sandbox (sandbox_runner).
+This process keeps its copy of the record in memory; any other process reattaches over the
+Redis record (store.py), and when Redis holds a newer record than this process's copy, Redis
+wins: the copy is dropped. A renewer holds the host lease while the record lives and
+releases the browser once its deadline passes: paused (kept to reopen where it was) when it
+waited on the user, else closed. A user holds at most BROWSER_MAX_LIVE_PER_USER browsers;
+opening another makes room by their oldest idle one. Every release, whoever asks for it
+(browser_close, a run's end, a Stop, the idle window, the host losing it), goes through
+end_browser, which takes the record so exactly one release runs. A process that dies leaves
+the context to the host's own lease. An unattended run is refused a site where a step only
+the user can take still waits on them (tasks.site_waiting_on_user).
 """
 
 from __future__ import annotations
@@ -22,18 +21,21 @@ from collections import defaultdict
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from hashlib import sha256
 import time
 from typing import TypeVar
 
 from redis.exceptions import RedisError
 
 from app.agents.core.background.executor_queue import get_lock_holder, parse_lock_value
+from app.agents.core.background.running_registry import RunningSubagents
 from app.browser_host.page_reads import PASSWORD_SET
 from app.browser_host.sandbox_wire import Answer, Asked, CheckAnswer, Question
 from app.browser_host.wire import FieldValue
 from app.constants.browser import (
     BROWSER_BLANK_URL,
     BROWSER_DEADLINE_CHECK_SECONDS,
+    BROWSER_IN_USE,
     BROWSER_MAX_LIVE_PER_USER,
     BROWSER_OPENING_LEASE_SECONDS,
     BROWSER_OPENING_MAX_HOLD_SECONDS,
@@ -68,6 +70,7 @@ from app.services.browser.exceptions import (
     BrowserWaitsOnUser,
 )
 from app.services.browser.host_provider import new_session_host_url
+from app.services.browser.names import browser_key, conversation_of, named
 from app.services.browser.paused import PausedBrowser, load_paused, save_paused, take_paused
 from app.services.browser.run_rules import unreachable
 from app.services.browser.sandbox_runner import navigation_cell, run_cell
@@ -90,6 +93,7 @@ from app.services.browser.store import (
     BrowserRecord,
     BrowserRun,
     UserStep,
+    chat_records,
     load_record,
     save_record,
     take_record,
@@ -125,6 +129,26 @@ class BrowserOwner:
     unattended: bool = False
     #: A temporary chat with memories off: its Python may not open the user's memory folders.
     memories_off: bool = False
+    #: Which of the conversation's browsers; None for its main one.
+    browser: str | None = None
+    #: A subagent's run: it reports to the run that sent it, which is the one that can ask the user.
+    worker: bool = False
+
+    @property
+    def key(self) -> str:
+        """The key of the browser it drives."""
+        return browser_key(self.conversation_id, self.browser)
+
+    @property
+    def said_so_far(self) -> str | None:
+        """A digest of the user's words when a worker asks for them, so a later run can tell whether they said more."""
+        if not self.worker:
+            return None
+        return _digest(self.said_by_user)
+
+
+def _digest(words: tuple[str, ...]) -> str:
+    return sha256("\n".join(words).encode()).hexdigest()
 
 
 @dataclass
@@ -171,13 +195,15 @@ class LiveBrowser:
     def met_user_step(self, step: UserOnlyStep, url: str) -> None:
         """Note the page of a step only the user can take that holds a run back, which holds its site from unattended runs."""
         if step in USER_ONLY_WAITS:
-            self.record.user_step = UserStep(url=url, met_by=self.owner.stream_id)
+            self.record.user_step = UserStep(
+                url=url, met_by=self.owner.stream_id, said=self.owner.said_so_far
+            )
 
     async def touch(self) -> None:
         """Save what the browser has shown and restart its idle window: the executor is using it again."""
         self.record.awaiting_user = False
         self.record.secret_names = sorted({*self.record.secret_names, *self.secrets.names})
-        await _save(self.owner.conversation_id, self.record)
+        await _save(self.owner.key, self.record)
 
     @asynccontextmanager
     async def in_use(self) -> AsyncGenerator[LiveBrowser]:
@@ -186,29 +212,55 @@ class LiveBrowser:
             self.this_run()
             self.record.task_id = await _driving_task(self.owner)
             yield self
-            if _LIVE.get(self.owner.conversation_id) is self:
+            if _LIVE.get(self.owner.key) is self:
                 await self.touch()
 
 
 async def _driving_task(owner: BrowserOwner) -> str | None:
-    """Return the executor task whose run is owner's, read off the conversation's busy lock; None when owner's run holds no lock."""
+    """Return the work whose run is owner's: the executor task on the busy lock, or a background subagent by its stream; None for neither."""
     holder = await get_lock_holder(owner.conversation_id)
-    if holder is None:
-        return None
-    stream_id, task_id = parse_lock_value(holder)
-    return task_id if task_id and stream_id == owner.stream_id else None
+    stream_id, task_id = parse_lock_value(holder) if holder is not None else (None, "")
+    if task_id and stream_id == owner.stream_id:
+        return task_id
+    return (
+        owner.stream_id
+        if await _is_running_subagent(owner.conversation_id, owner.stream_id)
+        else None
+    )
 
 
-#: This process's live browsers, by conversation.
+async def _is_running_subagent(conversation_id: str, stream_id: str | None) -> bool:
+    """Whether a subagent of the conversation runs on this stream now."""
+    if stream_id is None:
+        return False
+    live = await RunningSubagents(conversation_id).live()
+    return any(subagent.stream_id == stream_id for subagent in live)
+
+
+async def _is_driven(key: str, record: BrowserRecord) -> bool:
+    """Whether a run is using the browser now, so no other may take its place.
+
+    Any executor run counts for the main browser, which it may reach next; a named one is its own driver's.
+    """
+    conversation_id = conversation_of(key)
+    holder = await get_lock_holder(conversation_id)
+    if holder is not None and (
+        key == conversation_id or parse_lock_value(holder)[0] == record.run.stream_id
+    ):
+        return True
+    return await _is_running_subagent(conversation_id, record.run.stream_id)
+
+
+#: This process's live browsers, by key.
 _LIVE: dict[str, LiveBrowser] = {}
-#: One open at a time per conversation in this process.
+#: One open at a time per browser in this process.
 _OPENING: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
 
 def _connect(owner: BrowserOwner, record: BrowserRecord, secrets: RunSecrets) -> LiveBrowser:
     """Take the host context as this process's live browser and start holding its lease."""
     browser = LiveBrowser(owner=owner, record=record, secrets=secrets)
-    _LIVE[owner.conversation_id] = browser
+    _LIVE[owner.key] = browser
     spawn_background_task(_hold(browser), name="browser_lease", if_cut=IfCut.ENDLESS)
     return browser
 
@@ -224,13 +276,16 @@ def _in_sync(browser: LiveBrowser | None, record: BrowserRecord) -> bool:
 
 async def attached_browser(owner: BrowserOwner) -> LiveBrowser | None:
     """Return the conversation's live browser, reattaching to it from its record; None when none is open."""
-    record = await load_record(owner.conversation_id)
-    live = _LIVE.get(owner.conversation_id)
+    record = await load_record(owner.key)
+    live = _LIVE.get(owner.key)
     if record is not None and record.user_id != owner.user_id:
         # A conversation belongs to one user: another's call reaching its browser is a bug, not a miss.
         raise BrowserUnavailableError("This conversation's browser belongs to another user.")
+    if record is not None and record.run.stream_id != owner.stream_id:
+        if await _is_running_subagent(owner.conversation_id, record.run.stream_id):
+            raise BrowserUnavailableError(BROWSER_IN_USE.format(name=named(record.name)))
     if owner.unattended:
-        waited_on = record or await load_paused(owner.conversation_id)
+        waited_on = record or await load_paused(owner.key)
         step = waited_on.user_step if waited_on else None
         await _hold_back_unattended(owner, step.url if step else None)
     if live is not None and record is not None and _in_sync(live, record):
@@ -240,7 +295,7 @@ async def attached_browser(owner: BrowserOwner) -> LiveBrowser | None:
         # Gone, or moved on in another process: Redis wins over this copy.
         _drop(live)
     if record is None:
-        paused = await take_paused(owner.conversation_id)
+        paused = await take_paused(owner.key)
         return None if paused is None else await _answered(await _resume(owner, paused))
     # The host is the one witness of whether the context outlived this process.
     if (failure := await engine_failure(record.host)) is not None:
@@ -249,7 +304,7 @@ async def attached_browser(owner: BrowserOwner) -> LiveBrowser | None:
             failure=failure.value,
             browser={"session_id": record.host.session_id, "operation": "browser_reattach"},
         )
-        await _end_unattended(owner.conversation_id, owner.user_id, BrowserEnd.HOST_GONE)
+        await _end_unattended(owner.key, owner.user_id, BrowserEnd.HOST_GONE)
         return None
     return await _answered(_connect(owner, record, RunSecrets({})))
 
@@ -261,18 +316,28 @@ async def _answered(browser: LiveBrowser) -> LiveBrowser:
     settled here.
     """
     handoff = browser.record.handoff
-    if handoff is not None and handoff.asked_by != browser.owner.stream_id:
+    if handoff is not None and _answers(browser.owner, handoff.asked_by, handoff.said):
         # The user's reply in chat is the decision, so it always carries a note.
         await settle_handoff(
-            browser.owner.conversation_id,
+            browser.owner.key,
             handoff.handoff_id,
             HandoffDecision.CONTINUE,
             with_note=True,
         )
     step = browser.record.user_step
-    if step is not None and step.waiting and step.met_by != browser.owner.stream_id:
+    if step is not None and step.waiting and _answers(browser.owner, step.met_by, step.said):
         browser.record.answered_by_user()
     return browser
+
+
+def _answers(owner: BrowserOwner, asked_by: str | None, said: str | None) -> bool:
+    """Whether owner's run carries the user's answer to what another run asked them.
+
+    The run a subagent reports to starts before the user has said a word: it carries none.
+    """
+    if asked_by == owner.stream_id:
+        return False
+    return said is None or said != _digest(owner.said_by_user)
 
 
 async def open_browser(
@@ -288,7 +353,7 @@ async def open_browser(
     """
     await _hold_back_unattended(owner, start_url)
     # Two opens in one model turn would otherwise both find none and open two contexts.
-    async with _OPENING[owner.conversation_id]:
+    async with _OPENING[owner.key]:
         browser = await attached_browser(owner)
         if browser is not None:
             browser.secrets.add(secrets)
@@ -334,33 +399,37 @@ async def _open(owner: BrowserOwner, start_url: str, task: str, secrets: RunSecr
             task=secrets.redact(task),
             source=owner.source,
             opened_at=time.time(),
+            name=owner.browser,
+            run=BrowserRun(stream_id=owner.stream_id),
         )
         try:
-            await _save(owner.conversation_id, record)
+            await _save(owner.key, record)
             return _connect(owner, record, secrets)
         except BaseException:
-            await _release_unshown(owner.conversation_id, host, owner.user_id)
+            await _release_unshown(owner.key, host, owner.user_id)
             raise
 
 
-async def _release_unshown(conversation_id: str, host: BrowserHostSession, user_id: str) -> None:
+async def _release_unshown(key: str, host: BrowserHostSession, user_id: str) -> None:
     """Release a context whose open or reopen failed before any card showed it."""
-    await take_record(conversation_id)
+    await take_record(key)
     await release_host_session(host, user_id)
 
 
 async def _make_room(user_id: str) -> None:
-    """Close the user's oldest idle browser when they hold the most they may; refuse when none is idle."""
+    """Free a place when the user holds the most browsers they may: their oldest idle one goes; refuse when none is idle.
+
+    A named browser holds one part of a bigger job, so it is paused, never closed.
+    """
     records = await user_records(user_id)
     if len(records) < BROWSER_MAX_LIVE_PER_USER:
         return
-    # Idle: no executor run holds its conversation, so nothing is driving it.
-    idle = [(cid, record) for cid, record in records.items() if await get_lock_holder(cid) is None]
+    idle = [(key, record) for key, record in records.items() if not await _is_driven(key, record)]
     if not idle:
         raise BrowserConcurrencyLimit(TOO_MANY_BROWSERS.format(limit=len(records)))
     # One waiting on the user goes last, and is paused rather than ended: its form outlives the cap.
     oldest, record = min(idle, key=lambda item: (item[1].waiting_on_user(), item[1].last_used()))
-    if not record.waiting_on_user():
+    if not _keeps_its_page(oldest, record):
         await _end_unattended(oldest, user_id, BrowserEnd.CAPPED)
         return
     await pause_browser(oldest, record, *_unattended(oldest, user_id, BrowserEnd.PAUSED))
@@ -376,11 +445,11 @@ async def _resume(owner: BrowserOwner, paused: PausedBrowser) -> LiveBrowser:
             await _reopen(browser, paused)
         except BaseException:
             _drop(browser)
-            await _release_unshown(owner.conversation_id, browser.host, owner.user_id)
+            await _release_unshown(owner.key, browser.host, owner.user_id)
             raise
     except BaseException:
         # Kept to reopen once more: one failed reopen never loses the user's form.
-        await save_paused(owner.conversation_id, paused)
+        await save_paused(owner.key, paused)
         raise
     return browser
 
@@ -393,7 +462,7 @@ async def _reopen(browser: LiveBrowser, paused: PausedBrowser) -> None:
     owner, host = browser.owner, browser.host
     navigated = await run_cell(
         owner.user_id,
-        owner.conversation_id,
+        owner.key,
         host,
         navigation_cell(paused.url),
         _asks_nothing,
@@ -425,31 +494,29 @@ async def _asks_nothing(question: Asked) -> Answer:
     )
 
 
-async def update_record(
-    conversation_id: str, change: Callable[[BrowserRecord], _Result]
-) -> _Result | None:
+async def update_record(key: str, change: Callable[[BrowserRecord], _Result]) -> _Result | None:
     """Apply change to the conversation's browser record and save it; None when no browser is open.
 
     This process's copy is changed when it is the newest, so it stays attached;
     a write that lost to another is re-read and retried.
     """
     for _ in range(_UPDATE_ATTEMPTS):
-        record = await load_record(conversation_id)
+        record = await load_record(key)
         if record is None:
             return None
-        live = _LIVE.get(conversation_id)
+        live = _LIVE.get(key)
         target = live.record if live is not None and _in_sync(live, record) else record
         result = change(target)
         try:
-            await _save(conversation_id, target)
+            await _save(key, target)
         except BrowserRecordStale:
             continue
         return result
-    raise BrowserRecordStale(conversation_id)
+    raise BrowserRecordStale(key)
 
 
 async def settle_handoff(
-    conversation_id: str, handoff_id: str, decision: HandoffDecision, *, with_note: bool
+    key: str, handoff_id: str, decision: HandoffDecision, *, with_note: bool
 ) -> HandoffStatus | None:
     """Settle the browser's waiting handoff with the user's decision and save the sign-ins it holds; None when it no longer waits on it."""
 
@@ -458,7 +525,7 @@ async def settle_handoff(
             return None
         return record.settle_handoff(decision), record
 
-    settled = await update_record(conversation_id, settle)
+    settled = await update_record(key, settle)
     if settled is None:
         return None
     status, record = settled
@@ -470,24 +537,24 @@ async def settle_handoff(
     return status
 
 
-async def end_browser(conversation_id: str, ending: Ending, show: CardSink) -> bool:
+async def end_browser(key: str, ending: Ending, show: CardSink) -> bool:
     """Release the conversation's browser and show its result card through show; False when none was open.
 
     Taking the record is the claim: whichever caller takes it releases, and the
     rest find nothing. This process's copy carries the photos published since its
     last save, so it is the one released when it is the newest.
     """
-    record = await take_record(conversation_id)
+    record = await take_record(key)
     if record is None:
         return False
-    live = _LIVE.get(conversation_id)
+    live = _LIVE.get(key)
     if live is not None and live.host.session_id == record.host.session_id:
         if live.card_publish is not None:
             await asyncio.wait([live.card_publish])
         if live.record.generation == record.generation:
             record = live.record
         _drop(live)
-    await finish(conversation_id, record, ending, show)
+    await finish(conversation_of(key), record, ending, show)
     return True
 
 
@@ -499,30 +566,54 @@ async def after_run(
     *,
     waits_on_user: bool,
 ) -> None:
-    """Settle the browser an executor run leaves: released with the run when it failed or was stopped, else kept.
+    """Settle the browsers an executor run leaves: the main one, and each named one it drove itself.
 
-    A run that ends waiting on the user (an ask, an approval) keeps the browser
-    for as long as they may answer, and its card in the run's work says it waits;
-    one that just finished keeps it for the idle window.
+    A failed or stopped run's are released with it. One that ends waiting on the
+    user (an ask, an approval) keeps them for as long as they may answer, and
+    their cards in the run's work say they wait; one that just finished keeps
+    them for the idle window. A named browser another run drove is that run's.
     """
+    for key, record in (await chat_records(conversation_id)).items():
+        if key == conversation_id or (task_id is not None and record.task_id == task_id):
+            await _settle_run(key, user_id, task_id, ended, waits_on_user=waits_on_user)
+
+
+async def after_subagent(
+    conversation_id: str, user_id: str, stream_id: str, *, stopped: bool
+) -> None:
+    """Settle the browsers a background subagent leaves: closed on a Stop, else kept for the run it reports to.
+
+    Kept after a failure too: what it filled in is there to carry on from.
+    """
+    for key, record in (await chat_records(conversation_id)).items():
+        if record.task_id != stream_id:
+            continue
+        if stopped:
+            show = work_sink(conversation_id, stream_id)
+            await end_browser(key, Ending.of(BrowserEnd.STOPPED), show)
+        else:
+            await _settle_run(key, user_id, stream_id, WorkOutcome.DONE, waits_on_user=True)
+
+
+async def _settle_run(
+    key: str, user_id: str, task_id: str | None, ended: WorkOutcome, *, waits_on_user: bool
+) -> None:
+    conversation_id = conversation_of(key)
     if ended is WorkOutcome.DONE:
-        kept = await update_record(
-            conversation_id, lambda record: _mark_awaiting(record, waits_on_user)
-        )
+        kept = await update_record(key, lambda record: _mark_awaiting(record, waits_on_user))
         if kept is not None and waits_on_user and task_id is not None:
             waiting = BrowserSessionSnapshot(
                 task=kept.task,
                 status=BrowserSessionStatus.AWAITING_USER,
                 session_id=kept.host.session_id,
+                browser=kept.name,
             )
             # pragma: no mutate start — a work's cards take no words: its reply says them
             await work_sink(conversation_id, task_id)(card_entry(waiting), kept.task)
             # pragma: no mutate end
         return
     end = BrowserEnd.STOPPED if ended is WorkOutcome.CANCELLED else BrowserEnd.RUN_FAILED
-    await end_browser(
-        conversation_id, Ending.of(end), ended_work_sink(conversation_id, user_id, task_id)
-    )
+    await end_browser(key, Ending.of(end), ended_work_sink(conversation_id, user_id, task_id))
 
 
 def _mark_awaiting(record: BrowserRecord, waiting: bool) -> BrowserRecord:
@@ -530,20 +621,20 @@ def _mark_awaiting(record: BrowserRecord, waiting: bool) -> BrowserRecord:
     return record
 
 
-async def _save(conversation_id: str, record: BrowserRecord) -> None:
+async def _save(key: str, record: BrowserRecord) -> None:
     """Write the record and hold its host context exactly as long as it lives.
 
     The write, by whichever process makes it, is the one owner of how long the browser
     lives: a process that goes away (a deploy, a crash) leaves a context its host holds
     as long as the record still promises.
     """
-    lifetime = await save_record(conversation_id, record)
+    lifetime = await save_record(key, record)
     await host_client.renew_session_lease(record.host, lifetime)
 
 
 async def _hold(browser: LiveBrowser) -> None:
     """Release the browser this process holds once its deadline passes, or once its host lost it."""
-    while _LIVE.get(browser.owner.conversation_id) is browser:
+    while _LIVE.get(browser.owner.key) is browser:
         await asyncio.sleep(BROWSER_DEADLINE_CHECK_SECONDS)
         try:
             if not await _hold_beat(browser):
@@ -559,8 +650,8 @@ async def _hold(browser: LiveBrowser) -> None:
 
 async def _hold_beat(browser: LiveBrowser) -> bool:
     """Check the browser once; False once it is released, here or elsewhere."""
-    conversation_id = browser.owner.conversation_id
-    record = await load_record(conversation_id)
+    key = browser.owner.key
+    record = await load_record(key)
     if record is None or record.host.session_id != browser.host.session_id:
         # Released elsewhere: that release already did everything but forget this copy.
         _drop(browser)
@@ -570,14 +661,14 @@ async def _hold_beat(browser: LiveBrowser) -> bool:
             f"{LogTag.BROWSER} Live browser unused past its window; releasing it",
             browser={"session_id": browser.host.session_id, "operation": "browser_idle"},
         )
-        if record.waiting_on_user():
+        if _keeps_its_page(key, record):
             await pause_browser(
-                conversation_id,
+                key,
                 record,
-                *_unattended(conversation_id, record.user_id, BrowserEnd.PAUSED),
+                *_unattended(key, record.user_id, BrowserEnd.PAUSED),
             )
         else:
-            await _end_unattended(conversation_id, record.user_id, BrowserEnd.IDLE)
+            await _end_unattended(key, record.user_id, BrowserEnd.IDLE)
         return False
     # A host that does not answer now may next time; only one that lost the session ends it.
     if await engine_failure(record.host) is EngineFailure.SESSION_GONE:
@@ -585,43 +676,54 @@ async def _hold_beat(browser: LiveBrowser) -> bool:
             f"{LogTag.BROWSER} Live browser gone from its host",
             browser={"session_id": browser.host.session_id, "operation": "browser_check"},
         )
-        await _end_unattended(conversation_id, record.user_id, BrowserEnd.HOST_GONE)
+        await _end_unattended(key, record.user_id, BrowserEnd.HOST_GONE)
         return False
     return True
 
 
-async def pause_browser(
-    conversation_id: str, record: BrowserRecord, ending: Ending, show: CardSink
-) -> None:
-    """Release a browser its task still needs, keeping what reopens it where it was."""
+def _keeps_its_page(key: str, record: BrowserRecord) -> bool:
+    """Whether a browser no run uses is paused rather than closed: the user is asked about it, or it is one part of a bigger job."""
+    return record.waiting_on_user() or key != conversation_of(key)
+
+
+async def filled_fields(key: str, record: BrowserRecord) -> list[FieldValue]:
+    """Return what the page's fields hold as a person may read it: one holding a secret only as set."""
     host = record.host
-    live = _LIVE.get(conversation_id)
-    # Its secrets even when another process wrote the record since: they keep a typed one out of the pause.
+    live = _LIVE.get(key)
+    # Its secrets even when another process wrote the record since: they keep a typed one out.
     held = live is not None and live.host.session_id == host.session_id
     secrets = live.secrets if live is not None and held else RunSecrets({})
+    fields = await host_client.read_fields(host)
+    secrets.hold_unmaskable(record.secret_names, (field.value for field in fields))
+    return [_kept(field, secrets) for field in fields]
+
+
+async def pause_browser(key: str, record: BrowserRecord, ending: Ending, show: CardSink) -> None:
+    """Release a browser its task still needs, keeping what reopens it where it was."""
+    host = record.host
     try:
         info = await host_client.get_session(host)
-        fields = await host_client.read_fields(host)
+        fields = await filled_fields(key, record)
     except Exception:
         # A page that cannot be read cannot be reopened as it was: the browser is gone.
-        await _end_unattended(conversation_id, record.user_id, BrowserEnd.HOST_GONE)
+        await _end_unattended(key, record.user_id, BrowserEnd.HOST_GONE)
         raise
-    secrets.hold_unmaskable(record.secret_names, (field.value for field in fields))
     paused = PausedBrowser(
         user_id=record.user_id,
+        name=record.name,
         task=record.task,
         source=record.source,
         url=info.url or "",
-        fields=[_kept(field, secrets) for field in fields],
+        fields=fields,
         secret_names=record.secret_names,
         user_step=record.user_step,
         handoff_id=record.handoff.handoff_id if record.handoff else None,
         stopped=record.stopped,
     )
     # Saved before the record is taken, so a reply landing mid-release finds the pause.
-    await save_paused(conversation_id, paused)
-    if not await end_browser(conversation_id, ending, show):
-        await take_paused(conversation_id)
+    await save_paused(key, paused)
+    if not await end_browser(key, ending, show):
+        await take_paused(key)
 
 
 def _kept(field: FieldValue, secrets: RunSecrets) -> FieldValue:
@@ -631,18 +733,18 @@ def _kept(field: FieldValue, secrets: RunSecrets) -> FieldValue:
     return FieldValue(label=field.label, value=PASSWORD_SET)
 
 
-async def _end_unattended(conversation_id: str, user_id: str, end: BrowserEnd) -> bool:
+async def _end_unattended(key: str, user_id: str, end: BrowserEnd) -> bool:
     """Release a browser no run is reporting on: its card goes to the chat as a notice; False when none was open."""
-    return await end_browser(conversation_id, *_unattended(conversation_id, user_id, end))
+    return await end_browser(key, *_unattended(key, user_id, end))
 
 
-def _unattended(conversation_id: str, user_id: str, end: BrowserEnd) -> tuple[Ending, CardSink]:
+def _unattended(key: str, user_id: str, end: BrowserEnd) -> tuple[Ending, CardSink]:
     """Return the ending and the sink of a browser no run is reporting on: stock words, as a notice."""
-    return Ending.of(end), notice_sink(conversation_id, user_id)
+    return Ending.of(end), notice_sink(conversation_of(key), user_id)
 
 
 def _drop(browser: LiveBrowser) -> None:
     """Forget the browser in this process and close what it opened, leaving the host context as it is."""
-    if _LIVE.get(browser.owner.conversation_id) is not browser:
+    if _LIVE.get(browser.owner.key) is not browser:
         return
-    del _LIVE[browser.owner.conversation_id]
+    del _LIVE[browser.owner.key]

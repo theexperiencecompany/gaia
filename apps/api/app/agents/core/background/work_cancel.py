@@ -24,7 +24,7 @@ from app.models.work_cancel_models import WorkCancelled
 from app.services.browser.ending import Ending
 from app.services.browser.live import end_browser
 from app.services.browser.sinks import ended_work_sink
-from app.services.browser.store import load_record
+from app.services.browser.store import chat_records
 from app.services.hil.ledger_decide import cancel_ledger_approvals
 from shared.py.wide_events import log
 
@@ -52,7 +52,7 @@ async def cancel_named_work(
     running_task_id = parse_lock_value(lock_value)[1] if lock_value else None
     named = running_task_id is not None and running_task_id in task_ids
     # Before the run is cut, so its result card joins the stopped work's own cards.
-    browser_closed = await _close_browser(
+    browser_closed = await _close_browsers(
         conversation_id, user_id, task_ids, running_task_id, full_stop=by is not None
     )
     subagents: list[RunningSubagent] = []
@@ -81,11 +81,11 @@ async def stop_idle_browser(conversation_id: str, user_id: str) -> WorkCancelled
     """Release the browser as a Stop covering no work: kept only when the running run drives it."""
     lock_value = await _held_lock(conversation_id)
     running_task_id = parse_lock_value(lock_value)[1] if lock_value else None
-    closed = await _close_browser(conversation_id, user_id, (), running_task_id, full_stop=True)
+    closed = await _close_browsers(conversation_id, user_id, (), running_task_id, full_stop=True)
     return WorkCancelled(browser_closed=closed)
 
 
-async def _close_browser(
+async def _close_browsers(
     conversation_id: str,
     user_id: str,
     stopped: Collection[str],
@@ -93,21 +93,23 @@ async def _close_browser(
     *,
     full_stop: bool,
 ) -> bool:
-    """Release the browser as stopped when the stop covers its task, or a full Stop spared no run driving it.
+    """Release each of the chat's browsers whose task the stop covers, or that a full Stop spared no run driving; True when any was.
 
-    Its card joins the stopped running task's cards when that task drove it, else it is a notice.
+    A card joins the stopped work's own cards while that work runs, else it is a notice.
     """
-    record = await load_record(conversation_id)
-    if record is None:
-        return False
-    owner = record.task_id
-    covered = owner in stopped
-    spared_driver = owner is not None and owner == running_task_id
-    if not (covered or (full_stop and not spared_driver)):
-        return False
-    card_task = owner if covered and owner == running_task_id else None
-    show = ended_work_sink(conversation_id, user_id, card_task)
-    return await end_browser(conversation_id, Ending.of(BrowserEnd.STOPPED), show)
+    subagents = {each.stream_id for each in await RunningSubagents(conversation_id).live()}
+    running = {task for task in (running_task_id, *subagents) if task}
+    closed = False
+    for key, record in (await chat_records(conversation_id)).items():
+        owner = record.task_id
+        covered = owner in stopped
+        if not (covered or (full_stop and owner not in running)):
+            continue
+        show = ended_work_sink(
+            conversation_id, user_id, owner if covered and owner in running else None
+        )
+        closed = await end_browser(key, Ending.of(BrowserEnd.STOPPED), show) or closed
+    return closed
 
 
 async def _stop_named_replays(task_ids: Collection[str]) -> list[str]:

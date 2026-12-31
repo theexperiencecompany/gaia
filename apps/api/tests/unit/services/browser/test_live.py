@@ -12,6 +12,7 @@ import fakeredis.aioredis
 import pytest
 from redis.exceptions import TimeoutError as RedisTimeoutError
 
+from app.agents.core.background.running_registry import RunningSubagents
 from app.browser_host.page_reads import PASSWORD_SET
 from app.browser_host.sandbox_wire import Page
 from app.browser_host.wire import FieldValue, PageLoad
@@ -42,6 +43,7 @@ from app.constants.browser import (
 from app.constants.cache import EXECUTOR_BUSY_PREFIX
 from app.constants.chat import ConversationSource
 from app.db.repositories.browser_tasks import browser_task_repository
+from app.models.agent_models import RunningSubagent
 from app.models.browser_task_models import BrowserTaskDocument
 from app.models.conversation_log_models import WorkOutcome
 from app.schemas.browser import (
@@ -69,7 +71,7 @@ from app.services.browser.live import (
     settle_handoff,
     update_record,
 )
-from app.services.browser.paused import PausedBrowser, save_paused, take_paused
+from app.services.browser.paused import PausedBrowser, chat_paused, save_paused, take_paused
 from app.services.browser.sandbox_runner import Answerer, CellResult, navigation_cell
 from app.services.browser.session import BrowserHostSession
 from app.services.browser.sinks import CardSink
@@ -79,6 +81,7 @@ from app.services.browser.store import (
     PendingHandoff,
     StoppedStep,
     UserStep,
+    chat_records,
     load_record,
     save_record,
     take_record,
@@ -230,6 +233,8 @@ def host(
     leases: FakeHostClient,
 ) -> Iterator[_Host]:
     fake = _Host(client=leases)
+    # Two reach the limit with fewer browsers than the real four; the rule is the same.
+    monkeypatch.setattr(live, "BROWSER_MAX_LIVE_PER_USER", 2)
     locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
     monkeypatch.setattr(live, "DistributedLock", lambda key, **_: _ProcessLock(locks[key]))
     monkeypatch.setattr(live, "_LIVE", {})
@@ -460,6 +465,7 @@ async def test_close_releases_once_with_a_completed_card_history_and_one_event(
     [shown] = host.shown
     assert shown.sink == "stream"
     assert shown.card == BrowserResultSnapshot(
+        session_id="s1",
         status=BrowserSessionStatus.COMPLETED,
         success=True,
         summary="Bought it",
@@ -613,14 +619,17 @@ class _Renewals:
         self.redis = redis
         self.expire_after: int | None = None
         self.beats = 0
+        self.key = "c1"
 
     async def expire_when_due(self) -> None:
         self.beats += 1
         if self.beats == self.expire_after:
-            stored = await load_record("c1")
+            stored = await load_record(self.key)
             assert stored is not None
             stored.deadline = time.time() - 1
-            await self.redis.set(_KEY, stored.model_dump_json(), keepttl=True)
+            await self.redis.set(
+                f"{BROWSER_RECORD_PREFIX}{self.key}", stored.model_dump_json(), keepttl=True
+            )
 
 
 _KEY = f"{BROWSER_RECORD_PREFIX}c1"
@@ -1575,3 +1584,126 @@ async def test_a_reopened_browser_is_kept_from_the_memory_folders_as_its_owner_i
     host.client.loads = [PageLoad(url=url, error_code="", status=200)]
     await attached_browser(replace(_OWNER, memories_off=off))
     assert host.blind == [off]
+
+
+# --- several browsers in one chat --------------------------------------------------------
+
+
+_WORKER = "subagent_1"
+
+
+async def _open_named(name: str, *, stream_id: str = _WORKER, worker: bool = True) -> LiveBrowser:
+    owner = replace(_OWNER, browser=name, stream_id=stream_id, worker=worker)
+    browser, _ = await open_browser(owner, "https://shop.test/", _TASK, {}, _free)
+    return browser
+
+
+async def _working(stream_id: str = _WORKER) -> RunningSubagent:
+    subagent = RunningSubagent(
+        subagent_id=stream_id,
+        subagent_thread_id=f"spawn_{stream_id}",
+        integration_id="spawn",
+        agent_name="spawn",
+        task_summary="Fill a form",
+        started_at="2026-12-31T18:00:00+00:00",
+        stream_id=stream_id,
+        dispatched_by="stream",
+    )
+    assert await RunningSubagents("c1").claim(subagent)
+    return subagent
+
+
+async def test_each_name_is_its_own_browser_and_the_same_name_the_same_one(host: _Host) -> None:
+    main = await _open()
+    tally = await _open_named("Tally form")
+    again = await _open_named("  tally   FORM ")
+
+    assert again is tally
+    assert tally.host.session_id != main.host.session_id
+    assert [record.name for record in (await chat_records("c1")).values()] == [None, "Tally form"]
+
+
+async def test_a_browser_a_subagent_works_in_is_left_alone_by_every_other_run(host: _Host) -> None:
+    await _working()
+    await _open_named("Tally")
+    executor = replace(_OWNER, browser="Tally", stream_id="stream")
+
+    with pytest.raises(BrowserUnavailableError, match='working in browser "Tally"'):
+        await attached_browser(executor)
+
+
+async def test_the_run_a_subagent_reports_to_carries_on_in_its_browser(host: _Host) -> None:
+    subagent = await _working()
+    opened = await _open_named("Tally")
+    async with opened.in_use():
+        pass
+    await RunningSubagents("c1").deregister(subagent)
+    await live.after_subagent("c1", _USER, _WORKER, stopped=False)
+
+    kept = present(await load_record(opened.owner.key))
+    assert kept.awaiting_user
+    executor = replace(_OWNER, browser="Tally", stream_id="stream")
+    assert present(await attached_browser(executor)).host.session_id == opened.host.session_id
+    assert host.released == []
+
+
+async def test_a_stopped_subagents_browser_closes_and_its_siblings_stays(host: _Host) -> None:
+    for stream_id, name in ((_WORKER, "Tally"), ("subagent_2", "Luma")):
+        await _working(stream_id)
+        async with (await _open_named(name, stream_id=stream_id)).in_use():
+            pass
+
+    await live.after_subagent("c1", _USER, _WORKER, stopped=True)
+
+    assert [record.name for record in (await chat_records("c1")).values()] == ["Luma"]
+    assert host.ends == [BrowserEnd.STOPPED]
+
+
+async def test_room_is_made_by_pausing_a_finished_form_never_by_one_being_filled(
+    host: _Host,
+) -> None:
+    """The user's fifth form must not cost them the first."""
+    await _open_named("Done", stream_id="subagent_done")
+    await _working()
+    await _open_named("Filling")
+
+    await _open_named("Next", stream_id="subagent_3")
+
+    assert {record.name for record in (await chat_records("c1")).values()} == {"Filling", "Next"}
+    assert [paused.name for paused in (await chat_paused("c1")).values()] == ["Done"]
+
+
+async def test_a_named_browser_left_idle_is_paused_not_closed(
+    host: _Host, renewer: _Renewals
+) -> None:
+    browser = await _open_named("Tally")
+    renewer.key, renewer.expire_after = browser.owner.key, 1
+
+    await live._hold(browser)
+
+    assert [paused.name for paused in (await chat_paused("c1")).values()] == ["Tally"]
+    assert host.ends == [BrowserEnd.PAUSED]
+
+
+async def test_a_subagents_handoff_is_not_answered_until_the_user_says_something(
+    host: _Host,
+) -> None:
+    """The run it reports to starts before the user has said a word: reaching the browser settled the sign-in."""
+    worker = await _open_named("YC")
+    worker.record.handoff = PendingHandoff(
+        handoff_id="h1",
+        category=SensitiveCategory.CREDENTIALS,
+        mode=HandoffMode.TAKE_OVER,
+        url="https://yc.test/login",
+        asked_by=_WORKER,
+        said=worker.owner.said_so_far,
+    )
+    await worker.touch()
+    told = replace(_OWNER, browser="YC", stream_id="stream")
+
+    before = present(await attached_browser(told))
+    assert before.record.handoff is not None
+
+    answered = replace(told, stream_id="stream-2", said_by_user=(*told.said_by_user, "done"))
+    after = present(await attached_browser(answered))
+    assert after.record.handoff is None

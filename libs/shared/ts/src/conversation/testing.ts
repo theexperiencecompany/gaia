@@ -63,25 +63,40 @@ type Work = Extract<ScreenItem, { kind: "work" }>;
 
 const NO_TIMELINE = { steps: [], cards: [], progress: null };
 
-/** The timeline the server folds one grouped tool's cards to: one card holding every call's data, in order. */
+const sessionOf = (data: unknown): string | null =>
+  typeof data === "object" &&
+  data !== null &&
+  "session_id" in data &&
+  typeof data.session_id === "string"
+    ? data.session_id
+    : null;
+
+/** The timeline the server folds one grouped tool's cards to: one card holding every call's data, in order; one per browser session. */
 export const groupedTimeline = (
   cards: readonly { tool_name: string; data: unknown }[],
 ): Extract<ScreenItem, { kind: "reply" }>["timeline"] => {
   const [first] = cards;
   if (!first) return NO_TIMELINE;
+  const main = cards.map(({ data }) => sessionOf(data)).find(Boolean) ?? null;
+  const groups = new Map<string, unknown[]>();
+  for (const { data } of cards) {
+    const session = sessionOf(data);
+    const bare = `grouped-${first.tool_name}`;
+    const key =
+      session === null || session === main ? bare : `${bare}-${session}`;
+    groups.set(key, [...(groups.get(key) ?? []), data]);
+  }
   return ToolTimelineSchema.parse({
     steps: [],
-    cards: [
-      {
-        key: `grouped-${first.tool_name}`,
-        card: {
-          tool_name: first.tool_name,
-          tool_category: "",
-          data: cards.map((card) => card.data),
-          timestamp: null,
-        },
+    cards: [...groups].map(([key, data]) => ({
+      key,
+      card: {
+        tool_name: first.tool_name,
+        tool_category: "",
+        data,
+        timestamp: null,
       },
-    ],
+    })),
     progress: null,
   });
 };

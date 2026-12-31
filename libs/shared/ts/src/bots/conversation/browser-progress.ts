@@ -1,6 +1,6 @@
 /**
  * A browser run on a chat platform, rendered from its work item's cards: one photo
- * that each new step replaces in place under the caption the API wrote for it, a note
+ * per browser that each new step there replaces in place under the caption the API wrote for it, a note
  * shown on the session card, and the recap link once the run ends. A platform that
  * can change nothing it sent shows no steps: a message per step floods the chat.
  *
@@ -15,7 +15,6 @@ import type {
   BrowserStepSnapshot,
   BrowserTaskSnapshot,
 } from "../../conversation/browser-cards.types";
-import { cardData } from "../../conversation/selectors";
 import { joinMeta, urlHost } from "../cards/builders/card-parts";
 import { retryAfterMs } from "../utils/delivery-errors";
 import {
@@ -46,15 +45,38 @@ const isSnapshot = (data: unknown): data is BrowserTaskSnapshot =>
   typeof data.kind === "string" &&
   CARD_KINDS.has(data.kind);
 
-/** The browser cards in a work item's timeline, in the order the run emitted them. */
-export function browserCards(timeline: ToolTimeline): BrowserTaskSnapshot[] {
-  return cardData(timeline, BROWSER_CARD_TOOL).filter(isSnapshot);
+/** One browser of a run: the key of its card, and its snapshots in the order the run emitted them. */
+export interface BrowserRun {
+  key: string;
+  cards: BrowserTaskSnapshot[];
 }
 
-/** Whether a run's browser is still open: it showed cards and none of them is its result yet. */
-export const browserStillOpen = (
-  cards: readonly BrowserTaskSnapshot[],
-): boolean => cards.length > 0 && cards.every((card) => card.kind !== "result");
+/** The browsers in a work item's timeline: a run may drive several, each a card of its own. */
+export const browserRuns = (timeline: ToolTimeline): BrowserRun[] =>
+  timeline.cards.flatMap(({ key, card }) => {
+    if (card.tool_name !== BROWSER_CARD_TOOL) return [];
+    const data: unknown[] = Array.isArray(card.data) ? card.data : [card.data];
+    return [{ key, cards: data.filter(isSnapshot) }];
+  });
+
+/** The key of a run's first browser card; a later browser's adds its session. */
+const FIRST_BROWSER_KEY = `grouped-${BROWSER_CARD_TOOL}`;
+
+/** How many of a browser's cards the client was shown; a server that counts by tool alone knows of one browser. */
+export const heldBrowserCards = (
+  held: Readonly<Record<string, number>>,
+  key: string,
+): number =>
+  held[key] ??
+  (key === FIRST_BROWSER_KEY ? held[BROWSER_CARD_TOOL] : undefined) ??
+  0;
+
+/** Whether any of a run's browsers is still open: it showed cards and none of them is its result yet. */
+export const browserStillOpen = (runs: readonly BrowserRun[]): boolean =>
+  runs.some(
+    ({ cards }) =>
+      cards.length > 0 && cards.every((card) => card.kind !== "result"),
+  );
 
 const isBlankTab = (url: string | null | undefined): boolean =>
   !url || url.startsWith(BLANK_TAB_PREFIX) || url === NEW_TAB_URL;
@@ -80,7 +102,7 @@ export interface BrowserProgressOptions {
   editIntervalMs: number;
 }
 
-/** One run's progress on the platform: what it already showed, so a card arrives once. */
+/** One browser's progress on the platform: what it already showed, so a card arrives once. */
 export class BrowserProgress {
   /** How many of the run's cards were rendered or were history when the follow opened. */
   private seen = 0;
@@ -97,8 +119,6 @@ export class BrowserProgress {
   private nextEditAt = 0;
   /** Until then the platform refuses every edit: a rate limit it named. */
   private refusedUntil = 0;
-  /** The browser the run last opened, by its session id. */
-  private session: string | null = null;
   private editTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
@@ -132,7 +152,6 @@ export class BrowserProgress {
   private async renderCard(card: BrowserTaskSnapshot): Promise<void> {
     switch (card.kind) {
       case "session":
-        if (card.session_id) this.opened(card.session_id);
         if (card.detail) await this.options.notify([card.detail]);
         return;
       case "step":
@@ -151,15 +170,6 @@ export class BrowserProgress {
         return unhandled;
       }
     }
-  }
-
-  /** Forget the page of a browser the run closed for a new one; the same one says again when it waits. */
-  private opened(session: string): void {
-    if (this.session !== null && this.session !== session) {
-      this.screenshot = null;
-      this.lastFrame = null;
-    }
-    this.session = session;
   }
 
   private step(step: BrowserStepSnapshot): void {

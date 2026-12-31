@@ -395,6 +395,7 @@ async def test_tool_runtime_config_builders_cover_direct_and_dynamic_modes():
         "execute",
         "get_tool_schema",
         "activate_integration",
+        "browser_open",
         "finish_task",
     ]
 

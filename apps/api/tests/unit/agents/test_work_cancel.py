@@ -19,6 +19,7 @@ from app.models.conversation_log_models import StopBy
 from app.models.work_cancel_models import WorkCancelled
 from app.services.browser import sinks
 from app.services.browser.ending import Ending
+from app.services.browser.names import browser_key
 from app.services.browser.sinks import CardSink
 from app.services.browser.store import save_record
 from shared.py.conversation_wire import ToolDataEntry
@@ -434,3 +435,18 @@ async def test_the_stop_logs_whether_it_closed_the_browser(
         )
 
     assert event["work_cancel"]["browser_closed"] is True
+
+
+async def test_a_full_stop_closes_every_browser_of_the_chat_a_running_run_does_not_drive(
+    browser: _Browser, no_approvals: ApprovalSeams
+) -> None:
+    """Four forms were being filled: Stop closed one browser and left three open."""
+    for name in ("Tally", "Luma"):
+        await save_record(browser_key(CONVERSATION, name), record(f"s-{name}", USER))
+    await _browser_of(None)
+
+    assert (await stop_idle_browser(CONVERSATION, USER)).browser_closed
+
+    assert sorted(browser.ended_for) == sorted(
+        [CONVERSATION, browser_key(CONVERSATION, "Tally"), browser_key(CONVERSATION, "Luma")]
+    )

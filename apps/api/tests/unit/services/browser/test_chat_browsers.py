@@ -1,0 +1,98 @@
+"""What GAIA is told of the chat's browsers, which is all it has to answer "what's ready?" with."""
+
+from __future__ import annotations
+
+import fakeredis.aioredis
+import pytest
+
+from app.agents.core.background.running_registry import RunningSubagents
+from app.constants.browser import HandoffMode, IrreversibleKind, SensitiveCategory
+from app.models.agent_models import RunningSubagent
+from app.services.browser.chat_browsers import describe_chat_browsers
+from app.services.browser.names import browser_key, conversation_of
+from app.services.browser.paused import PausedBrowser, save_paused
+from app.services.browser.store import (
+    BrowserRecord,
+    BrowserRun,
+    FinalStep,
+    PendingHandoff,
+    StoppedStep,
+    save_record,
+)
+from tests.unit.services.browser.conftest import record
+
+pytestmark = [pytest.mark.unit, pytest.mark.usefixtures("fake_redis")]
+
+_STEP = FinalStep(final=IrreversibleKind.SUBMIT, summary='Click "Send"', site="tally.so")
+
+
+async def _live(name: str | None, **changes: object) -> None:
+    saved: BrowserRecord = record(f"s-{name}").model_copy(
+        update={"name": name, "task": f"Fill {name}", **changes}
+    )
+    await save_record(browser_key("c1", name), saved)
+
+
+async def test_a_chat_with_no_browser_says_nothing() -> None:
+    assert await describe_chat_browsers("c1") == ""
+
+
+async def test_each_browser_is_listed_with_its_name_its_task_and_what_it_waits_for() -> None:
+    await _live("Ready", stopped=StoppedStep(refusal_id="r7", session_id="s", step=_STEP))
+    await _live("Filling", run=BrowserRun(stream_id="subagent_1"))
+    handoff = PendingHandoff(
+        handoff_id="h1",
+        category=SensitiveCategory.CREDENTIALS,
+        mode=HandoffMode.TAKE_OVER,
+        url="https://yc.test/login",
+    )
+    await _live("Sign in", handoff=handoff)
+    await save_paused(
+        browser_key("c1", "Later"),
+        PausedBrowser(
+            user_id="u1", name="Later", task="Fill Later", source=None, url="https://luma.test/f"
+        ),
+    )
+    await RunningSubagents("c1").claim(
+        RunningSubagent(
+            subagent_id="sa1",
+            subagent_thread_id="spawn_1",
+            integration_id="spawn",
+            agent_name="spawn",
+            task_summary="Fill",
+            started_at="2026-12-31T18:00:00+00:00",
+            stream_id="subagent_1",
+            dispatched_by="stream",
+        )
+    )
+
+    lines = set((await describe_chat_browsers("c1")).splitlines()[1:])
+
+    assert lines == {
+        '- "Ready": Fill Ready | filled and stopped before a final step: Click "Send" '
+        "(refusal_id=r7)",
+        '- "Filling": Fill Filling | a subagent is working in it',
+        '- "Sign in": Fill Sign in | the user has it: a step there is theirs to do',
+        '- "Later": Fill Later | paused, reopens as it was; left on https://luma.test/f',
+    }
+
+
+async def test_another_chats_browser_is_never_listed(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    await save_record(browser_key("c2", "Tally"), record("s2"))
+
+    assert await describe_chat_browsers("c1") == ""
+
+
+@pytest.mark.parametrize("name", [None, "", "   "])
+def test_no_name_is_the_main_browser_whose_key_is_the_conversation(name: str | None) -> None:
+    assert browser_key("c1", name) == "c1"
+
+
+def test_a_name_in_any_script_has_a_key_of_its_own_in_its_conversation() -> None:
+    keys = {browser_key("c1", name) for name in ("Tally", "फॉर्म", "表单")}
+
+    assert len(keys) == 3
+    assert {conversation_of(key) for key in keys} == {"c1"}
+    assert all(key.isascii() for key in keys)

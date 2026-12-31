@@ -33,7 +33,11 @@ from app.agents.context.fetchers import (
     build_tracked_todos_block,
     build_workspace_session_banner,
 )
-from app.agents.context.live_work import build_executor_status_block, build_running_elsewhere_block
+from app.agents.context.live_work import (
+    build_chat_browsers_block,
+    build_executor_status_block,
+    build_running_elsewhere_block,
+)
 from app.agents.context.section_context import SectionContext
 from app.agents.context.slots import PromptSlot
 from app.agents.context.text import (
@@ -90,6 +94,7 @@ class SectionId(StrEnum):
     CONNECTED_DEVICES = "connected_devices"
     SKILLS = "skills"
     OPEN_ITEMS = "open_items"
+    CHAT_BROWSERS = "chat_browsers"
     CORE_MEMORY = "core_memory"
     AGENDA_ACTIVITY = "agenda_activity"
     MEMORY_RECALL = "memory_recall"
@@ -384,6 +389,14 @@ SECTIONS: tuple[Section, ...] = (
         75,
         build_open_items_block,
         budget_seconds=NEEDED_SECTION_BUDGET_SECONDS,
+    ),
+    # What the chat's browsers hold and wait for; empty in every chat without one.
+    Section(
+        SectionId.CHAT_BROWSERS,
+        PromptSlot.DYNAMIC_STABLE,
+        frozenset({AgentTier.COMMS, AgentTier.EXECUTOR}),
+        76,
+        build_chat_browsers_block,
     ),
     # Names this run's own folder, so it stays out of the block a user's runs share.
     Section(

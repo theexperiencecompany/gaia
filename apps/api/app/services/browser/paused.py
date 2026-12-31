@@ -15,13 +15,20 @@ from app.browser_host.wire import FieldValue
 from app.constants.browser import BROWSER_PAUSED_PREFIX, BROWSER_PAUSED_SECONDS
 from app.constants.chat import ConversationSource
 from app.db.redis import redis_cache
-from app.services.browser.store import StoppedStep, UserStep
+from app.services.browser.store import (
+    StoppedStep,
+    UserStep,
+    chat_browser_keys,
+    note_named,
+)
 
 
 class PausedBrowser(BaseModel):
     """What a paused browser needs to be reopened as it was."""
 
     user_id: str
+    #: What the chat calls it; None for the main one.
+    name: str | None = None
     task: str
     source: ConversationSource | None
     url: str
@@ -35,23 +42,28 @@ class PausedBrowser(BaseModel):
     stopped: StoppedStep | None = None
 
 
-def _key(conversation_id: str) -> str:
-    return f"{BROWSER_PAUSED_PREFIX}{conversation_id}"
+def _key(browser: str) -> str:
+    return f"{BROWSER_PAUSED_PREFIX}{browser}"
 
 
-async def save_paused(conversation_id: str, paused: PausedBrowser) -> None:
-    await redis_cache.client.set(
-        _key(conversation_id), paused.model_dump_json(), ex=BROWSER_PAUSED_SECONDS
-    )
+async def save_paused(browser: str, paused: PausedBrowser) -> None:
+    await redis_cache.client.set(_key(browser), paused.model_dump_json(), ex=BROWSER_PAUSED_SECONDS)
+    await note_named(browser)
 
 
-async def load_paused(conversation_id: str) -> PausedBrowser | None:
-    """Return the conversation's paused browser, leaving it paused."""
-    raw = await redis_cache.client.get(_key(conversation_id))
+async def load_paused(browser: str) -> PausedBrowser | None:
+    """Return the browser paused under this key, leaving it paused."""
+    raw = await redis_cache.client.get(_key(browser))
     return None if raw is None else PausedBrowser.model_validate_json(raw)
 
 
-async def take_paused(conversation_id: str) -> PausedBrowser | None:
-    """Remove the conversation's paused browser and return it, to the one caller that reopens it."""
-    raw = await redis_cache.client.getdel(_key(conversation_id))
+async def take_paused(browser: str) -> PausedBrowser | None:
+    """Remove the browser paused under this key and return it, to the one caller that reopens it."""
+    raw = await redis_cache.client.getdel(_key(browser))
     return None if raw is None else PausedBrowser.model_validate_json(raw)
+
+
+async def chat_paused(conversation_id: str) -> dict[str, PausedBrowser]:
+    """Return a conversation's paused browsers by key, the main one first."""
+    keys = await chat_browser_keys(conversation_id)
+    return {key: paused for key in keys if (paused := await load_paused(key)) is not None}
