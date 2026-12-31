@@ -155,7 +155,6 @@ UNCOVERED: dict[str, Gap] = {
     "integration:instance_setup_saved": Gap.SELF_HOST,
     "integration:toolkit_disabled": Gap.SELF_HOST,
     "integration:toolkit_enabled": Gap.SELF_HOST,
-    "feature_flag:evaluated": Gap.BACKGROUND,
     "platform_email:sent": Gap.BACKGROUND,
     "todos:app_learner_provisioned": Gap.BACKGROUND,
     "todos:inbox_desk_provisioned": Gap.BACKGROUND,
@@ -172,8 +171,6 @@ UNCOVERED: dict[str, Gap] = {
     "todos:run_result_delivered": Gap.NOT_DRIVABLE,  # no journey fires a tracked todo run
     "user:logged_in": Gap.NOT_DRIVABLE,  # emitted only by the WorkOS callbacks, which need a real code exchange
     "user:logged_out": Gap.NOT_DRIVABLE,  # POST /user/logout needs a sealed WorkOS session cookie
-    "workflow:result_delivered": Gap.NOT_DRIVABLE,  # the sim comms replies itself; the run never reaches result delivery
-    "ai:llm_call_completed": Gap.RECONCILE,  # the sim stub reports zero tokens; the ledger row is asserted in Postgres
     "payment:failed": Gap.RECONCILE,
     "subscription:cancelled": Gap.RECONCILE,
     "subscription:renewed": Gap.RECONCILE,

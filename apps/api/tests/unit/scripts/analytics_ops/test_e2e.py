@@ -54,6 +54,12 @@ ARTIFACT_TURN: dict[str, object] = {
     "mode": "interactive",
     "agent": "comms",
 }
+# The executor making the artifact the turn handed it.
+ARTIFACT_EXECUTOR: dict[str, object] = {
+    "conversation_id": ARTIFACT_CONVERSATION,
+    "mode": "background",
+    "agent": "executor",
+}
 ARTIFACT_CREATED: dict[str, object] = {
     "kind": "dashboard",
     "components": 6,
@@ -102,7 +108,7 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
     ("onboarding:completed", {**WEB, "needs": ["inbox"], "has_other_need": False}),
     (
         "chat:conversation_created",
-        {**WEB, "is_onboarding_demo": False, "is_system_generated": True},
+        {**WEB, "is_onboarding_demo": False, "is_system_generated": True, "is_temporary": False},
     ),
     ("onboarding:started", WEB),
     (
@@ -146,6 +152,15 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
     ("account:deletion_requested", {**WEB, "asked_on": "web", "plan": "free"}),
     ("account:restored", WEB),
     (
+        "feature_flag:evaluated",
+        {
+            **WEB,
+            "flag": "ACCOUNT_DELETION",
+            "enabled": True,
+            "fallback_reason": "flag_unevaluated",
+        },
+    ),
+    (
         "subscription:activated",
         {
             **WEBHOOK,
@@ -186,7 +201,7 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
     ),
     (
         "chat:conversation_created",
-        {**WEB, "is_onboarding_demo": False, "is_system_generated": False},
+        {**WEB, "is_onboarding_demo": False, "is_system_generated": False, "is_temporary": False},
     ),
     ("chat:conversation_renamed", {**AGENT_WEB, "conversation_id": CONVERSATION}),
     ("tool:used", {**AGENT_WEB, "tool_name": "answered", "via": "bound"}),
@@ -229,10 +244,35 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
     # The ARQ worker's run of that workflow.
     (
         "chat:conversation_created",
-        {**AGENT_WEB, "is_system_generated": True, "system_purpose": "workflow_execution"},
+        {
+            **AGENT_WEB,
+            "is_system_generated": True,
+            "is_temporary": False,
+            "system_purpose": "workflow_execution",
+        },
     ),
     ("agent:run_started", {**AGENT_WEB, **WORKFLOW_RUN}),
     ("agent:run_completed", {**AGENT_WEB, **WORKFLOW_RUN}),
+    (
+        "short_link:created",
+        {
+            **AGENT_WEB,
+            "target_type": "workflow_run",
+            "access": "owner",
+            "origin": "gaia_attached",
+            "has_expiry": False,
+        },
+    ),
+    (
+        "workflow:result_delivered",
+        {
+            **AGENT_WEB,
+            "workflow_id": "wf_6a6bee23afaf",
+            "outcome": "delivered",
+            "destination": "in_app",
+            "destination_basis": "no_chat_app",
+        },
+    ),
     (
         "settings:briefing_schedule_updated",
         {
@@ -289,22 +329,39 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
     ),
     (
         "chat:conversation_created",
-        {**WEB, "is_onboarding_demo": False, "is_system_generated": False},
+        {**WEB, "is_onboarding_demo": False, "is_system_generated": False, "is_temporary": False},
     ),
+    ("chat:conversation_renamed", {**AGENT_WEB, "conversation_id": ARTIFACT_CONVERSATION}),
     ("agent:run_started", {**AGENT_WEB, **ARTIFACT_TURN}),
+    ("tool:used", {**AGENT_WEB, "tool_name": "call_executor", "via": "bound"}),
+    ("agent:run_started", {**AGENT_WEB, **ARTIFACT_EXECUTOR}),
+    ("tool:used", {**AGENT_WEB, "tool_name": "stay_silent", "via": "bound"}),
     ("agent:run_completed", {**AGENT_WEB, **ARTIFACT_TURN}),
+    ("artifact:created", {**AGENT_WEB, **ARTIFACT_CREATED}),
     (
-        "chat:message_completed",
+        "short_link:created",
         {
-            **WEB,
-            **COMPLETED,
-            "conversation_id": ARTIFACT_CONVERSATION,
-            "stream_id": "s-artifact",
-            "source": "web",
-            "is_new_conversation": True,
+            **AGENT_WEB,
+            "target_type": "openui_artifact",
+            "access": "owner",
+            "origin": "gaia_attached",
+            "has_expiry": False,
         },
     ),
-    ("artifact:created", {**AGENT_WEB, **ARTIFACT_CREATED}),
+    ("tool:used", {**AGENT_WEB, "tool_name": "create_artifact", "via": "bound"}),
+    ("agent:run_completed", {**AGENT_WEB, **ARTIFACT_EXECUTOR}),
+    ("chat:background_update_resolved", {**FOLLOW_UP, "outcome": "message"}),
+    ("agent:run_started", {**FOLLOW_UP, **ARTIFACT_TURN, "source": "web"}),
+    ("agent:run_completed", {**FOLLOW_UP, **ARTIFACT_TURN, "source": "web"}),
+    (
+        "short_link:access_changed",
+        {
+            **WEB,
+            "target_type": "openui_artifact",
+            "from_access": "owner",
+            "to_access": "unlisted",
+        },
+    ),
     (
         "short_link:opened",
         {
@@ -318,7 +375,7 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
     ("settings:preferences_changed", {**WEB, "setting": "hil_approvals", "mode": "always_allow"}),
     (
         "chat:conversation_created",
-        {**WEB, "is_onboarding_demo": False, "is_system_generated": False},
+        {**WEB, "is_onboarding_demo": False, "is_system_generated": False, "is_temporary": False},
     ),
     (
         "chat:message_submitted",
@@ -426,10 +483,11 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
     ),
     (
         "chat:conversation_created",
-        {**BOT, "is_onboarding_demo": False, "is_system_generated": False},
+        {**BOT, "is_onboarding_demo": False, "is_system_generated": False, "is_temporary": False},
     ),
     ("agent:run_started", {**AGENT_BOT, **BOT_TURN}),
     ("bot:message_received", {"interaction_type": "chat", "message_length": 21}),
+    ("tool:used", {**AGENT_BOT, "tool_name": "answered", "via": "bound"}),
     ("agent:run_completed", {**AGENT_BOT, **BOT_TURN}),
     (
         "chat:message_completed",
@@ -522,6 +580,23 @@ def test_a_property_of_the_wrong_kind_fails_catalog_validation() -> None:
     [failure] = _judge(_with(_index("workflow:created"), steps_count="one"))
 
     assert failure.startswith("workflow: workflow:created: catalog validation")
+
+
+def test_a_nullable_field_capture_left_out_as_none_passes() -> None:
+    events = _with(_index("artifact:created"))
+    del events[_index("artifact:created")][1]["first_component_ms"]
+
+    assert _judge(events) == []
+
+
+def test_a_required_field_left_out_fails_catalog_validation() -> None:
+    events = _with(_index("artifact:created"))
+    del events[_index("artifact:created")][1]["components"]
+
+    [failure] = _judge(events)
+
+    assert failure.startswith("artifact: artifact:created [kind=dashboard]: catalog validation")
+    assert "'components'" in failure
 
 
 @pytest.mark.parametrize(
@@ -685,7 +760,10 @@ def test_a_read_the_query_api_timed_out_is_retried_within_the_deadline(
 
 
 def _expected_by_journeys() -> set[str]:
-    return {x.event for journey in e2e.build_journeys(Path("/dev/null")) for x in journey.expects}
+    expected = {
+        x.event for journey in e2e.build_journeys(Path("/dev/null")) for x in journey.expects
+    }
+    return expected | {e2e.LEDGER_MIRROR}
 
 
 def test_every_catalog_event_is_expected_by_a_journey_or_declared_uncovered() -> None:
@@ -707,3 +785,31 @@ def test_a_web_event_is_uncovered_only_as_a_browser_interaction() -> None:
     """The e2e drives no browser, so a web event's one honest reason is WEB_CLIENT, and only its."""
     for name, gap in UNCOVERED.items():
         assert (gap is Gap.WEB_CLIENT) == (CATALOG[name].owner == "web"), name
+
+
+def _mirrored(*call_ids: str) -> list[e2e.Received]:
+    return _received([(e2e.LEDGER_MIRROR, {"llm_call_id": call_id}) for call_id in call_ids])
+
+
+def test_every_ledger_row_mirrored_once_passes() -> None:
+    assert e2e.ledger_failures({"c1", "c2"}, _mirrored("c1", "c2")) == []
+
+
+def test_a_ledger_row_posthog_never_got_fails() -> None:
+    assert e2e.ledger_failures({"c1", "c2"}, _mirrored("c1")) == [
+        "LLM ledger: ai:llm_call_completed missing for rows: ['c2']"
+    ]
+
+
+def test_a_mirrored_call_no_ledger_row_holds_fails() -> None:
+    assert e2e.ledger_failures({"c1"}, _mirrored("c1", "c9")) == [
+        "LLM ledger: ai:llm_call_completed for no ledger row: ['c9']"
+    ]
+
+
+def test_a_run_whose_turns_wrote_no_ledger_row_fails() -> None:
+    assert e2e.ledger_failures(set(), None) == ["LLM ledger: the chat turn wrote no llm_calls row"]
+
+
+def test_the_ledgers_mirror_is_not_an_unexpected_event() -> None:
+    assert _judge([*CLEAN, (e2e.LEDGER_MIRROR, {"llm_call_id": "c1"})]) == []

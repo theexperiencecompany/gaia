@@ -367,6 +367,20 @@ async def test_a_workflow_fire_runs_in_the_background_on_its_own_record(seams: S
     assert turn.run_started.mode == "background"
 
 
+async def test_a_workflow_the_user_ran_from_the_browser_is_counted_in_their_session(
+    seams: Seams,
+) -> None:
+    entry = fired("f1")
+    run = entry.run.model_copy(update={"posthog_session_id": "session-1"})
+    batch = _batch(3, [entry.model_copy(update={"run": run})])
+
+    turn = await build_comms_turn(CLAIM, batch)
+
+    assert turn.analytics == AnalyticsContext(
+        attribution=run.attribution, posthog_session_id="session-1"
+    )
+
+
 TELEGRAM_TARGET = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg_1")
 
 

@@ -221,6 +221,12 @@ class TurnReader:
     def awaiting_approval(self) -> bool:
         return self.turn().awaiting_approval
 
+    def progress(self) -> str:
+        """Say where the turn stands: its work items and the tasks its replies narrate."""
+        work = ", ".join(f"{item.task_id} {item.status.value}" for item in self._work())
+        narrated = sorted({task for reply in self._replies() for task in reply.narrates})
+        return f"answered={self.answered}; work: [{work}]; narrated: {narrated}"
+
     @property
     def done(self) -> bool:
         if self._stop_at_approval and self.awaiting_approval:

@@ -470,6 +470,8 @@ description = "Boot the API in sim mode sending to the gaia-test PostHog project
 usage = '''
 flag "--no-assert" help="Drive the journeys without a personal API key and assert nothing (exits 2)"
 '''
+# bash: it sources fixture-env.sh, which reads variables by name.
+shell = "bash -c"
 run = '''
 set -eu
 : "${POSTHOG_E2E_PROJECT_TOKEN:?export the gaia-test project token as POSTHOG_E2E_PROJECT_TOKEN}"
@@ -483,8 +485,12 @@ export DEV_USER="delivered+analytics-e2e@resend.dev"
 export ANALYTICS_POSTGRES_URL="${ANALYTICS_POSTGRES_URL:-${POSTGRES_URL:-postgresql://postgres:postgres@localhost:5432/postgres}}"  # pragma: allowlist secret
 api="http://localhost:${API_PORT:-8000}"
 
-# No web, and no seed: the paywall journey needs the user free, and onboarding mints it.
-bash scripts/dev/sim-stack.sh up --no-web --no-seed
+# The bot journey's harness signs with the bot API key the stack boots on, not Infisical's.
+# shellcheck source=scripts/ci/lib/fixture-env.sh
+source scripts/ci/lib/fixture-env.sh
+# Web for the artifact's PDF, which prints on its page; no seed: the paywall journey needs the
+# user free, and onboarding mints it.
+bash scripts/dev/sim-stack.sh up --no-seed
 root="$PWD"
 trap 'bash "$root/scripts/dev/sim-stack.sh" down' EXIT INT TERM
 
