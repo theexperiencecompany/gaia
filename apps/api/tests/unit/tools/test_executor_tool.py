@@ -79,6 +79,7 @@ from app.services.conversation.work_log import (
     record_work_carried,
     record_work_started,
 )
+from app.services.hil.when import UserClock
 from app.utils import background_tasks
 from tests._harness.waits import quiet
 from tests.helpers import disconnect_pool
@@ -1444,7 +1445,11 @@ class TestStoppingWorkOutsideThisChat:
         fake_redis: AsyncRedisCommands,
         elsewhere: list[RunningWork],
         task_ids: list[str],
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
+        # A moment in another year names it, so the year this runs in must not matter.
+        now = datetime(2026, 1, 20, 9, tzinfo=UTC)
+        monkeypatch.setattr(UserClock, "current", lambda tz: UserClock(tz, now))
         elsewhere.append(await self._run_in("c-digest", 'workflow "Morning digest"'))
         config = await turn_config(user_timezone="+05:30")
 

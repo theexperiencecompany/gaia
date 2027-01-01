@@ -42,6 +42,7 @@ from app.constants.log_tags import LogTag
 from app.models.agent_models import RunningSubagent
 from app.models.executor_activity_models import ExecutorActivitySnapshot
 from app.services.conversation.running_work import RunningWork
+from app.services.hil.when import UserClock
 
 pytestmark = pytest.mark.unit
 
@@ -251,6 +252,9 @@ def _running(work_id: str, name: str, *, awaits_approval: bool = False) -> Runni
 
 
 def _elsewhere(monkeypatch: pytest.MonkeyPatch, *running: RunningWork) -> AsyncMock:
+    # A moment in another year names it, so the year this runs in must not matter.
+    now = datetime(2026, 1, 20, 9, tzinfo=UTC)
+    monkeypatch.setattr(UserClock, "current", lambda tz: UserClock(tz, now))
     read = AsyncMock(return_value=list(running))
     monkeypatch.setattr(live_work, "running_elsewhere", read)
     return read
