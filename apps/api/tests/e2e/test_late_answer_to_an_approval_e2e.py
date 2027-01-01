@@ -5,7 +5,7 @@ HIL gate and ledger, create_todo, answer_open_item and its reason check against 
 conversation log. Substituted: both graphs' model (scripted), the tool store, the memory
 engine and the WebSocket fan-out (the e2e step stack).
 
-Not exercised: a real LLM (so not whether the chat agent picks anchor "named"), the Telegram
+Not exercised: a real LLM (so not whether the chat agent reads the name), the Telegram
 transport, and the background workflow run that sends its approval to the chat.
 """
 
@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import uuid4
 
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import ToolMessage
 import pytest
 
 from app.constants.chat import ConversationSource
@@ -26,7 +26,7 @@ from app.services.bot_service import BotService
 from app.services.conversation.send import submit_message
 from tests.e2e._harness.background import drain_background_runs
 from tests.e2e._harness.graph_run import call
-from tests.e2e._harness.step_stack import OpenStack, Stack, entries_of, replayed
+from tests.e2e._harness.step_stack import OpenStack, entries_of, replayed
 from tests.e2e.test_tracked_todo_chat_e2e import ask_before, prompt_reading, redeem
 
 pytestmark = pytest.mark.e2e
@@ -48,30 +48,18 @@ async def _say(owner: AuthenticatedUser, conversation_id: str, text: str) -> Non
     await drain_background_runs()
 
 
-def _answers(call_id: str, words: str, decision: str) -> Any:
+def _answers(call_id: str, words: str, decision: str, name: str) -> Any:
     return call(
         "answer_open_item",
         {
-            "item_id": "",
             "user_words": words,
-            "anchor": "named",
+            "item_number": None,
+            "item_name": name,
             "sure": "yes",
             "decision": decision,
         },
         call_id=call_id,
     )
-
-
-def _aim(stack: Stack, call_id: str, approval_id: str) -> None:
-    """Point one scripted answer_open_item call at the approval the chat agent was shown."""
-    (scripted,) = [
-        tool_call
-        for response in stack.comms_model.responses
-        if isinstance(response, AIMessage)
-        for tool_call in response.tool_calls
-        if tool_call["id"] == call_id
-    ]
-    scripted["args"]["item_id"] = approval_id
 
 
 @pytest.mark.usefixtures("pg_engine")
@@ -105,10 +93,10 @@ class TestALateAnswerToOneOfTwoOpenApprovals:
             call("call_executor", {"task": ADD_BOTH}, call_id="tc_exec"),
             "On it.",
             "144.",
-            _answers("tc_yes", LATE_YES, "approve"),
+            _answers("tc_yes", LATE_YES, "approve", RUN),
             "Adding Saturday run.",
             ADDED,
-            _answers("tc_no", LATE_NO, "deny"),
+            _answers("tc_no", LATE_NO, "deny", ERRANDS),
             "Skipping Saturday errands.",
             SKIPPED,
         ]
@@ -118,8 +106,6 @@ class TestALateAnswerToOneOfTwoOpenApprovals:
             run, errands = entries_of(
                 await replayed(conversation_id, owner.user_id), ApprovalRequested
             )
-            _aim(stack, "tc_yes", run.approval_id)
-            _aim(stack, "tc_no", errands.approval_id)
             await _say(owner, conversation_id, UNRELATED)
             await _say(owner, conversation_id, LATE_YES)
             after_yes = await approval_ledger_repository.get_by_approval_id(errands.approval_id)

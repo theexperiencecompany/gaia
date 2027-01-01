@@ -82,19 +82,19 @@ PASSED_ON = "Passed that on."
 
 
 def _answer_item(text: str) -> ToolCall:
-    """Script the chat agent's answer to an open item; its item_id is filled once the question exists."""
+    """Script the chat agent's answer to an open item; its item_name is filled once the question exists."""
     return call(
         "answer_open_item",
-        {"item_id": "", "user_words": text, "anchor": "follows", "sure": "yes"},
+        {"item_number": None, "item_name": "", "user_words": text, "sure": "yes"},
         call_id="tc_answer",
     )
 
 
-def _aim_answer(stack: Stack, at: int, item_id: str) -> None:
+def _aim_answer(stack: Stack, at: int, item_name: str) -> None:
     """Point the scripted answer at the open item the chat agent was shown."""
     scripted = stack.comms_model.responses[at]
     assert isinstance(scripted, AIMessage)
-    scripted.tool_calls[0]["args"]["item_id"] = item_id
+    scripted.tool_calls[0]["args"]["item_name"] = item_name
 
 
 def _ask(question: str = QUESTION, **args: Any) -> Any:
@@ -240,7 +240,7 @@ class TestATodoRunThatAsksWaitsForTheAnswer:
                 )
             model_calls_while_held = len(stack.executor_model.chat_messages_log)
 
-            _aim_answer(stack, 1, questions[0].id)
+            _aim_answer(stack, 1, questions[0].subject_name)
             await _follow_up(conversation_id, owner, ANSWER)
             (wake,) = [
                 job
@@ -361,7 +361,7 @@ class TestAReplyInTheChatAppContinuesTheRun:
             conversation_id = (await _chat_of(pg_engine, todo_id))["conversation_id"]
             threads_when_asked = await stack.threads_of(conversation_id)
             (question,) = await _questions(owner.user_id)
-            _aim_answer(stack, 1, question.id)
+            _aim_answer(stack, 1, question.subject_name)
 
             telegram = await _reply_in_telegram(owner, ANSWER)
             (wake,) = await _jobs(worker_pool, "execute_tracked_todo")
@@ -404,7 +404,7 @@ class TestAReplyInTheChatAppContinuesTheRun:
                     assert doc is not None
                     await _execute_on_executor(doc, user_data=owner, user_tz=Timezone.utc())
                 await _tell_the_asks(owner)
-            asked = {q.waiter_id: q.id for q in await _questions(owner.user_id)}
+            asked = {q.waiter_id: q.subject_name for q in await _questions(owner.user_id)}
             _aim_answer(stack, 2, asked[second_id])
 
             telegram = await _reply_in_telegram(owner, "the work one")

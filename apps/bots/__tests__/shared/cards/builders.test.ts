@@ -204,6 +204,12 @@ describe("approval_request card", () => {
     );
   });
 
+  it("numbers an approval that waits beside others, where a reply can use it", () => {
+    const text = renderCardText(postedCard(approval("waiting", { number: 2 })));
+    expect(text).toContain("**#2 Send the deck to Vee**");
+    expect(text).toContain("Reply **yes 2** to approve, **no 2** to decline");
+  });
+
   it("shows how long ago the approval was asked", () => {
     const twoDaysAgo = new Date(
       Date.now() - 2 * 24 * 60 * 60 * 1000,

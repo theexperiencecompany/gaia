@@ -240,6 +240,7 @@ const ApprovalCardSchema = z.object({
     auto_reason: z.string().nullable(),
     asked_at: z.string().nullable().optional(),
     always_asks: z.boolean().optional(),
+    number: z.number().int().nullable().optional(),
   }),
 }) satisfies z.ZodType<ApprovalRequestEntry>;
 

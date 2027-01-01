@@ -22,7 +22,7 @@ from app.constants.hil import (
 from app.constants.waits import QUESTION_TTL, WaitCondition, WaiterKind
 from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL
 from app.db.repositories.approval_ledger import approval_ledger_repository
-from app.models.conversation_log_models import ApprovalRequested, Entry, Notice, Reply, UserMessage
+from app.models.conversation_log_models import ApprovalRequested, Notice, UserMessage
 from app.models.hil_models import ApprovalDescription, ApprovalLedgerDocument
 from app.models.wait_models import WaitDocument
 from app.services.conversation.ports import PlainReplyAnswer
@@ -34,6 +34,7 @@ from app.services.hil.open_items import (
     Answered,
     AnswerOutcome,
     ItemAnswer,
+    ItemRef,
     OpenItemKind,
     answer_open_item,
     answer_plain_reply,
@@ -52,6 +53,12 @@ Q1 = stable_object_id("q1")
 Q2 = stable_object_id("q2")
 
 
+#: The items most tests answer, as the chat agent calls them.
+EMAIL = ItemRef("Email bob@x.com about Q3", 1)
+CONSENT = ItemRef("Stop asking before sending mail", 1)
+CALENDAR_ASK = ItemRef("Which calendar?")
+
+
 def _asked(approval_id: str) -> ApprovalRequested:
     return ApprovalRequested(
         id=f"approval:{approval_id}",
@@ -61,10 +68,10 @@ def _asked(approval_id: str) -> ApprovalRequested:
     )
 
 
-def _said(text: str, *before: Entry) -> SaidTurn:
-    """Return the user's message read for an answer, after what GAIA sent before it."""
+def _said(text: str) -> SaidTurn:
+    """Return the user's message read for an answer."""
     message = UserMessage(id="m9", text=text, surface=ConversationSource.TELEGRAM)
-    return SaidTurn(message=message, before=before)
+    return SaidTurn(message=message)
 
 
 def _answer(
@@ -74,9 +81,9 @@ def _answer(
     *,
     sure: bool = True,
 ) -> ItemAnswer:
-    """Answer the item GAIA sent last, in words the user wrote."""
+    """Answer an item in words the user wrote."""
     return ItemAnswer(
-        why=Justification(user_words=words, anchor="follows"),
+        why=Justification(user_words=words),
         sure=sure,
         decision=decision,
         change=change,
@@ -460,9 +467,7 @@ class TestASeparateTurnConsent:
 
     async def test_the_ai_may_decline_it_but_never_approve_it(self, seams: Seams) -> None:
         with _waiting(self._consent()), pytest.raises(OpenItemRefusedError) as refused:
-            await answer_open_item(
-                USER, CHAT, "ap9", _answer("yes", "approve"), _said("yes", _asked("ap9"))
-            )
+            await answer_open_item(USER, CHAT, CONSENT, _answer("yes", "approve"), _said("yes"))
         seams.decide.assert_not_awaited()
         assert str(refused.value) == (
             "This one changes what GAIA may do without asking, so only the user's own plain yes "
@@ -471,7 +476,7 @@ class TestASeparateTurnConsent:
 
         with _waiting(self._consent()):
             answered = await answer_open_item(
-                USER, CHAT, "ap9", _answer("no", "deny"), _said("no", _asked("ap9"))
+                USER, CHAT, CONSENT, _answer("no", "deny"), _said("no")
             )
             assert answered.outcome is AnswerOutcome.TAKEN
         seams.decide.assert_awaited_once_with(
@@ -487,12 +492,12 @@ class TestTheAiAnswer:
             await answer_open_item(
                 USER,
                 CHAT,
-                "ap1",
+                EMAIL,
                 _answer("yes but cc finance", "approve", "cc finance"),
-                _said("yes but cc finance", _asked("ap1")),
+                _said("yes but cc finance"),
             )
             await answer_open_item(
-                USER, CHAT, "ap2", _answer("no", "deny"), _said("no", _asked("ap2"))
+                USER, CHAT, ItemRef("Create a todo", 2), _answer("no", "deny"), _said("no")
             )
 
         assert [call.args[0] for call in seams.decide.await_args_list] == ["ap1", "ap2"]
@@ -501,12 +506,33 @@ class TestTheAiAnswer:
             None,
         ]
 
+    async def test_an_approval_takes_the_agents_reading_of_words_it_did_not_quote_whole(
+        self, seams: Seams
+    ) -> None:
+        """Found on the real model: "approve 1 and 2" left #2 waiting, as "approve 2" is no quote of it."""
+        with _waiting(_row("ap1"), _row("ap2", "Create a todo")):
+            answer = _answer("approve 2", "approve")
+            await answer_open_item(
+                USER, CHAT, ItemRef("Create a todo", 2), answer, _said("approve 1 and 2")
+            )
+
+        assert last_await(seams.decide).args == ("ap2",)
+
+    async def test_a_message_sent_before_an_approval_was_asked_decides_nothing(
+        self, seams: Seams
+    ) -> None:
+        early = replace(_said("yes"), at=datetime.now(UTC) - timedelta(minutes=5))
+        with _waiting(_row("ap1")), pytest.raises(OpenItemRefusedError, match="came before"):
+            await answer_open_item(USER, CHAT, EMAIL, _answer("yes", "approve"), early)
+
+        seams.decide.assert_not_awaited()
+
     async def test_a_question_resumes_its_work_with_the_users_words(self, seams: Seams) -> None:
         question = _question()
         seams.sent.return_value = [question]
         with _waiting():
             answered = await answer_open_item(
-                USER, CHAT, Q1, _answer("the work one"), _said("the work one", _notice())
+                USER, CHAT, CALENDAR_ASK, _answer("the work one"), _said("the work one")
             )
 
         assert answered.outcome is AnswerOutcome.TAKEN
@@ -531,7 +557,7 @@ class TestTheAiAnswer:
         with _waiting():
             listed = await open_items(USER, CHAT)
             answered = await answer_open_item(
-                USER, CHAT, Q1, _answer("the work one"), _said("the work one", _notice())
+                USER, CHAT, CALENDAR_ASK, _answer("the work one"), _said("the work one")
             )
 
         assert [item.id for item in listed] == [Q1]
@@ -550,7 +576,7 @@ class TestTheAiAnswer:
         seams.sent.return_value = [asked]
         with _waiting():
             answered = await answer_open_item(
-                USER, CHAT, Q1, _answer("the work one"), _said("the work one", _notice())
+                USER, CHAT, CALENDAR_ASK, _answer("the work one"), _said("the work one")
             )
 
         assert answered.outcome is AnswerOutcome.TAKEN
@@ -561,10 +587,10 @@ class TestTheAiAnswer:
     ) -> None:
         question = _question().model_copy(update={"choices": ["Work", "Personal"]})
         seams.sent.return_value = [question]
-        why = Justification(user_words="the work one", anchor="follows", choice="Work")
+        why = Justification(user_words="the work one", choice="Work")
         with _waiting():
             await answer_open_item(
-                USER, CHAT, Q1, ItemAnswer(why=why, sure=True), _said("the work one", _notice())
+                USER, CHAT, CALENDAR_ASK, ItemAnswer(why=why, sure=True), _said("the work one")
             )
 
         # "Work" is GAIA's word for it: only what they typed may let the run act unasked.
@@ -574,7 +600,7 @@ class TestTheAiAnswer:
         seams.sent.return_value = [_question()]
         with _waiting(), pytest.raises(OpenItemRefusedError, match="didn't write"):
             await answer_open_item(
-                USER, CHAT, Q1, _answer("No answer provided"), _said("add Dune 3", _notice())
+                USER, CHAT, CALENDAR_ASK, _answer("No answer provided"), _said("add Dune 3")
             )
 
         seams.resume.assert_not_awaited()
@@ -583,29 +609,30 @@ class TestTheAiAnswer:
         """Review on #2278: an honest "unsure" with a word that offered no choice was refused instead of asked."""
         question = _question().model_copy(update={"choices": ["Work", "Personal"]})
         seams.sent.return_value = [question]
-        why = Justification(user_words="maybe", anchor="named")
+        why = Justification(user_words="maybe")
         with _waiting():
             answered = await answer_open_item(
-                USER, CHAT, Q1, ItemAnswer(why=why, sure=False), _said("maybe", _notice())
+                USER, CHAT, CALENDAR_ASK, ItemAnswer(why=why, sure=False), _said("maybe")
             )
 
         assert answered == Answered(AnswerOutcome.UNSURE, "Which calendar?")
         seams.resume.assert_not_awaited()
 
-    async def test_a_reason_that_does_not_hold_comes_back_as_its_check_worded_it(
+    async def test_an_answer_naming_another_item_comes_back_as_its_check_worded_it(
         self, seams: Seams
     ) -> None:
-        seams.sent.return_value = [_question()]
-        why = Justification(user_words="the work one", anchor="reply_to")
-        said = _said("the work one", _notice())
-        with _waiting(), pytest.raises(OpenItemRefusedError) as refused:
-            await answer_open_item(USER, CHAT, Q1, ItemAnswer(why=why, sure=True), said)
+        why = Justification(user_words="yes")
+        answer = ItemAnswer(why=why, sure=True, decision="approve")
+        with (
+            _waiting(_row("ap1"), _row("ap2", "Create a todo")),
+            pytest.raises(OpenItemRefusedError) as refused,
+        ):
+            await answer_open_item(USER, CHAT, ItemRef("Create a todo", 1), answer, _said("yes"))
 
-        assert str(refused.value) == (
-            "That isn't recorded: their message isn't a reply to “Which calendar?”. Here follows "
-            "holds: call answer_open_item again with anchor='follows' if their words answer it."
+        assert str(refused.value).startswith(
+            "That isn't recorded: [1] is “Email bob@x.com about Q3”, not “Create a todo”."
         )
-        seams.resume.assert_not_awaited()
+        seams.decide.assert_not_awaited()
 
     @pytest.mark.regression
     async def test_a_late_yes_naming_a_drafts_title_decides_only_that_draft(
@@ -626,11 +653,15 @@ class TestTheAiAnswer:
             )
         )
         seams.addressed.return_value = [errands, run]
-        why = Justification(user_words="Yes, create the Saturday run one", anchor="named")
-        said = _said("Yes, create the Saturday run one", _notice())
+        why = Justification(user_words="Yes, create the Saturday run one")
+        said = _said("Yes, create the Saturday run one")
         with _waiting(in_todo_chat=(errands, run)):
             answered = await answer_open_item(
-                USER, CHAT, "ap-run", ItemAnswer(why=why, sure=True, decision="approve"), said
+                USER,
+                CHAT,
+                ItemRef("Saturday run"),
+                ItemAnswer(why=why, sure=True, decision="approve"),
+                said,
             )
 
         assert answered.outcome is AnswerOutcome.TAKEN
@@ -638,24 +669,13 @@ class TestTheAiAnswer:
             "ap-run", user_id=USER, kind="approve", feedback=None, via="chat"
         )
 
-    async def test_a_reason_another_open_item_shares_answers_neither(self, seams: Seams) -> None:
-        twin = _question(stable_object_id("q2"))
-        seams.sent.return_value = [_question(), twin]
-        why = Justification(user_words="the work one", anchor="follows")
-        with _waiting(), pytest.raises(OpenItemRefusedError, match="more than one item"):
-            await answer_open_item(
-                USER, CHAT, Q1, ItemAnswer(why=why, sure=True), _said("the work one", _notice())
-            )
-
-        seams.resume.assert_not_awaited()
-
     async def test_a_request_marked_unsure_is_still_refused(self, seams: Seams) -> None:
         """A request is never a question to ask back: it is handled, and the item keeps waiting."""
         seams.sent.return_value = [_question()]
-        why = Justification(user_words="add dune", anchor="follows", requests=("add dune",))
+        why = Justification(user_words="add dune", requests=("add dune",))
         with _waiting(), pytest.raises(OpenItemRefusedError, match="request you're acting on"):
             await answer_open_item(
-                USER, CHAT, Q1, ItemAnswer(why=why, sure=False), _said("add dune", _notice())
+                USER, CHAT, CALENDAR_ASK, ItemAnswer(why=why, sure=False), _said("add dune")
             )
 
     async def test_a_question_with_no_choices_resumes_with_the_users_words(
@@ -663,10 +683,10 @@ class TestTheAiAnswer:
     ) -> None:
         """Review on #2278: an unchecked choice replaced the quoted words on a question that offered none."""
         seams.sent.return_value = [_question()]
-        why = Justification(user_words="the work one", anchor="follows", choice="personal")
+        why = Justification(user_words="the work one", choice="personal")
         with _waiting():
             await answer_open_item(
-                USER, CHAT, Q1, ItemAnswer(why=why, sure=True), _said("the work one", _notice())
+                USER, CHAT, CALENDAR_ASK, ItemAnswer(why=why, sure=True), _said("the work one")
             )
 
         assert last_await(seams.resume).args[1:] == ("the work one", "reply")
@@ -677,41 +697,12 @@ class TestTheAiAnswer:
             answered = await answer_open_item(
                 USER,
                 CHAT,
-                Q1,
+                CALENDAR_ASK,
                 _answer("the work one", sure=False),
-                _said("the work one", _notice()),
+                _said("the work one"),
             )
 
         assert (answered.outcome, answered.summary) == (AnswerOutcome.UNSURE, "Which calendar?")
-        seams.resume.assert_not_awaited()
-
-    async def test_not_sure_about_a_count_asks_about_an_item_not_sent_last(
-        self, seams: Seams
-    ) -> None:
-        why = Justification(user_words="maybe both", anchor="several")
-        said = _said("maybe both", _asked("ap1"), _asked("ap2"))
-        with _waiting(_row("ap1"), _row("ap2")):
-            answered = await answer_open_item(
-                USER, CHAT, "ap1", ItemAnswer(why=why, sure=False), said
-            )
-
-        assert answered.outcome is AnswerOutcome.UNSURE
-        seams.decide.assert_not_awaited()
-
-    @pytest.mark.regression
-    async def test_not_sure_about_an_older_question_leaves_it_alone_instead_of_asking(
-        self, seams: Seams
-    ) -> None:
-        """Regression: "yes" to a draft was met with "did you mean" an older question, three messages for one send."""
-        seams.sent.return_value = [_question()]
-        said = _said(
-            "yes send it",
-            _notice(),
-            Reply(id="r9", reply_id="r9", attempt_id="a9", text="Here's the draft. Send it?"),
-        )
-        with _waiting(), pytest.raises(OpenItemRefusedError, match="isn't what they answered"):
-            await answer_open_item(USER, CHAT, Q1, _answer("yes send it", sure=False), said)
-
         seams.resume.assert_not_awaited()
 
     async def test_a_question_answered_elsewhere_meanwhile_reports_nothing_changed(
@@ -721,7 +712,7 @@ class TestTheAiAnswer:
         answered_item = "Which calendar?"
         with _waiting():
             answered = await answer_open_item(
-                USER, CHAT, Q1, _answer("the work one"), _said("the work one", _notice())
+                USER, CHAT, CALENDAR_ASK, _answer("the work one"), _said("the work one")
             )
             assert answered == Answered(AnswerOutcome.ALREADY, answered_item)
 
@@ -735,20 +726,20 @@ class TestTheAiAnswer:
         answered_item = "Email bob@x.com about Q3"
         with _waiting(_row("ap1")):
             answered = await answer_open_item(
-                USER, CHAT, "ap1", _answer("yes", "approve"), _said("yes", _asked("ap1"))
+                USER, CHAT, EMAIL, _answer("yes", "approve"), _said("yes")
             )
             assert answered == Answered(AnswerOutcome.ALREADY, answered_item)
 
     @pytest.mark.parametrize(
-        ("item_id", "answer", "refusal"),
+        ("ref", "answer", "refusal"),
         [
             (
-                "ap-elsewhere",
+                ItemRef("Pay the invoice"),
                 _answer("yes", "approve"),
-                "Nothing with id 'ap-elsewhere' is waiting in this chat.",
+                "Nothing waiting here is called “Pay the invoice”. Copy the name from its line.",
             ),
             (
-                "ap1",
+                EMAIL,
                 _answer("yes"),
                 "An approval is answered with a decision: approve or deny.",
             ),
@@ -756,11 +747,11 @@ class TestTheAiAnswer:
         ids=["not-open-here", "approval-without-decision"],
     )
     async def test_an_answer_the_item_cannot_take_is_refused_for_the_ai_to_fix(
-        self, seams: Seams, item_id: str, answer: ItemAnswer, refusal: str
+        self, seams: Seams, ref: ItemRef, answer: ItemAnswer, refusal: str
     ) -> None:
         seams.sent.return_value = [_question()]
         with _waiting(_row("ap1")), pytest.raises(OpenItemRefusedError) as refused:
-            await answer_open_item(USER, CHAT, item_id, answer, _said("yes", _asked("ap1")))
+            await answer_open_item(USER, CHAT, ref, answer, _said("yes"))
 
         assert str(refused.value) == refusal
 
@@ -811,7 +802,7 @@ class TestAChatQuestionAnsweredByTheHandOff:
     ) -> None:
         """Kiran: a late "yes, delete both" never said "the two Kiran reminders"."""
         question = _chat_question(about="the two Kiran reminders")
-        said = _said("yes, delete both", Notice(id="n0", text="Unrelated.", origin="question"))
+        said = _said("yes, delete both")
         assert await self._read(seams, said, [question]) is question
 
     async def test_words_the_user_did_not_write_answer_nothing(self, seams: Seams) -> None:
@@ -864,7 +855,7 @@ class TestAChatQuestionAnsweredByTheHandOff:
     ) -> None:
         picked = _chat_question().model_copy(update={"choices": ["Work", "Personal"]})
         free_form = _chat_question().model_copy(update={"id": Q2, "subject_name": "Which city?"})
-        said = _said("the work one", Notice(id="n0", text="Unrelated.", origin="question"))
+        said = _said("the work one")
 
         assert await self._read(seams, said, [picked, free_form], "the work one", "Work") is picked
 
@@ -872,7 +863,7 @@ class TestAChatQuestionAnsweredByTheHandOff:
         self, seams: Seams
     ) -> None:
         """After /new, an older chat's question sent to this chat must resume in its own chat."""
-        said = _said("yes, delete both", Notice(id="n0", text="Unrelated.", origin="question"))
+        said = _said("yes, delete both")
         elsewhere = _chat_question(waiter_id="older-chat", subject_id="older-chat")
 
         assert await self._read(seams, said, [elsewhere]) is None

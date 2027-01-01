@@ -35,11 +35,11 @@ from app.services.delivery.chat_channel import bot_chat_address
 from app.services.hil.answer_check import (
     Justification,
     SaidTurn,
+    asked_later_refusal,
+    called,
     choice_refusal,
     load_said_turn,
     offers_choice,
-    reason_refusal,
-    untied_refusal,
     words_refusal,
 )
 from app.services.hil.describe import call_titles
@@ -85,8 +85,16 @@ class OpenItem:
 
 
 @dataclass(frozen=True)
+class ItemRef:
+    """How the chat agent calls an open item: its line's name, and its number when it has one."""
+
+    name: str
+    number: int | None = None
+
+
+@dataclass(frozen=True)
 class ItemAnswer:
-    """The chat agent's answer to one open item, with the reasons code checks before it stands.
+    """The chat agent's answer to one open item, with the facts code checks before it stands.
 
     decision is an approval's; change is only what the user asked to be different. A question's
     answer is the user's own words, or the choice they made when it offered some. Not sure: nothing
@@ -135,34 +143,31 @@ async def open_items(user_id: str, conversation_id: str) -> list[OpenItem]:
 
 
 async def answer_open_item(
-    user_id: str, conversation_id: str, item_id: str, answer: ItemAnswer, said: SaidTurn
+    user_id: str, conversation_id: str, ref: ItemRef, answer: ItemAnswer, said: SaidTurn
 ) -> Answered:
-    """Answer one item open here through its kind's resolver, once its reasons hold against said.
+    """Answer one item open here through its kind's resolver, once its facts hold against said.
 
-    Raises OpenItemRefusedError for an item not open here, an answer of the wrong shape, reasons
+    Raises OpenItemRefusedError for an item not open here, an answer of the wrong shape, facts
     that do not hold, or a yes to a consent, which only the user's own plain yes or the card gives.
     """
     waiting = await open_items(user_id, conversation_id)
-    item = next((open_item for open_item in waiting if open_item.id == item_id), None)
-    if item is None:
-        raise OpenItemRefusedError(f"Nothing with id {item_id!r} is waiting in this chat.")
-    if (refused := words_refusal(item, answer.why, said)) is not None:
+    item = called(waiting, ref.name, ref.number)
+    refused = asked_later_refusal(item, said)
+    if refused is None and item.kind is OpenItemKind.QUESTION:
+        refused = words_refusal(item, answer.why, said)
+    if refused is not None:
         raise OpenItemRefusedError(refused)
-    rivals = [other for other in waiting if other.id != item.id]
     if not answer.sure:
-        # Asking "did you mean it?" about an older item turned a yes to something else into three messages.
-        if (refused := untied_refusal(item, answer.why, said, rivals)) is not None:
-            raise OpenItemRefusedError(refused)
-        # Nothing is answered, so the reason and choice a commit needs are not asked for.
+        # Nothing is answered, so the choice a commit needs is not asked for.
         return Answered(AnswerOutcome.UNSURE, item.summary)
-    if (refused := reason_refusal(item, answer.why, said, rivals)) is not None:
+    if (refused := choice_refusal(item, answer.why.choice)) is not None:
         raise OpenItemRefusedError(refused)
     if item.kind is OpenItemKind.QUESTION:
         question = next(
             (
                 sent
                 for sent in await _open_questions(user_id, conversation_id)
-                if sent.id == item_id
+                if sent.id == item.id
             ),
             None,
         )
@@ -223,10 +228,12 @@ async def chat_question_answered(
         return None
     question = offering[0]
     item = _question_item(question)
-    why = Justification(  # pragma: no mutate
-        user_words=answer_words, anchor="follows", requests=tuple(requests)
-    )
-    if words_refusal(item, why, said) is not None or choice_refusal(item, choice) is not None:
+    why = Justification(user_words=answer_words, requests=tuple(requests))
+    if (
+        asked_later_refusal(item, said) is not None
+        or words_refusal(item, why, said) is not None
+        or choice_refusal(item, choice) is not None
+    ):
         return None
     return question
 

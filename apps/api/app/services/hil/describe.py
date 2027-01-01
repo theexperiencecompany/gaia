@@ -6,7 +6,7 @@ ask from (hil/notify.py), so every surface states the same facts. Dates read in 
 user's zone, relative to now.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 from string import Formatter
@@ -116,14 +116,15 @@ def readable_args(tool_name: str, args: Mapping[str, object]) -> dict[str, objec
 
 def call_titles(tool_name: str, args: Mapping[str, object]) -> tuple[str, ...]:
     """Return the names the call gives what it acts on, as written: the workflow "Saturday run"."""
-    spec = _spec(tool_name, args, None)
-    return tuple(
-        item
-        for field in spec.fields
-        if field.role is DetailRole.TITLE or field.names_it
-        for key in field.keys
-        for item in _values(args, key)
+    fields = _spec(tool_name, args, None).fields
+    # What a tool marks as the name, else its title: a browser step's title is the same on every form.
+    return _named(args, [field for field in fields if field.names_it]) or _named(
+        args, [field for field in fields if field.role is DetailRole.TITLE]
     )
+
+
+def _named(args: Mapping[str, object], fields: Sequence[DetailField]) -> tuple[str, ...]:
+    return tuple(item for field in fields for key in field.keys for item in _values(args, key))
 
 
 def describe_action(tool_name: str, integration_name: str | None) -> str:

@@ -554,7 +554,8 @@ class TestBrowserSubmit:
 
         step = quoted('Click "Send"')
         assert described.headline == f"Finish {step} for Pottery workshop on forms.acme.test"
-        assert call_titles("browser_submit", args) == ('Click "Send"', "Pottery workshop")
+        assert call_titles("browser_submit", args) == ("Pottery workshop",)
+        assert call_titles("browser_submit", {**args, "browser": None}) == ('Click "Send"',)
 
 
 def test_a_standing_permission_names_what_stops_being_asked() -> None:

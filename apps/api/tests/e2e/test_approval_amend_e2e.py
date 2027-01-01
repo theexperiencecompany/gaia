@@ -61,7 +61,7 @@ async def _requested(owner: AuthenticatedUser, conversation_id: str) -> list[App
     return entries_of(await replayed(conversation_id, owner.user_id), ApprovalRequested)
 
 
-def _aim(stack: Stack, approval_id: str) -> None:
+def _aim(stack: Stack, summary: str) -> None:
     """Point the scripted answer_open_item call at the approval the chat agent was shown."""
     (scripted,) = [
         response
@@ -69,7 +69,7 @@ def _aim(stack: Stack, approval_id: str) -> None:
         if isinstance(response, AIMessage)
         and any(c["name"] == "answer_open_item" for c in response.tool_calls)
     ]
-    scripted.tool_calls[0]["args"]["item_id"] = approval_id
+    scripted.tool_calls[0]["args"]["item_name"] = summary
 
 
 async def _todo_titles(owner: AuthenticatedUser) -> list[str]:
@@ -109,9 +109,9 @@ class TestAYesWithAChangeToATodoApproval:
             call(
                 "answer_open_item",
                 {
-                    "item_id": "",
+                    "item_name": "",
+                    "item_number": 1,
                     "user_words": f"yes but call it {CHANGED}",
-                    "anchor": "reply_to",
                     "sure": "yes",
                     "decision": "approve",
                     "change": f"call it {CHANGED}",
@@ -126,7 +126,7 @@ class TestAYesWithAChangeToATodoApproval:
         async with open_stack(executor=executor, comms=comms) as stack:
             await _send(client, conversation_id, f"add {PLAIN} to my todos")
             (first,) = await _requested(owner, conversation_id)
-            _aim(stack, first.approval_id)
+            _aim(stack, first.description.headline)
             # The user replies to the approval card itself.
             await _send(client, conversation_id, f"yes but call it {CHANGED}", reply_to=first.id)
             (_, second) = await _requested(owner, conversation_id)

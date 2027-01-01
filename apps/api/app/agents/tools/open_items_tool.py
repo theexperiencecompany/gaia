@@ -15,10 +15,11 @@ from app.constants.conversation import LOG_SEQ, USER_MESSAGE_OPENING
 from app.constants.general import CALL_EXECUTOR_NAME
 from app.constants.hil import ANSWER_OPEN_ITEM_TOOL_NAME, ApprovalDecision
 from app.models.agent_models import get_user_id, read_agent_configurable
-from app.services.hil.answer_check import Anchor, Justification, load_said_turn
+from app.services.hil.answer_check import Justification, load_said_turn
 from app.services.hil.open_items import (
     AnswerOutcome,
     ItemAnswer,
+    ItemRef,
     answer_open_item as answer_item,
 )
 from shared.py.wide_events import log
@@ -53,21 +54,22 @@ async def answer_open_item(
     config: RunnableConfig,
     messages: Annotated[list[AnyMessage], InjectedState("messages")],
     tool_call_id: Annotated[str, InjectedToolCallId],
-    item_id: Annotated[str, "The id of the open item the user answered, from the open items list."],
+    item_number: Annotated[
+        int | None,
+        "The [n] on the open item's line, first: the number they said ('approve 3' is [3]), or "
+        "the one on the line they named. None only when the line has no [n].",
+    ],
+    item_name: Annotated[
+        str,
+        "The name on that same line, copied: its 'about' name, or its summary when the line has "
+        "none or others share it. Code checks the number and the name are one item's.",
+    ],
     user_words: Annotated[
         str,
         "Only the words in the user's newest message that answer this item, copied exactly as "
-        "they wrote them: 'yeah reconnect it', 'the work one', 'yes but make it 9am'. Never "
-        "the words of a request in the same message.",
-    ],
-    anchor: Annotated[
-        Anchor,
-        "Why the words are this item's. follows: the item was the last thing GAIA sent before "
-        "their message, so a reply like 'yeah do it' is to it. named: the quote itself contains "
-        "the name shown as 'about' on the item ('it' names nothing). reply_to: their message is "
-        "a reply to its message. several: their message decides numbered items together by count or "
-        "place, like 'send all but the second' or 'yes to everything': call once for each item it "
-        "decides, each with the whole phrase as user_words and its item_name.",
+        "they wrote them: 'yeah reconnect it', 'the work one', 'yes but make it 9am'. Words that "
+        "answer several items ('send all', 'approve 1 and 2') are each one's, whole. Never the "
+        "words of a request in the same message.",
     ],
     sure: Annotated[
         Literal["yes", "unsure"],
@@ -78,11 +80,6 @@ async def answer_open_item(
         list[str] | None,
         "Every part of the same message that asks for something new, copied exactly, such as "
         "'add Dune 3 to my calendar'. Those words never answer an item.",
-    ] = None,
-    item_name: Annotated[
-        str | None,
-        "With anchor=several: this item's own name, copied from the line its id is on (its "
-        "'about', or its summary when others share that). Code checks it belongs to item_id.",
     ] = None,
     message: Annotated[
         int | None,
@@ -105,8 +102,9 @@ async def answer_open_item(
 ) -> str:
     """Record the user's answer to one item waiting on them, so the work it holds carries on.
 
-    Call it only for a message that replies to that item, once per item it answered; a new
-    request answers nothing. Code checks the quote, the requests and the reason before it stands.
+    Call it only for a message that replies to that item, once for each item it answered, all in
+    the same turn; a new request answers nothing. Code checks the quote, the requests, and that
+    the number and name are one item's.
     """
     conversation_id = read_agent_configurable(config).thread_id
     if conversation_id is None:
@@ -124,16 +122,14 @@ async def answer_open_item(
         raise ToolException("There's no message from the user in this turn to read an answer from.")
     why = Justification(
         user_words=user_words,
-        anchor=anchor,
         requests=tuple(requests or ()),
         choice=choice,
-        item_name=item_name,
         handing_off=_hands_off_beside(messages, tool_call_id, seq),
     )
     answered = await answer_item(
         get_user_id(config),
         conversation_id,
-        item_id,
+        ItemRef(item_name, item_number),
         ItemAnswer(why=why, sure=sure == "yes", decision=decision, change=change),
         said,
     )

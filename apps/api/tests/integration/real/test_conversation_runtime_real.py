@@ -262,6 +262,7 @@ from app.services.hil.jev_client import decisions_url
 from app.services.hil.open_items import (
     AnswerOutcome,
     ItemAnswer,
+    ItemRef,
     answer_open_item,
     answer_plain_reply,
     open_items,
@@ -4301,19 +4302,16 @@ async def test_approval_numbers_stay_put_when_one_of_them_is_decided(rig_for: Ri
     second = await _ask_again_in_t1(rig, "bread")
 
     with patch.object(executor_runner, "_spawn_detached_run", _Spawned(rig).spawn):
-        asked = await conversation_log_repository.read_log(
-            rig.conversation_id, user_id=rig.user_id, ids=[f"approval:{first}"]
-        )
-        assert asked
+        waiting = await open_items(rig.user_id, rig.conversation_id)
+        name = next(item.summary for item in waiting if item.id == first)
         said = SaidTurn(
-            message=UserMessage(id="m-yes", text="yes 1", surface=ConversationSource.TELEGRAM),
-            before=(asked[0].entry,),
+            message=UserMessage(id="m-yes", text="yes 1", surface=ConversationSource.TELEGRAM)
         )
-        why = Justification(user_words="yes", anchor="follows")
+        why = Justification(user_words="yes")
         answered = await answer_open_item(
             rig.user_id,
             rig.conversation_id,
-            first,
+            ItemRef(name, 1),
             ItemAnswer(why=why, sure=True, decision="approve"),
             said,
         )

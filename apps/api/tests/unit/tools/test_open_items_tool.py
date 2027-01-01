@@ -20,14 +20,13 @@ from app.constants.conversation import LOG_SEQ
 from app.models.conversation_log_models import UserMessage
 from app.services.hil.answer_check import Justification, SaidTurn
 from app.services.hil.errors import OpenItemRefusedError
-from app.services.hil.open_items import Answered, AnswerOutcome, ItemAnswer
+from app.services.hil.open_items import Answered, AnswerOutcome, ItemAnswer, ItemRef
 from tests.helpers import last_await
 
 USER = "507f1f77bcf86cd799439011"
 MODULE = "app.agents.tools.open_items_tool"
 SAID = SaidTurn(
     message=UserMessage(id="m7", text="yeah reconnect it", surface=ConversationSource.IMESSAGE),
-    before=(),
 )
 
 
@@ -55,9 +54,9 @@ def _chat(*beside: str) -> list[AnyMessage]:
 
 def _args(**overrides: Any) -> dict[str, Any]:
     return {
-        "item_id": "q1",
+        "item_name": "WHOOP",
+        "item_number": 2,
         "user_words": "yeah reconnect it",
-        "anchor": "follows",
         "sure": "yes",
         "messages": _chat(),
         **overrides,
@@ -92,10 +91,8 @@ class TestAnswerOpenItem:
         answer.assert_awaited_once_with(
             USER,
             "conv-1",
-            "q1",
-            ItemAnswer(
-                why=Justification(user_words="yeah reconnect it", anchor="follows"), sure=True
-            ),
+            ItemRef("WHOOP", 2),
+            ItemAnswer(why=Justification(user_words="yeah reconnect it"), sure=True),
             SAID,
         )
         assert "Say back in a few words" in reply and "Reconnect WHOOP?" in reply
@@ -105,7 +102,7 @@ class TestAnswerOpenItem:
         with patch(f"{MODULE}.answer_item", AsyncMock(return_value=taken)) as answer:
             await _call(
                 _args(
-                    item_id="ap1",
+                    item_name="Email Bob",
                     decision="approve",
                     change="make it 9am",
                     requests=["add Dune 3"],
@@ -130,7 +127,7 @@ class TestAnswerOpenItem:
     async def test_an_item_already_decided_tells_the_agent_nothing_changed(self) -> None:
         already = Answered(AnswerOutcome.ALREADY, "Email Bob")
         with patch(f"{MODULE}.answer_item", AsyncMock(return_value=already)):
-            reply = await _call(_args(item_id="ap1", decision="deny"))
+            reply = await _call(_args(item_name="Email Bob", decision="deny"))
 
         assert "already decided or answered" in reply
 
@@ -179,9 +176,8 @@ class TestAnswerOpenItem:
         assert isinstance(schema, type) and issubclass(schema, BaseModel)
         shown = schema.model_json_schema()
         assert set(shown["properties"]) == {
-            "item_id",
+            "item_number",
             "user_words",
-            "anchor",
             "sure",
             "requests",
             "item_name",
@@ -190,7 +186,7 @@ class TestAnswerOpenItem:
             "decision",
             "change",
         }
-        assert set(shown["required"]) == {"item_id", "user_words", "anchor", "sure"}
+        assert set(shown["required"]) == {"item_number", "item_name", "user_words", "sure"}
 
 
 @pytest.mark.unit

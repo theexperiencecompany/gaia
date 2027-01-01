@@ -631,7 +631,7 @@ export class ConversationFollower {
     for (const request of fresh) {
       const data =
         approvalsById.get(request.approval_id) ??
-        this.approvalEntryData(request);
+        this.approvalEntryData(request, open.length);
       // react-doctor-disable-next-line async-await-in-loop -- approval cards post in request order
       await this.deliverPreparedEntry({
         tool_name: APPROVAL_REQUEST_TOOL_NAME,
@@ -640,7 +640,10 @@ export class ConversationFollower {
     }
   }
 
-  private approvalEntryData(request: ApprovalRequested): ApprovalRequestData {
+  private approvalEntryData(
+    request: ApprovalRequested,
+    open: number,
+  ): ApprovalRequestData {
     return {
       approval_id: request.approval_id,
       tool_call_id: request.tool_call_id,
@@ -656,6 +659,7 @@ export class ConversationFollower {
       auto_reason: request.auto_reason,
       asked_at: null,
       always_asks: request.always_asks,
+      number: open > 1 || (request.number ?? 0) > 1 ? request.number : null,
     };
   }
 

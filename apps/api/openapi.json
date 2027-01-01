@@ -1054,6 +1054,17 @@
             ],
             "title": "Integration Name"
           },
+          "number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
           "outcome": {
             "anyOf": [
               {

@@ -7717,6 +7717,8 @@ export interface components {
             gated_tool_name: string;
             /** Integration Name */
             integration_name: string | null;
+            /** Number */
+            number?: number | null;
             outcome: components["schemas"]["ApprovalOutcome"] | null;
             status: components["schemas"]["ApprovalStatus"];
             /** Tool Call Id */
