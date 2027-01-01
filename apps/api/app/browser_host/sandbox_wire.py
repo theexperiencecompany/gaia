@@ -24,6 +24,20 @@ class RefusalKind(StrEnum):
     FORBIDDEN = "forbidden"
 
 
+class StepAction(StrEnum):
+    """An action the gate can stop that GAIA can take again once the user approves it."""
+
+    CLICK = "click"
+    ENTER = "enter"
+    SPACE = "space"
+    #: Answering OK to a dialog.
+    DIALOG = "dialog"
+    #: One piece of page JavaScript.
+    CODE = "code"
+    #: One file put in one file field.
+    ATTACH = "attach"
+
+
 class RunnerOp(StrEnum):
     """What a client of the serving runner sends it: a cell to run, or a running cell's question."""
 

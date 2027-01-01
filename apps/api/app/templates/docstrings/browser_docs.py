@@ -97,7 +97,7 @@ Stops (the cell ends there; nothing after it ran):
 - A final step (a click or Enter that submits, sends, pays, agrees to terms or deletes,
   or page code that does) stops with "{BROWSER_APPROVAL_STOP}" and a refusal_id.
   Fill and check every field first; then call browser_submit(refusal_id, why), which
-  asks the user, and once approved repeat exactly that step in a new cell.
+  asks the user and, once approved, takes exactly that step.
   That approval is a form's one question. A form they asked you to send always gets to
   it: never end on one that is only filled in. Tick its required terms box yourself, with
   click (the approval names the terms); never ask whether to agree, to go on or to
@@ -136,16 +136,16 @@ Args:
 """
 
 BROWSER_SUBMIT = f"""
-Let one final step through once the user approves it. Call it only for a step
+Take one final step once the user approves it. Call it only for a step
 browser_python stopped before ("{BROWSER_APPROVAL_STOP}"), with the refusal_id it
 gave, after every field is filled and checked. What the step commits is read off the
 browser's own record of the stop: a payment, a delete or a step it cannot read asks
 the user every time; a submit, send or agreement follows the user's approval settings
 for that kind. why says in one plain sentence what the step does, naming any value you
 guessed ("Submit the Acme application; city guessed as Pune"); the user reads it in
-the approval, the only time they are asked. Once approved, repeat exactly the stopped
-step in browser_python: it goes through once.
-Approved from another run, look() first when you do not know the page.
+the approval, the only time they are asked. Once approved it takes exactly the stopped
+step itself and answers with the page after it: never press it again. Read that page before
+you say it worked.
 """
 
 BROWSER_HANDOFF = """

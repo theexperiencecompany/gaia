@@ -28,6 +28,7 @@ from app.browser_host.wire import (
     HostConflict,
     LeaseRequest,
     PageLoad,
+    PermitEnd,
     RefusalInfo,
     RefusalVerdict,
     RestoredFields,
@@ -175,6 +176,16 @@ async def permit_refusal(host: HostAddress, refusal_id: str) -> None:
     await _request(
         HTTPMethod.POST, f"/sessions/{host.session_id}/refusals/{refusal_id}/permit", host.host_url
     )
+
+
+async def end_permit(host: HostAddress, refusal_id: str) -> bool:
+    """Close a permit; return whether the step it was for went through."""
+    response = await _request(
+        HTTPMethod.POST,
+        f"/sessions/{host.session_id}/refusals/{refusal_id}/permit/end",
+        host.host_url,
+    )
+    return PermitEnd.model_validate(response.json()).taken
 
 
 async def judge_refusal(

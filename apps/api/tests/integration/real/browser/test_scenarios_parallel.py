@@ -15,12 +15,17 @@ from app.services.browser.store import chat_records
 from tests._harness.waits import until
 from tests.integration.real.browser._stack.fake_models import (
     ExecutorCall,
-    Refusal,
     Reported,
-    Ticket,
 )
 from tests.integration.real.browser._stack.fixture_site import JOIN
-from tests.integration.real.browser._stack.scenario import Play, cell, click, fill, to_next_page
+from tests.integration.real.browser._stack.scenario import (
+    Play,
+    approve,
+    cell,
+    click,
+    fill,
+    submit,
+)
 from tests.integration.real.browser._stack.stack import (
     RUN_SECONDS,
     SCENARIO_SECONDS,
@@ -69,28 +74,8 @@ async def test_two_forms_are_filled_side_by_side_reviewed_together_and_both_sent
     await stack.ask_every_approval(play.user)
     home = stack.site.url("/")
     spawns = [_worker(stack, browser, username) for browser, username in _FORMS.items()]
-    submits = [
-        ExecutorCall(
-            "browser_submit",
-            {"refusal_id": Refusal(browser), "why": f"Joins {browser}.", "browser": browser},
-        )
-        for browser in _FORMS
-    ]
-    sends = [
-        turn
-        for at, browser in enumerate(_FORMS)
-        for turn in (
-            ExecutorCall(
-                "execute",
-                {
-                    "task_description": f"Join {browser}",
-                    "tool_name": "approve",
-                    "data": {"id": Ticket(at)},
-                },
-            ),
-            cell(f"Joined {browser}", to_next_page(_SEND), browser=browser),
-        )
-    ]
+    submits = [submit(f"Joins {browser}.", browser) for browser in _FORMS]
+    sends = [approve(f"Join {browser}", at) for at, browser in enumerate(_FORMS)]
     reply = await play.ask(
         "Fill both club forms",
         home,

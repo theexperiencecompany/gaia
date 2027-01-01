@@ -86,6 +86,8 @@ class StoppedStep(BaseModel):
     refusal_id: str
     session_id: str
     step: FinalStep
+    #: The name of the control pressed, which finds it on the reopened page; "" when it was no press.
+    label: str = ""
 
 
 class CarriedApproval(BaseModel):
@@ -94,6 +96,8 @@ class CarriedApproval(BaseModel):
     step: FinalStep
     #: Epoch seconds it lapses at.
     until: float
+    #: The stop it was spent on, until the host says whether that step went through.
+    refusal_id: str | None = None
 
     def lets_through(self, step: FinalStep) -> bool:
         """Whether it approves this step: the same one, before it lapses."""
@@ -179,18 +183,22 @@ class BrowserRecord(BaseModel):
         self.answered_by_user()
         return HANDOFF_DECISION_STATUS[decision]
 
-    def carry_approval(self, refusal_id: str) -> bool:
-        """Carry the user's approval of a step a pause released to the reopened page; False when it is this session's."""
+    def carry_approval(self, refusal_id: str) -> StoppedStep | None:
+        """Carry the user's approval of a step a pause released to the reopened page; None when it is this session's."""
         stopped = self.stopped
         if stopped is None or stopped.refusal_id != refusal_id:
-            return False
+            return None
         if stopped.session_id == self.host.session_id:
-            return False
+            return None
         self.stopped = None
+        self.keep_approval(stopped.step)
+        return stopped
+
+    def keep_approval(self, step: FinalStep) -> None:
+        """Let the same step through once when it is next stopped: the user approved it."""
         self.carried = CarriedApproval(
-            step=stopped.step, until=time.time() + BROWSER_CARRIED_APPROVAL_SECONDS
+            step=step, until=time.time() + BROWSER_CARRIED_APPROVAL_SECONDS
         )
-        return True
 
     def answered_by_user(self) -> None:
         """Mark the step only the user could take as taken: they answered, so its site waits on nothing."""

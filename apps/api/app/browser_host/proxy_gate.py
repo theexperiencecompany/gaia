@@ -59,6 +59,7 @@ from app.browser_host.irreversible import (
 from app.browser_host.page_inspector import GateUnreadable, Located, PageInspector
 from app.browser_host.sandbox_wire import (
     CALL_FUNCTION_METHOD,
+    EVALUATE_METHOD,
     FILE_PART_METHOD,
     MOUSE_PRESSED,
     PICK_VALUE_FUNCTION,
@@ -283,9 +284,16 @@ class CdpGate:
         if await self._inspect.typed_only_field(session) is not None:
             # Page JavaScript could fill a field only a secret may: the user decides, never the judge.
             return await self._hold_code(
-                session, JS_ON_TYPED_ONLY_PAGE, code, key, RefusalKind.NEEDS_APPROVAL
+                session,
+                JS_ON_TYPED_ONLY_PAGE,
+                code,
+                key,
+                RefusalKind.NEEDS_APPROVAL,
+                repeatable=command.method == EVALUATE_METHOD,
             )
-        return await self._hold_code(session, CHANGING_PAGE_JS, code, key)
+        return await self._hold_code(
+            session, CHANGING_PAGE_JS, code, key, repeatable=command.method == EVALUATE_METHOD
+        )
 
     async def _file(self, command: GatedCommand) -> CdpFrame | Refusal:
         """Keep one more part of a file, or attach the file the parts make up."""
@@ -423,7 +431,7 @@ class CdpGate:
                 RefusalKind.NEEDS_CHECK,
                 summary,
                 url=element.document_url,
-                held=Held(control=await self._described(located, verb)),
+                held=Held(control=await self._described(located, verb), label=element.label),
                 permit=key,
             )
         if terms := accepted_terms(element):
@@ -434,6 +442,7 @@ class CdpGate:
             url=element.document_url,
             step=kind,
             permit=key,
+            held=Held(label=element.label),
         )
 
     async def _described(self, located: Located, verb: str) -> str:
@@ -486,7 +495,11 @@ class CdpGate:
         code: str,
         key: PermitKey,
         kind: RefusalKind = RefusalKind.NEEDS_CHECK,
+        *,
+        repeatable: bool = True,  # pragma: no mutate — a secret page's read has no step to repeat
     ) -> Refusal:
         """Hold page JavaScript on the page it would run on."""
         url = await self._inspect.url(session)
-        return self._record.refuse(kind, summary, url=url, held=Held(code=code), permit=key)
+        return self._record.refuse(
+            kind, summary, url=url, held=Held(code=code, repeatable=repeatable), permit=key
+        )

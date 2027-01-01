@@ -194,6 +194,13 @@ async def test_a_step_the_host_can_never_take_is_a_conflict_carrying_its_reason(
     assert str(conflict.value) == "not_permittable"
 
 
+@pytest.mark.parametrize("taken", [True, False])
+async def test_ending_a_permit_says_whether_its_step_went_through(host: Any, taken: bool) -> None:
+    route = "POST /sessions/s1/refusals/r1/permit/end"
+    host({route: httpx.Response(200, json={"taken": taken})})
+    assert await host_client.end_permit(_SESSION, "r1") is taken
+
+
 async def test_an_unreachable_host_is_unavailable_naming_the_host(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

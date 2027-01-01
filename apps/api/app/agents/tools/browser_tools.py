@@ -27,7 +27,6 @@ from app.constants.browser import (
     BROWSER_LOGGED_RESULTS,
     BROWSER_RATE_LIMIT_FEATURE,
     NO_BROWSER_OPEN,
-    SUBMIT_APPROVED,
     SUBMIT_NOT_PERMITTABLE,
     UNREACHABLE,
     UNSAFE_URL,
@@ -45,7 +44,7 @@ from app.models.chat_models import ConversationSource
 from app.schemas.browser import BrowserSecret
 from app.services.browser import cards, host_client
 from app.services.browser.ending import Ending
-from app.services.browser.exceptions import BrowserHostConflict, BrowserNotOpen
+from app.services.browser.exceptions import BrowserHostConflict, BrowserNotOpen, StepNotTaken
 from app.services.browser.handoff import hand_over
 from app.services.browser.live import (
     BrowserOwner,
@@ -54,7 +53,7 @@ from app.services.browser.live import (
     end_browser,
     open_browser,
 )
-from app.services.browser.python_cell import run_python
+from app.services.browser.python_cell import run_python, take_approved_step
 from app.services.browser.run_rules import (
     as_written,
     refused,
@@ -242,16 +241,13 @@ async def browser_submit(
     why: Annotated[str, "One plain sentence the user reads: what the step does."],
     browser: BrowserName = None,
 ) -> str | list[ContentBlock]:
-    del why  # what the user read in the approval; the permit itself needs only the refusal
+    del why  # what the user read in the approval; the step itself needs only the refusal
     async with _driving(config, browser) as driven:
-        if driven.record.carry_approval(refusal_id):
-            return _said(BrowserTool.SUBMIT, driven, SUBMIT_APPROVED)
-        host = driven.host
         try:
-            await host_client.permit_refusal(host, refusal_id)
-        except BrowserHostConflict:
-            return _said(BrowserTool.SUBMIT, driven, SUBMIT_NOT_PERMITTABLE)
-    return _said(BrowserTool.SUBMIT, driven, SUBMIT_APPROVED)
+            answer = await take_approved_step(driven, refusal_id)
+        except BrowserHostConflict as exc:
+            raise StepNotTaken(SUBMIT_NOT_PERMITTABLE) from exc
+    return _said(BrowserTool.SUBMIT, driven, answer)
 
 
 @tool(BrowserTool.HANDOFF)

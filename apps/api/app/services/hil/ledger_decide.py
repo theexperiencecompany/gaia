@@ -76,6 +76,7 @@ from app.services.hil.errors import (
     ApprovalRequestNotFoundError,
     LedgerDriftError,
     LedgerWakeUndeliveredError,
+    NothingDoneError,
     ToolAlwaysAsksError,
 )
 from app.services.hil.policy import asks_every_time, resolved_tool_key
@@ -577,6 +578,10 @@ async def _dispatch_and_finish(
             config=config,
             # A redeem runs a write the user approved; a read-only caller was refused the ticket.
             space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
+        )
+    except NothingDoneError as e:
+        return await _finish_and_settle(
+            approval_id, row, ActionResult.FAILED, ok=False, detail=str(e)
         )
     except Exception as e:
         await approval_ledger_repository.finish_action(approval_id, ActionResult.UNKNOWN)

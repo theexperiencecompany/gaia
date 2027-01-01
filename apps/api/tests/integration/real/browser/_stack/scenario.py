@@ -22,7 +22,7 @@ import pytest
 from app.config.settings import settings
 from app.constants.browser import BROWSER_RECAP_PATH
 from app.db.repositories.browser_tasks import browser_task_repository
-from tests.integration.real.browser._stack.fake_models import ExecutorCall
+from tests.integration.real.browser._stack.fake_models import ExecutorCall, Refusal, Ticket
 from tests.integration.real.browser._stack.stack import (
     BROWSER_EVAL_OUT,
     RUN_SECONDS,
@@ -57,6 +57,18 @@ def cell(goal: str, *lines: str, browser: str | None = None) -> ExecutorCall:
     """Return one browser_python call running lines in the named browser, browser-use's helpers in scope."""
     named = {"browser": browser} if browser else {}
     return ExecutorCall("browser_python", {"code": "\n".join(lines), "goal": goal, **named})
+
+
+def approve(what: str, at: int = -1) -> ExecutorCall:
+    """Return the call that redeems the newest approval the run was told the user gave, or the at'th."""
+    data = {"id": Ticket(at)}
+    return ExecutorCall("execute", {"task_description": what, "tool_name": "approve", "data": data})
+
+
+def submit(why: str, browser: str | None = None) -> ExecutorCall:
+    """Return the call that asks the user for the step a cell stopped at."""
+    named = {"browser": browser} if browser else {}
+    return ExecutorCall("browser_submit", {"refusal_id": Refusal(browser), "why": why, **named})
 
 
 def click(selector: str) -> str:

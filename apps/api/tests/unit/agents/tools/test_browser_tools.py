@@ -5,6 +5,7 @@ import contextlib
 from dataclasses import dataclass, field, replace
 import re
 import time
+from unittest.mock import AsyncMock
 
 import fakeredis.aioredis
 from langchain_core.runnables.config import RunnableConfig
@@ -13,15 +14,13 @@ import pytest
 
 from app.agents.llm.multimodal import ContentBlock, text_content_block
 from app.agents.tools import browser_tools as tools
-from app.browser_host.sandbox_wire import RefusalKind
-from app.browser_host.wire import PageLoad
+from app.browser_host.wire import ConflictReason, PageLoad
 from app.config.settings import settings
 from app.constants.browser import (
     ALREADY_ON_PAGE,
     BROWSER_CLOSED,
     BROWSER_RATE_LIMIT_FEATURE,
     NO_BROWSER_OPEN,
-    SUBMIT_APPROVED,
     SUBMIT_NOT_PERMITTABLE,
     UNREACHABLE,
     UNSAFE_URL,
@@ -29,22 +28,19 @@ from app.constants.browser import (
     BrowserEnd,
     HandoffKind,
     HandoffMode,
-    IrreversibleKind,
-    UserOnlyStep,
 )
 from app.constants.chat import TemporaryChat
 from app.models.chat_models import ConversationSource
 from app.schemas.browser import BrowserSecret
 from app.services.browser import cards, live
 from app.services.browser.ending import Ending
-from app.services.browser.exceptions import BrowserNotOpen
+from app.services.browser.exceptions import BrowserHostConflict, BrowserNotOpen, StepNotTaken
 from app.services.browser.live import BrowserOwner, LiveBrowser
 from app.services.browser.session import BrowserHostSession
 from app.services.browser.sinks import CardSink
-from app.services.browser.store import FinalStep, StoppedStep, load_record
+from app.services.browser.store import load_record
 from app.utils.url_safety import assert_safe_url_shape
 from shared.py.conversation_wire import ToolDataEntry
-from tests.browser_factories import refusal_info
 from tests.unit.services.browser.conftest import FakeHostClient, browser_owner, live_browser
 
 pytestmark = pytest.mark.unit
@@ -526,48 +522,26 @@ class TestBrowserTools:
 
         assert answer == [{"type": "text", "text": "Reopened."}, *service.said]
 
-    async def test_submit_lets_the_stopped_step_through_once(
-        self, service: _BrowserService
+    async def test_submit_takes_the_approved_step_and_answers_with_what_it_did(
+        self, service: _BrowserService, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        service.host.refusals["r1"] = refusal_info(
-            RefusalKind.NEEDS_APPROVAL, step=IrreversibleKind.PAY, url=_SAFE_URL
-        )
+        take = AsyncMock(return_value="Took it. Thank you")
+        monkeypatch.setattr(tools, "take_approved_step", take)
 
         answer = await _call(tools.browser_submit, {"refusal_id": "r1", "why": "It pays."})
 
-        assert answer == SUBMIT_APPROVED
-        assert service.host.permitted == ["r1"]
+        assert answer == "Took it. Thank you"
+        take.assert_awaited_once_with(service.browser, "r1")
+        assert await _touched(service)
 
-    async def test_an_approval_that_lands_after_the_pause_carries_to_the_reopened_page(
-        self, service: _BrowserService
+    async def test_submit_of_a_step_the_host_will_not_permit_fails_as_not_done(
+        self, service: _BrowserService, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Approving after a 30-minute pause asked the user a second time on the reopened page."""
-        step = FinalStep(final=IrreversibleKind.PAY, summary="Click Pay", site="shop.test")
-        service.browser.record.stopped = StoppedStep(refusal_id="r1", session_id="s0", step=step)
+        refused = AsyncMock(side_effect=BrowserHostConflict(ConflictReason.NOT_PERMITTABLE))
+        monkeypatch.setattr(tools, "take_approved_step", refused)
 
-        answer = await _call(tools.browser_submit, {"refusal_id": "r1", "why": "It pays."})
-
-        assert answer == SUBMIT_APPROVED
-        assert service.host.permitted == []
-        kept = await load_record("c1")
-        assert kept is not None
-        assert kept.stopped is None
-        assert kept.carried is not None and kept.carried.step == step
-
-    async def test_submit_of_a_step_only_the_user_may_take_lets_nothing_through(
-        self, service: _BrowserService
-    ) -> None:
-        service.host.refusals["r1"] = refusal_info(
-            RefusalKind.USER_ONLY,
-            step=UserOnlyStep.HUMAN_CHECK,
-            summary="Click the CAPTCHA",
-            url=_SAFE_URL,
-        )
-
-        answer = await _call(tools.browser_submit, {"refusal_id": "r1", "why": "Solve it."})
-
-        assert answer == SUBMIT_NOT_PERMITTABLE
-        assert service.host.permitted == []
+        with pytest.raises(StepNotTaken, match=re.escape(SUBMIT_NOT_PERMITTABLE)):
+            await _call(tools.browser_submit, {"refusal_id": "r1", "why": "Solve it."})
 
     async def test_handoff_hands_the_step_to_the_user(self, service: _BrowserService) -> None:
         answer = await _call(

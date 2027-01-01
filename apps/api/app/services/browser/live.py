@@ -579,7 +579,9 @@ async def after_run(
     for key, record in (await chat_records(conversation_id)).items():
         if key == conversation_id or (task_id is not None and record.task_id == task_id):
             if ended is WorkOutcome.DONE:
-                await _keep(key, task_id, waits_on_user=waits_on_user)
+                # A step stopped for approval waits on the user too, whoever asked for it.
+                stopped = record.stopped is not None
+                await _keep(key, task_id, waits_on_user=waits_on_user or stopped)
                 continue
             end = BrowserEnd.STOPPED if ended is WorkOutcome.CANCELLED else BrowserEnd.RUN_FAILED
             show = ended_work_sink(conversation_id, user_id, task_id)

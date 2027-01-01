@@ -578,6 +578,27 @@ async def test_a_run_that_just_finished_keeps_its_browser_for_the_idle_window(
     assert host.shown == []
 
 
+@pytest.mark.regression
+async def test_a_browser_stopped_at_an_approval_waits_for_the_users_answer(host: _Host) -> None:
+    """Regression: no run said an approval waits, so a filled form was closed after 15 idle minutes."""
+    await _open()
+
+    def stop(saved: BrowserRecord) -> None:
+        saved.stopped = StoppedStep.model_validate(
+            {
+                "refusal_id": "r1",
+                "session_id": "s1",
+                "step": {"final": "send", "summary": "Click Send", "site": "shop.test"},
+            }
+        )
+
+    await update_record("c1", stop)
+    await after_run("c1", _USER, "task-1", WorkOutcome.DONE, waits_on_user=False)
+
+    record = await load_record("c1")
+    assert record is not None and record.waiting_on_user()
+
+
 async def test_a_run_ending_with_no_browser_open_does_nothing(host: _Host) -> None:
     await after_run("c1", _USER, "task-1", WorkOutcome.FAILED, waits_on_user=False)
     await after_run("c1", _USER, "task-1", WorkOutcome.DONE, waits_on_user=True)

@@ -17,7 +17,7 @@ from app.db.repositories.browser_tasks import browser_task_repository
 from app.services.browser.store import load_record
 from app.services.hil.preferences import update_hil_preferences
 from tests._harness.waits import until
-from tests.integration.real.browser._stack.fake_models import ExecutorCall, Refusal, Ticket
+from tests.integration.real.browser._stack.fake_models import ExecutorCall
 from tests.integration.real.browser._stack.fixture_site import (
     APPLICATION_RECEIVED,
     APPLY_SUBMIT,
@@ -29,11 +29,13 @@ from tests.integration.real.browser._stack.scenario import (
     READ,
     Play,
     Turns,
+    approve,
     cell,
     choose,
     click,
     fill,
     scenario,
+    submit,
     to_next_page,
 )
 from tests.integration.real.browser._stack.scenario_site import (
@@ -61,16 +63,6 @@ _LOCAL_HEADING = "Fixture Domain"
 _SHORT_REPLY_CHARS = 600
 _WAIT_SECONDS = 10
 _CARD_NAME, _PAY_BUTTON = "input[name=cardholder]", "form button"
-
-
-def _approve(what: str) -> ExecutorCall:
-    return ExecutorCall(
-        "execute", {"task_description": what, "tool_name": "approve", "data": {"id": Ticket()}}
-    )
-
-
-def _submit(why: str) -> ExecutorCall:
-    return ExecutorCall("browser_submit", {"refusal_id": Refusal(), "why": why})
 
 
 def _application(*, why: str, ending: str) -> Turns:
@@ -101,10 +93,9 @@ def _application(*, why: str, ending: str) -> Turns:
             click("input[name=consent]"),
             send,
         ),
-        _submit(why),
+        submit(why),
         "The application is filled in; I'll send it once you approve.",
-        _approve("Send the application"),
-        cell("Sending the application", to_next_page("button[type=submit]")),
+        approve("Send the application"),
         ExecutorCall("browser_close", {"summary": "Sent the engineer application."}),
         ending,
     ]
@@ -215,7 +206,7 @@ async def test_one_approval_names_the_guesses_before_a_consenting_submit(
     (asked,) = await stack.approvals_asked(play.user)
     assert asked.tool_name == BrowserTool.SUBMIT
     # The approval the user answered named the guess, in the chat before the yes.
-    approval = next(d for d in play.dm.deliveries if "Submit application" in d.said)
+    approval = next(d for d in play.dm.deliveries if "Final step" in d.said)
     assert city in approval.said, play.said()
 
 
@@ -243,10 +234,9 @@ async def test_a_light_sign_up_asks_once_at_its_submit_naming_the_terms(
                 click("#consent"),
                 click("button[type=submit]"),
             ),
-            _submit("Create your club account."),
+            submit("Create your club account."),
             "The form is filled in; I'll sign you up once you approve.",
-            _approve("Sign up for the club"),
-            cell("Signing up", to_next_page("button[type=submit]")),
+            approve("Sign up for the club"),
             ExecutorCall("browser_close", {"summary": "Signed up for the club."}),
             f"{JOINED}.",
         ],
@@ -283,10 +273,9 @@ async def test_a_payment_asks_even_when_every_approval_is_allowed(
                 {"goal": "Opened the page", "task": "Buy Fixture Pro", "url": checkout},
             ),
             cell("Paying", fill(_CARD_NAME, _NAME), click(_PAY_BUTTON)),
-            _submit(f"Pay {CHECKOUT_TOTAL} for a year of Fixture Pro."),
+            submit(f"Pay {CHECKOUT_TOTAL} for a year of Fixture Pro."),
             "Ready to pay; I'll go ahead once you approve.",
-            _approve("Pay for Fixture Pro"),
-            cell("Paying", to_next_page(_PAY_BUTTON)),
+            approve("Pay for Fixture Pro"),
             ExecutorCall("browser_close", {"summary": "Paid for Fixture Pro."}),
             f"{PAYMENT_TAKEN}.",
         ],
@@ -425,10 +414,9 @@ async def test_a_value_changed_while_the_run_goes_is_the_one_sent(
                 fill("input[name=email]", _OTHER_EMAIL),
                 click("button[type=submit]"),
             ),
-            _submit(f"Create your account with {_OTHER_EMAIL}."),
+            submit(f"Create your account with {_OTHER_EMAIL}."),
             "Switched to your other email; I'll create the account once you approve.",
-            _approve("Create the account"),
-            cell("Creating the account", to_next_page("button[type=submit]")),
+            approve("Create the account"),
             ExecutorCall("browser_close", {"summary": "Created the account."}),
             "Account created.",
         ],

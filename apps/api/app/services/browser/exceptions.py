@@ -2,6 +2,7 @@
 
 from app.browser_host.wire import ConflictReason
 from app.constants.browser import BROWSER_RECORD_STALE
+from app.services.hil.errors import NothingDoneError
 
 
 class BrowserAutomationError(Exception):
@@ -26,6 +27,10 @@ class BrowserRecordStale(BrowserUnavailableError):
 
 class BrowserNotOpen(BrowserAutomationError):
     """A browser tool ran in a conversation with no browser open: browser_open comes first."""
+
+
+class StepNotTaken(BrowserAutomationError, NothingDoneError):
+    """A step the user approved was not taken: the page no longer offers it as it was."""
 
 
 class BrowserWaitsOnUser(BrowserAutomationError):

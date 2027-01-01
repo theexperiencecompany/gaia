@@ -15,7 +15,7 @@ import secrets
 import textwrap
 import time
 
-from app.browser_host.sandbox_wire import RefusalKind
+from app.browser_host.sandbox_wire import RefusalKind, StepAction
 from app.browser_host.wire import RefusalInfo
 from app.constants.browser import BROWSER_REFUSAL_SUMMARY_MAX_CHARS, IrreversibleKind, UserOnlyStep
 
@@ -39,6 +39,21 @@ class PermitAction(StrEnum):
     ATTACH = "attach"
     #: Page JavaScript on a page holding a secret: it stands until it lapses.
     SECRET_READ = "secret_read"  # nosec B105 -- a permit action name, not a credential
+
+
+#: The stopped actions GAIA can take again, as the wire names them.
+_STEP_ACTIONS = {
+    PermitAction.CLICK: StepAction.CLICK,
+    PermitAction.ENTER: StepAction.ENTER,
+    PermitAction.SPACE: StepAction.SPACE,
+    PermitAction.DIALOG: StepAction.DIALOG,
+    PermitAction.CODE: StepAction.CODE,
+    PermitAction.ATTACH: StepAction.ATTACH,
+}
+#: The actions whose permit names the element they are on.
+_ON_AN_ELEMENT = frozenset(
+    {PermitAction.CLICK, PermitAction.ENTER, PermitAction.SPACE, PermitAction.ATTACH}
+)
 
 
 def code_hash(code: str) -> str:
@@ -67,10 +82,16 @@ class PermitKey:
 
 @dataclass(frozen=True, slots=True)
 class Held:
-    """What GAIA judges a held step by: the page JavaScript, or the control a press would reach (JSON)."""
+    """What is kept of a stopped step: what GAIA judges it by, and what it takes to take it again."""
 
+    #: The page JavaScript it would run.
     code: str = ""
+    #: The control a press would reach, described as JSON.
     control: str = ""
+    #: The name of the element a press was on.
+    label: str = ""
+    #: Whether sending the same step again takes it: a call on a page object the cell held cannot be.
+    repeatable: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,6 +114,10 @@ class Refusal:
     control: str
     #: The permit that would let it through; None when it can never be permitted.
     permit: PermitKey | None
+    #: The name of the element a press was on, "" otherwise.
+    label: str = ""
+    #: Whether sending the same step again takes it: a call on a page object the cell held cannot be.
+    repeatable: bool = True
 
     def info(self) -> RefusalInfo:
         """Return the refusal as the API reads it: its permit only as whether one can be given."""
@@ -106,7 +131,20 @@ class Refusal:
             code=self.code,
             control=self.control,
             permittable=self.permit is not None,
+            action=self._action(),
+            node=self._node(),
+            label=self.label,
         )
+
+    def _action(self) -> StepAction | None:
+        if self.permit is None or not self.repeatable:
+            return None
+        return _STEP_ACTIONS.get(self.permit.action)
+
+    def _node(self) -> int | None:
+        if self.permit is None or self.permit.action not in _ON_AN_ELEMENT:
+            return None
+        return int(self.permit.subject.split(":", 1)[0])
 
 
 @dataclass(slots=True)
@@ -139,6 +177,8 @@ class GateRecord:
             code=held.code,
             control=held.control,
             permit=permit,
+            label=held.label,
+            repeatable=held.repeatable,
         )
         self.refusals[refusal.refusal_id] = refusal
         while len(self.refusals) > _REFUSALS_KEPT:
@@ -170,6 +210,11 @@ class GateRecord:
         else:
             self.approved.discard(refusal.permit)
         return refusal
+
+    def end_permit(self, refusal_id: str) -> bool:
+        """Close a refusal's permit and return whether its step went through: one still open was never spent."""
+        key = self.refusals[refusal_id].permit
+        return key is not None and self.permits.pop(key, None) is None
 
     def holds(self, key: PermitKey) -> bool:
         """Whether a permit for this action stands, without spending it."""

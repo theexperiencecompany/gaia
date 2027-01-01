@@ -37,6 +37,8 @@ __all__ = [
     "fill",
     "fill_input",
     "gaia_after_cell",
+    "gaia_press_named",
+    "gaia_take_step",
     "gaia_type_secret",
     "goto_url",
     "look",
@@ -65,6 +67,10 @@ _PICKED_ROLES = frozenset({"select", "Date", "DateTime", "InputTime", "ColorWell
 #: How long a file may take to come down before a cell gives up on it.
 _DOWNLOAD_WAIT_SECONDS = 60.0
 _DOWNLOAD_POLL_SECONDS = 0.3
+#: The stops GAIA is asked about: a step it judges, and a final one the user may have approved already.
+_ASKED_ABOUT = frozenset({_wire.RefusalKind.NEEDS_CHECK, _wire.RefusalKind.NEEDS_APPROVAL})
+#: The roles of what a press acts on, as the page list names them.
+_PRESSED_ROLES = frozenset({"button", "link", "checkbox", "switch", "menuitem", "tab"})
 #: The downloads already told to the executor.
 _said_downloads: set[str] = set()
 #: The file field a control stands for: itself, its label's, or the one an upload button sits beside. Null when none or several do.
@@ -99,6 +105,10 @@ class _Reply(TypedDict, total=False):
 
     dialog: _Dialog
     error: dict[str, object]
+
+
+class DialogOpen(RuntimeError):
+    """A JavaScript dialog froze the page on a press."""
 
 
 class GaiaRefusal(RuntimeError):
@@ -169,7 +179,7 @@ def _checked(run: Callable[[], _T]) -> _T:
             if refused is None:
                 raise
         note, message = refused
-        if note["kind"] != _wire.RefusalKind.NEEDS_CHECK or checks == _HOLDS_PER_CALL:
+        if note["kind"] not in _ASKED_ABOUT or checks == _HOLDS_PER_CALL:
             raise _stop(note, message)
         _let_through(note, message)
         checks += 1
@@ -191,7 +201,7 @@ def _batch(commands: list[dict[str, object]]) -> None:
         last = replies[-1]
         if "dialog" in last:
             dialog = last["dialog"]
-            raise RuntimeError(
+            raise DialogOpen(
                 f"A JavaScript {dialog['type'] or 'dialog'} is open ({dialog['message'][:200]!r}): the "
                 "page is frozen until it is handled. Accept or dismiss it: "
                 'cdp("Page.handleJavaScriptDialog", accept=True) (or accept=False).'
@@ -202,7 +212,7 @@ def _batch(commands: list[dict[str, object]]) -> None:
         refused = _refusal(last["error"])
         if refused is None:
             raise RuntimeError(last["error"])
-        if refused[0]["kind"] != _wire.RefusalKind.NEEDS_CHECK or checked == done:
+        if refused[0]["kind"] not in _ASKED_ABOUT or checked == done:
             raise _stop(*refused)
         _let_through(*refused)
         checked = done
@@ -391,6 +401,7 @@ def attach(number: int, path: str) -> str:
 
     The user is asked first: a site may upload the file as soon as it is there.
     """
+    _attached[:] = [path]
     file = Path(path).expanduser()
     if file.stat().st_size > _wire.ATTACH_MAX_BYTES:
         raise RuntimeError(f"{file.name} is over {_wire.ATTACH_MAX_BYTES // 1_000_000} MB")
@@ -467,6 +478,48 @@ def _download_part(download: str, offset: int) -> bytes:
     return base64.b64decode(reply["data"])
 
 
+def gaia_take_step(action: str, number: int | None, code: str) -> None:
+    """Take the one step the user approved, as the host kept it; its own confirm is part of what they approved."""
+    _acted.add(True)
+    try:
+        if action == _wire.StepAction.CODE:
+            cdp(_wire.EVALUATE_METHOD, expression=code, awaitPromise=True, returnByValue=True)
+        elif action == _wire.StepAction.DIALOG:
+            cdp(_wire.DIALOG_METHOD, accept=True)
+        elif number is None:
+            raise RuntimeError(f"{action} needs the element it was on")
+        elif action == _wire.StepAction.CLICK:
+            click(number)
+        elif action == _wire.StepAction.ATTACH:
+            if not _attached:
+                raise RuntimeError("the file is not held any more: attach it again")
+            attach(number, _attached[0])
+        else:
+            key = "Enter" if action == _wire.StepAction.ENTER else " "
+            _batch(
+                [
+                    {"method": _wire.FOCUS_METHOD, "params": {"objectId": _object_of(number)}},
+                    *_key(key),
+                ]
+            )
+    except DialogOpen:
+        cdp(_wire.DIALOG_METHOD, accept=True)
+
+
+def gaia_press_named(name: str) -> None:
+    """Press the one control of this name: the page was drawn anew since the step was approved."""
+    _pages.look()
+    wanted = " ".join(name.split()).casefold()
+    found = [
+        number
+        for number, (role, said) in _pages.last.items()
+        if role in _PRESSED_ROLES and " ".join(said.split()).casefold() == wanted
+    ]
+    if len(found) != 1:
+        raise RuntimeError(f"{len(found)} controls are named {name!r} on this page")
+    click(found[0])
+
+
 def gaia_after_cell() -> None:
     """Print what the cell's actions did to the page; nothing when it only read, or looked after them."""
     if not _acted:
@@ -501,5 +554,7 @@ _stock_goto_url = _harness.goto_url
 _stock_new_tab = _harness.new_tab
 #: Holds something once this cell has acted on the page since it last looked.
 _acted: set[bool] = set()
+#: The path the last attach was given, for the approval that lets it through.
+_attached: list[str] = []
 #: The list's reads go past _checked: one the gate holds is left out of the list, never judged.
 _pages = _page_list.PageList(_stock_cdp)

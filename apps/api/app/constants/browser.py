@@ -410,12 +410,25 @@ BROWSER_PAGE_CHECK_LABEL = "browser_page_check"
 NO_BROWSER_OPEN = "No browser is open in this conversation. Call browser_open(url) first."
 UNSAFE_URL = "I can't open {url}: {error}. Only public http(s) sites are reachable."
 BROWSER_CLOSED = "Closed the browser."
-#: Follows a final click that went through: the user's goal may be met, and nothing past it was asked.
-SUBMIT_APPROVED = (
-    "The user approved it. Repeat exactly the step that stopped, in browser_python: it goes "
-    "through once. If the page then shows what they asked for done, call browser_close and "
-    "report it: take no other action the page offers next unless the user asked for it."
+#: What browser_submit answers once it took the approved step; the page after it follows.
+STEP_TAKEN = (
+    "Took the approved step: {summary}. What the page shows now says whether it worked. If it "
+    "shows what they asked for done, call browser_close and report it: take no other action the "
+    "page offers next unless the user asked for it. If it shows a problem, it did not go through."
 )
+#: What browser_submit answers for a step only the cell that tried it can take.
+STEP_UNLOCKED = (
+    "NOT DONE YET: the user approved it, but only your own code can take this step. Repeat "
+    "exactly the step that stopped, in browser_python: it goes through once."
+)
+#: Why an approved step was not taken; the ledger records it as failed.
+STEP_NOT_TAKEN = (
+    "NOT DONE, nothing was sent: the approved step ({summary}) could not be taken, as the page changed. The "
+    "approval still stands for that same step: bring the page back to it with browser_python and "
+    "press it there, and it goes through."
+)
+#: The caption of the step photo of an approved step GAIA took.
+BROWSER_TAKEN_CAPTION = "Approved: {summary}"
 #: What a browser tool answers when the live browser's record moved on under it.
 BROWSER_RECORD_STALE = (
     "This browser changed or closed elsewhere since this call began (the user acted on it,"
@@ -502,15 +515,10 @@ BROWSER_APPROVAL_STOP = "Stopped before a final step"
 #: What the executor reads when a cell stops for the user's approval.
 BROWSER_STOPPED_FOR_APPROVAL = (
     BROWSER_APPROVAL_STOP + ": {summary}. It needs the user's approval: call {submit}, "
-    "then repeat exactly this step."
+    "which takes this step once they approve."
 )
 #: The step card's caption when a cell stops for approval: its own words say the step was taken.
 BROWSER_STOPPED_CAPTION = "Next: {summary}"
-#: What the executor reads when the step stopped is one the user approved before the browser paused.
-BROWSER_APPROVAL_CARRIED = (
-    BROWSER_APPROVAL_STOP + ": {summary}. The user approved it before the browser paused, so "
-    "it is let through now: repeat exactly this step."
-)
 #: What the executor reads when the gate refused a step outright.
 BROWSER_STEP_REFUSED = "Refused: {summary}"
 #: The longest stop summary the gate keeps: page text names the step, it never carries the page.

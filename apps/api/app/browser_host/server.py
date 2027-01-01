@@ -53,6 +53,7 @@ from app.browser_host.wire import (
     HolderRequest,
     LeaseRequest,
     PageLoad,
+    PermitEnd,
     RefusalInfo,
     RefusalVerdict,
     RestoredFields,
@@ -318,6 +319,21 @@ async def permit_refusal(session: LiveSession, refusal_id: str) -> None:
     except KeyError as exc:
         raise HTTPException(
             status.HTTP_409_CONFLICT, detail=ConflictReason.NOT_PERMITTABLE
+        ) from exc
+
+
+@router.post(
+    "/sessions/{session_id}/refusals/{refusal_id}/permit/end",
+    responses=error_responses({409: "Conflict"}),
+)
+async def end_permit(session: LiveSession, refusal_id: str) -> PermitEnd:
+    """Close a permit and say whether its step went through; 409 when this session never held the refusal."""
+    log.set(browser={"session_id": session.session_id, "operation": "end_permit"})
+    try:
+        return PermitEnd(taken=session.gate.end_permit(refusal_id))
+    except KeyError as exc:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, detail=ConflictReason.REFUSAL_NOT_FOUND
         ) from exc
 
 
