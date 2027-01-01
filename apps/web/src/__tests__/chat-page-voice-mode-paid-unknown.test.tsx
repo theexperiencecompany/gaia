@@ -41,8 +41,22 @@ vi.mock("@/features/chat/api/chatApi", () => ({
   chatApi: { markAsRead: vi.fn().mockResolvedValue(undefined) },
 }));
 
+// Captures the composer's props built inside MainChat so the test can invoke
+// the voice-mode gate handlers directly, exactly as a click/hover would.
+let capturedComposerProps: {
+  onVoiceModeHover: () => void;
+  voiceModeActive: () => void;
+} | null = null;
+
 vi.mock("@/features/chat/components/composer/Composer", () => ({
-  default: () => null,
+  default: (props: NonNullable<typeof capturedComposerProps>) => {
+    capturedComposerProps = props;
+    return null;
+  },
+}));
+
+vi.mock("@/features/chat/components/composer/PaywallNotice", () => ({
+  PaywallNotice: () => null,
 }));
 
 vi.mock("@/features/chat/gaia/GaiaStage", () => ({
@@ -71,33 +85,8 @@ vi.mock("@/features/chat/components/interface/hooks/useChatLayout", () => ({
   }),
 }));
 
-vi.mock(
-  "@/features/chat/components/interface/layouts/ChatWithMessages",
-  () => ({
-    ChatWithMessages: () => null,
-  }),
-);
-
-// Captures the composerProps built inside MainChat so the test can invoke
-// the voice-mode gate handlers directly, exactly as Composer/NewChatLayout
-// would via a click/hover.
-let capturedComposerProps: {
-  onVoiceModeHover: () => void;
-  voiceModeActive: () => void;
-} | null = null;
-
-vi.mock("@/features/chat/components/interface/layouts/NewChatLayout", () => ({
-  NewChatLayout: ({
-    composerProps,
-  }: {
-    composerProps: {
-      onVoiceModeHover: () => void;
-      voiceModeActive: () => void;
-    };
-  }) => {
-    capturedComposerProps = composerProps;
-    return null;
-  },
+vi.mock("@/features/chat/components/interface/layouts/LiveChatStage", () => ({
+  LiveChatStage: ({ bottomBar }: { bottomBar: React.ReactNode }) => bottomBar,
 }));
 
 vi.mock(

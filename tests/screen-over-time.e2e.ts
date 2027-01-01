@@ -1,6 +1,7 @@
 import { expect } from "e2e";
 import { test } from "./support/fixtures";
 import {
+  COMPOSER_PLACEHOLDER,
   loadingRow,
   SIM_ENABLED,
   sendMessage,
@@ -245,10 +246,27 @@ test.describe("screen over time — chat", {
   }) => {
     const view = { account, app, screen, browser };
     await openNewChat(view);
+    // A box replaced when the chat opens drops whatever is typed into it just then.
+    const box = screen.getByPlaceholder(COMPOSER_PLACEHOLDER, { exact: false });
+    await box.click();
+    await browser.evaluate(() => {
+      document.activeElement?.setAttribute("data-first-box", "");
+      return null;
+    });
     const words = ["first", "second", "third"];
     await sendAndOpen(view, `${words[0]} [[wait:3000]] [[say:Reply one.]]`);
     await sendMessage(view, `${words[1]} [[wait:3000]] [[say:Reply two.]]`);
     await sendMessage(view, `${words[2]} [[say:Reply three.]]`);
+    await expect(
+      screen.getByText("Reply three.").first(),
+      "the burst is answered",
+    ).toBeVisible({ timeout: TURN_MS });
+    expect(
+      await browser.evaluate(
+        () => document.activeElement?.hasAttribute("data-first-box") ?? false,
+      ),
+      "the message box the burst was typed into is still there, focused",
+    ).toBe(true);
     const live = await finish(view, "Reply three.");
     expectUserOrder(live, words);
     expect(roles(live), "one reply answers the burst, under it").toEqual([

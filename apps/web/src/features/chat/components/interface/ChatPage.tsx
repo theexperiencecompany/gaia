@@ -21,7 +21,7 @@ import { useActiveConversation } from "@/features/chat/components/interface/hook
 import { useChatLayout } from "@/features/chat/components/interface/hooks/useChatLayout";
 import { useVoiceModeControls } from "@/features/chat/components/interface/hooks/useVoiceModeControls";
 import { useWorkflowAutoSend } from "@/features/chat/components/interface/hooks/useWorkflowAutoSend";
-import { NewChatLayout } from "@/features/chat/components/interface/layouts/NewChatLayout";
+import { LiveChatStage } from "@/features/chat/components/interface/layouts/LiveChatStage";
 import { VoiceControlBarPending } from "@/features/chat/components/voice-agent/VoiceControlBarPending";
 import { VoiceModeBackground } from "@/features/chat/components/voice-agent/VoiceModeBackground";
 import { useConversationSync } from "@/features/chat/hooks/useConversationSync";
@@ -41,10 +41,10 @@ const VoiceSession = lazy(() =>
 
 // The transcript (markdown, every tool card: ~250 KB gzip) loads beside the page, so a new chat never waits for it.
 const loadTranscript = () =>
-  import("@/features/chat/components/interface/layouts/ChatWithMessages").then(
-    (module) => ({ default: module.ChatWithMessages }),
+  import("@/features/chat/components/interface/layouts/ChatTranscript").then(
+    (module) => ({ default: module.ChatTranscript }),
   );
-const ChatWithMessages = lazy(loadTranscript);
+const ChatTranscript = lazy(loadTranscript);
 
 const MainChat = React.memo(function MainChat() {
   useWorkflowAutoSend();
@@ -138,22 +138,31 @@ const MainChat = React.memo(function MainChat() {
   );
 
   // Existing conversations (/c/[id]), voice mode, and chats with messages stay
-  // on the transcript layout so opening a conversation never flashes NewChatLayout
+  // on the transcript layout so opening a conversation never flashes a new chat
   // or fires /user/moment while IndexedDB restores.
-  const useMessagesLayout =
+  const showsTranscript =
     Boolean(convoIdParam) || voiceModeActive || hasMessages;
+
+  const renderStage = (bottomBar: ReactNode) => (
+    <LiveChatStage
+      isNewChat={!showsTranscript}
+      inputRef={inputRef}
+      dragHandlers={dragHandlers}
+      transcript={
+        // Only the transcript waits for its chunk; the message box stays put.
+        <Suspense fallback={<div className="min-h-0 flex-1" />}>
+          <ChatTranscript chatRef={chatRef} dragHandlers={dragHandlers} />
+        </Suspense>
+      }
+      bottomBar={bottomBar}
+    />
+  );
 
   if (voiceModeActive) {
     const renderVoiceConversation = (bottomBar: ReactNode) => (
       <>
         <VoiceModeBackground />
-        <Suspense fallback={bottomBar}>
-          <ChatWithMessages
-            chatRef={chatRef}
-            dragHandlers={dragHandlers}
-            bottomBar={bottomBar}
-          />
-        </Suspense>
+        {renderStage(bottomBar)}
       </>
     );
     return (
@@ -176,35 +185,21 @@ const MainChat = React.memo(function MainChat() {
     );
   }
 
-  const newChat = (
-    <NewChatLayout dragHandlers={dragHandlers} composerProps={composerProps} />
-  );
-
   return (
     <div className="flex h-full min-h-0 flex-col">
       <FileDropModal isDragging={isDragging} />
       {/* The founder's letter — bottom-right of every chat, hidden during voice calls. */}
       <FounderLetter hidden={voiceModeActive} />
 
-      {useMessagesLayout ? (
-        <Suspense fallback={newChat}>
-          <ChatWithMessages
-            chatRef={chatRef}
-            dragHandlers={dragHandlers}
-            bottomBar={
-              isOver ? (
-                <TemporaryChatOver />
-              ) : (
-                <>
-                  <PaywallNotice className="mb-10" />
-                  <Composer {...composerProps} />
-                </>
-              )
-            }
-          />
-        </Suspense>
-      ) : (
-        newChat
+      {renderStage(
+        isOver ? (
+          <TemporaryChatOver />
+        ) : (
+          <>
+            <PaywallNotice className="mb-10" />
+            <Composer {...composerProps} />
+          </>
+        ),
       )}
     </div>
   );
