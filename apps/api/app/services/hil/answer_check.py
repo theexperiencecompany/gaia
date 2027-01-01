@@ -4,7 +4,8 @@ The agent quotes the user's words, names the parts of the message it acts on as 
 and says why the words are this item's: the message names what the item is about, the item was
 the last thing GAIA sent before it, or the platform says the message replies to the item's
 message. Code checks each against the message and the conversation log, so a request is never
-read as an answer to something that was only waiting nearby.
+read as an answer to something that was only waiting nearby. One message may also decide
+several numbered approvals at once, counting them ("send all but the second").
 """
 
 from __future__ import annotations
@@ -38,7 +39,7 @@ if TYPE_CHECKING:
     from app.services.hil.open_items import OpenItem
 
 #: Why the agent reads the user's words as this item's answer.
-Anchor = Literal["follows", "named", "reply_to"]
+Anchor = Literal["follows", "named", "reply_to", "several"]
 _ANCHORS = cast("tuple[Anchor, ...]", get_args(Anchor))
 #: How far back the log is read for what GAIA last sent before the message.
 _LOOKBACK = 40
@@ -46,6 +47,15 @@ _LOOKBACK = 40
 _NOTHING_TIES = (
     "Nothing ties their message to this item, so leave it waiting: handle what the message "
     "asks for, and ask which item they meant only if it asks for nothing."
+)
+#: The end of a refusal when another reason does tie them.
+_HOLDS_HINT = (
+    " Here {anchors} holds: call answer_open_item again with anchor='{first}' if their words "
+    "answer it."
+)
+#: The words that count waiting items instead of naming one: how many, or which by place or number.
+_COUNTS = re.compile(
+    r"\b(?:all|both|each|every|everything|rest|others?|first|second|third|fourth|fifth|last|\d+(?:st|nd|rd|th)?)\b"
 )
 _APOSTROPHES = str.maketrans({"’": "'", "‘": "'"})
 
@@ -58,6 +68,8 @@ class Justification:
     anchor: Anchor
     requests: tuple[str, ...] = ()
     choice: str | None = None
+    # The item the agent means by its id, in the item's own name: one message for several mixes ids up.
+    item_name: str | None = None
     # The same turn also hands work off, so the message holds a request.
     handing_off: bool = False
 
@@ -149,12 +161,17 @@ def reason_refusal(
     rivals are the other open items: a reason that holds for one of them as well ties the
     message to neither.
     """
-    refused = _anchor_refusal(item, why, said)
+    refused = _anchor_refusal(item, why, said, rivals)
+    if why.anchor == "several" and refused is None:
+        return _misnamed(item, why.item_name, rivals)
+    holding = [a for a in _ANCHORS if a != why.anchor and _holds(item, a, why, said, rivals)]
+    if refused is not None and "several" in holding:
+        return refused + _HOLDS_HINT.format(anchors="several", first="several")
     # An item asked after the message could not have been meant by it.
     shared = [
         rival
         for rival in rivals
-        if not _asked_after(rival, said) and _anchor_refusal(rival, why, said) is None
+        if not _asked_after(rival, said) and _anchor_refusal(rival, why, said, ()) is None
     ]
     if refused is None and shared:
         named = " or ".join(f"“{other.summary}”" for other in (item, *shared))
@@ -169,14 +186,8 @@ def reason_refusal(
             f"with item_id={meant.id!r} if that is the one they answered."
         )
     if refused is not None:
-        holding = [
-            a
-            for a in _ANCHORS
-            if a != why.anchor and _anchor_refusal(item, replace(why, anchor=a), said) is None
-        ]
         hint = (
-            f" Here {' or '.join(holding)} holds: call answer_open_item again with "
-            f"anchor={holding[0]!r} if their words answer it."
+            _HOLDS_HINT.format(anchors=" or ".join(holding), first=holding[0])
             if holding
             else f" {_NOTHING_TIES}"
         )
@@ -184,11 +195,19 @@ def reason_refusal(
     return choice_refusal(item, why.choice)
 
 
-def untied_refusal(item: OpenItem, why: Justification, said: SaidTurn) -> str | None:
+def untied_refusal(
+    item: OpenItem, why: Justification, said: SaidTurn, rivals: Sequence[OpenItem] = ()
+) -> str | None:
     """Return why the message can't be about the item at all: no reason ties them; None when one could."""
-    if any(_anchor_refusal(item, replace(why, anchor=a), said) is None for a in _ANCHORS):
+    if any(_holds(item, a, why, said, rivals) for a in _ANCHORS):
         return None
     return f"“{item.summary}” isn't what they answered. {_NOTHING_TIES}"
+
+
+def _holds(
+    item: OpenItem, anchor: Anchor, why: Justification, said: SaidTurn, rivals: Sequence[OpenItem]
+) -> bool:
+    return _anchor_refusal(item, replace(why, anchor=anchor), said, rivals) is None
 
 
 def _asked_after(item: OpenItem, said: SaidTurn) -> bool:
@@ -196,7 +215,9 @@ def _asked_after(item: OpenItem, said: SaidTurn) -> bool:
     return said.at is not None and item.created_at is not None and said.at < item.created_at
 
 
-def _anchor_refusal(item: OpenItem, why: Justification, said: SaidTurn) -> str | None:
+def _anchor_refusal(
+    item: OpenItem, why: Justification, said: SaidTurn, rivals: Sequence[OpenItem]
+) -> str | None:
     match why.anchor:
         case "named":
             quote = _plain(why.user_words)
@@ -218,6 +239,56 @@ def _anchor_refusal(item: OpenItem, why: Justification, said: SaidTurn) -> str |
             if said.replied is not None and _is_items(item, said.replied, said.before):
                 return None
             return f"That isn't recorded: their message isn't a reply to “{item.summary}”."
+        case "several":
+            return _count_refusal(item, why, said, rivals)
+
+
+def _misnamed(item: OpenItem, named: str | None, rivals: Sequence[OpenItem]) -> str | None:
+    """Return why the name given is not this item's alone; None when it tells it from the others."""
+    shared = {_plain(name) for rival in rivals for name in rival.names}
+    own = [name for name in item.names if _plain(name) not in shared] or [item.summary]
+    if named and any(_spans(_plain(named), _plain(name)) for name in (*own, item.summary)):
+        return None
+    return (
+        f"That isn't recorded: item_id={item.id!r} is “{own[0]}”, and item_name says "
+        f"“{named or 'nothing'}”. Match each part of their message to its item by name, then call "
+        "again with the item_id and item_name of the same line."
+    )
+
+
+def _count_refusal(
+    item: OpenItem, why: Justification, said: SaidTurn, rivals: Sequence[OpenItem]
+) -> str | None:
+    """Return why a message counting the waiting items does not decide this one; None when it does."""
+    if item.number is None:
+        return f"That isn't recorded: “{item.summary}” has no number, so no count includes it."
+    if _COUNTS.search(_plain(why.user_words)) is None:
+        return "That isn't recorded: the quote doesn't say all, which or how many."
+    last = _last_sent(said.before)
+    numbered = [item, *(rival for rival in rivals if rival.number is not None)]
+    if any(_is_items(one, last, said.before) for one in numbered) or _tells_of_asking(
+        {one.id for one in numbered}, last, said.before
+    ):
+        return None
+    return "That isn't recorded: what GAIA last sent before their message wasn't asking about them."
+
+
+def _tells_of_asking(asked: set[str], entry: Entry | None, before: Sequence[Entry]) -> bool:
+    """Return whether entry is GAIA's reply telling of work that, or whose subagent, asked one of these approvals."""
+    if not isinstance(entry, Reply):
+        return False
+    for at, request in enumerate(before):
+        if not isinstance(request, ApprovalRequested) or request.approval_id not in asked:
+            continue
+        # Asked while the work ran: it ended after the request, and did not start after it.
+        later = [
+            type(work)
+            for work in before[at:]
+            if isinstance(work, WorkStarted | WorkFinished) and work.task_id in entry.narrates
+        ]
+        if later == [WorkFinished]:
+            return True
+    return False
 
 
 def offers_choice(item: OpenItem, choice: str) -> bool:

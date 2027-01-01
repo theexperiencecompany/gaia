@@ -65,7 +65,9 @@ async def answer_open_item(
         "Why the words are this item's. follows: the item was the last thing GAIA sent before "
         "their message, so a reply like 'yeah do it' is to it. named: the quote itself contains "
         "the name shown as 'about' on the item ('it' names nothing). reply_to: their message is "
-        "a reply to its message.",
+        "a reply to its message. several: their message decides numbered items together by count or "
+        "place, like 'send all but the second' or 'yes to everything': call once for each item it "
+        "decides, each with the whole phrase as user_words and its item_name.",
     ],
     sure: Annotated[
         Literal["yes", "unsure"],
@@ -76,6 +78,11 @@ async def answer_open_item(
         list[str] | None,
         "Every part of the same message that asks for something new, copied exactly, such as "
         "'add Dune 3 to my calendar'. Those words never answer an item.",
+    ] = None,
+    item_name: Annotated[
+        str | None,
+        "With anchor=several: this item's own name, copied from the line its id is on (its "
+        "'about', or its summary when others share that). Code checks it belongs to item_id.",
     ] = None,
     message: Annotated[
         int | None,
@@ -120,6 +127,7 @@ async def answer_open_item(
         anchor=anchor,
         requests=tuple(requests or ()),
         choice=choice,
+        item_name=item_name,
         handing_off=_hands_off_beside(messages, tool_call_id, seq),
     )
     answered = await answer_item(

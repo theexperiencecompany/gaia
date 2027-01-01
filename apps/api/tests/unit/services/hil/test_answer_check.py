@@ -16,6 +16,7 @@ from app.models.conversation_log_models import (
     UserMessage,
     WorkFinished,
     WorkOutcome,
+    WorkStarted,
 )
 from app.models.hil_models import ApprovalDescription
 from app.services.hil.answer_check import (
@@ -24,6 +25,7 @@ from app.services.hil.answer_check import (
     SaidTurn,
     load_said_turn,
     refusal,
+    untied_refusal,
 )
 from app.services.hil.open_items import OpenItem, OpenItemKind
 
@@ -248,6 +250,164 @@ class TestWhyThisItem:
         unlinked = _said("it was me", *ASKED_SNAPCHAT_THEN_WHOOP)
         assert "reply" in str(
             refusal(SNAPCHAT, _why("it was me", "reply_to", choice="Yes, it was mine"), unlinked)
+        )
+
+
+def _form(number: int, approval_id: str, browser: str) -> OpenItem:
+    return replace(
+        SEND,
+        id=approval_id,
+        summary=f"Send the {browser} form",
+        about=browser,
+        number=number,
+    )
+
+
+def _asks(item: OpenItem) -> ApprovalRequested:
+    return ApprovalRequested(
+        id=f"e-{item.id}",
+        task_id="t1",
+        approval_id=item.id,
+        number=item.number,
+        description=ApprovalDescription(action="Send", headline=item.summary, details=[]),
+    )
+
+
+BEACH, POTTERY, LIBRARY = FORMS = (
+    _form(1, "ap1", "Beach cleanup"),
+    _form(2, "ap2", "Pottery workshop"),
+    _form(4, "ap4", "Library feedback"),
+)
+FORM_ASKS = tuple(_asks(form) for form in FORMS)
+
+
+def _started(task: str) -> WorkStarted:
+    return WorkStarted(id=f"ws-{task}", task_id=task, cause_through=1)
+
+
+def _finished(task: str) -> WorkFinished:
+    return WorkFinished(id=f"wf-{task}", task_id=task, outcome=WorkOutcome.DONE, report="Filled.")
+
+
+def _told(task: str) -> Reply:
+    return Reply(
+        id="r1", reply_id="rr1", attempt_id="a1", text="Want all 5 sent?", narrates=(task,)
+    )
+
+
+class TestOneMessageForSeveralItems:
+    """Found driving three forms on the real model: "send all but the second one" sent nothing."""
+
+    def _check(
+        self, item: OpenItem, text: str, *before: Entry, others: tuple[OpenItem, ...] = FORMS
+    ) -> str | None:
+        rivals = [other for other in others if other.id != item.id]
+        why = replace(_why(text, "several"), item_name=item.about)
+        return refusal(item, why, _said(text, *before), rivals)
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "send all but the second one",
+            "yes to everything",
+            "both are good",
+            "just the first two",
+            "send 1 and 4, skip 2",
+            "Send each of them",
+            "only the last",
+            "not the first, send the rest",
+            "no to that one, yes to the others",
+        ],
+    )
+    @pytest.mark.parametrize("item", FORMS, ids=lambda item: item.id)
+    def test_words_that_count_the_items_answer_each_of_them(
+        self, item: OpenItem, text: str
+    ) -> None:
+        assert self._check(item, text, *FORM_ASKS) is None
+
+    @pytest.mark.parametrize("text", ["yeah send it", "yeah the work one", "go ahead", "call me"])
+    def test_words_that_count_nothing_answer_none_of_them(self, text: str) -> None:
+        refused = str(self._check(BEACH, text, *FORM_ASKS))
+        assert refused.startswith(
+            "That isn't recorded: the quote doesn't say all, which or how many. "
+        )
+
+    @pytest.mark.parametrize("named", ["Pottery workshop", "the pottery one", None])
+    def test_an_id_that_is_not_the_form_it_names_is_refused(self, named: str | None) -> None:
+        """Found on the real model: "all but the pottery one" approved Pottery and denied Library."""
+        text = "send all but the pottery one"
+        why = replace(_why(text, "several"), item_name=named)
+        assert refusal(LIBRARY, why, _said(text, *FORM_ASKS), [BEACH, POTTERY]) == (
+            "That isn't recorded: item_id='ap4' is “Library feedback”, and item_name says "
+            f"“{named or 'nothing'}”. Match each part of their message to its item by name, then "
+            "call again with the item_id and item_name of the same line."
+        )
+
+    def test_a_name_the_others_share_does_not_tell_which_it_is(self) -> None:
+        mails = [
+            replace(SEND, id=f"m{n}", number=n, summary=f"Email {who}", about="Gmail")
+            for n, who in ((1, "Bob"), (2, "Ann"))
+        ]
+        said = _said("yes to both", *map(_asks, mails))
+        shared = replace(_why("yes to both", "several"), item_name="Gmail")
+        told_apart = replace(_why("yes to both", "several"), item_name="Email Bob")
+        assert "is “Email Bob”" in str(refusal(mails[0], shared, said, mails[1:]))
+        assert refusal(mails[0], told_apart, said, mails[1:]) is None
+
+    def test_an_item_with_no_number_is_not_counted(self) -> None:
+        assert "has no number" in str(
+            self._check(SEND, "yes to all", *FORM_ASKS, others=(SEND, *FORMS))
+        )
+
+    def test_something_else_said_since_they_were_asked_breaks_the_tie(self) -> None:
+        later = Reply(id="r1", reply_id="rr1", attempt_id="a1", text="Want all 5 recipes?")
+        for last in (later, _asked("Want all 5 recipes?", "n1")):
+            assert str(self._check(BEACH, "yes all", *FORM_ASKS, last)).startswith(
+                "That isn't recorded: what GAIA last sent before their message wasn't asking "
+                "about them. "
+            )
+
+    def test_a_count_they_were_not_sure_of_is_about_every_item_it_could_mean(self) -> None:
+        said = _said("maybe all of them", *FORM_ASKS)
+        why = _why("maybe all of them", "several")
+        assert untied_refusal(BEACH, why, said, [POTTERY, LIBRARY]) is None
+
+    @pytest.mark.parametrize("task", ["t1", "parent"], ids=["asked-it", "its-subagents-asked"])
+    def test_the_reply_telling_of_the_work_they_were_asked_in_keeps_the_tie(
+        self, task: str
+    ) -> None:
+        """A subagent's card is its own work's; the executor's reply after it tells of the parent."""
+        log = (_started(task), *FORM_ASKS, _finished(task), _told(task))
+        assert self._check(BEACH, "yes all", *log) is None
+
+    def test_a_reply_telling_of_work_they_were_not_asked_in_breaks_the_tie(self) -> None:
+        for log in (
+            (*FORM_ASKS, _started("t2"), _finished("t2"), _told("t2")),
+            (_started("t2"), _finished("t2"), *FORM_ASKS, _told("t2")),
+            (_started("t2"), *FORM_ASKS, _finished("t2"), _started("t3"), _told("t3")),
+        ):
+            assert "wasn't asking about them" in str(self._check(BEACH, "yes all", *log))
+
+    def test_work_that_asked_something_else_breaks_the_tie(self) -> None:
+        settled = _asks(_form(3, "ap3", "Book club"))
+        log = (*FORM_ASKS, _started("t2"), settled, _finished("t2"), _told("t2"))
+        assert "wasn't asking about them" in str(self._check(BEACH, "yes all", *log))
+
+    def test_work_started_before_the_log_read_still_counts(self) -> None:
+        assert self._check(BEACH, "yes all", *FORM_ASKS, _finished("t1"), _told("t1")) is None
+
+    def test_a_request_counting_things_is_no_answer(self) -> None:
+        said = _said("add all of them to my calendar", *FORM_ASKS)
+        why = _why("all of them", "several", requests=("add all of them to my calendar",))
+        assert "request" in str(refusal(BEACH, why, said, [POTTERY, LIBRARY]))
+
+    def test_a_refused_follows_points_at_several_before_the_item_sent_last(self) -> None:
+        text = "send all but the second one"
+        refused = str(refusal(BEACH, _why(text), _said(text, *FORM_ASKS), [POTTERY, LIBRARY]))
+        assert refused == (
+            "That isn't recorded: “Send the Beach cleanup form” wasn't the last thing GAIA sent "
+            "before their message. Here several holds: call answer_open_item again with "
+            "anchor='several' if their words answer it."
         )
 
 

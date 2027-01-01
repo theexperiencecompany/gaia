@@ -184,6 +184,7 @@ class TestAnswerOpenItem:
             "anchor",
             "sure",
             "requests",
+            "item_name",
             "message",
             "choice",
             "decision",

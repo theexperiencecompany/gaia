@@ -442,11 +442,13 @@ export class ConversationFollower {
             item.asking.some(({ approval_id }) => !this.asked.has(approval_id))
           )
             await this.askApproval();
-          for (const { key, cards } of browserRuns(item.timeline))
+          for (const { key, cards } of browserRuns(item.timeline)) {
+            // react-doctor-disable-next-line async-await-in-loop -- each browser's card posts in the order it was opened
             await this.browserRun(item.id, key).render(
               cards,
               !LIVE_WORK_STATUS.has(item.status),
             );
+          }
           await this.tellLimit(item.id, item.timeline);
           if (!LIVE_WORK_STATUS.has(item.status)) {
             await this.renderTimelineCards(

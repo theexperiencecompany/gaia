@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, patch
 from langchain_core.messages import ToolMessage
 import pytest
 
+from app.constants.agents import SUBAGENT_STEERING_TOOL_NAMES
 from app.constants.comms import REACT_TOOL_NAME, STAY_SILENT_TOOL_NAME
 from app.constants.hil import HIL_EXEMPT_TOOLS
 
@@ -37,6 +38,12 @@ class TestExemptToolsAreNeverGated:
         assert ran is True
         assert result.content == "collected"
         policy.assert_not_awaited()
+
+
+@pytest.mark.parametrize("name", SUBAGENT_STEERING_TOOL_NAMES)
+def test_steering_a_subagent_asks_nobody(name: str) -> None:
+    """Found on the real model: three "Cancel subagent" approval cards reached the chat."""
+    assert name in HIL_EXEMPT_TOOLS
 
 
 @pytest.mark.parametrize("name", [REACT_TOOL_NAME, STAY_SILENT_TOOL_NAME])

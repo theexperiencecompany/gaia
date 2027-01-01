@@ -148,13 +148,13 @@ async def answer_open_item(
         raise OpenItemRefusedError(f"Nothing with id {item_id!r} is waiting in this chat.")
     if (refused := words_refusal(item, answer.why, said)) is not None:
         raise OpenItemRefusedError(refused)
+    rivals = [other for other in waiting if other.id != item.id]
     if not answer.sure:
         # Asking "did you mean it?" about an older item turned a yes to something else into three messages.
-        if (refused := untied_refusal(item, answer.why, said)) is not None:
+        if (refused := untied_refusal(item, answer.why, said, rivals)) is not None:
             raise OpenItemRefusedError(refused)
         # Nothing is answered, so the reason and choice a commit needs are not asked for.
         return Answered(AnswerOutcome.UNSURE, item.summary)
-    rivals = [other for other in waiting if other.id != item.id]
     if (refused := reason_refusal(item, answer.why, said, rivals)) is not None:
         raise OpenItemRefusedError(refused)
     if item.kind is OpenItemKind.QUESTION:

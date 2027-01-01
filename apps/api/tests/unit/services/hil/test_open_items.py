@@ -685,6 +685,19 @@ class TestTheAiAnswer:
         assert (answered.outcome, answered.summary) == (AnswerOutcome.UNSURE, "Which calendar?")
         seams.resume.assert_not_awaited()
 
+    async def test_not_sure_about_a_count_asks_about_an_item_not_sent_last(
+        self, seams: Seams
+    ) -> None:
+        why = Justification(user_words="maybe both", anchor="several")
+        said = _said("maybe both", _asked("ap1"), _asked("ap2"))
+        with _waiting(_row("ap1"), _row("ap2")):
+            answered = await answer_open_item(
+                USER, CHAT, "ap1", ItemAnswer(why=why, sure=False), said
+            )
+
+        assert answered.outcome is AnswerOutcome.UNSURE
+        seams.decide.assert_not_awaited()
+
     @pytest.mark.regression
     async def test_not_sure_about_an_older_question_leaves_it_alone_instead_of_asking(
         self, seams: Seams
