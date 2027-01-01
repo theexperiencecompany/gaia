@@ -46,6 +46,7 @@ from tests.integration.real.browser._stack.fixture_site import (
     BYPASS_PAGES,
     LATE_PAGE,
     LOCAL_FIXTURE_HOST,
+    WRAPPED_PAGE,
     FixtureSite,
 )
 from tests.integration.real.browser._stack.processes import BrowserHost, browser_host
@@ -777,6 +778,20 @@ async def test_an_opened_page_is_listed_with_what_its_script_draws_after_it_load
     assert "Submit application" in plain["output"], plain
     # A page that has nothing to draw waits for nothing: the caps are 5 s and over.
     assert plain_seconds < 4, plain_seconds
+
+
+async def test_a_page_that_wraps_its_own_dom_functions_is_read_without_waiting_out_the_cap(
+    gated: _Gated, sandbox_venv: Path, tmp_path: Path
+) -> None:
+    """Prod run fbc00d39: V8 called the settle read a side effect there, so every open waited 7 s."""
+    async with _serving_runner(gated, sandbox_venv, tmp_path) as runner:
+        await _cell(runner, f"_ = goto_url({gated.site.url('/apply/3')!r})")
+        started = time.monotonic()
+        opened = await _cell(runner, f"_ = goto_url({gated.site.url(WRAPPED_PAGE)!r})")
+        seconds = time.monotonic() - started
+
+    assert 'button "Start"' in opened["output"], opened
+    assert seconds < 4, seconds
 
 
 async def test_a_cell_saves_what_a_press_downloads_and_no_one_else_hears_of_it(

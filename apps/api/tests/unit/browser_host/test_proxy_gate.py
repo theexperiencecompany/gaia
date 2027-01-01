@@ -42,6 +42,7 @@ from app.browser_host.sandbox_wire import (
     INSERT_TEXT_METHOD,
     KEY_METHOD,
     MOUSE_METHOD,
+    PAGE_STATE_SCRIPT,
     PICK_VALUE_FUNCTION,
     RefusalKind,
 )
@@ -401,6 +402,23 @@ async def test_anything_but_the_exact_picker_is_checked(command: dict[str, Any])
 
 
 _CV = b"cv"
+
+
+async def test_gaias_own_settle_read_is_never_held_even_on_a_page_holding_a_secret() -> None:
+    """Prod run fbc00d39: a site that wraps its DOM functions had every read held, so each action waited 7 s."""
+    engine = _Engine()
+    gate, _ = _gate(engine, secrets={_DOC})
+
+    assert await _decided(gate, _eval(PAGE_STATE_SCRIPT)) is None
+    assert engine.exchanged == [_eval(PAGE_STATE_SCRIPT)]
+
+
+async def test_the_settle_read_with_code_added_to_it_is_checked() -> None:
+    gate, _ = _gate(_Engine())
+
+    held = await _refused(gate, _eval(PAGE_STATE_SCRIPT + "; pay()"))
+
+    assert held.kind is RefusalKind.NEEDS_CHECK
 
 
 def _part(data: bytes) -> dict[str, Any]:

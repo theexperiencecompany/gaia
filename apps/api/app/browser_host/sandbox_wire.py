@@ -223,6 +223,14 @@ PICK_VALUE_FUNCTION = """function(wanted) {
   for (const event of ['input', 'change']) this.dispatchEvent(new Event(event, {bubbles: true}));
   return true;
 }"""
+#: How the sandbox reads whether the page has settled. A site that wraps its own DOM functions makes V8
+#: call this read a side effect, so the gate knows this exact text and runs it unchecked: it may only
+#: ever answer with the address, the title and sizes, never what a field or the page says.
+PAGE_STATE_SCRIPT = (
+    "JSON.stringify([location.href, document.title, document.readyState, "
+    "document.body ? document.body.innerText.trim().length : 0, "
+    "document.querySelectorAll('a,button,input,select,textarea').length])"
+)
 #: The largest file a cell attaches: the host holds it in memory until it is in its field.
 ATTACH_MAX_BYTES = 10_000_000
 #: The bytes one part carries: a multiple of 3, and as base64 inside browser-harness's 64 KiB request.
