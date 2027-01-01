@@ -432,6 +432,20 @@ async def test_gaia_types_a_secret_only_on_its_own_site(gated: _Gated, sandbox: 
     assert [field["value"] for field in fields] == [PASSWORD_SET], fields
 
 
+async def test_a_list_inside_its_label_is_read_without_its_options_and_put_back(
+    gated: _Gated, sandbox: _Sandbox
+) -> None:
+    """Found on the real model: an approval card read "T-shirt size Choose S M L: M"."""
+    fields_url = f"/sessions/{sandbox.session_id}/fields"
+    await sandbox.open(gated.site.url("/apply/2"))
+    picked = [{"label": "Role", "value": "Engineer"}]
+
+    restored = await sandbox.http.post(fields_url, json={"fields": picked})
+
+    assert restored.status_code == 200
+    assert (await sandbox.http.get(fields_url)).json()["fields"] == picked
+
+
 async def test_page_javascript_on_a_page_holding_a_typed_secret_waits_for_a_check_until_it_navigates(
     gated: _Gated, sandbox: _Sandbox
 ) -> None:

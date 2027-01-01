@@ -22,7 +22,14 @@ _READ_TIMEOUT_SECONDS = 10.0
 PASSWORD_SET = "(set)"  # nosec B105 -- the stand-in a read shows, not a credential
 # Every visible, enabled form control, each labelled as a person reads it.
 _CONTROLS = """const shown = el => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
-  const label = el => ((el.labels && el.labels[0] && el.labels[0].innerText) ||
+  // A label wrapped around its own list reads as the list's every option too.
+  const words = (said, el) => {
+    if (el.tagName !== 'SELECT' || !said.contains(el)) return said.innerText;
+    const copy = said.cloneNode(true);
+    copy.querySelectorAll('select').forEach(list => list.remove());
+    return copy.textContent;
+  };
+  const label = el => ((el.labels && el.labels[0] && words(el.labels[0], el)) ||
     el.getAttribute('aria-label') || el.placeholder || el.name || el.id || el.tagName).trim();
   const controls = () => [...document.querySelectorAll('input, select, textarea')]
     .filter(el => el.type !== 'hidden' && !el.disabled && shown(el));"""
