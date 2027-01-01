@@ -88,9 +88,21 @@ def gated() -> Iterator[AsyncMock]:
         (["create_todo"], ["Error: full"], FINISH_BESIDE_FAILED.format(tool="create_todo")),
         (["create_todo", "get_weather"], ["Saved.", "Rain."], FINISH_BESIDE_OTHER_CALLS),
         (["bash"], ["ok"], FINISH_BESIDE_OTHER_CALLS),
+        # Found on the real model: an approval only unlocks a browser's click, yet "submitted" was reported.
+        (["approve"], ["The user approved it. Repeat the step."], FINISH_BESIDE_OTHER_CALLS),
         (["delete_todo"], ["Deleted."], FINISH_BESIDE_GATED.format(tool="delete_todo")),
     ],
-    ids=["one", "two", "unknown", "unanswered", "failed", "a-read", "for-its-output", "approval"],
+    ids=[
+        "one",
+        "two",
+        "unknown",
+        "unanswered",
+        "failed",
+        "a-read",
+        "for-its-output",
+        "a-ticket",
+        "approval",
+    ],
 )
 async def test_an_ending_stands_only_on_actions_whose_answer_it_could_know(
     names: list[str], texts: list[str], problem: str | None
