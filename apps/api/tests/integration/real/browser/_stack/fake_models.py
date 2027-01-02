@@ -56,8 +56,8 @@ _SUBMIT_CALL = re.compile(
         "ID", "([^']+)"
     )
 )
-#: The tool that marks a request as a browser executor's, and what its results carry.
-_BROWSER_OPEN = "browser_open"
+#: The tool only the executor and its subagents always hold, and what an approval's result carries.
+_EXECUTE = "execute"
 _TICKET = re.compile(r"APPROVAL_READY (\S+?):")
 #: The tools and triggers stores are built for vectors this long.
 _EMBEDDING_DIMS = 768
@@ -318,7 +318,7 @@ class FakeModels:
 
     def _executor_step(self, parsed: Any) -> Any:
         """Answer a browser executor from its script: the turn after the ones it already took."""
-        if _BROWSER_OPEN not in parsed.available_tools:
+        if _EXECUTE not in parsed.available_tools:
             return None
         messages: list[dict[str, Any]] = parsed.messages
         texts = [_directives.message_text(m) for m in messages]

@@ -5,7 +5,6 @@ from dataclasses import dataclass, field, replace
 from typing import TypedDict
 
 from app.agents.tools.core.retrieval import get_retrieve_tools_function
-from app.constants.browser import BrowserTool
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
 from app.constants.general import FINISH_TASK_NAME
 from app.override.langgraph_bigtool.agent_config import ToolRetrievalConfig
@@ -125,7 +124,6 @@ def build_executor_child_tool_runtime_config() -> ToolRuntimeConfig:
             "execute",
             "get_tool_schema",
             ACTIVATE_INTEGRATION_TOOL_NAME,
-            BrowserTool.OPEN.value,
             FINISH_TASK_NAME,
         ],
         enable_retrieve_tools=True,

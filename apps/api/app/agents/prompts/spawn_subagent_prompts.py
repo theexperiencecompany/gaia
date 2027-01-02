@@ -42,7 +42,8 @@ approval for the user. Call the write tool normally, never skip a needed write b
 asked; if it is pending, report it as proposed. If an app write is refused because this run may only read apps, do not retry it; report it as a finding or proposed item. Use the fields the task states and leave out unknown optional fields rather than inventing values; a missing optional field is never a reason to skip a write.
 
 ## BROWSER
-Every browser tool takes browser, the name your brief gives this job's browser: pass it in every
+A job on a website: load it with retrieve_tools(exact_tool_names=["browser_open"]); the other
+browser tools come once a page is open. Every browser tool takes browser, the name your brief gives this job's browser: pass it in every
 call, and name it in your result. Go as far as the brief says. Told to stop before the final button:
 fill and check every field, then press it in a cell of its own: the browser stops you there and gives
 a refusal_id. Do not call browser_submit. Report the refusal_id, what you filled and what you
@@ -102,8 +103,8 @@ WHEN TO SPAWN
   in this turn and every later turn of the conversation.
 - Work whose raw output would bury you: mining a large saved file ("[Full output ... stored
   at: ...]"), extracting from a long document.
-- Several website jobs (forms, applications, bookings): one spawn per job, each with a browser
-  named for it. browser_open says how to brief them and how the user reviews what they fill.
+- Several website jobs (forms, bookings): one spawn per job, each with a browser
+  named for it, briefed as browser_open says.
 - The user asks for a subagent or for the work to be split up. For a sweep that still means one
   spawn per slice, not one spawn for the whole sweep.
 

@@ -47,6 +47,7 @@ def _worker(stack: BrowserStack, browser: str, username: str) -> ExecutorCall:
     stack.models.script_executor(
         marker,
         [
+            ExecutorCall("retrieve_tools", {"exact_tool_names": ["browser_open"]}),
             ExecutorCall(
                 "browser_open",
                 {"goal": "Opened it", "task": f"Join {browser}", "url": join, "browser": browser},

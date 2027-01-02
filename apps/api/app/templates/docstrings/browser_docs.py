@@ -6,50 +6,30 @@ from app.constants.browser import BROWSER_APPROVAL_STOP, BROWSER_MAX_LIVE_PER_US
 STEP_CAPTION = (
     "What you did in this step, a few words in your own voice and the past tense, shown "
     'under its photo ("Opened your AWS support case", "Filled in the contact form"); '
-    'never an instruction to the user ("Check the case page").'
+    'never a bare URL, nor an instruction to the user ("Check the case page").'
 )
 
 BROWSER_NAME = (
-    'Which browser of this chat, by the short name it was opened under ("Tally form"); leave it '
-    "out for the main one. The same name reaches the same page from any run, a subagent's included."
+    'Which of the chat\'s browsers, by its short name ("Tally form"); left out, the main one.'
 )
 
 BROWSER_OPEN = f"""
-Open a page in this conversation's browser and return it as a numbered list. You drive the
-browser yourself with browser_python: there is no separate browser agent, so you keep
-everything you know (the conversation, the user's memory, earlier pages) and use it.
+Open a page in a browser you drive yourself with browser_python, and return it as a numbered
+list. It stays open across your calls and later runs in this chat, where you left it, until
+browser_close. The user's saved logins load on their own. Use it ONLY for tasks
+that need a live website (forms, bookings, pages behind clicks). A suitable direct tool wins:
+check the CONNECTED INTEGRATIONS first, then activate_integration and its tools through execute. Prefer web_search / fetch_webpages for reading public pages.
 
-The browser stays open across your calls and your later runs in this chat, on the
-page you left it, until you call browser_close. The user's saved login for the
-site loads on its own. Use it ONLY for tasks that need a real website (forms,
-bookings, pages behind clicks). Before browser_open, check for a direct tool:
-the CONNECTED INTEGRATIONS in your context first, then activate_integration
-and its tools through execute. A suitable direct tool wins over the browser.
-Open the browser when no suitable direct tool exists and the task needs a
-live session or UI interaction. Prefer web_search / fetch_webpages for
-reading public pages.
-
-Several independent jobs (forms, applications, bookings on different sites) go to
-subagents, one job and one named browser each, spawned in the same turn so they run side
-by side; up to {BROWSER_MAX_LIVE_PER_USER} browsers work at once, so spawn the rest as results arrive. Filled one after
-another in one browser, a slow or failed one holds up all the others. In each brief give
-the browser's name, the form's address, every value you know, and how far to go. You
-decide that, and when the user is asked:
-- Review together: "fill everything, press the final button so the browser stops there,
-  do not call browser_submit, report the refusal_id and what you guessed". When enough are ready, call
-  browser_submit for each of them in one turn, with its browser and refusal_id: the user
-  reads one numbered review and can approve all.
-- As each is ready: let the subagent call browser_submit itself.
-Ask together when they would finish close to each other; do not hold ready ones long for a slow one.
-A change the user wants ("change the phone in 2") is made in that one browser, by its name;
-then submit it again and revoke its earlier approval. To look or edit themselves, hand it over with browser_handoff(kind="review").
+Several independent website jobs: one subagent and one named browser
+each, spawned in one turn, {BROWSER_MAX_LIVE_PER_USER} at once and the rest as results arrive. Brief each with its browser's
+name, the address, every value you know and how far to go. When they end close together, each
+presses the final button, where the browser stops it, and reports the refusal_id without
+browser_submit; you submit them all in one turn for one review. Otherwise each submits its own.
 
 Args:
     task: What the user wants done in the browser, one sentence; shown to the user.
-    url: The page to open (http or https), exactly as the user gave it: never
-        rewrite its scheme, host or port.
-    goal: The caption of the opening step, in your own voice ("Opened your AWS
-        support case"); never the bare URL.
+    url: The http(s) page to open, exactly as the user gave it, with its scheme,
+        host and port.
     secrets: Credentials the user gave for this task, by a short name, each with
         its site, e.g. {{"password": {{"value": "...", "site": "github.com"}}}}. In
         browser_python, type one with type_secret("password"); never the value.
@@ -145,7 +125,8 @@ for that kind. why says in one plain sentence what the step does, naming any val
 guessed ("Submit the Acme application; city guessed as Pune"); the user reads it in
 the approval, the only time they are asked. Once approved it takes exactly the stopped
 step itself and answers with the page after it: never press it again. Read that page before
-you say it worked.
+you say it worked. When the user wants a change first, make it in that browser, submit again
+and revoke the earlier approval.
 """
 
 BROWSER_HANDOFF = """
