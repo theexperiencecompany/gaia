@@ -45,6 +45,7 @@ from app.browser_host.sandbox_wire import (
     PAGE_STATE_SCRIPT,
     PICK_VALUE_FUNCTION,
     RefusalKind,
+    StepAction,
 )
 from app.constants.browser import (
     BROWSER_REFUSAL_SUMMARY_MAX_CHARS,
@@ -1155,12 +1156,32 @@ async def test_a_function_call_is_permitted_only_on_the_element_and_arguments_it
     record.permit(refusal.refusal_id)
 
     assert refusal.code == '(function() { this.click(); }).apply(...["menu", []])'
+    # The object it was on is the cell's own: nobody else can send the call again.
+    assert refusal.info().action is None
     await gate.run(_call_on("pay"))
     assert _guarded(engine)
     await gate.run(_call_on("menu", "x"))
     assert _guarded(engine)
     await gate.run(_call_on("menu"))
     assert not _guarded(engine)
+
+
+async def test_held_page_javascript_can_be_sent_again_as_it_was() -> None:
+    gate, _ = _gate(_Engine())
+    assert (await _refused(gate, _eval())).info().action is StepAction.CODE
+
+
+async def test_a_stopped_press_keeps_the_element_and_its_name_so_it_can_be_taken_again() -> None:
+    final, unsettled = _Engine(), _Engine()
+    _at_point(final, (7, _submit("Send it")))
+    _unsettled(unsettled)
+    for engine, kind, node, label in (
+        (final, RefusalKind.NEEDS_APPROVAL, 7, "Send it"),
+        (unsettled, RefusalKind.NEEDS_CHECK, 42, "Acheter"),
+    ):
+        info = (await _refused(_gate(engine)[0], _press())).info()
+        assert (info.kind, info.action, info.node) == (kind, StepAction.CLICK, node)
+        assert info.label == label
 
 
 async def test_a_function_call_sent_without_a_declaration_is_held_as_calling_nothing() -> None:
@@ -1214,6 +1235,7 @@ async def test_changing_page_javascript_on_a_page_with_a_secret_field_waits_for_
         _URL,
         "document.querySelector('#pw').value = 'guess'",
     ), named
+    assert refusal.info().action is StepAction.CODE
     record.permit(refusal.refusal_id)
     await gate.run(message)
     assert engine.exchanged[-1] == message

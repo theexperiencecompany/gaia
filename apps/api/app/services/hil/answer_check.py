@@ -1,61 +1,36 @@
-"""Check the chat agent's reasons before an open item takes its answer: the one owner of that rule.
+"""Check the facts of an answer before an open item takes it: the one owner of that rule.
 
-The agent quotes the user's words, names the parts of the message it acts on as new requests,
-and says why the words are this item's: the message names what the item is about, the item was
-the last thing GAIA sent before it, or the platform says the message replies to the item's
-message. Code checks each against the message and the conversation log, so a request is never
-read as an answer to something that was only waiting nearby.
+What the user's message means is the chat agent's to read, in whatever words or language it
+comes. Code checks only what it can know: the item was already asked, the number and name given
+are one item's (one message may answer several, and a slip would decide the wrong one), a choice
+was one offered, and the words passed on as a question's answer are ones the user typed, not a
+request the agent acts on.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime
 import re
-from typing import TYPE_CHECKING, Literal, cast, get_args
+from typing import TYPE_CHECKING
 
 from app.db.repositories.conversation_log import conversation_log_repository
-from app.models.conversation_log_models import (
-    ApprovalDecided,
-    ApprovalRequested,
-    BargeIn,
-    Entry,
-    Notice,
-    Reply,
-    ReplySettled,
-    StopRequested,
-    TodoWoke,
-    UserMessage,
-    WaitMet,
-    WorkFinished,
-    WorkflowFired,
-    WorkStarted,
-)
+from app.models.conversation_log_models import UserMessage
+from app.services.hil.errors import OpenItemRefusedError
 
 if TYPE_CHECKING:
     # open_items answers through this check, so it cannot be imported at run time.
     from app.services.hil.open_items import OpenItem
 
-#: Why the agent reads the user's words as this item's answer.
-Anchor = Literal["follows", "named", "reply_to"]
-_ANCHORS = cast("tuple[Anchor, ...]", get_args(Anchor))
-#: How far back the log is read for what GAIA last sent before the message.
-_LOOKBACK = 40
-#: The end of a refusal when no reason ties the message to the item.
-_NOTHING_TIES = (
-    "Nothing ties their message to this item, so leave it waiting: handle what the message "
-    "asks for, and ask which item they meant only if it asks for nothing."
-)
 _APOSTROPHES = str.maketrans({"’": "'", "‘": "'"})
 
 
 @dataclass(frozen=True)
 class Justification:
-    """The agent's reasons for one answer: the user's words, the requests beside them, and why this item."""
+    """What the agent gives for one answer: the user's words, and the requests beside them."""
 
     user_words: str
-    anchor: Anchor
     requests: tuple[str, ...] = ()
     choice: str | None = None
     # The same turn also hands work off, so the message holds a request.
@@ -64,62 +39,39 @@ class Justification:
 
 @dataclass(frozen=True)
 class SaidTurn:
-    """The user's message an answer is read from, and the log entries before it, oldest first."""
+    """The user's message an answer is read from."""
 
     message: UserMessage
-    before: tuple[Entry, ...]
-    # The entry the message replies to, read by its id however long ago it was sent.
-    replied: Entry | None = None
     # When the message was logged; None where no log says.
     at: datetime | None = None
 
 
 async def load_said_turn(conversation_id: str, user_id: str, seq: int) -> SaidTurn | None:
-    """Return the user's message at seq with what came before it; None when seq holds no user message."""
+    """Return the user's message at seq; None when seq holds no user message."""
     logged = await conversation_log_repository.read_log(
-        conversation_id, user_id=user_id, after_seq=max(0, seq - _LOOKBACK), through_seq=seq
+        conversation_id, user_id=user_id, after_seq=seq - 1, through_seq=seq
     )
     if not logged or not isinstance(message := logged[-1].entry, UserMessage):
         return None
-    replied = None
-    if message.reply_to is not None:
-        found = await conversation_log_repository.read_log(
-            conversation_id, user_id=user_id, ids=[message.reply_to]
-        )
-        replied = found[0].entry if found else None
-    earlier = [entry.entry for entry in logged[:-1]]
-    if isinstance(replied, Reply) and replied.narrates:
-        # The work a reply narrates is read by its task, however long ago it ended.
-        narrated = await conversation_log_repository.read_task_entries(
-            conversation_id, user_id=user_id, through_seq=seq, task_ids=replied.narrates
-        )
-        known = {entry.id for entry in earlier}
-        earlier = [e.entry for e in narrated or [] if e.entry.id not in known] + earlier
-    return SaidTurn(
-        message=message,
-        before=tuple(earlier),
-        replied=replied,
-        at=logged[-1].at,
-    )
+    return SaidTurn(message=message, at=logged[-1].at)
 
 
-def refusal(
-    item: OpenItem, why: Justification, said: SaidTurn, rivals: Sequence[OpenItem] = ()
-) -> str | None:
-    """Return, in words for the agent, why the answer cannot stand; None when every check holds."""
-    return words_refusal(item, why, said) or reason_refusal(item, why, said, rivals)
-
-
-def words_refusal(item: OpenItem, why: Justification, said: SaidTurn) -> str | None:
-    """Return why the quoted words cannot be an answer at all: not the user's, or a request's; None when they can.
-
-    Checked before an unsure answer is let through, since a request is never a question to ask back.
-    """
-    if _asked_after(item, said):
+def asked_later_refusal(item: OpenItem, said: SaidTurn) -> str | None:
+    """Return why a message sent before the item was asked cannot answer it; None when it came after."""
+    if said.at is not None and item.created_at is not None and said.at < item.created_at:
         return (
             f"That isn't recorded: their message came before “{item.summary}” was asked, so "
             "it can't answer it. Leave it waiting."
         )
+    return None
+
+
+def words_refusal(item: OpenItem, why: Justification, said: SaidTurn) -> str | None:
+    """Return why the quoted words cannot answer a question: not the user's, or a request's; None when they can.
+
+    Its answer is handed to the work as what the user typed, which may let it act unasked. Checked
+    before an unsure answer is let through, since a request is never a question to ask back.
+    """
     text = _plain(said.message.text)
     quoted = [why.user_words, *why.requests]
     if any(not _plain(words) or not _spans(text, _plain(words)) for words in quoted):
@@ -141,83 +93,45 @@ def words_refusal(item: OpenItem, why: Justification, said: SaidTurn) -> str | N
     return None
 
 
-def reason_refusal(
-    item: OpenItem, why: Justification, said: SaidTurn, rivals: Sequence[OpenItem] = ()
-) -> str | None:
-    """Return why the reason or the choice does not hold for this item; None when both do.
+def called(waiting: Sequence[OpenItem], name: str, number: int | None = None) -> OpenItem:
+    """Return the one waiting item the agent calls by that name, under that number when its line has one.
 
-    rivals are the other open items: a reason that holds for one of them as well ties the
-    message to neither.
+    The name is the item's own, or its summary; one the others share tells nothing. Raises
+    OpenItemRefusedError, in words for the agent, when that is no item or not one alone.
     """
-    refused = _anchor_refusal(item, why, said)
-    # An item asked after the message could not have been meant by it.
-    shared = [
-        rival
-        for rival in rivals
-        if not _asked_after(rival, said) and _anchor_refusal(rival, why, said) is None
+    # A long question cut short still names the one item it is from.
+    meant = [item for item in waiting if _goes_by(item, name, waiting)] or [
+        item for item in waiting if _spans(_plain(item.summary), _plain(name))
     ]
-    if refused is None and shared:
-        named = " or ".join(f"“{other.summary}”" for other in (item, *shared))
-        return (
-            f"That isn't recorded: that reason fits more than one item ({named}), so ask "
-            "them which they meant."
+    if number is None:
+        if len(meant) == 1:
+            return meant[0]
+        found = "More than one item here is" if meant else "Nothing waiting here is"
+        raise OpenItemRefusedError(f"{found} called “{name}”. Copy the name from its line.")
+    item = next((item for item in waiting if item.number == number), None)
+    if item is None and len(meant) == 1 and meant[0].number is None:
+        # A question has no number: one made up for it takes nothing from its name.
+        return meant[0]
+    if item is None:
+        raise OpenItemRefusedError(f"No [{number}] is waiting in this chat.")
+    if item not in meant:
+        raise OpenItemRefusedError(
+            f"That isn't recorded: [{number}] is “{_own_names(item, waiting)[0]}”, not “{name}”. "
+            f"If their message says {number}, they mean “{_own_names(item, waiting)[0]}”: call "
+            f"again with [{number}] and that name. Change the number only if they said the name."
         )
-    if refused is not None and len(shared) == 1:
-        (meant,) = shared
-        return (
-            f"{refused} Their words fit “{meant.summary}” instead: call answer_open_item again "
-            f"with item_id={meant.id!r} if that is the one they answered."
-        )
-    if refused is not None:
-        holding = [
-            a
-            for a in _ANCHORS
-            if a != why.anchor and _anchor_refusal(item, replace(why, anchor=a), said) is None
-        ]
-        hint = (
-            f" Here {' or '.join(holding)} holds: call answer_open_item again with "
-            f"anchor={holding[0]!r} if their words answer it."
-            if holding
-            else f" {_NOTHING_TIES}"
-        )
-        return refused + hint
-    return choice_refusal(item, why.choice)
+    return item
 
 
-def untied_refusal(item: OpenItem, why: Justification, said: SaidTurn) -> str | None:
-    """Return why the message can't be about the item at all: no reason ties them; None when one could."""
-    if any(_anchor_refusal(item, replace(why, anchor=a), said) is None for a in _ANCHORS):
-        return None
-    return f"“{item.summary}” isn't what they answered. {_NOTHING_TIES}"
+def _goes_by(item: OpenItem, name: str, waiting: Sequence[OpenItem]) -> bool:
+    given = _plain(name)
+    return any(_spans(given, _plain(own)) for own in (*_own_names(item, waiting), item.summary))
 
 
-def _asked_after(item: OpenItem, said: SaidTurn) -> bool:
-    """Return whether the item was asked after the message was sent."""
-    return said.at is not None and item.created_at is not None and said.at < item.created_at
-
-
-def _anchor_refusal(item: OpenItem, why: Justification, said: SaidTurn) -> str | None:
-    match why.anchor:
-        case "named":
-            quote = _plain(why.user_words)
-            if any(_spans(quote, _plain(name)) for name in item.names):
-                return None
-            named = " or ".join(item.names)
-            return (
-                f"That isn't recorded: the quote doesn't name what “{item.summary}” is about"
-                f"{f' ({named})' if named else ''}."
-            )
-        case "follows":
-            if _is_items(item, _last_sent(said.before), said.before):
-                return None
-            return (
-                f"That isn't recorded: “{item.summary}” wasn't the last thing GAIA sent before "
-                "their message."
-            )
-        case "reply_to":
-            if said.replied is not None and _is_items(item, said.replied, said.before):
-                return None
-            return f"That isn't recorded: their message isn't a reply to “{item.summary}”."
+def _own_names(item: OpenItem, waiting: Sequence[OpenItem]) -> list[str]:
+    """Return the names no other waiting item goes by; its summary when it has none."""
+    shared = {_plain(name) for other in waiting if other is not item for name in other.names}
+    return [name for name in item.names if _plain(name) not in shared] or [item.summary]
 
 
 def offers_choice(item: OpenItem, choice: str) -> bool:
@@ -230,65 +144,6 @@ def choice_refusal(item: OpenItem, choice: str | None) -> str | None:
         return None
     offered = " or ".join(f"“{c}”" for c in item.choices)
     return f"That isn't recorded: “{item.summary}” offered {offered}; pass the one they chose in choice."
-
-
-def _last_sent(before: Sequence[Entry]) -> Entry | None:
-    """Return what GAIA last sent before the message, or None when the user spoke last or nothing was sent."""
-    for entry in reversed(before):
-        match entry:
-            case UserMessage():
-                return None
-            case Notice() | ApprovalRequested():
-                return entry
-            case Reply(text=text) if text.strip():
-                return entry
-            case (
-                StopRequested()
-                | BargeIn()
-                | WorkflowFired()
-                | TodoWoke()
-                | WorkStarted()
-                | ApprovalDecided()
-                | WorkFinished()
-                | Reply()
-                | ReplySettled()
-                | WaitMet()
-            ):
-                pass
-    return None
-
-
-def _is_items(item: OpenItem, entry: Entry | None, before: Sequence[Entry]) -> bool:
-    """Return whether entry is the item's own ask: its approval request, the notice or reply carrying its words, or the reply narrating the work that asked it."""
-    match entry:
-        case ApprovalRequested(approval_id=approval_id):
-            return approval_id == item.id
-        case Notice(text=text):
-            return _plain(item.summary) in _plain(text)
-        case Reply(text=text, narrates=narrates):
-            asked = _plain(item.summary)
-            return asked in _plain(text) or any(
-                isinstance(earlier, WorkFinished)
-                and earlier.awaits_decision
-                and earlier.task_id in narrates
-                and asked in _plain(earlier.report)
-                for earlier in before
-            )
-        case (
-            None
-            | UserMessage()
-            | StopRequested()
-            | BargeIn()
-            | WorkflowFired()
-            | TodoWoke()
-            | WorkStarted()
-            | ApprovalDecided()
-            | WorkFinished()
-            | ReplySettled()
-            | WaitMet()
-        ):
-            pass
-    return False
 
 
 def _free_of_requests(text: str, words: str, requests: list[str]) -> bool:

@@ -169,13 +169,16 @@ def create_middleware_stack(
                 tool_space=subagent.tool_space,
                 tool_runtime_config=subagent.tool_runtime_config,
                 inherit_parent_tools=subagent.inherit_parent_tools,
-                spawn_middleware_factory=lambda space: create_subagent_middleware(
-                    # The child runs on the spawner's model, so it folds with it too.
-                    chat_llm=chat_llm,
-                    # No enabled=True here: a spawned child must not spawn again,
-                    # and SubagentStackOptions defaults to enabled=False.
-                    subagent=SubagentStackOptions(tool_space=space),
-                ),
+                spawn_middleware_factory=lambda space: [
+                    *_browser_middleware(),
+                    *create_subagent_middleware(
+                        # The child runs on the spawner's model, so it folds with it too.
+                        chat_llm=chat_llm,
+                        # No enabled=True here: a spawned child must not spawn again,
+                        # and SubagentStackOptions defaults to enabled=False.
+                        subagent=SubagentStackOptions(tool_space=space),
+                    ),
+                ],
             )
         )
         middleware.append(spawner)
@@ -232,6 +235,11 @@ def create_middleware_stack(
     return middleware
 
 
+def _browser_middleware() -> AgentMiddlewareStack:
+    """Return what a run that drives browsers carries, outside its stack: the executor's and every spawn's."""
+    return [BrowserSessionToolsMiddleware(), BrowserStopMiddleware()]
+
+
 def create_executor_middleware(
     *,
     chat_llm: LanguageModelLike | None,
@@ -255,8 +263,7 @@ def create_executor_middleware(
     return [
         # Outermost model-call wrapper: the step it answers never reaches a model or its books.
         OpeningActivationsMiddleware(),
-        BrowserSessionToolsMiddleware(),
-        BrowserStopMiddleware(),
+        *_browser_middleware(),
         *stack,
     ]
 

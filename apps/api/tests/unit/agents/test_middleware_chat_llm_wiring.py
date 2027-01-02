@@ -413,6 +413,9 @@ class TestSpawnWiring:
         child = present(spawner._spawn_middleware_factory)("gmail")
 
         assert _types(child) == [
+            # A spawn drives browsers of its own: their tools bind on open, and its time cap holds.
+            BrowserSessionToolsMiddleware,
+            BrowserStopMiddleware,
             LLMAccountingMiddleware,
             HILApprovalMiddleware,
             WorkspaceArchivingSummarizationMiddleware,
@@ -434,7 +437,7 @@ class TestSpawnWiring:
         spawner, chat_llm, *_ = self._wired()
         monkeypatch.setattr(factory_mod, "create_subagent_middleware", spy)
 
-        assert present(spawner._spawn_middleware_factory)("gmail") == []
+        assert present(spawner._spawn_middleware_factory)("gmail")[2:] == []
         assert captured == {
             "chat_llm": chat_llm,
             "subagent": SubagentStackOptions(enabled=False, tool_space="gmail"),

@@ -53,12 +53,17 @@ async def finish(
     await release_host_session(record.host, record.user_id)
     outcome = BROWSER_END_OUTCOME[ending.end]
     status = BROWSER_OUTCOME_STATUS[outcome]
+    # A paused job is not over: a recap of it now would be news the user has no use for.
+    over = ending.end is not BrowserEnd.PAUSED
     result = BrowserResultSnapshot(
+        session_id=record.host.session_id,
         status=status,
         success=status is BrowserSessionStatus.COMPLETED,
         summary=ending.summary,
         steps=record.steps,
-        replay_url=await create_replay_link(record.host.session_id, record.frames),
+        replay_url=await create_replay_link(record.host.session_id, record.frames)
+        if over
+        else None,
     )
     await show(card_entry(result), ending.summary)
     await record_browser_task(conversation_id, record, result, ending.end)

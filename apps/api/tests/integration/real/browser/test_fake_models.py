@@ -16,6 +16,7 @@ import pytest_asyncio
 from app.config.settings import settings
 from app.constants.browser import BrowserTool
 from app.constants.chat import ConversationSource
+from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.hil import HIL_JEV_ACCEPT_LINE
 from app.constants.providers import CredentialProviderName
 from app.constants.reactions import ReactionReason
@@ -43,7 +44,7 @@ async def _ask_executor(models: FakeModels, marker: str) -> None:
     """Ask for the next turn of the browser executor whose task names marker."""
     tool: dict[str, Any] = {
         "type": "function",
-        "function": {"name": BrowserTool.OPEN, "parameters": {"type": "object"}},
+        "function": {"name": EXECUTE_TOOL_NAME, "parameters": {"type": "object"}},
     }
     async with httpx.AsyncClient() as client:
         await client.post(

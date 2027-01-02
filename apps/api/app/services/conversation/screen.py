@@ -229,9 +229,18 @@ class _Log:
                 auto_reason=request.auto_reason,
                 asked_at=asked_at,
                 always_asks=request.always_asks,
+                number=self._shown_number(request),
             ),
             timestamp=asked_at.isoformat(),
         )
+
+    def _shown_number(self, request: ApprovalRequested) -> int | None:
+        """Return the number a reply may use for it, as the chat agent's list has it; None while it waits alone."""
+        beside = any(
+            other is not request and self.status(other) is ApprovalStatus.WAITING
+            for other in self.requests.values()
+        )
+        return request.number if beside or (request.number or 0) > 1 else None
 
     def status(self, request: ApprovalRequested) -> ApprovalStatus:
         return approval_status(

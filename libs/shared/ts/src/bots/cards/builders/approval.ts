@@ -25,9 +25,11 @@ const FIELD_VALUE_MAX = 80;
 const REVISE_LABEL = "Suggest changes";
 const FEEDBACK_CITE = "Your note";
 
-/** What a text-only platform's user does instead of tapping. */
-const DECISION_HINT =
-  "Reply **yes** to approve, **no** to decline, or tell me what to change.";
+/** What a text-only platform's user does instead of tapping; by number when others wait beside it. */
+const decisionHint = (number: number | null | undefined): string => {
+  const which = number == null ? "" : ` ${number}`;
+  return `Reply **yes${which}** to approve, **no${which}** to decline, or tell me what to change.`;
+};
 
 const DECISION_BUTTONS = [
   { verb: "approve", label: "Approve", style: "primary" },
@@ -133,18 +135,19 @@ function pendingFooter(data: BotApproval): string | undefined {
 
 function pendingCard(data: BotApproval): Card {
   const decisions = decisionActions(data);
+  const hint = decisionHint(data.number);
   const { headline } = data.description;
   const blocks: CardBlock[] = [...argumentBlocks(data)];
   if (decisions.length === 0) {
-    blocks.push({ kind: "text", markdown: DECISION_HINT });
+    blocks.push({ kind: "text", markdown: hint });
   }
   return {
-    title: headline,
+    title: data.number == null ? headline : `#${data.number} ${headline}`,
     accent: "warning",
     status: { label: "Needs approval", tone: "warning" },
     blocks,
     actions: decisions.length > 0 ? [...decisions, REVISE_ACTION] : [],
-    ...(decisions.length > 0 ? { textHint: DECISION_HINT } : {}),
+    ...(decisions.length > 0 ? { textHint: hint } : {}),
     footer: pendingFooter(data),
     actionIds: heldActionIds(data),
   };

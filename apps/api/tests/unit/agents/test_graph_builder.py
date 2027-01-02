@@ -26,7 +26,7 @@ from app.agents.tools.execute.dispatch import ToolExecutionResult
 from app.config.deployment import DeploymentKind, baseline_profile
 from app.config.settings import Settings
 from app.constants.agents import EXECUTOR_SPAWN_EXCLUDED_TOOLS
-from app.constants.browser import BROWSER_SESSION_TOOLS, BrowserTool
+from app.constants.browser import BrowserTool
 from app.constants.db import LANGGRAPH_REDUNDANT_INDEXES, LANGGRAPH_SETUP_LOCK_ID
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
@@ -787,7 +787,6 @@ class TestBuildExecutorGraph:
                     "decline_playbook",
                     "disable_playbook",
                     "update_user_instructions",
-                    *BROWSER_SESSION_TOOLS,
                     "ask_user",
                 },
                 tool_runtime_config=runtime_config,

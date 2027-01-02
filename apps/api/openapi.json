@@ -1054,6 +1054,17 @@
             ],
             "title": "Integration Name"
           },
+          "number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
           "outcome": {
             "anyOf": [
               {
@@ -4966,6 +4977,18 @@
             "default": null,
             "title": "Replay Url"
           },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Session Id"
+          },
           "status": {
             "$ref": "#/components/schemas/BrowserSessionStatus"
           },
@@ -4994,6 +5017,18 @@
       "BrowserSessionSnapshot": {
         "description": "Immutable snapshot of one browser session's state for the task record.",
         "properties": {
+          "browser": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Browser"
+          },
           "detail": {
             "anyOf": [
               {
@@ -5138,6 +5173,18 @@
             ],
             "default": null,
             "title": "Screenshot"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Session Id"
           },
           "title": {
             "anyOf": [

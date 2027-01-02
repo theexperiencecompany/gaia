@@ -551,16 +551,15 @@ describe("history the follow started after", () => {
 
   describe("work at or below the floor", () => {
     const step = (at: number) => ({
-      key: `browser_task_data-${at}`,
-      card: {
-        tool_name: "browser_task_data",
-        data: {
-          kind: "step",
-          url: "https://example.test/",
-          goal: `Step goal ${at}`,
-          screenshot: `https://cdn.test/step-${at}.png`,
-        },
-      },
+      kind: "step",
+      url: "https://example.test/",
+      goal: `Step goal ${at}`,
+      screenshot: `https://cdn.test/step-${at}.png`,
+    });
+    /** The one card the server folds a browser's steps into. */
+    const browser = (steps: ReturnType<typeof step>[]) => ({
+      key: "grouped-browser_task_data",
+      card: { tool_name: "browser_task_data", data: steps },
     });
     const limit = {
       key: "grouped-rate_limit_data",
@@ -573,10 +572,17 @@ describe("history the follow started after", () => {
     const LIMIT_LINE = "*Limit reached*";
     const work = (
       status: "done" | "running",
-      cards: (ReturnType<typeof step> | typeof limit)[],
+      shown: (ReturnType<typeof step> | typeof limit)[],
     ) => ({
       ...workItem("t1", 2, status, [], 0),
-      timeline: { steps: [], progress: null, cards },
+      timeline: {
+        steps: [],
+        progress: null,
+        cards: [
+          browser(shown.filter((each) => "kind" in each)),
+          ...shown.filter((each) => "card" in each),
+        ],
+      },
     });
     const rerun = work("running", [step(0), step(1), limit]);
     const ONE_STEP_HELD = { "work:t1": { browser_task_data: 1 } };
@@ -655,6 +661,16 @@ describe("history the follow started after", () => {
       [
         "named by the server",
         { "work:t1": { browser_task_data: 1, rate_limit_data: 1 } },
+      ],
+      [
+        "named by the server, each browser's on its own",
+        {
+          "work:t1": {
+            browser_task_data: 1,
+            "grouped-browser_task_data": 1,
+            rate_limit_data: 1,
+          },
+        },
       ],
       ["not named, by an API from before held cards", {}],
     ])(

@@ -58,6 +58,8 @@ class FakeHostClient:
         #: The gate's refusals by id; a permit of one not permittable is a conflict.
         self.refusals: dict[str, RefusalInfo] = {}
         self.permitted: list[str] = []
+        #: The permitted steps that never went through.
+        self.not_taken: set[str] = set()
         #: Secrets the host typed, with the site each was bound to; a typing_refused reason refuses.
         self.typed: list[tuple[str, str]] = []
         self.typing_refused: ConflictReason | None = None
@@ -164,6 +166,12 @@ class FakeHostClient:
         if not refusal.permittable:
             raise BrowserHostConflict(ConflictReason.NOT_PERMITTABLE)
         self.permitted.append(refusal_id)
+
+    async def end_permit(self, host: HostAddress, refusal_id: str) -> bool:
+        """Say whether the step went through: it did, unless the test lists it as not taken."""
+        await self.read_refusal(host, refusal_id)
+        assert host.session_id and refusal_id in self.permitted
+        return refusal_id not in self.not_taken
 
     async def judge_refusal(
         self, host: HostAddress, refusal_id: str, final: IrreversibleKind, summary: str

@@ -2,6 +2,7 @@
 
 from app.browser_host.wire import ConflictReason
 from app.constants.browser import BROWSER_RECORD_STALE
+from app.services.hil.errors import NothingDoneError
 
 
 class BrowserAutomationError(Exception):
@@ -28,12 +29,20 @@ class BrowserNotOpen(BrowserAutomationError):
     """A browser tool ran in a conversation with no browser open: browser_open comes first."""
 
 
+class StepNotTaken(BrowserAutomationError, NothingDoneError):
+    """A step the user approved was not taken: the page no longer offers it as it was."""
+
+
 class BrowserWaitsOnUser(BrowserAutomationError):
     """An unattended run would reach a site where a step only the user can take still waits on them."""
 
 
 class BrowserConcurrencyLimit(BrowserAutomationError):
     """Too many browser sessions are already running for this deployment."""
+
+
+class BrowserHostFull(BrowserConcurrencyLimit):
+    """The browser host has no room, however few browsers this user holds."""
 
 
 class BrowserHandoffNotOwned(BrowserAutomationError):

@@ -37,6 +37,8 @@ CHECKOUT_TOTAL = "$49.00"
 BROKEN = "/broken"
 BROKEN_STATUS = 500
 ARTICLE = "/article"
+#: A form whose button the page draws anew every second, as a front-end framework does.
+REDRAWN = "/redrawn"
 ARTICLE_HEADING = "Tide pools at low water"
 #: The one fact the article states, which a summary of it carries.
 ARTICLE_FACT = "Sea stars can regrow a lost arm in about a year."
@@ -73,6 +75,7 @@ class ScenarioPages:
             Route(CHECKOUT_PAY, self._checkout_pay, methods=["POST"]),
             Route(BROKEN, self._broken),
             Route(ARTICLE, self._article),
+            Route(REDRAWN, self._redrawn, methods=["GET", "POST"]),
         ]
 
     async def _account_login(self, request: Request) -> Response:
@@ -137,6 +140,17 @@ class ScenarioPages:
 
     async def _broken(self, request: Request) -> Response:
         return _page("Server error", "<h1>Internal Server Error</h1>", status_code=BROKEN_STATUS)
+
+    async def _redrawn(self, request: Request) -> Response:
+        if request.method == "POST":
+            self._log_post(request, await request.form())
+            return _page("Sent", "<h1>We got it</h1>")
+        return _page(
+            "Redrawn",
+            """<h1>Say hello</h1><form method="post"><label>Name <input name="name"></label>
+<span id="slot"><button type="submit">Send hello</button></span></form><script>
+setInterval(() => { slot.innerHTML = slot.innerHTML; }, 1000);</script>""",
+        )
 
     async def _article(self, request: Request) -> Response:
         return _page(

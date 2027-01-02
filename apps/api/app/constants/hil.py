@@ -11,6 +11,7 @@ from datetime import timedelta
 from enum import StrEnum
 from typing import Final, Literal
 
+from app.constants.agents import SUBAGENT_STEERING_TOOL_NAMES
 from app.constants.browser import (
     ALWAYS_ASKED_KINDS,
     SUBMIT_KIND_ARGUMENT,
@@ -282,6 +283,7 @@ HIL_EXEMPT_TOOLS: frozenset[str] = frozenset(
         "call_executor",
         "cancel_executor",
         "spawn_subagent",
+        *SUBAGENT_STEERING_TOOL_NAMES,
         "approve",
         "revoke",
         ANSWER_OPEN_ITEM_TOOL_NAME,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+import re
 import time
 
 import pytest
@@ -16,24 +17,28 @@ from app.browser_host.sandbox_wire import (
     Question,
     RefusalKind,
     RefusalNote,
+    StepAction,
     Tab,
     TypeSecretQuestion,
 )
 from app.browser_host.wire import BrowserHolder, ConflictReason, RefusalInfo
 from app.constants.browser import (
-    BROWSER_APPROVAL_CARRIED,
     BROWSER_STEP_REFUSED,
     BROWSER_STOPPED_FOR_APPROVAL,
     SECRET_FIELD_SHOWS_IT,
     SECRET_NOT_HELD,
     SECRET_OFF_SITE,
     SECRET_UNKNOWN,
+    STEP_NOT_TAKEN,
+    STEP_TAKEN,
+    STEP_UNLOCKED,
     USER_ONLY_REFUSED,
     IrreversibleKind,
     UserOnlyStep,
 )
 from app.schemas.browser import BrowserSecret
 from app.services.browser import python_cell
+from app.services.browser.exceptions import StepNotTaken
 from app.services.browser.live import LiveBrowser
 from app.services.browser.page_check import StepCheck
 from app.services.browser.sandbox_runner import (
@@ -80,7 +85,11 @@ class _Cell:
 
     def __init__(self) -> None:
         self.result = CellResult(page=_NO_PAGE)
+        #: What the cells after the first report, in order; the first's again when there is none.
+        self.later: list[CellResult] = []
         self.questions: list[Asked] = []
+        #: What the second cell asks.
+        self.asks_later: list[Asked] = []
         self.answers: list[Answer] = []
         self.codes: list[str] = []
         self.ran_for: list[tuple[str, str, str]] = []
@@ -101,8 +110,10 @@ class _Cell:
         self.blind.append(hide_memories)
         self.codes.append(code)
         self.ran_for.append((user_id, conversation_id, host.session_id))
-        for question in self.questions:
+        for question in self.questions if len(self.codes) == 1 else self.asks_later:
             self.answers.append(await answer(question))
+        if len(self.codes) > 1 and self.later:
+            return self.later.pop(0)
         return self.result
 
 
@@ -513,8 +524,20 @@ async def test_a_step_stopped_for_approval_is_kept_with_the_session_that_refused
     await python_cell.run_python(browser, "click_at_xy(1, 1)", "Paying")
 
     assert browser.record.stopped == StoppedStep(
-        refusal_id="r1", session_id=browser.host.session_id, step=_PAID
+        refusal_id="r1", session_id=browser.host.session_id, step=_PAID, label="Pay"
     )
+
+
+async def test_a_stopped_key_press_keeps_no_name_to_press_later(
+    cell: _Cell, leases: FakeHostClient
+) -> None:
+    browser = _browser()
+    refusal = _refusal(RefusalKind.NEEDS_APPROVAL, IrreversibleKind.PAY)
+    _stopped_for_approval(cell, leases, refusal.model_copy(update={"action": StepAction.ENTER}))
+
+    await python_cell.run_python(browser, "press_key('Enter')", "Paying")
+
+    assert browser.record.stopped is not None and browser.record.stopped.label == ""
 
 
 async def test_a_final_step_inside_a_frame_with_no_url_still_stops_for_approval(
@@ -535,7 +558,12 @@ async def test_a_final_step_inside_a_frame_with_no_url_still_stops_for_approval(
         refusal_id="r1",
         session_id=browser.host.session_id,
         step=_PAID.model_copy(update={"site": None}),
+        label="Pay",
     )
+
+
+def _check(refusal_id: str) -> CheckQuestion:
+    return CheckQuestion(type=Question.CHECK, refusal_id=refusal_id)
 
 
 async def test_a_step_the_user_approved_before_the_pause_goes_through_without_asking_again(
@@ -543,16 +571,47 @@ async def test_a_step_the_user_approved_before_the_pause_goes_through_without_as
 ) -> None:
     browser = _browser()
     browser.record.carried = CarriedApproval(step=_PAID, until=time.time() + 60)
-    _stopped_for_approval(
-        cell, leases, _refusal(RefusalKind.NEEDS_APPROVAL, IrreversibleKind.PAY, refusal_id="r2")
-    )
+    leases.refusals["r2"] = _refusal(RefusalKind.NEEDS_APPROVAL, IrreversibleKind.PAY, "r2")
+    cell.questions = [_check("r2")]
+    cell.result = CellResult(output="Paid. Thank you", page=_NO_PAGE)
 
-    said = await python_cell.run_python(browser, "click_at_xy(1, 1)", "Paying")
+    said = await python_cell.run_python(browser, "click_at_xy(1, 1)", "Paid for it")
 
-    assert said == BROWSER_APPROVAL_CARRIED.format(summary=_SUMMARY)
+    assert said == "Paid. Thank you"
+    assert cell.answers == [{"permitted": True}]
+    assert [step["caption"] for step in cell.steps] == ["Paid for it"]
     assert leases.permitted == ["r2"]
     assert browser.record.carried is None
     assert browser.record.stopped is None
+
+
+async def test_an_approved_step_the_cell_did_not_take_stays_approved(
+    cell: _Cell, leases: FakeHostClient
+) -> None:
+    browser = _browser()
+    browser.record.carried = CarriedApproval(step=_PAID, until=time.time() + 60)
+    leases.refusals["r2"] = _refusal(RefusalKind.NEEDS_APPROVAL, IrreversibleKind.PAY, "r2")
+    leases.not_taken = {"r2"}
+    cell.questions = [_check("r2")]
+
+    await python_cell.run_python(browser, "click_at_xy(1, 1)", "Paid for it")
+
+    carried = browser.record.carried
+    assert carried is not None and (carried.step, carried.refusal_id) == (_PAID, None)
+
+
+async def test_a_step_judged_final_in_the_words_the_user_approved_goes_through(
+    cell: _Cell, leases: FakeHostClient, verdict: list[StepCheck]
+) -> None:
+    browser = _browser()
+    browser.record.carried = CarriedApproval(step=_PAID, until=time.time() + 60)
+    leases.refusals["r2"] = _refusal(RefusalKind.NEEDS_CHECK, refusal_id="r2")
+    verdict.append(StepCheck(final=IrreversibleKind.PAY, summary=_SUMMARY))
+    cell.questions = [_check("r2")]
+
+    await python_cell.run_python(browser, _JS, "Paid for it")
+
+    assert cell.answers == [{"permitted": True}]
 
 
 @pytest.mark.parametrize(
@@ -582,6 +641,156 @@ async def test_a_carried_approval_lets_through_only_the_same_step_while_it_stand
         summary=_SUMMARY, submit="browser_submit(refusal_id='r2')"
     )
     assert leases.permitted == []
+
+
+_AFTER = CellResult(output="Thank you", page=_NO_PAGE)
+
+
+class TestTakingAnApprovedStep:
+    def _stop(
+        self, leases: FakeHostClient, refusal_id: str = "r1", **update: object
+    ) -> RefusalInfo:
+        refusal = _refusal(RefusalKind.NEEDS_APPROVAL, IrreversibleKind.PAY, refusal_id)
+        leases.refusals[refusal_id] = refusal.model_copy(update=update)
+        return leases.refusals[refusal_id]
+
+    async def test_it_is_taken_as_the_host_kept_it_and_answers_with_the_page_after(
+        self, cell: _Cell, leases: FakeHostClient
+    ) -> None:
+        browser = _browser()
+        browser.record.stopped = StoppedStep(refusal_id="r1", session_id="s1", step=_PAID)
+        self._stop(leases)
+        cell.result = _AFTER
+
+        said = await python_cell.take_approved_step(browser, "r1")
+
+        assert said == f"{STEP_TAKEN.format(summary=_SUMMARY)}\nThank you"
+        assert cell.codes == ["gaia_take_step('click', 12, '')"]
+        assert [(step["browser"], step["caption"]) for step in cell.steps] == [
+            (browser, f"Approved: {_SUMMARY}")
+        ]
+        assert leases.permitted == ["r1"]
+        assert leases.holders == [("s1", BrowserHolder.AGENT)]
+        assert browser.record.stopped is None
+
+    async def test_page_javascript_is_sent_again_as_it_was(
+        self, cell: _Cell, leases: FakeHostClient
+    ) -> None:
+        self._stop(leases, action=StepAction.CODE, node=None, code=_JS)
+
+        await python_cell.take_approved_step(_browser(), "r1")
+
+        assert cell.codes == [f"gaia_take_step('code', None, {_JS!r})"]
+
+    async def test_a_button_drawn_anew_is_pressed_by_its_name(
+        self, cell: _Cell, leases: FakeHostClient
+    ) -> None:
+        browser = _browser()
+        self._stop(leases)
+        self._stop(leases, "r2")
+        leases.not_taken = {"r1"}
+        cell.result = CellResult(error="[12] is not on the page any more", page=_NO_PAGE)
+        cell.asks_later = [_check("r2")]
+        cell.later = [_AFTER]
+
+        said = await python_cell.take_approved_step(browser, "r1")
+
+        assert said.endswith("Thank you")
+        assert cell.codes[1:] == ["gaia_press_named('Pay')"]
+        assert leases.permitted == ["r1", "r2"]
+        assert browser.record.carried is None
+
+    async def test_a_step_the_page_no_longer_offers_is_told_as_not_done_and_stays_approved(
+        self, cell: _Cell, leases: FakeHostClient
+    ) -> None:
+        browser = _browser()
+        self._stop(leases)
+        leases.not_taken = {"r1"}
+        cell.result = CellResult(error="0 controls are named 'Pay'", page=_NO_PAGE)
+
+        with pytest.raises(StepNotTaken) as refused:
+            await python_cell.take_approved_step(browser, "r1")
+
+        assert str(refused.value) == STEP_NOT_TAKEN.format(summary=_SUMMARY)
+
+        assert cell.steps == []
+        assert browser.record.carried is not None and browser.record.carried.step == _PAID
+
+    async def test_the_button_of_that_name_committing_something_else_is_never_pressed(
+        self, cell: _Cell, leases: FakeHostClient
+    ) -> None:
+        self._stop(leases)
+        self._stop(leases, "r2", final=IrreversibleKind.DELETE)
+        leases.not_taken = {"r1"}
+        cell.asks_later = [_check("r2")]
+
+        with pytest.raises(StepNotTaken):
+            await python_cell.take_approved_step(_browser(), "r1")
+
+        assert leases.permitted == ["r1"]
+
+    async def test_a_key_press_whose_field_is_gone_is_not_looked_for_by_name(
+        self, cell: _Cell, leases: FakeHostClient
+    ) -> None:
+        self._stop(leases, action=StepAction.ENTER)
+        leases.not_taken = {"r1"}
+
+        with pytest.raises(StepNotTaken):
+            await python_cell.take_approved_step(_browser(), "r1")
+
+        assert cell.codes == ["gaia_take_step('enter', 12, '')"]
+
+    async def test_a_reopened_browser_presses_the_button_by_its_name(
+        self, cell: _Cell, leases: FakeHostClient
+    ) -> None:
+        browser = _browser()
+        browser.record.stopped = StoppedStep(
+            refusal_id="r1", session_id="s0", step=_PAID, label="Pay"
+        )
+        self._stop(leases, "r2")
+        cell.questions = [_check("r2")]
+        cell.result = _AFTER
+
+        said = await python_cell.take_approved_step(browser, "r1")
+
+        assert said == f"{STEP_TAKEN.format(summary=_SUMMARY)}\nThank you"
+        assert cell.codes == ["gaia_press_named('Pay')"]
+        assert leases.permitted == ["r2"]
+
+    async def test_a_reopened_browser_that_did_not_take_the_step_says_so(
+        self, cell: _Cell, leases: FakeHostClient
+    ) -> None:
+        browser = _browser()
+        browser.record.stopped = StoppedStep(
+            refusal_id="r1", session_id="s0", step=_PAID, label="Pay"
+        )
+        self._stop(leases, "r2")
+        leases.not_taken = {"r2"}
+        cell.questions = [_check("r2")]
+
+        with pytest.raises(StepNotTaken, match=re.escape(f"({_SUMMARY})")):
+            await python_cell.take_approved_step(browser, "r1")
+
+        assert cell.steps == []
+
+    async def test_a_reopened_browser_with_no_button_to_name_tries_nothing(
+        self, cell: _Cell, leases: FakeHostClient
+    ) -> None:
+        browser = _browser()
+        browser.record.stopped = StoppedStep(refusal_id="r1", session_id="s0", step=_PAID)
+
+        with pytest.raises(StepNotTaken):
+            await python_cell.take_approved_step(browser, "r1")
+
+        assert cell.codes == []
+
+    async def test_a_step_only_the_cells_code_can_take_says_it_is_not_done_yet(
+        self, cell: _Cell, leases: FakeHostClient
+    ) -> None:
+        self._stop(leases, action=None)
+
+        assert await python_cell.take_approved_step(_browser(), "r1") == STEP_UNLOCKED
+        assert (cell.codes, leases.permitted) == ([], ["r1"])
 
 
 async def test_gaia_takes_the_browser_back_before_its_cell_runs(

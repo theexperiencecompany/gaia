@@ -281,16 +281,30 @@ INSTANT_DENY_FACT = (
 )
 
 # The open-items block (agents/context/fetchers.py), with the line telling each tier how to act on it.
-OPEN_ITEMS_HEADER = "WAITING ON THE USER (open items in this chat, oldest first):"
+OPEN_ITEMS_HEADER = (
+    "WAITING ON THE USER (each was shown to them as its own card or message, in this order):"
+)
+#: Follows the list for the chat agent when more than one waits.
+OPEN_ITEMS_SEVERAL_LINE = (
+    "{count} wait, so a bare 'yes' picks none of them: ask whether they mean all, or which."
+)
 OPEN_ITEMS_ANSWER_LINE = (
     "These wait for the user's answer, and most messages are not one: an item they did not "
-    "answer needs no call. Answer one only when their message replies to it: call "
-    "answer_open_item with the exact words that answer it, why they are its (they name what it "
-    "is about, it was the last thing GAIA sent, or the message replies to it), and every part "
-    "of the message that asks for something new in requests, which you handle as usual. Code "
-    "checks all of it. If the message could mean it or something else, pass sure=unsure and "
-    "ask them. For an approval or a draft: approve or deny (change only when they ask for "
-    "something different). A number they use is the [n] shown here. Once an answer is "
+    "answer needs no call, and a new request answers none of them. What their message means is "
+    "yours to read, in any language:\n"
+    "- A number ('approve 1 and 2, cancel the third') is the [n] here: they see it on the item "
+    "as #n. Their own request or a report may have numbered the same things otherwise: go by "
+    "this list, and use its [n] when you list items yourself.\n"
+    "- One message may answer several ('send all', 'all but the pottery one'): call "
+    "answer_open_item once for each item it decides, all in this turn, each with the name and "
+    "[n] of its own line. What they left out stays waiting and needs no call.\n"
+    "- A bare 'yes' or 'do it' names no item. It answers one only when that item is the only one "
+    "waiting, or the one thing you last asked about, alone.\n"
+    "- If the message could mean an item or something else, pass sure=unsure and ask them.\n"
+    "Put every part of the message that asks for something new in requests, which you handle as "
+    "usual. For an approval or a draft: approve or deny (change only when they ask for "
+    "something different). Only this tool records a yes: call_executor can't send what waits "
+    "here. An answer it refuses was not recorded: put it right and call again. Once one is "
     "recorded, say back in a few words what you took it as. Each reached the user on its own "
     "with everything it holds, so when one comes up say only that it waits for their go-ahead; "
     "never write its contents out or ask for it again."

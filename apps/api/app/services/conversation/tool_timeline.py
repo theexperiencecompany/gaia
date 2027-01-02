@@ -43,12 +43,23 @@ _UNMEASURED = None
 
 
 @dataclass
+class _GroupedCard:
+    """The one card a grouped tool's calls fold into."""
+
+    tool_name: str
+    #: The browser session a tool's first card shows, once one named it.
+    session: str | None = None
+    data: list[JsonValue] = field(default_factory=list)
+    #: When it last changed: a client orders two cards on one browser by it.
+    at: str | None = None
+
+
+@dataclass
 class _Buckets:
     calls: list[_Json] = field(default_factory=list)
     groups: list[_Json] = field(default_factory=list)
-    grouped: dict[str, list[JsonValue]] = field(default_factory=dict)
-    #: When each grouped card last changed: a client orders two cards on one browser by it.
-    grouped_at: dict[str, str] = field(default_factory=dict)
+    #: Every grouped card by its key, in the order each first showed.
+    grouped: dict[str, _GroupedCard] = field(default_factory=dict)
     single: list[ToolDataEntry] = field(default_factory=list)
 
 
@@ -60,16 +71,18 @@ def tool_timeline(cards: Sequence[ToolDataEntry]) -> ToolTimeline:
     else:
         steps = _synthetic_steps(buckets.calls)
     steps = _coalesced_steps(steps)
-    shown: list[ToolDataEntry] = [
-        {
-            "tool_name": name,
-            "tool_category": "",
-            "data": data,
-            "timestamp": buckets.grouped_at.get(name),
-        }
-        for name, data in buckets.grouped.items()
+    grouped: list[tuple[str, ToolDataEntry]] = [
+        (
+            key,
+            {
+                "tool_name": group.tool_name,
+                "tool_category": "",
+                "data": group.data,
+                "timestamp": group.at,
+            },
+        )
+        for key, group in buckets.grouped.items()
     ]
-    shown.extend(buckets.single)
     return ToolTimeline(
         steps=tuple(
             TimelineStep(kind=kind, key=key, data=_keyed(kind, data))
@@ -77,7 +90,7 @@ def tool_timeline(cards: Sequence[ToolDataEntry]) -> ToolTimeline:
         ),
         cards=tuple(
             TimelineCard(key=key, card=card, after_text=card["tool_name"] in CARDS_AFTER_TEXT)
-            for key, card in _stable_keys(shown, _card_key)
+            for key, card in [*grouped, *_stable_keys(buckets.single, _card_key)]
         ),
         progress=_progress(cards),
     )
@@ -114,12 +127,28 @@ def _bucket(cards: Sequence[ToolDataEntry]) -> _Buckets:
         elif name == SUBAGENT_GROUP_TOOL_NAME and isinstance(data, dict):
             buckets.groups.append(copy.deepcopy(data))
         elif name in GROUPED_TOOL_CARDS:
-            buckets.grouped.setdefault(name, []).append(data)
-            if stamp := card.get("timestamp"):
-                buckets.grouped_at[name] = stamp
+            group = _group_of(buckets.grouped, name, data)
+            group.data.append(data)
+            group.at = card.get("timestamp") or group.at
         else:
             buckets.single.append(card)
     return buckets
+
+
+def _group_of(groups: dict[str, _GroupedCard], name: str, data: JsonValue) -> _GroupedCard:
+    """Return the card a grouped tool's call folds into, started when it is the first.
+
+    One card per tool, and per browser session for a browser's: a run may drive several.
+    The first keeps the tool's bare key, so a card's key never changes when a second joins.
+    """
+    session = _text(data.get("session_id")) or None if isinstance(data, dict) else None
+    bare = f"grouped-{name}"
+    first = groups.setdefault(bare, _GroupedCard(name))
+    if first.session is None:
+        first.session = session
+    if session is None or first.session == session:
+        return first
+    return groups.setdefault(f"{bare}-{session}", _GroupedCard(name))
 
 
 def _text(value: JsonValue) -> str:
@@ -358,8 +387,6 @@ def _step_key(step: _Step) -> str | None:
 
 def _card_key(card: ToolDataEntry) -> str | None:
     name = card["tool_name"]
-    if name in GROUPED_TOOL_CARDS:
-        return f"grouped-{name}"
     data = card["data"]
     call_id = _text(data.get("tool_call_id")) if isinstance(data, dict) else ""
     if call_id:

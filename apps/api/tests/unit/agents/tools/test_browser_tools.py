@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass, field
+import contextlib
+from dataclasses import dataclass, field, replace
 import re
 import time
+from unittest.mock import AsyncMock
 
 import fakeredis.aioredis
 from langchain_core.runnables.config import RunnableConfig
@@ -12,37 +14,33 @@ import pytest
 
 from app.agents.llm.multimodal import ContentBlock, text_content_block
 from app.agents.tools import browser_tools as tools
-from app.browser_host.sandbox_wire import RefusalKind
-from app.browser_host.wire import PageLoad
+from app.browser_host.wire import ConflictReason, PageLoad
 from app.config.settings import settings
 from app.constants.browser import (
     ALREADY_ON_PAGE,
     BROWSER_CLOSED,
     BROWSER_RATE_LIMIT_FEATURE,
     NO_BROWSER_OPEN,
-    SUBMIT_APPROVED,
     SUBMIT_NOT_PERMITTABLE,
     UNREACHABLE,
     UNSAFE_URL,
+    WORKER_BROWSER_UNNAMED,
     BrowserEnd,
     HandoffKind,
     HandoffMode,
-    IrreversibleKind,
-    UserOnlyStep,
 )
 from app.constants.chat import TemporaryChat
 from app.models.chat_models import ConversationSource
 from app.schemas.browser import BrowserSecret
 from app.services.browser import cards, live
 from app.services.browser.ending import Ending
-from app.services.browser.exceptions import BrowserNotOpen
+from app.services.browser.exceptions import BrowserHostConflict, BrowserNotOpen, StepNotTaken
 from app.services.browser.live import BrowserOwner, LiveBrowser
 from app.services.browser.session import BrowserHostSession
 from app.services.browser.sinks import CardSink
-from app.services.browser.store import FinalStep, StoppedStep, load_record
+from app.services.browser.store import load_record
 from app.utils.url_safety import assert_safe_url_shape
 from shared.py.conversation_wire import ToolDataEntry
-from tests.browser_factories import refusal_info
 from tests.unit.services.browser.conftest import FakeHostClient, browser_owner, live_browser
 
 pytestmark = pytest.mark.unit
@@ -132,6 +130,7 @@ def service(
     async def hand_over(
         browser: LiveBrowser, reason: str, kind: HandoffKind, mode: HandoffMode
     ) -> str:
+        assert browser is seen.browser
         seen.handed.append((reason, kind, mode))
         return "Handed over."
 
@@ -523,48 +522,26 @@ class TestBrowserTools:
 
         assert answer == [{"type": "text", "text": "Reopened."}, *service.said]
 
-    async def test_submit_lets_the_stopped_step_through_once(
-        self, service: _BrowserService
+    async def test_submit_takes_the_approved_step_and_answers_with_what_it_did(
+        self, service: _BrowserService, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        service.host.refusals["r1"] = refusal_info(
-            RefusalKind.NEEDS_APPROVAL, step=IrreversibleKind.PAY, url=_SAFE_URL
-        )
+        take = AsyncMock(return_value="Took it. Thank you")
+        monkeypatch.setattr(tools, "take_approved_step", take)
 
         answer = await _call(tools.browser_submit, {"refusal_id": "r1", "why": "It pays."})
 
-        assert answer == SUBMIT_APPROVED
-        assert service.host.permitted == ["r1"]
+        assert answer == "Took it. Thank you"
+        take.assert_awaited_once_with(service.browser, "r1")
+        assert await _touched(service)
 
-    async def test_an_approval_that_lands_after_the_pause_carries_to_the_reopened_page(
-        self, service: _BrowserService
+    async def test_submit_of_a_step_the_host_will_not_permit_fails_as_not_done(
+        self, service: _BrowserService, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Approving after a 30-minute pause asked the user a second time on the reopened page."""
-        step = FinalStep(final=IrreversibleKind.PAY, summary="Click Pay", site="shop.test")
-        service.browser.record.stopped = StoppedStep(refusal_id="r1", session_id="s0", step=step)
+        refused = AsyncMock(side_effect=BrowserHostConflict(ConflictReason.NOT_PERMITTABLE))
+        monkeypatch.setattr(tools, "take_approved_step", refused)
 
-        answer = await _call(tools.browser_submit, {"refusal_id": "r1", "why": "It pays."})
-
-        assert answer == SUBMIT_APPROVED
-        assert service.host.permitted == []
-        kept = await load_record("c1")
-        assert kept is not None
-        assert kept.stopped is None
-        assert kept.carried is not None and kept.carried.step == step
-
-    async def test_submit_of_a_step_only_the_user_may_take_lets_nothing_through(
-        self, service: _BrowserService
-    ) -> None:
-        service.host.refusals["r1"] = refusal_info(
-            RefusalKind.USER_ONLY,
-            step=UserOnlyStep.HUMAN_CHECK,
-            summary="Click the CAPTCHA",
-            url=_SAFE_URL,
-        )
-
-        answer = await _call(tools.browser_submit, {"refusal_id": "r1", "why": "Solve it."})
-
-        assert answer == SUBMIT_NOT_PERMITTABLE
-        assert service.host.permitted == []
+        with pytest.raises(StepNotTaken, match=re.escape(SUBMIT_NOT_PERMITTABLE)):
+            await _call(tools.browser_submit, {"refusal_id": "r1", "why": "Solve it."})
 
     async def test_handoff_hands_the_step_to_the_user(self, service: _BrowserService) -> None:
         answer = await _call(
@@ -600,3 +577,61 @@ async def test_only_a_chat_with_memories_off_keeps_the_browsers_python_from_the_
     off = temporary is TemporaryChat.WITHOUT_MEMORY
     assert service.blind == [off]
     assert service.owners[0].memories_off is off
+
+
+_WORKER_CONFIG: RunnableConfig = {
+    "configurable": {"user_id": _USER, "conversation_id": "c1", "thread_id": "spawn_c1_call1"}
+}
+
+
+class TestNamedBrowsers:
+    @pytest.mark.parametrize(
+        ("tool", "args"),
+        [
+            (tools.browser_open, {"task": "Join", "url": _SAFE_URL, "goal": _OPEN_GOAL}),
+            (tools.browser_python, _PYTHON),
+            (tools.browser_submit, {"refusal_id": "r1", "why": "Joins."}),
+            (tools.browser_handoff, {"reason": "Look", "kind": "review", "mode": "take_over"}),
+            (tools.browser_close, {"summary": "Done"}),
+        ],
+        ids=lambda value: getattr(value, "name", ""),
+    )
+    async def test_every_tool_drives_the_browser_it_names(
+        self, service: _BrowserService, tool: BaseTool, args: dict[str, object]
+    ) -> None:
+        service.browser.owner = browser_owner(user_id=_USER, conversation_id="c1")
+
+        with contextlib.suppress(BrowserNotOpen):  # the fixture holds the main browser alone
+            await _call(tool, {**args, "browser": "  Tally   form "})
+
+        assert [owner.browser for owner in service.owners] == ["Tally form"]
+        assert not service.owners[0].worker
+
+    async def test_a_handoff_and_a_close_act_on_the_browser_they_reached(
+        self, service: _BrowserService
+    ) -> None:
+        named = replace(service.browser.owner, browser="Tally")
+        service.browser.owner = named
+
+        await _call(
+            tools.browser_handoff,
+            {"reason": "Look", "kind": "review", "mode": "take_over", "browser": "Tally"},
+        )
+        await _call(tools.browser_close, {"summary": "Done", "browser": "Tally"})
+
+        assert service.handed == [("Look", HandoffKind.REVIEW, HandoffMode.TAKE_OVER)]
+        assert service.ended == [(named.key, Ending(BrowserEnd.CLOSED, "Done"))]
+
+    async def test_a_subagent_must_name_its_browser(self, service: _BrowserService) -> None:
+        """Unnamed, two siblings would type into the executor's one page."""
+        with pytest.raises(BrowserNotOpen, match=re.escape(WORKER_BROWSER_UNNAMED)):
+            await _call(tools.browser_python, _PYTHON, _WORKER_CONFIG)
+        assert service.owners == []
+
+    async def test_a_subagents_browser_is_known_as_a_workers(
+        self, service: _BrowserService
+    ) -> None:
+        with pytest.raises(BrowserNotOpen):
+            await _call(tools.browser_python, {**_PYTHON, "browser": "Tally"}, _WORKER_CONFIG)
+
+        assert [(owner.browser, owner.worker) for owner in service.owners] == [("Tally", True)]

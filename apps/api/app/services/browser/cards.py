@@ -50,7 +50,10 @@ async def show_session(browser: LiveBrowser, task: str) -> None:
     redacted = browser.secrets.redact(task)
     await _show(
         BrowserSessionSnapshot(
-            task=redacted, status=BrowserSessionStatus.RUNNING, session_id=browser.host.session_id
+            task=redacted,
+            status=BrowserSessionStatus.RUNNING,
+            session_id=browser.host.session_id,
+            browser=browser.record.name,
         ),
         redacted,
     )
@@ -78,6 +81,7 @@ def show_step(
     previous = browser.card_publish
     show = stream_sink()
     card = BrowserStepSnapshot(
+        session_id=browser.host.session_id,
         index=index,
         goal=browser.secrets.redact(caption),
         url=browser.secrets.redact(url) if url else url,

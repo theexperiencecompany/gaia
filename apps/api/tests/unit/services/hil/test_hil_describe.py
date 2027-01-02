@@ -544,6 +544,19 @@ class TestBrowserSubmit:
         assert "jobs.acme.test" in described.headline
         assert "city guessed as Pune" in every_word(described)
 
+    def test_forms_waiting_on_one_site_are_told_apart_by_their_titles(self) -> None:
+        args: dict[str, object] = {
+            "step": 'Click "Send"',
+            "site": "forms.acme.test",
+            "browser": "Pottery workshop",
+        }
+        described = describe("browser_submit", args)
+
+        step = quoted('Click "Send"')
+        assert described.headline == f"Finish {step} for Pottery workshop on forms.acme.test"
+        assert call_titles("browser_submit", args) == ("Pottery workshop",)
+        assert call_titles("browser_submit", {**args, "browser": None}) == ('Click "Send"',)
+
 
 def test_a_standing_permission_names_what_stops_being_asked() -> None:
     asked = describe(

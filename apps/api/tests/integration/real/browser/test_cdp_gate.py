@@ -433,6 +433,20 @@ async def test_gaia_types_a_secret_only_on_its_own_site(gated: _Gated, sandbox: 
     assert [field["value"] for field in fields] == [PASSWORD_SET], fields
 
 
+async def test_a_list_inside_its_label_is_read_without_its_options_and_put_back(
+    gated: _Gated, sandbox: _Sandbox
+) -> None:
+    """Found on the real model: an approval card read "T-shirt size Choose S M L: M"."""
+    fields_url = f"/sessions/{sandbox.session_id}/fields"
+    await sandbox.open(gated.site.url("/apply/2"))
+    picked = [{"label": "Role", "value": "Engineer"}]
+
+    restored = await sandbox.http.post(fields_url, json={"fields": picked})
+
+    assert restored.status_code == 200
+    assert (await sandbox.http.get(fields_url)).json()["fields"] == picked
+
+
 async def test_page_javascript_on_a_page_holding_a_typed_secret_waits_for_a_check_until_it_navigates(
     gated: _Gated, sandbox: _Sandbox
 ) -> None:
@@ -666,7 +680,7 @@ async def test_the_sandbox_runner_lives_as_long_as_its_host_session(
 
 
 async def _cell(runner: _ServingRunner, code: str) -> dict[str, Any]:
-    """Run one cell as the API does, letting every step it asks about through."""
+    """Run one cell as the API does: every step held for a check is found harmless, a final one waits."""
     cell = await asyncio.create_subprocess_exec(
         *runner.command,
         "cell",
@@ -683,8 +697,11 @@ async def _cell(runner: _ServingRunner, code: str) -> dict[str, Any]:
             await cell.wait()
             return dict(said["result"])
         held = said["ask"]["refusal_id"]
-        await runner.http.post(f"/sessions/{runner.session_id}/refusals/{held}/permit")
-        cell.stdin.write(b'{"permitted": true}\n')
+        path = f"/sessions/{runner.session_id}/refusals/{held}"
+        harmless = (await runner.http.get(path)).json()["kind"] == "needs_check"
+        if harmless:
+            await runner.http.post(f"{path}/permit")
+        cell.stdin.write(json.dumps({"permitted": harmless}).encode() + b"\n")
 
 
 async def test_a_cell_works_a_page_by_the_numbers_of_its_list(
@@ -758,10 +775,13 @@ async def test_a_cell_attaches_a_file_once_the_user_approves_it(
         held = stopped["refusal"]["refusal_id"]
         await runner.http.post(f"/sessions/{runner.session_id}/refusals/{held}/permit")
 
-        attached = await _cell(runner, f"{step}\nimport time; time.sleep(0.5)")
+        again = f"gaia_take_step('attach', {field[1]}, '')"
+        attached = await _cell(runner, f"{again}\nimport time; time.sleep(0.5)")
+        ended = await runner.http.post(f"/sessions/{runner.session_id}/refusals/{held}/permit/end")
 
     assert attached["error"] is None, attached["error"]
     assert attached["page"]["attached"]["title"] == "cv.pdf application/pdf 256000 255"
+    assert ended.json() == {"taken": True}
 
 
 async def test_an_opened_page_is_listed_with_what_its_script_draws_after_it_loads(

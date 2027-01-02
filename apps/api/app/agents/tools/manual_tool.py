@@ -20,7 +20,7 @@ async def read_manual(topic: ManualTopic) -> str:
 
     How GAIA works, or how to do a self-management task. Topics: account, integrations,
     tracked-todos, user-todos, goals, reminders, sessions-and-artifacts, notifications,
-    workflows, memory, skills, documents, billing, approvals, and device-setup (connect the
+    workflows, memory, skills, documents, billing, approvals, browser, and device-setup (connect the
     user's own machine with the gaia bridge CLI, and use a connected device). An unknown topic
     returns the list with what each one covers.
     """

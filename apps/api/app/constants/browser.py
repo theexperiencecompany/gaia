@@ -302,8 +302,11 @@ class IrreversibleKind(StrEnum):
 #: The browser_submit arguments the gate stamps from the host's record of the stop: the final
 #: kind it takes, the step and the site the user is asked about, and the host context.
 SUBMIT_KIND_ARGUMENT = "kind"
+#: The browser tools' argument naming which of the chat's browsers they drive.
+BROWSER_ARGUMENT = "browser"
 SUBMIT_STEP_ARGUMENT = "step"
 SUBMIT_SITE_ARGUMENT = "site"
+SUBMIT_FILLED_ARGUMENT = "filled_in"
 SUBMIT_SESSION_ARGUMENT = "session"
 #: The host refusal browser_submit approves: it binds the approval to exactly one stopped step.
 SUBMIT_REFUSAL_ARGUMENT = "refusal_id"
@@ -334,12 +337,21 @@ BROWSER_RUNNER_IDLE_SECONDS = max(BROWSER_IDLE_SECONDS, BROWSER_AWAIT_USER_SECON
 BROWSER_CARRIED_APPROVAL_SECONDS = 5 * 60
 #: How long a paused browser can still be reopened where it was.
 BROWSER_PAUSED_SECONDS = 24 * 3600
-#: Redis key of a conversation's paused browser.
+#: Redis key of a paused browser.
 BROWSER_PAUSED_PREFIX = "browser:paused:"
-#: Redis key of the set of conversations a user has a live browser in.
+#: Redis key of the set of a conversation's named browsers, live or paused, by key.
+BROWSER_CHAT_PREFIX = "browser:chat:"
+#: Redis key of the set of a user's live browsers, by key.
 BROWSER_USER_PREFIX = "browser:user:"
-#: Live browsers one user may hold; opening another closes their oldest idle one.
-BROWSER_MAX_LIVE_PER_USER = 2
+#: Live browsers one user may hold; opening another makes room by their oldest idle one.
+BROWSER_MAX_LIVE_PER_USER = 4
+#: Redis key of a named browser waiting for a place.
+BROWSER_QUEUED_PREFIX = "browser:queued:"
+#: How often a waiting run looks for a place, and how long it waits in all: a form takes a few minutes.
+BROWSER_QUEUE_CHECK_SECONDS = 3.0
+BROWSER_QUEUE_WAIT_SECONDS = 15 * 60
+#: A waiting browser is listed this long after its run last looked.
+BROWSER_QUEUED_SECONDS = 30
 #: Redis lock a user's opens take one at a time, so two chats never both find room under the cap.
 BROWSER_OPENING_PREFIX = "browser:opening:"
 #: The opening lock's lease, renewal and caps: an open (a host context, maybe a pause) takes seconds.
@@ -354,7 +366,7 @@ BROWSER_RELEASE_GRACE_SECONDS = int(3 * BROWSER_DEADLINE_CHECK_SECONDS)
 BROWSER_SESSION_LEASE_MAX_SECONDS = BROWSER_AWAIT_USER_SECONDS + BROWSER_RELEASE_GRACE_SECONDS
 #: The origin of the notice that says a browser closed while no run was reporting.
 BROWSER_NOTICE_ORIGIN = "browser"
-#: Redis key of a conversation's live browser record.
+#: Redis key of a live browser's record.
 #: v2: a record from before browser-use 1.0 names tools it no longer has; it lapses unread.
 BROWSER_RECORD_PREFIX = "browser:live:v2:"
 
@@ -405,12 +417,25 @@ BROWSER_PAGE_CHECK_LABEL = "browser_page_check"
 NO_BROWSER_OPEN = "No browser is open in this conversation. Call browser_open(url) first."
 UNSAFE_URL = "I can't open {url}: {error}. Only public http(s) sites are reachable."
 BROWSER_CLOSED = "Closed the browser."
-#: Follows a final click that went through: the user's goal may be met, and nothing past it was asked.
-SUBMIT_APPROVED = (
-    "The user approved it. Repeat exactly the step that stopped, in browser_python: it goes "
-    "through once. If the page then shows what they asked for done, call browser_close and "
-    "report it: take no other action the page offers next unless the user asked for it."
+#: What browser_submit answers once it took the approved step; the page after it follows.
+STEP_TAKEN = (
+    "Took the approved step: {summary}. What the page shows now says whether it worked. If it "
+    "shows what they asked for done, call browser_close and report it: take no other action the "
+    "page offers next unless the user asked for it. If it shows a problem, it did not go through."
 )
+#: What browser_submit answers for a step only the cell that tried it can take.
+STEP_UNLOCKED = (
+    "NOT DONE YET: the user approved it, but only your own code can take this step. Repeat "
+    "exactly the step that stopped, in browser_python: it goes through once."
+)
+#: Why an approved step was not taken; the ledger records it as failed.
+STEP_NOT_TAKEN = (
+    "NOT DONE, nothing was sent: the approved step ({summary}) could not be taken, as the page changed. The "
+    "approval still stands for that same step: bring the page back to it with browser_python and "
+    "press it there, and it goes through."
+)
+#: The caption of the step photo of an approved step GAIA took.
+BROWSER_TAKEN_CAPTION = "Approved: {summary}"
 #: What a browser tool answers when the live browser's record moved on under it.
 BROWSER_RECORD_STALE = (
     "This browser changed or closed elsewhere since this call began (the user acted on it,"
@@ -443,7 +468,28 @@ BROWSER_RESUMED = (
 BROWSER_RESUMED_NOTHING_FILLED = "none"
 BROWSER_RESUMED_PASSWORDS = "; type any password again, it is never kept"
 OPENING_BUSY = "Another of your browsers is still opening; try again in a moment."
-TOO_MANY_BROWSERS = "You already have {limit} browsers working in other chats; one must finish before another opens."
+TOO_MANY_BROWSERS = (
+    "All {limit} of your browsers are working; one must finish before another opens."
+)
+
+
+#: What a hand-off asked by a subagent answers with: only the run that sent it can ask the user.
+HANDOFF_ASKED_BY_WORKER = (
+    "The user has browser {name} now. Touch it no more. Call finish_task: say this browser "
+    "waits on the user, and for what. The run that sent you asks them and carries on from there."
+)
+#: A run reaching for a browser a subagent works in right now.
+BROWSER_IN_USE = (
+    "A subagent is working in browser {name} right now. Leave it: its result arrives on its own, "
+    "or message_subagent / cancel_subagent it first."
+)
+#: A subagent that named no browser: the chat's main one is the executor's, and siblings would share it.
+WORKER_BROWSER_UNNAMED = (
+    'Give this browser a short name of its own, e.g. browser="Tally form", in every browser call '
+    "and in your result: the run that sent you finds it by that name."
+)
+#: How the chat's main browser is named to the model.
+MAIN_BROWSER_NAME = "main"
 
 
 class HandoffKind(StrEnum):
@@ -453,6 +499,8 @@ class HandoffKind(StrEnum):
     VERIFICATION = "verification"
     PAYMENT = "payment"
     CAPTCHA = "captcha"
+    #: The user wants to look at the page, or change it, themselves.
+    REVIEW = "review"
 
 
 class UserOnlyStep(StrEnum):
@@ -474,15 +522,10 @@ BROWSER_APPROVAL_STOP = "Stopped before a final step"
 #: What the executor reads when a cell stops for the user's approval.
 BROWSER_STOPPED_FOR_APPROVAL = (
     BROWSER_APPROVAL_STOP + ": {summary}. It needs the user's approval: call {submit}, "
-    "then repeat exactly this step."
+    "which takes this step once they approve."
 )
 #: The step card's caption when a cell stops for approval: its own words say the step was taken.
 BROWSER_STOPPED_CAPTION = "Next: {summary}"
-#: What the executor reads when the step stopped is one the user approved before the browser paused.
-BROWSER_APPROVAL_CARRIED = (
-    BROWSER_APPROVAL_STOP + ": {summary}. The user approved it before the browser paused, so "
-    "it is let through now: repeat exactly this step."
-)
 #: What the executor reads when the gate refused a step outright.
 BROWSER_STEP_REFUSED = "Refused: {summary}"
 #: The longest stop summary the gate keeps: page text names the step, it never carries the page.

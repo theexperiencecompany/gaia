@@ -100,9 +100,9 @@ class _Lines:
                 self.queue.put_nowait(json.loads(line))
 
 
-def _runners_of(conversation_id: str) -> str:
-    """Return the pkill pattern for a conversation's runners, anchored so the shell running pkill never matches."""
-    command = f"{SANDBOX_BROWSER_PYTHON} {SANDBOX_BROWSER_RUNNER} serve {conversation_id} "
+def _runners_of(browser: str) -> str:
+    """Return the pkill pattern for a browser's runners, anchored so the shell running pkill never matches."""
+    command = f"{SANDBOX_BROWSER_PYTHON} {SANDBOX_BROWSER_RUNNER} serve {browser} "
     return "^" + re.sub(r"([.^$*+?()\[\]{}|\\])", r"\\\1", command)
 
 
@@ -116,25 +116,23 @@ async def _install(sbx: AsyncSandbox) -> None:
 
 
 async def _start_runner(
-    sbx: AsyncSandbox, conversation_id: str, host: BrowserHostSession, *, hide_memories: bool
+    sbx: AsyncSandbox, browser: str, host: BrowserHostSession, *, hide_memories: bool
 ) -> None:
-    """End the conversation's older runners and start one for host's session.
+    """End the browser's older runners and start one for host's session.
 
     Every cell runs inside the runner, so hiding the memory folders from it hides them from all.
     """
     log_file = SANDBOX_BROWSER_LOG_DIR / f"{host.session_id}.log"
     await sbx.commands.run(f"mkdir -p {SANDBOX_BROWSER_LOG_DIR}")
     # As root: a runner started with the folders hidden is invisible to the sandbox user.
-    await sbx.commands.run(
-        f"pkill -f {shlex.quote(_runners_of(conversation_id))} || true", user="root"
-    )
+    await sbx.commands.run(f"pkill -f {shlex.quote(_runners_of(browser))} || true", user="root")
     lines = _Lines()
     serve = " ".join(
         [
             str(SANDBOX_BROWSER_PYTHON),
             str(SANDBOX_BROWSER_RUNNER),
             "serve",
-            shlex.quote(conversation_id),
+            shlex.quote(browser),
             shlex.quote(host.session_id),
             f"--idle-seconds {BROWSER_RUNNER_IDLE_SECONDS}",
             f"2>>{log_file}",
@@ -238,16 +236,16 @@ async def prepare_sandbox(user_id: str) -> None:
 
 
 async def start_cell_runner(
-    user_id: str, conversation_id: str, host: BrowserHostSession, *, hide_memories: bool
+    user_id: str, browser: str, host: BrowserHostSession, *, hide_memories: bool
 ) -> None:
-    """Start the conversation's runner on host's session, so its first cell finds it serving."""
+    """Start the browser's runner on host's session, so its first cell finds it serving."""
     async with acquire_sandbox(user_id) as sbx:
-        await _start_runner(_e2b(sbx), conversation_id, host, hide_memories=hide_memories)
+        await _start_runner(_e2b(sbx), browser, host, hide_memories=hide_memories)
 
 
 async def run_cell(
     user_id: str,
-    conversation_id: str,
+    browser: str,
     host: BrowserHostSession,
     code: str,
     answer: Answerer,
@@ -262,7 +260,7 @@ async def run_cell(
         restarted = "down" in line
         if restarted:
             await _install(sandbox)
-            await _start_runner(sandbox, conversation_id, host, hide_memories=hide_memories)
+            await _start_runner(sandbox, browser, host, hide_memories=hide_memories)
             line = await _cell(sandbox, host.session_id, code, answer)
         if "result" not in line:
             raise BrowserUnavailableError("The browser runner in the sandbox did not answer.")

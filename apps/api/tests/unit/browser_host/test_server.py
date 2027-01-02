@@ -22,7 +22,7 @@ from app.browser_host import server as server_mod
 from app.browser_host.cdp_mux import CdpCommandError, CdpConnectionClosed, CDPTimeoutError
 from app.browser_host.gate_records import GateRecord, Held, PermitAction, PermitKey, Refusal
 from app.browser_host.host import AtCapacityError, EngineUnresponsiveError, SessionNotFoundError
-from app.browser_host.sandbox_wire import RefusalKind
+from app.browser_host.sandbox_wire import RefusalKind, StepAction
 from app.browser_host.wire import (
     BrowserHolder,
     ConflictReason,
@@ -297,6 +297,7 @@ def test_a_held_refusal_reads_back_as_the_gate_recorded_it(
         code="pay()",
         control='{"label": "Pay"}',
         permit=permit,
+        label="Pay",
     )
     host.get.side_effect = lambda session_id: (
         MagicMock(gate=MagicMock(refusals={"r1": held})) if session_id == "s1" else None
@@ -314,6 +315,9 @@ def test_a_held_refusal_reads_back_as_the_gate_recorded_it(
         code="pay()",
         control='{"label": "Pay"}',
         permittable=permit is not None,
+        action=StepAction.CLICK if permit else None,
+        node=42 if permit else None,
+        label="Pay",
     )
 
 
@@ -665,3 +669,52 @@ def test_a_lease_outside_what_a_record_can_promise_is_refused(
 
     assert resp.status_code == 422
     host.renew_lease.assert_not_called()
+
+
+@pytest.mark.parametrize("spent", [True, False])
+def test_ending_a_permit_says_whether_its_step_went_through_and_closes_it(
+    client: TestClient, host: _HostStub, spent: bool
+) -> None:
+    gate = GateRecord()
+    key = PermitKey("page", PermitAction.CLICK, "42")
+    held = gate.refuse(RefusalKind.NEEDS_APPROVAL, "Click Pay", permit=key)
+    gate.permit(held.refusal_id)
+    if spent:
+        assert gate.take(key)
+    host.get.return_value = MagicMock(gate=gate)
+
+    resp = client.post(f"/sessions/s1/refusals/{held.refusal_id}/permit/end")
+
+    assert (resp.status_code, resp.json()) == (200, {"taken": spent})
+    assert not gate.holds(key)
+
+
+def test_ending_a_permit_of_an_unknown_refusal_is_a_conflict(
+    client: TestClient, host: _HostStub
+) -> None:
+    host.get.return_value = MagicMock(gate=GateRecord())
+
+    resp = client.post("/sessions/s1/refusals/nope/permit/end")
+
+    assert (resp.status_code, resp.json()) == (409, {"detail": "refusal_not_found"})
+
+
+@pytest.mark.parametrize(
+    ("permit", "repeatable", "action", "node"),
+    [
+        (PermitKey("p", PermitAction.ATTACH, "7:abc"), True, StepAction.ATTACH, 7),
+        (PermitKey("p", PermitAction.ENTER, "9"), True, StepAction.ENTER, 9),
+        (PermitKey("p", PermitAction.SPACE, "9"), True, StepAction.SPACE, 9),
+        (PermitKey("p", PermitAction.DIALOG, ""), True, StepAction.DIALOG, None),
+        (PermitKey("p", PermitAction.CODE, "beef"), True, StepAction.CODE, None),
+        (PermitKey("p", PermitAction.CODE, "beef"), False, None, None),
+        (PermitKey("p", PermitAction.SECRET_READ, "beef"), True, None, None),
+    ],
+)
+def test_a_refusal_names_the_step_gaia_can_take_again(
+    permit: PermitKey, repeatable: bool, action: StepAction | None, node: int | None
+) -> None:
+    held = GateRecord().refuse(
+        RefusalKind.NEEDS_APPROVAL, "It", permit=permit, held=Held(repeatable=repeatable)
+    )
+    assert (held.info().action, held.info().node) == (action, node)

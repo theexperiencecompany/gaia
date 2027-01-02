@@ -461,11 +461,14 @@ class _Card(BaseModel):
 
 
 def _card_counts(cards: Sequence[TimelineCard]) -> dict[str, int]:
-    """Return how many entries each tool's cards hold: a grouped card holds one per call."""
+    """Return how many entries each tool's cards hold, and each grouped card by its key: it holds one per call."""
     counts: Counter[str] = Counter()
     for shown in cards:
         card = _Card.model_validate(shown.card)
-        counts[card.tool_name] += len(card.data) if isinstance(card.data, list) else 1
+        held = len(card.data) if isinstance(card.data, list) else 1
+        counts[card.tool_name] += held
+        if isinstance(card.data, list):
+            counts[shown.key] = held
     return dict(counts)
 
 

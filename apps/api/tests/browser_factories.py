@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from app.browser_host.elements import FormField, PageElement, PageForm
-from app.browser_host.sandbox_wire import RefusalKind
+from app.browser_host.sandbox_wire import RefusalKind, StepAction
 from app.browser_host.wire import RefusalInfo
 from app.constants.browser import IrreversibleKind, UserOnlyStep
 
@@ -62,4 +62,7 @@ def refusal_info(
         user_only=step if isinstance(step, UserOnlyStep) else None,
         code=code,
         permittable=kind is not RefusalKind.USER_ONLY,
+        action=StepAction.CLICK if kind is not RefusalKind.USER_ONLY else None,
+        node=12,
+        label="Pay",
     )

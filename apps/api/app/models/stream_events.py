@@ -135,6 +135,8 @@ class ApprovalRequestEntryData(BaseModel):
     asked_at: AwareDatetime | None = None
     # The call asks in every mode, so clients must not offer "always allow" on it.
     always_asks: bool = False
+    # What tells it from the others waiting with it, shown on every surface; None while it waits alone.
+    number: int | None = None
 
 
 class ApprovalRequestEntry(BaseModel):

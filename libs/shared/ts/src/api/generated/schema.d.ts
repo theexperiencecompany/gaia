@@ -7717,6 +7717,8 @@ export interface components {
             gated_tool_name: string;
             /** Integration Name */
             integration_name: string | null;
+            /** Number */
+            number?: number | null;
             outcome: components["schemas"]["ApprovalOutcome"] | null;
             status: components["schemas"]["ApprovalStatus"];
             /** Tool Call Id */
@@ -9267,6 +9269,11 @@ export interface components {
              * @default null
              */
             replay_url?: string | null;
+            /**
+             * Session Id
+             * @default null
+             */
+            session_id?: string | null;
             status: components["schemas"]["BrowserSessionStatus"];
             /**
              * Steps
@@ -9283,6 +9290,11 @@ export interface components {
          * @description Immutable snapshot of one browser session's state for the task record.
          */
         BrowserSessionSnapshot: {
+            /**
+             * Browser
+             * @default null
+             */
+            browser?: string | null;
             /**
              * Detail
              * @default null
@@ -9352,6 +9364,11 @@ export interface components {
              * @default null
              */
             screenshot?: string | null;
+            /**
+             * Session Id
+             * @default null
+             */
+            session_id?: string | null;
             /**
              * Title
              * @default null

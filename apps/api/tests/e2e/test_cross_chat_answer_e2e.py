@@ -47,7 +47,7 @@ async def _say(owner: AuthenticatedUser, conversation_id: str, text: str) -> Non
     await drain_background_runs()
 
 
-def _aim(stack: Stack, call_id: str, item_id: str) -> None:
+def _aim(stack: Stack, call_id: str, item_name: str) -> None:
     """Point the scripted answer_open_item call at the question the chat agent was shown."""
     (scripted,) = [
         tool_call
@@ -56,13 +56,13 @@ def _aim(stack: Stack, call_id: str, item_id: str) -> None:
         for tool_call in response.tool_calls
         if tool_call["id"] == call_id
     ]
-    scripted["args"]["item_id"] = item_id
+    scripted["args"]["item_name"] = item_name
 
 
 def _answering(call_id: str) -> Any:
     return call(
         "answer_open_item",
-        {"item_id": "", "user_words": ANSWER, "anchor": "named", "sure": "yes"},
+        {"item_number": None, "item_name": "", "user_words": ANSWER, "sure": "yes"},
         call_id=call_id,
     )
 
@@ -111,7 +111,7 @@ class TestAnAnswerInANewerChat:
                 question.id,
                 reply_to=bot_chat_address(ConversationSource.TELEGRAM, owner.user_id),
             )
-            _aim(stack, "tc_answer", question.id)
+            _aim(stack, "tc_answer", question.subject_name)
             await _say(owner, newer, ANSWER)
 
         assert newer != asking

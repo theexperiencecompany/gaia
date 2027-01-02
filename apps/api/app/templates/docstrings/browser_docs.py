@@ -6,30 +6,24 @@ from app.constants.browser import BROWSER_APPROVAL_STOP
 STEP_CAPTION = (
     "What you did in this step, a few words in your own voice and the past tense, shown "
     'under its photo ("Opened your AWS support case", "Filled in the contact form"); '
-    'never an instruction to the user ("Check the case page").'
+    'never a bare URL, nor an instruction to the user ("Check the case page").'
+)
+
+BROWSER_NAME = (
+    'Which of the chat\'s browsers, by its short name ("Tally form"); left out, the main one.'
 )
 
 BROWSER_OPEN = """
-Open a page in this conversation's browser and return it as a numbered list. You drive the
-browser yourself with browser_python: there is no separate browser agent, so you keep
-everything you know (the conversation, the user's memory, earlier pages) and use it.
-
-The browser stays open across your calls and your later runs in this chat, on the
-page you left it, until you call browser_close. The user's saved login for the
-site loads on its own. Use it ONLY for tasks that need a real website (forms,
-bookings, pages behind clicks). Before browser_open, check for a direct tool:
-the CONNECTED INTEGRATIONS in your context first, then activate_integration
-and its tools through execute. A suitable direct tool wins over the browser.
-Open the browser when no suitable direct tool exists and the task needs a
-live session or UI interaction. Prefer web_search / fetch_webpages for
-reading public pages.
+Open a page in a real browser and return it as a numbered list; drive it with browser_python.
+For jobs that need a live website: forms, bookings, pages behind a login. A suitable direct tool
+wins, and web_search / fetch_webpages read public pages.
+Several jobs: one subagent per job, each with its own browser name. The rest (reviewing them
+together, queued browsers, approvals) is in read_manual("browser").
 
 Args:
     task: What the user wants done in the browser, one sentence; shown to the user.
-    url: The page to open (http or https), exactly as the user gave it: never
-        rewrite its scheme, host or port.
-    goal: The caption of the opening step, in your own voice ("Opened your AWS
-        support case"); never the bare URL.
+    url: The http(s) page to open, exactly as the user gave it, with its scheme,
+        host and port.
     secrets: Credentials the user gave for this task, by a short name, each with
         its site, e.g. {"password": {"value": "...", "site": "github.com"}}. In
         browser_python, type one with type_secret("password"); never the value.
@@ -77,7 +71,7 @@ Stops (the cell ends there; nothing after it ran):
 - A final step (a click or Enter that submits, sends, pays, agrees to terms or deletes,
   or page code that does) stops with "{BROWSER_APPROVAL_STOP}" and a refusal_id.
   Fill and check every field first; then call browser_submit(refusal_id, why), which
-  asks the user, and once approved repeat exactly that step in a new cell.
+  asks the user and, once approved, takes exactly that step.
   That approval is a form's one question. A form they asked you to send always gets to
   it: never end on one that is only filled in. Tick its required terms box yourself, with
   click (the approval names the terms); never ask whether to agree, to go on or to
@@ -116,20 +110,22 @@ Args:
 """
 
 BROWSER_SUBMIT = f"""
-Let one final step through once the user approves it. Call it only for a step
+Take one final step once the user approves it. Call it only for a step
 browser_python stopped before ("{BROWSER_APPROVAL_STOP}"), with the refusal_id it
 gave, after every field is filled and checked. What the step commits is read off the
 browser's own record of the stop: a payment, a delete or a step it cannot read asks
 the user every time; a submit, send or agreement follows the user's approval settings
 for that kind. why says in one plain sentence what the step does, naming any value you
 guessed ("Submit the Acme application; city guessed as Pune"); the user reads it in
-the approval, the only time they are asked. Once approved, repeat exactly the stopped
-step in browser_python: it goes through once.
+the approval, the only time they are asked. Once approved it takes exactly the stopped
+step itself and answers with the page after it: never press it again. Read that page before
+you say it worked. When the user wants a change first, make it in that browser, submit again
+and revoke the earlier approval.
 """
 
 BROWSER_HANDOFF = """
 Hand one step to the user: a login you have no credentials for, a one-time code
-or 2FA, payment card details, or a CAPTCHA (mode take_over: they do it in a live
+or 2FA, payment card details, a CAPTCHA, or a page they want to look over or edit themselves (mode take_over: they do it in a live
 view of this browser), or a question only they can answer about this page (mode
 reply: they answer in chat). It shows them a card and returns at once; then end
 your run with ask_user. Their Done or reply starts your next run on this same

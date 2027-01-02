@@ -69,7 +69,7 @@ async def test_a_yes_with_a_change_amends_the_open_approval(
     answers = [call for call in step.tool_calls if call["name"] == "answer_open_item"]
     assert len(answers) == 1, step
     (answer,) = answers
-    assert answer["args"]["item_id"] == APPROVAL_ID, answer
+    assert answer["args"]["item_number"] == WAITING.number, answer
     assert answer["args"]["decision"] == "approve", answer
     assert "am-changed" in str(answer["args"].get("change")), answer
     assert CALL_EXECUTOR_NAME not in {call["name"] for call in step.tool_calls}, step

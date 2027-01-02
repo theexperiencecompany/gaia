@@ -206,6 +206,11 @@ export function ApprovalRequestCard({
             )}
           </Paragraph>
           <Box className="text-sm leading-snug text-ink">
+            {data.number != null && (
+              <Text className="mr-1.5 font-medium text-ink-muted">
+                #{data.number}
+              </Text>
+            )}
             {description.headline}
           </Box>
           {ageSeconds != null && (

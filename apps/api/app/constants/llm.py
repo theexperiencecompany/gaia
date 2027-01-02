@@ -8,6 +8,7 @@ from app.constants.agents import OUTCOMES_EXPLAINED
 from app.constants.browser import BrowserTool
 from app.constants.chat import ConversationSource
 from app.constants.connectors import RUN_CONNECTOR_TOOL
+from app.constants.execute import TICKET_APPROVE_NAME
 from app.constants.general import RUN_ENDING_TOOLS
 
 
@@ -246,9 +247,11 @@ FINISH_BESIDE_HELD_BACK = (
 FINISH_BESIDE_RETURNED = "\n\nWhat the last actions returned:\n{results}"
 # What one action's answer may add to that result: enough for its ids and links.
 FINISH_ACTION_RESULT_MAX_CHARS = 600
-# Tools a run calls for what they return, though they can also change something.
+# Tools a run calls for what they return, though they can also change something. An approved
+# ticket's answer may be that the step still has to be repeated.
 TOOLS_RUN_FOR_THEIR_OUTPUT = frozenset(
     {
+        TICKET_APPROVE_NAME,
         "activate_integration",
         "bash",
         "browser_open",

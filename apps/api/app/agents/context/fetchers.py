@@ -67,6 +67,7 @@ from app.services.hil.prompts import (
     OPEN_ITEMS_ANSWER_LINE,
     OPEN_ITEMS_HEADER,
     OPEN_ITEMS_REVOKE_LINE,
+    OPEN_ITEMS_SEVERAL_LINE,
 )
 from app.services.integrations.integration_accounts import (
     describe_account,
@@ -699,8 +700,12 @@ async def build_provider_metadata_block(integration_id: str, user_id: str) -> st
     return f"USER'S {title} ACCOUNTS:\n{lines}\n{MULTI_ACCOUNT_INSTRUCTION}"
 
 
+#: Where an item with no time sorts: first.
+_BEFORE_ANY_ITEM = datetime.min.replace(tzinfo=UTC)
+
+
 async def build_open_items_block(ctx: SectionContext) -> str:
-    """List what waits on the user in this conversation (open_items.py), oldest first, and how this tier acts on it.
+    """List what waits on the user in this conversation (open_items.py) as it came up on their screen, and how this tier acts on it.
 
     Without this a turn never sees what past turns left undecided: comms could not read
     "1 yes 2 no" against it, and a worker could not withdraw a step no longer needed. A failed
@@ -721,15 +726,24 @@ async def build_open_items_block(ctx: SectionContext) -> str:
         return ""
     if not items:
         return ""
+    # As their cards came up: approvals and questions are read apart.
+    items = sorted(items, key=lambda item: item.created_at or _BEFORE_ANY_ITEM)
     shown = items[:OPEN_ITEMS_SHOWN]
     lines = [
-        f"- {'' if item.number is None else f'[{item.number}] '}id={item.id} | {item.kind} | "
+        # The chat agent answers by name and number; a worker withdraws by id.
+        f"- {'' if item.number is None else f'[{item.number}] '}"
+        f"{'' if ctx.tier is AgentTier.COMMS else f'id={item.id} | '}{item.kind} | "
         f"asked {_pending_age(item.created_at)} | {_anchors(item)}{item.summary}"
         for item in shown
     ]
     if len(items) > len(shown):
         lines.append(f"(+{len(items) - len(shown)} more open)")
-    lines.append(OPEN_ITEMS_ANSWER_LINE if ctx.tier is AgentTier.COMMS else OPEN_ITEMS_REVOKE_LINE)
+    if ctx.tier is not AgentTier.COMMS:
+        lines.append(OPEN_ITEMS_REVOKE_LINE)
+    else:
+        if len(items) > 1:
+            lines.append(OPEN_ITEMS_SEVERAL_LINE.format(count=len(items)))
+        lines.append(OPEN_ITEMS_ANSWER_LINE)
     return OPEN_ITEMS_HEADER + "\n" + "\n".join(lines)
 
 

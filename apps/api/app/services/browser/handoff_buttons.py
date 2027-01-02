@@ -25,7 +25,7 @@ from app.services.analytics_service import capture
 from app.services.browser.exceptions import BrowserHandoffNotOwned
 from app.services.browser.live import settle_handoff
 from app.services.browser.live_code import read_lapsed_code, revoke_handoff_live_code
-from app.services.browser.paused import load_paused
+from app.services.browser.paused import chat_paused
 from app.services.browser.registry import get_handoff_entry
 from app.services.conversation.log_store_base import not_found
 from app.services.conversation.send import charge_turn, send_message
@@ -50,7 +50,7 @@ async def decide_handoff_by_button(
         raise BrowserHandoffNotOwned("Not authorized to resolve this handoff")
     conversation_id = entry.conversation_id
     note = (message or "").strip()
-    settled = await settle_handoff(conversation_id, handoff_id, decision, with_note=bool(note))
+    settled = await settle_handoff(entry.key, handoff_id, decision, with_note=bool(note))
     if settled is None:
         return None
     await revoke_handoff_live_code(handoff_id)
@@ -77,8 +77,8 @@ async def step_still_waiting(code: str) -> LapsedCodeRecord | None:
     lapsed = await read_lapsed_code(code)
     if lapsed is None or await is_being_deleted(lapsed.user_id):
         return None
-    paused = await load_paused(lapsed.conversation_id)
-    if paused is not None and paused.handoff_id == lapsed.handoff_id:
+    paused = await chat_paused(lapsed.conversation_id)
+    if any(browser.handoff_id == lapsed.handoff_id for browser in paused.values()):
         return lapsed
     return lapsed if await get_handoff_entry(lapsed.handoff_id) is not None else None
 

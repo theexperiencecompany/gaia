@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from app.constants.browser import (
+    BROWSER_ARGUMENT,
+    SUBMIT_FILLED_ARGUMENT,
     SUBMIT_KIND_ARGUMENT,
     SUBMIT_REFUSAL_ARGUMENT,
     SUBMIT_SESSION_ARGUMENT,
@@ -37,6 +39,7 @@ class DetailRole(StrEnum):
     TITLE = "title"
     PLACE = "place"
     WHEN = "when"
+    NAMED = "named"
     COPIED = "copied"
     FILES = "files"
     CONTENT = "content"
@@ -45,7 +48,7 @@ class DetailRole(StrEnum):
 
 # Roles the sentence names, so their values are not repeated as detail lines.
 HIL_SENTENCE_ROLES = frozenset(
-    {DetailRole.RECIPIENTS, DetailRole.TITLE, DetailRole.PLACE, DetailRole.WHEN}
+    {DetailRole.RECIPIENTS, DetailRole.TITLE, DetailRole.PLACE, DetailRole.WHEN, DetailRole.NAMED}
 )
 
 # Roles that decide who gets what: a detail line lists every value, uncut and never folded.
@@ -64,6 +67,8 @@ class DetailField:
     label: str
     keys: tuple[str, ...]
     role: DetailRole = DetailRole.OTHER
+    #: The user may answer by this value ("yes to Tally"), though the sentence leaves it out.
+    names_it: bool = False
 
 
 @dataclass(frozen=True)
@@ -191,10 +196,12 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
     "execute_workflow": ToolDescription("Run a workflow", ("run a workflow",)),
     BrowserTool.SUBMIT: ToolDescription(
         "Finish a step in the browser",
-        ("finish", _TITLE, " on {place}"),
+        ("finish", _TITLE, " for {named}", " on {place}"),
         (
             DetailField("Step", (SUBMIT_STEP_ARGUMENT,), DetailRole.TITLE),
             DetailField("Site", (SUBMIT_SITE_ARGUMENT,), DetailRole.PLACE),
+            DetailField("Browser", (BROWSER_ARGUMENT,), DetailRole.NAMED, names_it=True),
+            DetailField("Filled in", (SUBMIT_FILLED_ARGUMENT,), DetailRole.CONTENT),
             DetailField("Final step", (SUBMIT_KIND_ARGUMENT,)),
             DetailField("What it does", ("why",), DetailRole.CONTENT),
         ),

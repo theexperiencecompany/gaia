@@ -40,6 +40,7 @@ from app.models.tell_models import (
     TellLink,
 )
 from app.models.wait_models import WaitDocument
+from app.services.browser.registry import SessionRegistryEntry
 from app.services.delivery.chat_channel import ChatChannel, InApp, Phone, ProactiveTarget
 from app.services.hil.notify import PendingHandoffAsk, clear_ask_batch_mark, schedule_ask_batch
 from app.utils.artifact_utils import FILE_LINKS
@@ -152,14 +153,13 @@ def world(fake_redis: FakeRedis) -> Iterator[World]:
         state.released.extend(state.claimed)
         state.claimed.clear()
 
-    async def record_of(conversation_id: str) -> SimpleNamespace | None:
-        for handoff_id, handoff in {**state.handoffs, **state.taken_handoffs}.items():
-            if (
-                handoff.conversation_id == conversation_id
-                and handoff_id not in state.finished_handoffs
-            ):
-                return SimpleNamespace(handoff=SimpleNamespace(handoff_id=handoff_id))
-        return None
+    async def handoff_entry(handoff_id: str) -> SessionRegistryEntry | None:
+        handoff = {**state.handoffs, **state.taken_handoffs}.get(handoff_id)
+        if handoff is None or handoff_id in state.finished_handoffs:
+            return None
+        return SessionRegistryEntry(
+            owner=USER, conversation_id=handoff.conversation_id, live_ws=None
+        )
 
     async def find_open(user_id: str, condition: WaitCondition) -> list[WaitDocument]:
         assert (user_id, condition) == (USER, WaitCondition.INTEGRATION_CONNECTED)
@@ -213,7 +213,7 @@ def world(fake_redis: FakeRedis) -> Iterator[World]:
         patch(f"{MODULE}.wait_repository.claim_announcements", new=claim_announcements),
         patch(f"{MODULE}.wait_repository.mark_announced", new=mark_announced),
         patch(f"{MODULE}.wait_repository.release_announcements", new=release_announcements),
-        patch(f"{MODULE}.load_record", new=record_of),
+        patch(f"{MODULE}.get_handoff_entry", new=handoff_entry),
         patch(f"{MODULE}.wait_repository.find_open", new=find_open),
         patch(f"{MODULE}.user_integration_repository.is_expired", new=is_expired),
         patch(f"{MODULE}.clear_ask_batch_mark", new=clear_mark),

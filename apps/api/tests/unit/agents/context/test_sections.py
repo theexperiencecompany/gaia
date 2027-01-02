@@ -128,6 +128,8 @@ class TestTheTableIsWellFormed:
             "connected_devices",
             # What waits on the user: comms answers it with answer_open_item.
             "open_items",
+            # Which forms are ready or waiting, so "what's ready?" is answered without a run.
+            "chat_browsers",
         ]
         # core_memory sits in the volatile TAIL: consolidation runs DURING a conversation,
         # so leaving it in the prefix pushed the conversation out of cache. Moving it
@@ -189,6 +191,7 @@ class TestTheTableIsWellFormed:
             "connected_devices",
             "skills",
             "open_items",
+            "chat_browsers",
         ]
         assert [s.id for s in sections_for(AgentTier.EXECUTOR, PromptSlot.MEMORY_RECALL)] == [
             "workspace_session",

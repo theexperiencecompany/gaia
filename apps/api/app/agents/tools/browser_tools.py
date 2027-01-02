@@ -1,6 +1,6 @@
 """The executor's own browser tools: it drives a live browser with Python, cell by cell.
 
-Each call holds the conversation's one live browser (services/browser/live.py) in
+Each call holds one of the conversation's live browsers, by name (services/browser/live.py), in
 one frame, _driving. browser_python runs the executor's code in the user's sandbox
 through browser-use's REPL, attached to the browser host's gated CDP route; the gate
 stops a final step, and browser_submit (the one tool the approval system asks the
@@ -27,15 +27,16 @@ from app.constants.browser import (
     BROWSER_LOGGED_RESULTS,
     BROWSER_RATE_LIMIT_FEATURE,
     NO_BROWSER_OPEN,
-    SUBMIT_APPROVED,
     SUBMIT_NOT_PERMITTABLE,
     UNREACHABLE,
     UNSAFE_URL,
+    WORKER_BROWSER_UNNAMED,
     BrowserEnd,
     BrowserTool,
     HandoffKind,
     HandoffMode,
 )
+from app.constants.general import SPAWN_THREAD_PREFIX
 from app.decorators import with_doc
 from app.decorators.rate_limiting import enforce_tiered_limit
 from app.models.agent_models import AgentConfigurable, agent_configurable
@@ -43,7 +44,7 @@ from app.models.chat_models import ConversationSource
 from app.schemas.browser import BrowserSecret
 from app.services.browser import cards, host_client
 from app.services.browser.ending import Ending
-from app.services.browser.exceptions import BrowserHostConflict, BrowserNotOpen
+from app.services.browser.exceptions import BrowserHostConflict, BrowserNotOpen, StepNotTaken
 from app.services.browser.handoff import hand_over
 from app.services.browser.live import (
     BrowserOwner,
@@ -52,7 +53,7 @@ from app.services.browser.live import (
     end_browser,
     open_browser,
 )
-from app.services.browser.python_cell import run_python
+from app.services.browser.python_cell import run_python, take_approved_step
 from app.services.browser.run_rules import (
     as_written,
     refused,
@@ -67,6 +68,7 @@ from app.services.remembered_files import memories_off
 from app.templates.docstrings.browser_docs import (
     BROWSER_CLOSE,
     BROWSER_HANDOFF,
+    BROWSER_NAME,
     BROWSER_OPEN,
     BROWSER_PYTHON,
     BROWSER_SUBMIT,
@@ -78,14 +80,22 @@ from shared.py.wide_events import log
 #: A page not reached is tried once more before it is told as it is.
 _OPEN_ATTEMPTS = 2
 
+#: Which of the chat's browsers a tool drives.
+BrowserName = Annotated[str | None, BROWSER_NAME]
 
-def _owner(config: RunnableConfig) -> BrowserOwner:
+
+def _owner(config: RunnableConfig, browser: str | None) -> BrowserOwner:
     configurable: AgentConfigurable = agent_configurable(config)
     user_id = configurable.get("user_id")
     # The user's conversation, never the executor's derived thread: the browser is the chat's.
     conversation_id = configurable.get("conversation_id")
     if not user_id or not conversation_id:
         raise ValueError("A browser tool ran with no user or conversation in its config.")
+    thread_id = configurable.get("thread_id")
+    worker = thread_id is not None and thread_id.startswith(SPAWN_THREAD_PREFIX)
+    name = " ".join((browser or "").split()) or None
+    if worker and name is None:
+        raise BrowserNotOpen(WORKER_BROWSER_UNNAMED)
     said = configurable.get("user_messages") or []
     return BrowserOwner(
         user_id=user_id,
@@ -97,6 +107,9 @@ def _owner(config: RunnableConfig) -> BrowserOwner:
         said_by_user=(*said, *filter(None, [configurable.get("user_request")])) if said else (),
         unattended=configurable.get("execution_mode") == "background",
         memories_off=memories_off(config),
+        browser=name,
+        worker=worker,
+        thread_id=thread_id if worker else None,
     )
 
 
@@ -123,9 +136,9 @@ def _said(
 
 
 @asynccontextmanager
-async def _driving(config: RunnableConfig) -> AsyncGenerator[LiveBrowser]:
-    """Hold the conversation's open browser for one tool call; raise BrowserNotOpen when there is none."""
-    browser = await attached_browser(_owner(config))
+async def _driving(config: RunnableConfig, name: str | None) -> AsyncGenerator[LiveBrowser]:
+    """Hold the conversation's open browser of this name for one tool call; raise BrowserNotOpen when there is none."""
+    browser = await attached_browser(_owner(config, name))
     if browser is None:
         raise BrowserNotOpen(NO_BROWSER_OPEN)
     async with browser.in_use():
@@ -163,14 +176,15 @@ async def browser_open(
     url: str,
     goal: Annotated[str, STEP_CAPTION],
     secrets: dict[str, BrowserSecret] | None = None,
+    browser: BrowserName = None,
 ) -> str | list[ContentBlock]:
     try:
         assert_safe_url_shape(url)
     except ValueError as exc:
         return UNSAFE_URL.format(url=url, error=str(exc))
-    owner = _owner(config)
+    owner = _owner(config, browser)
     url = as_written(url, owner.said_by_user)
-    (browser, created), _ = await asyncio.gather(
+    (driven, created), _ = await asyncio.gather(
         open_browser(
             owner,
             url,
@@ -183,28 +197,28 @@ async def browser_open(
     log.set(
         browser={
             "operation": "browser_open",
-            "session_id": browser.host.session_id,
+            "session_id": driven.host.session_id,
             "created": created,
         }
     )
-    async with browser.in_use():
-        shown = cards.show_session(browser, task)
+    async with driven.in_use():
+        shown = cards.show_session(driven, task)
         if created:
             await asyncio.gather(
                 shown,
                 start_cell_runner(
                     owner.user_id,
-                    owner.conversation_id,
-                    browser.host,
+                    owner.key,
+                    driven.host,
                     hide_memories=owner.memories_off,
                 ),
             )
         else:
             await shown
-        if (await browser.url()).removesuffix("/") == url.removesuffix("/"):
-            return _said(BrowserTool.OPEN, browser, ALREADY_ON_PAGE.format(url=url))
-        opened = await _open_page(browser, url, goal)
-    return _said(BrowserTool.OPEN, browser, opened)
+        if (await driven.url()).removesuffix("/") == url.removesuffix("/"):
+            return _said(BrowserTool.OPEN, driven, ALREADY_ON_PAGE.format(url=url))
+        opened = await _open_page(driven, url, goal)
+    return _said(BrowserTool.OPEN, driven, opened)
 
 
 @tool(BrowserTool.PYTHON)
@@ -213,10 +227,11 @@ async def browser_python(
     config: RunnableConfig,
     code: str,
     goal: Annotated[str, STEP_CAPTION],
+    browser: BrowserName = None,
 ) -> str | list[ContentBlock]:
-    async with _driving(config) as browser:
-        answer = await run_python(browser, code, goal)
-    return _said(BrowserTool.PYTHON, browser, answer)
+    async with _driving(config, browser) as driven:
+        answer = await run_python(driven, code, goal)
+    return _said(BrowserTool.PYTHON, driven, answer)
 
 
 @tool(BrowserTool.SUBMIT)
@@ -225,35 +240,37 @@ async def browser_submit(
     config: RunnableConfig,
     refusal_id: Annotated[str, "The refusal_id browser_python gave for the stopped step."],
     why: Annotated[str, "One plain sentence the user reads: what the step does."],
+    browser: BrowserName = None,
 ) -> str | list[ContentBlock]:
-    del why  # what the user read in the approval; the permit itself needs only the refusal
-    async with _driving(config) as browser:
-        if browser.record.carry_approval(refusal_id):
-            return _said(BrowserTool.SUBMIT, browser, SUBMIT_APPROVED)
-        host = browser.host
+    del why  # what the user read in the approval; the step itself needs only the refusal
+    async with _driving(config, browser) as driven:
         try:
-            await host_client.permit_refusal(host, refusal_id)
-        except BrowserHostConflict:
-            return _said(BrowserTool.SUBMIT, browser, SUBMIT_NOT_PERMITTABLE)
-    return _said(BrowserTool.SUBMIT, browser, SUBMIT_APPROVED)
+            answer = await take_approved_step(driven, refusal_id)
+        except BrowserHostConflict as exc:
+            raise StepNotTaken(SUBMIT_NOT_PERMITTABLE) from exc
+    return _said(BrowserTool.SUBMIT, driven, answer)
 
 
 @tool(BrowserTool.HANDOFF)
 @with_doc(BROWSER_HANDOFF)
 async def browser_handoff(
-    config: RunnableConfig, reason: str, kind: HandoffKind, mode: HandoffMode
+    config: RunnableConfig,
+    reason: str,
+    kind: HandoffKind,
+    mode: HandoffMode,
+    browser: BrowserName = None,
 ) -> str | list[ContentBlock]:
-    async with _driving(config) as browser:
-        handed = await hand_over(browser, reason, kind, mode)
-    return _said(BrowserTool.HANDOFF, browser, handed)
+    async with _driving(config, browser) as driven:
+        handed = await hand_over(driven, reason, kind, mode)
+    return _said(BrowserTool.HANDOFF, driven, handed)
 
 
 @tool(BrowserTool.CLOSE)
 @with_doc(BROWSER_CLOSE)
-async def browser_close(config: RunnableConfig, summary: str) -> str:
-    async with _driving(config) as browser:
-        ending = Ending(BrowserEnd.CLOSED, browser.secrets.redact(summary))
-        await end_browser(browser.owner.conversation_id, ending, stream_sink())
+async def browser_close(config: RunnableConfig, summary: str, browser: BrowserName = None) -> str:
+    async with _driving(config, browser) as driven:
+        ending = Ending(BrowserEnd.CLOSED, driven.secrets.redact(summary))
+        await end_browser(driven.owner.key, ending, stream_sink())
     return BROWSER_CLOSED
 
 

@@ -290,6 +290,41 @@ def test_a_grouped_card_is_stamped_with_its_newest_member() -> None:
     assert shown.card["timestamp"] == "2026-12-05T10:05:00Z"
 
 
+def test_a_run_that_drives_several_browsers_shows_a_card_for_each() -> None:
+    """Steps restart at 1 in every browser: folded together, one form's photos overwrote another's."""
+
+    def step(session: str | None, index: int) -> ToolDataEntry:
+        return _browser({"kind": "step", "session_id": session, "index": index})
+
+    cards = [step("s1", 1), step("s2", 1), step("s1", 2), step(None, 3), step("s2", 2)]
+
+    assert [
+        (card.key, [(entry["session_id"], entry["index"]) for entry in card.card["data"]])
+        for card in tool_timeline(cards).cards
+    ] == [
+        ("grouped-browser_task_data", [("s1", 1), ("s1", 2), (None, 3)]),
+        ("grouped-browser_task_data-s2", [("s2", 1), ("s2", 2)]),
+    ]
+
+
+def test_a_browser_named_only_after_its_first_card_keeps_the_first_card() -> None:
+    cards = [
+        _browser({"kind": "step", "index": 1}),
+        _browser({"kind": "step", "session_id": "s1", "index": 2}),
+        _browser({"kind": "step", "session_id": "s2", "index": 1}),
+        _browser({"kind": "step", "session_id": "s1", "index": 3}),
+    ]
+
+    assert [(card.key, len(card.card["data"])) for card in tool_timeline(cards).cards] == [
+        ("grouped-browser_task_data", 3),
+        ("grouped-browser_task_data-s2", 1),
+    ]
+
+
+def _browser(data: dict[str, object]) -> ToolDataEntry:
+    return {"tool_name": "browser_task_data", "data": data, "timestamp": None}
+
+
 def test_a_subagent_group_card_that_is_not_an_object_shows_as_its_own_card() -> None:
     timeline = tool_timeline([_group_card("broken"), _calls(_call("c1"))])
 

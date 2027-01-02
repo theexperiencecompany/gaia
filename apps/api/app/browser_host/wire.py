@@ -7,7 +7,7 @@ from enum import StrEnum
 from playwright.sync_api import StorageState
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.browser_host.sandbox_wire import RefusalKind
+from app.browser_host.sandbox_wire import RefusalKind, StepAction
 from app.constants.browser import (
     BROWSER_SESSION_LEASE_MAX_SECONDS,
     BrowserEngine,
@@ -98,6 +98,18 @@ class RefusalInfo(BaseModel):
     control: str = ""
     #: Whether a permit can let it through (never for a user-only step).
     permittable: bool
+    #: What it was, for GAIA to take it once approved; None when only the cell that tried it can.
+    action: StepAction | None = None
+    #: The element it was on, as its backendNodeId; None for a dialog or code.
+    node: int | None = None
+    #: That element's name, which finds it again on a page drawn anew.
+    label: str = ""
+
+
+class PermitEnd(BaseModel):
+    """What became of a permit: whether the step it was for went through."""
+
+    taken: bool
 
 
 class RefusalVerdict(BaseModel):

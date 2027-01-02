@@ -11,14 +11,17 @@ from app.agents.core.background import work_cancel
 from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.executor_progress import progress_key
 from app.agents.core.background.run_stop import stop_requested, stopped_by_user
+from app.agents.core.background.running_registry import RunningSubagents
 from app.agents.core.background.work_cancel import cancel_named_work, stop_idle_browser
 from app.constants.agents import PLAYBOOK_REPLAY_STREAM_ID_PREFIX, AgentTag
 from app.constants.browser import BrowserEnd
 from app.constants.cache import EXECUTOR_BUSY_PREFIX, EXECUTOR_BUSY_TTL
+from app.models.agent_models import RunningSubagent
 from app.models.conversation_log_models import StopBy
 from app.models.work_cancel_models import WorkCancelled
 from app.services.browser import sinks
 from app.services.browser.ending import Ending
+from app.services.browser.names import browser_key
 from app.services.browser.sinks import CardSink
 from app.services.browser.store import save_record
 from shared.py.conversation_wire import ToolDataEntry
@@ -434,3 +437,58 @@ async def test_the_stop_logs_whether_it_closed_the_browser(
         )
 
     assert event["work_cancel"]["browser_closed"] is True
+
+
+async def test_a_full_stop_closes_every_browser_of_the_chat_a_running_run_does_not_drive(
+    browser: _Browser, no_approvals: ApprovalSeams
+) -> None:
+    """Four forms were being filled: Stop closed one browser and left three open."""
+    for name in ("Tally", "Luma"):
+        await save_record(browser_key(CONVERSATION, name), record(f"s-{name}", USER))
+    await _browser_of(None)
+
+    assert (await stop_idle_browser(CONVERSATION, USER)).browser_closed
+
+    assert sorted(browser.ended_for) == sorted(
+        [CONVERSATION, browser_key(CONVERSATION, "Tally"), browser_key(CONVERSATION, "Luma")]
+    )
+
+
+def _filling(stream_id: str) -> RunningSubagent:
+    return RunningSubagent(
+        subagent_id=stream_id,
+        subagent_thread_id=f"spawn_{stream_id}",
+        integration_id="spawn",
+        agent_name="spawn",
+        task_summary="Fill a form",
+        started_at="2026-12-31T18:00:00+00:00",
+        stream_id=stream_id,
+        dispatched_by=EXECUTOR_STREAM,
+    )
+
+
+async def test_stopping_one_subagent_closes_its_browser_into_its_own_work_and_spares_the_others(
+    browser: _Browser, no_approvals: ApprovalSeams
+) -> None:
+    for stream_id in ("subagent_1", "subagent_2"):
+        assert await RunningSubagents(CONVERSATION).claim(_filling(stream_id))
+        saved = record(f"s-{stream_id}", USER)
+        saved.task_id = stream_id
+        await save_record(browser_key(CONVERSATION, stream_id), saved)
+
+    await cancel_named_work(CONVERSATION, USER, task_ids=["subagent_2"], approval_ids=[])
+
+    assert browser.ended_for == [browser_key(CONVERSATION, "subagent_2")]
+    assert [where for where, _, _ in browser.released] == ["work:subagent_2"]
+
+
+async def test_a_full_stop_passes_over_a_running_subagents_browser_to_the_ones_left_open(
+    browser: _Browser, no_approvals: ApprovalSeams
+) -> None:
+    assert await RunningSubagents(CONVERSATION).claim(_filling("subagent_1"))
+    await _browser_of("subagent_1")
+    await save_record(browser_key(CONVERSATION, "Left"), record("s-left", USER))
+
+    await stop_idle_browser(CONVERSATION, USER)
+
+    assert browser.ended_for == [browser_key(CONVERSATION, "Left")]

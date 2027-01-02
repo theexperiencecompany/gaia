@@ -881,6 +881,31 @@ class TestABackgroundRunsStreamLifecycle:
         assert kwargs["integration_metadata"] is metadata
         assert kwargs["subagent_id"] == "row-1"
 
+    @pytest.mark.parametrize("stopped", [False, True])
+    async def test_its_browsers_are_settled_as_its_own_once_nothing_can_steer_it(
+        self, redis: Any, client_edges: SimpleNamespace, stopped: bool
+    ) -> None:
+        """Stopped, they close; else they stay for the run it reports to."""
+        settled: list[tuple[Any, ...]] = []
+
+        async def after_subagent(conversation_id: str, stream_id: str, *, stopped: bool) -> None:
+            assert await RunningSubagents(conversation_id).live() == []
+            settled.append((conversation_id, stream_id, stopped))
+
+        with (
+            patch(
+                f"{MODULE}.execute_subagent_stream",
+                new=AsyncMock(return_value=SubagentOutcome(text="done", stopped=stopped)),
+            ),
+            patch(f"{MODULE}.after_subagent", new=after_subagent),
+        ):
+            await delegate(_delegation(), background=True)
+            await _drain()
+
+        [(conversation_id, stream_id, was_stopped)] = settled
+        assert (conversation_id, was_stopped) == (CONVERSATION, stopped)
+        assert stream_id.startswith(SUBAGENT_STREAM_ID_PREFIX)
+
     async def test_a_stopped_run_logs_its_work_cancelled(
         self, redis: Any, client_edges: SimpleNamespace
     ) -> None:

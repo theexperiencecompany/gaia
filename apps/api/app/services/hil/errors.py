@@ -54,6 +54,10 @@ class LedgerWakeUndeliveredError(RuntimeError):
         super().__init__(f"no Redis client: the {outcome} wake for {approval_id} cannot be sent")
 
 
+class NothingDoneError(Exception):
+    """An approved call raised it knowing it had changed nothing, so the ledger records a failure, never an unknown."""
+
+
 class UnknownResumeOwnerError(RuntimeError):
     """An approved row names a background owner no resume knows how to continue."""
 

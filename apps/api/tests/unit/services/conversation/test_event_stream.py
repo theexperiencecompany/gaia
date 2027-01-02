@@ -48,6 +48,7 @@ from app.services.conversation.event_stream import (
     until_stopped,
 )
 from app.services.conversation.ports import ConversationLog
+from app.services.conversation.tool_timeline import tool_timeline
 from shared.py.conversation_wire import (
     BubbleTextDelta,
     ReplyDeltaFrame,
@@ -501,13 +502,17 @@ async def test_a_resumed_screen_names_the_cards_finished_work_showed_before_it_r
 
     assert whole.held_cards == {}
     assert [item.id for item in resumed.items] == ["u1", "work:t1"]
-    assert resumed.held_cards == {"work:t1": {"browser_task_data": 2, "plain_card": 2}}
+    assert resumed.held_cards == {
+        "work:t1": {"browser_task_data": 2, "grouped-browser_task_data": 2, "plain_card": 2}
+    }
 
     # The stream no longer holds the client's head: the whole screen, and still what the log says it held.
     await fake_redis.delete(f"{EVENTS_KEY_PREFIX}{CONVERSATION}")
     unvouched = await _resumed(runtime, 3)
     assert [item.id for item in unvouched.items] == ["u1", "work:t1"]
-    assert unvouched.held_cards == {"work:t1": {"browser_task_data": 2, "plain_card": 2}}
+    assert unvouched.held_cards == {
+        "work:t1": {"browser_task_data": 2, "grouped-browser_task_data": 2, "plain_card": 2}
+    }
 
 
 async def test_a_resumed_screen_names_no_cards_for_work_that_was_running_at_the_client_s_head(
@@ -712,3 +717,16 @@ async def test_a_head_older_than_everything_a_long_stream_holds_opens_on_the_who
     assert await _opening(runtime, 2) == ["u1", "u2", "u3"]
     grown = EVENTS_RESUME_PAGE * EVENTS_RESUME_PAGE_GROWTH
     assert [count for count in pages_read if count != 1] == [EVENTS_RESUME_PAGE, grown]
+
+
+def test_a_run_with_two_browsers_counts_every_card_and_each_browsers_own() -> None:
+    cards: list[ToolDataEntry] = [
+        {"tool_name": "browser_task_data", "data": {"session_id": session, "kind": "step"}}
+        for session in ("s1", "s2", "s1")
+    ]
+
+    assert event_stream._card_counts(tool_timeline(cards).cards) == {
+        "browser_task_data": 3,
+        "grouped-browser_task_data": 2,
+        "grouped-browser_task_data-s2": 1,
+    }

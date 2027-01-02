@@ -59,6 +59,7 @@ from app.models.agent_models import (
     current_stream_writer,
 )
 from app.models.stream_events import SubagentAgentType
+from app.services.browser.live import after_subagent
 from app.services.conversation.work_deltas import WorkDeltas
 from app.utils.auth_utils import require_owner
 from app.utils.background_tasks import IfCut, spawn_background_task
@@ -290,11 +291,12 @@ async def _run_background(delegation: Delegation, record: RunningSubagent, strea
             )
             failure = SUBAGENT_FAILED_RESULT.format(name=delegation.display.name, error=e)
         finally:
-            await RunningSubagents(delegation.conversation_id).deregister(record)
-            await close_folded_stream(
+            await _leave(
+                delegation.conversation_id,
+                delegation.ctx.user_id or "",
+                record,
                 stream_id,
-                conversation_id=delegation.conversation_id,
-                user_id=delegation.ctx.user_id or "",
+                stopped=outcome is not None and outcome.stopped,
             )
 
         if outcome is None:
@@ -363,7 +365,8 @@ async def land_lost_run(conversation_id: str, user_id: str, stream_id: str) -> b
     record = next((each for each in await registry.live() if each.stream_id == stream_id), None)
     if record is None:
         return False
-    if not await stop_requested(stream_id):
+    stopped = await stop_requested(stream_id)
+    if not stopped:
         name = record.task_summary or record.agent_name
         failure = SUBAGENT_FAILED_RESULT.format(name=name, error=SUBAGENT_CUT_BY_RESTART)
         await leave_for_executor(
@@ -373,9 +376,19 @@ async def land_lost_run(conversation_id: str, user_id: str, stream_id: str) -> b
             tag=AgentTag.SUBAGENT_RESULT,
         )
     # Last, so a sweep that fails before here finds the record and tells the executor again.
-    await registry.deregister(record)
-    await close_folded_stream(stream_id, conversation_id=conversation_id, user_id=user_id)
+    await _leave(conversation_id, user_id, record, stream_id, stopped=stopped)
     return True
+
+
+async def _leave(
+    conversation_id: str, user_id: str, record: RunningSubagent, stream_id: str, *, stopped: bool
+) -> None:
+    """End a background run's hold on the chat: its handle, its browsers, then its stream, whose log takes their last cards."""
+    await RunningSubagents(conversation_id).deregister(record)
+    try:
+        await after_subagent(conversation_id, stream_id, stopped=stopped)
+    finally:
+        await close_folded_stream(stream_id, conversation_id=conversation_id, user_id=user_id)
 
 
 async def _announce(delegation: Delegation, text: str) -> None:

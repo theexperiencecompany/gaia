@@ -176,15 +176,21 @@ describe("a browser run's live photo", () => {
     ]);
   });
 
-  it("never shows a closed browser's page under a new browser's step", async () => {
+  it("gives each browser of a run a photo of its own", async () => {
     const run = await followRun();
-    const second = [session("s2"), step(2, { screenshot: null })];
+    const tally = [session("s1"), step(1, { session_id: "s1" })];
+    const luma = [
+      session("s2"),
+      step(2, { session_id: "s2", screenshot: null }),
+    ];
+    const both = [...tally, ...luma, step(3, { session_id: "s2" })];
 
-    await run.show([session("s1"), step(1)]);
-    await run.show([session("s1"), step(1), ...second]);
-    await run.show([session("s1"), step(1), ...second, step(3)]);
+    await run.show(tally);
+    await run.show([...tally, ...luma]);
+    await run.show(both);
+    await run.show([...both, step(4, { session_id: "s1" })]);
 
-    expect(run.chat()).toEqual([photo("p1", 1), edit("p1", 3)]);
+    expect(run.chat()).toEqual([photo("p1", 1), photo("p2", 3), edit("p1", 4)]);
   });
 
   it("keeps the page when the same browser says it waits on the user", async () => {

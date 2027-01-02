@@ -51,9 +51,13 @@ _wire = load_llm_stub_module("wire")
 _background = load_llm_stub_module("background")
 
 #: How the executor reads a stopped step's refusal id back out of a cell's answer.
-_SUBMIT_CALL = re.compile(re.escape(SUBMIT_CALL.format(refusal_id="ID")).replace("ID", "([^']+)"))
-#: The tool that marks a request as a browser executor's, and what its results carry.
-_BROWSER_OPEN = "browser_open"
+_SUBMIT_CALL = re.compile(
+    re.escape(SUBMIT_CALL.format(refusal_id="ID", browser=""))[: -len(r"\)")].replace(
+        "ID", "([^']+)"
+    )
+)
+#: The tool only the executor and its subagents always hold, and what an approval's result carries.
+_EXECUTE = "execute"
 _TICKET = re.compile(r"APPROVAL_READY (\S+?):")
 #: The tools and triggers stores are built for vectors this long.
 _EMBEDDING_DIMS = 768
@@ -61,12 +65,23 @@ _EMBEDDING_DIMS = 768
 
 @dataclass(frozen=True)
 class Ticket:
-    """The approval id the newest APPROVAL_READY ticket in the executor's messages names."""
+    """The approval id the newest APPROVAL_READY ticket in the executor's messages names; at picks one of several, oldest first."""
+
+    at: int = -1
 
 
 @dataclass(frozen=True)
 class Refusal:
-    """The refusal id the newest browser result in the executor's messages names."""
+    """The refusal id the newest browser result in the executor's messages names, or the one a subagent reported for browser."""
+
+    browser: str | None = None
+
+
+@dataclass(frozen=True)
+class Reported:
+    """A subagent's result: its browser and the call its stopped step waits for, as it read them."""
+
+    browser: str
 
 
 @dataclass(frozen=True)
@@ -303,7 +318,7 @@ class FakeModels:
 
     def _executor_step(self, parsed: Any) -> Any:
         """Answer a browser executor from its script: the turn after the ones it already took."""
-        if _BROWSER_OPEN not in parsed.available_tools:
+        if _EXECUTE not in parsed.available_tools:
             return None
         messages: list[dict[str, Any]] = parsed.messages
         texts = [_directives.message_text(m) for m in messages]
@@ -324,27 +339,28 @@ class FakeModels:
         planned = script.turns[made]
         if isinstance(planned, str):
             return _directives.SayResponse(text=planned)
-        refusal = _newest(_SUBMIT_CALL, texts)
-        ticket = _newest(_TICKET, texts)
-        args = self._resolve_executor_args(found, planned.args, refusal, ticket)
+        args = self._resolve_executor_args(found, planned.args, texts)
         return _directives.ToolCallResponse(name=planned.name, args=args)
 
-    def _resolve_executor_args(
-        self, marker: str, value: Any, refusal: str | None, ticket: str | None
-    ) -> Any:
-        for placeholder, found, what in (
-            (Refusal, refusal, "stopped step to approve"),
-            (Ticket, ticket, "approval ticket to redeem"),
-        ):
-            if isinstance(value, placeholder):
-                if found is None:
-                    self._errors.append(ModelError(marker, f"{marker}: no {what}"))
-                return found or ""
+    def _resolve_executor_args(self, marker: str, value: Any, texts: list[str]) -> Any:
         if isinstance(value, dict):
-            return {
-                k: self._resolve_executor_args(marker, v, refusal, ticket) for k, v in value.items()
-            }
-        return value
+            return {k: self._resolve_executor_args(marker, v, texts) for k, v in value.items()}
+        match value:
+            case Refusal(browser=None) | Reported():
+                found = _newest(_SUBMIT_CALL, texts)
+            case Refusal(browser=browser):
+                found = _newest(re.compile(rf"{re.escape(str(browser))} stopped at (\S+)"), texts)
+            case Ticket(at=at):
+                tickets = list(dict.fromkeys(_TICKET.findall("\n".join(texts))))
+                found = tickets[at] if tickets else None
+            case _:
+                return value
+        if found is None:
+            self._errors.append(
+                ModelError(marker, f"{marker}: nothing in its messages for {value}")
+            )
+            return ""
+        return f"{value.browser} stopped at {found}" if isinstance(value, Reported) else found
 
     # --- decisions ------------------------------------------------------------
 

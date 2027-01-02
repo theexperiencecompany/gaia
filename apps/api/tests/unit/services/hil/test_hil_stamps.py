@@ -9,15 +9,19 @@ from unittest.mock import AsyncMock
 import pytest
 
 from app.agents.tools.execute.resolver import ResolvedTool
+from app.browser_host.page_reads import PASSWORD_SET
 from app.browser_host.sandbox_wire import RefusalKind
-from app.browser_host.wire import RefusalInfo
+from app.browser_host.wire import FieldValue, RefusalInfo
 from app.constants.browser import IrreversibleKind, UserOnlyStep
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.models.hil_models import HILPreferences
-from app.services.browser import host_client
+from app.schemas.browser import BrowserSecret
+from app.services.browser import host_client, live
+from app.services.browser.names import browser_key
 from app.services.browser.paused import PausedBrowser, save_paused, take_paused
+from app.services.browser.secrets import RunSecrets
 from app.services.browser.stopped import NO_LIVE_BROWSER
-from app.services.browser.store import save_record
+from app.services.browser.store import FinalStep, StoppedStep, save_record, take_record
 from app.services.hil import stamps
 from app.services.hil.policy import asks_every_time, resolve_policy
 from app.services.hil.stamps import stamped, stamped_request
@@ -26,7 +30,12 @@ from shared.py.approvals import HilAskReason, HilGuardSource
 from tests.browser_factories import refusal_info
 from tests.factories import make_tool
 from tests.helpers import captured_wide_event
-from tests.unit.services.browser.conftest import FakeHostClient, record
+from tests.unit.services.browser.conftest import (
+    FakeHostClient,
+    browser_owner,
+    live_browser,
+    record,
+)
 from tests.unit.services.hil.conftest import CONVERSATION_ID, USER_ID, make_request
 
 pytestmark = pytest.mark.usefixtures("fake_redis")
@@ -52,7 +61,12 @@ def _refusal(
 @pytest.fixture
 def host(monkeypatch: pytest.MonkeyPatch) -> FakeHostClient:
     fake = FakeHostClient()
+    fake.fields = [
+        FieldValue(label="Full name", value="Ada"),
+        FieldValue(label="Phone", value="98"),
+    ]
     monkeypatch.setattr(host_client, "read_refusal", fake.read_refusal)
+    monkeypatch.setattr(host_client, "read_fields", fake.read_fields)
     return fake
 
 
@@ -77,6 +91,7 @@ async def test_a_stopped_click_is_stamped_with_the_hosts_kind_step_site_and_sess
         "kind": "pay",
         "step": "Click Pay $20",
         "site": "shop.test",
+        "filled_in": "Full name: Ada\nPhone: 98",
         "session": "s1",
     }
 
@@ -146,7 +161,14 @@ async def test_another_users_browser_reads_no_kind(host: FakeHostClient) -> None
     async with captured_wide_event() as event:
         stamped = await _stamped()
 
-    assert stamped == {**_ARGS, "kind": None, "step": None, "site": None, "session": None}
+    assert stamped == {
+        **_ARGS,
+        "kind": None,
+        "step": None,
+        "site": None,
+        "filled_in": None,
+        "session": None,
+    }
     assert [(warning["error_type"], warning["error"]) for warning in event["warnings"]] == [
         ("LookupError", NO_LIVE_BROWSER)
     ]
@@ -158,6 +180,69 @@ async def test_the_gate_never_reopens_a_paused_browser(host: FakeHostClient) -> 
 
     assert (await _stamped())["kind"] is None
     assert await take_paused(CONVERSATION_ID) == paused
+
+
+async def test_a_named_browsers_stop_is_read_from_that_browser_alone(host: FakeHostClient) -> None:
+    """Approving Tally must never send Luma."""
+    await save_record(browser_key(CONVERSATION_ID, "Tally"), record("s-tally", USER_ID))
+    host.refusals["r1"] = _refusal(RefusalKind.NEEDS_APPROVAL, IrreversibleKind.SUBMIT)
+
+    assert (await _stamped({**_ARGS, "browser": "Tally"}))["session"] == "s-tally"
+    assert (await _stamped({**_ARGS, "browser": "Luma"}))["session"] is None
+
+
+async def test_an_approval_given_after_the_browser_paused_reads_as_it_did_when_asked(
+    host: FakeHostClient,
+) -> None:
+    """Four forms reviewed an hour later: every one was refused, its live browser gone."""
+    await _open()
+    host.refusals["r1"] = _refusal(RefusalKind.NEEDS_APPROVAL, IrreversibleKind.SUBMIT)
+    asked = await _stamped()
+    await take_record(CONVERSATION_ID)
+    step = FinalStep(final=IrreversibleKind.SUBMIT, summary="Click Pay $20", site="shop.test")
+    paused = PausedBrowser(
+        user_id=USER_ID,
+        task="Buy",
+        source=None,
+        url="https://shop.test/pay",
+        fields=host.fields,
+        stopped=StoppedStep(refusal_id="r1", session_id="s1", step=step),
+    )
+    await save_paused(CONVERSATION_ID, paused)
+
+    assert await _stamped() == asked
+    assert (await _stamped({**_ARGS, "refusal_id": "r2"}))["kind"] is None
+
+
+@pytest.mark.parametrize(
+    ("holder", "stopped"),
+    [("65a1b2c3d4e5f6a7b8c9d0ff", True), (USER_ID, False)],
+    ids=["another-users", "stopped-at-nothing"],
+)
+async def test_a_paused_browser_that_cannot_vouch_for_the_stop_reads_no_kind(
+    host: FakeHostClient, holder: str, stopped: bool
+) -> None:
+    step = FinalStep(final=IrreversibleKind.SUBMIT, summary="Click Pay", site="shop.test")
+    paused = PausedBrowser(user_id=holder, task="Buy", source=None, url="https://shop.test/pay")
+    if stopped:
+        paused.stopped = StoppedStep(refusal_id="r1", session_id="s1", step=step)
+    await save_paused(CONVERSATION_ID, paused)
+
+    async with captured_wide_event() as event:
+        assert (await _stamped())["kind"] is None
+    assert [warning["error"] for warning in event["warnings"]] == [NO_LIVE_BROWSER]
+
+
+async def test_a_paused_named_browsers_stop_is_read_under_its_own_name(
+    host: FakeHostClient,
+) -> None:
+    step = FinalStep(final=IrreversibleKind.SUBMIT, summary="Click Join", site="tally.so")
+    paused = PausedBrowser(user_id=USER_ID, task="Join", source=None, url="https://tally.so/f")
+    paused.stopped = StoppedStep(refusal_id="r1", session_id="s-tally", step=step)
+    await save_paused(browser_key(CONVERSATION_ID, "Tally"), paused)
+
+    assert (await _stamped({**_ARGS, "browser": "Tally"}))["session"] == "s-tally"
+    assert (await _stamped({**_ARGS, "refusal_id": "r2", "browser": "Tally"}))["session"] is None
 
 
 async def test_arguments_with_no_refusal_read_no_kind(host: FakeHostClient) -> None:
@@ -261,3 +346,20 @@ async def test_any_other_call_is_left_as_the_model_wrote_it() -> None:
     request = make_request(name="send_email", args={"kind": "pay"})
 
     assert await stamped_request(request) is request
+
+
+async def test_what_a_form_holds_is_shown_without_the_secret_typed_into_it(
+    host: FakeHostClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A token in a plain field would reach the approval card in the clear."""
+    secret = BrowserSecret(value="98", site="shop.test")
+    opened = live_browser(
+        owner=browser_owner(user_id=USER_ID, conversation_id=CONVERSATION_ID),
+        secrets=RunSecrets({"token": secret}),
+    )
+    monkeypatch.setattr(live, "_LIVE", {CONVERSATION_ID: opened})
+    opened.record.secret_names = ["token"]
+    await save_record(CONVERSATION_ID, opened.record)
+    host.refusals["r1"] = _refusal(RefusalKind.NEEDS_APPROVAL, IrreversibleKind.SUBMIT)
+
+    assert (await _stamped())["filled_in"] == f"Full name: Ada\nPhone: {PASSWORD_SET}"

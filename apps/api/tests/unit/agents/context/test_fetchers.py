@@ -89,6 +89,7 @@ from app.services.hil.prompts import (
     OPEN_ITEMS_ANSWER_LINE,
     OPEN_ITEMS_HEADER,
     OPEN_ITEMS_REVOKE_LINE,
+    OPEN_ITEMS_SEVERAL_LINE,
 )
 from app.services.integrations.user_integrations import ConnectedIntegration
 from app.services.onboarding.first_message import NEED_PHRASES
@@ -1852,15 +1853,18 @@ class TestOpenItemsBlock:
         read.assert_awaited_once_with("u1", "c1")
         return text
 
-    async def test_a_worker_reads_each_item_with_its_number_age_and_the_revoke_rule(self) -> None:
+    async def test_a_worker_reads_each_item_as_its_card_came_up_and_the_revoke_rule(self) -> None:
         question = self._item("q1", "Which calendar?", number=None, kind=OpenItemKind.QUESTION)
-        text = await self._render([self._item(), self._item("ap_2", "File it", number=2), question])
+        later = datetime.now(UTC) - timedelta(days=3) + timedelta(minutes=1)
+        text = await self._render(
+            [self._item("ap_2", "File it", number=2, created_at=later), self._item(), question]
+        )
 
         assert text == (
             f"{OPEN_ITEMS_HEADER}\n"
+            "- id=q1 | question | asked 3d | Which calendar?\n"
             "- [1] id=ap_1 | approval | asked 3d | Send it\n"
-            "- [2] id=ap_2 | approval | asked 3d | File it\n"
-            "- id=q1 | question | asked 3d | Which calendar?\n" + OPEN_ITEMS_REVOKE_LINE
+            "- [2] id=ap_2 | approval | asked 2d | File it\n" + OPEN_ITEMS_REVOKE_LINE
         )
 
     async def test_an_item_shows_what_it_is_about_and_what_it_offered(self) -> None:
@@ -1884,10 +1888,21 @@ class TestOpenItemsBlock:
             == "- [1] id=ap_1 | approval | asked 3d | about Gmail / Q3 | Send it"
         )
 
+    async def test_comms_is_told_when_several_wait_since_a_bare_yes_names_none(self) -> None:
+        both = [self._item(), self._item("ap_2", "File it", number=2)]
+        text = await self._render(both, tier=AgentTier.COMMS)
+
+        assert text.splitlines()[3] == OPEN_ITEMS_SEVERAL_LINE.format(count=2)
+        assert OPEN_ITEMS_SEVERAL_LINE.format(count=2) not in await self._render(both)
+
     async def test_comms_is_told_to_answer_with_the_tool(self) -> None:
         text = await self._render([self._item()], tier=AgentTier.COMMS)
 
-        assert text.splitlines()[-1] == OPEN_ITEMS_ANSWER_LINE
+        # It answers by number and name; the random id is a worker's, to withdraw it by.
+        assert text.splitlines()[1:] == [
+            "- [1] approval | asked 3d | Send it",
+            *OPEN_ITEMS_ANSWER_LINE.splitlines(),
+        ]
         assert "answer_open_item" in OPEN_ITEMS_ANSWER_LINE
 
     @pytest.mark.parametrize(

@@ -58,7 +58,7 @@ from app.models.tell_models import (
 )
 from app.models.wait_models import WaitDocument
 from app.services.briefing.held import HeldSource, brief_carries_today, hold_for_brief
-from app.services.browser.store import load_record
+from app.services.browser.registry import get_handoff_entry
 from app.services.conversation.tell_queue import tell_user
 from app.services.delivery.chat_channel import (
     ChatChannel,
@@ -402,12 +402,11 @@ async def _still_waiting(
     handoffs: dict[str, PendingHandoffAsk],
 ) -> dict[str, PendingHandoffAsk]:
     """Return the taken browser steps the user still has to take; drop the ones they finished or stopped."""
-    waiting: dict[str, PendingHandoffAsk] = {}
-    for handoff_id, handoff in handoffs.items():
-        record = await load_record(handoff.conversation_id)
-        if record and record.handoff and record.handoff.handoff_id == handoff_id:
-            waiting[handoff_id] = handoff
-    return waiting
+    return {
+        handoff_id: handoff
+        for handoff_id, handoff in handoffs.items()
+        if await get_handoff_entry(handoff_id) is not None
+    }
 
 
 def _handoff_about(

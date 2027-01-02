@@ -1,6 +1,6 @@
 import asyncio
 from collections import defaultdict
-from collections.abc import AsyncGenerator, Coroutine, Iterator
+from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine, Iterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -12,6 +12,7 @@ import fakeredis.aioredis
 import pytest
 from redis.exceptions import TimeoutError as RedisTimeoutError
 
+from app.agents.core.background.running_registry import RunningSubagents
 from app.browser_host.page_reads import PASSWORD_SET
 from app.browser_host.sandbox_wire import Page
 from app.browser_host.wire import FieldValue, PageLoad
@@ -26,6 +27,8 @@ from app.constants.browser import (
     BROWSER_OPENING_WAIT_SECONDS,
     BROWSER_PAUSED_PREFIX,
     BROWSER_PAUSED_SECONDS,
+    BROWSER_QUEUE_CHECK_SECONDS,
+    BROWSER_QUEUE_WAIT_SECONDS,
     BROWSER_RECORD_PREFIX,
     BROWSER_RELEASE_GRACE_SECONDS,
     BROWSER_RESUMED,
@@ -38,10 +41,12 @@ from app.constants.browser import (
     HandoffMode,
     IrreversibleKind,
     SensitiveCategory,
+    UserOnlyStep,
 )
-from app.constants.cache import EXECUTOR_BUSY_PREFIX
+from app.constants.cache import EXECUTOR_BUSY_PREFIX, RUN_STOP_PREFIX
 from app.constants.chat import ConversationSource
 from app.db.repositories.browser_tasks import browser_task_repository
+from app.models.agent_models import RunningSubagent
 from app.models.browser_task_models import BrowserTaskDocument
 from app.models.conversation_log_models import WorkOutcome
 from app.schemas.browser import (
@@ -51,9 +56,11 @@ from app.schemas.browser import (
     BrowserTaskFrame,
 )
 from app.services.browser import ending, live, sinks, tasks
+from app.services.browser.chat_browsers import describe_chat_browsers
 from app.services.browser.ending import Ending
 from app.services.browser.exceptions import (
     BrowserConcurrencyLimit,
+    BrowserHostFull,
     BrowserRecordStale,
     BrowserSessionGone,
     BrowserUnavailableError,
@@ -69,7 +76,8 @@ from app.services.browser.live import (
     settle_handoff,
     update_record,
 )
-from app.services.browser.paused import PausedBrowser, save_paused, take_paused
+from app.services.browser.paused import PausedBrowser, chat_paused, save_paused, take_paused
+from app.services.browser.queued import QueuedBrowser, note_queued
 from app.services.browser.sandbox_runner import Answerer, CellResult, navigation_cell
 from app.services.browser.session import BrowserHostSession
 from app.services.browser.sinks import CardSink
@@ -79,6 +87,7 @@ from app.services.browser.store import (
     PendingHandoff,
     StoppedStep,
     UserStep,
+    chat_records,
     load_record,
     save_record,
     take_record,
@@ -230,6 +239,8 @@ def host(
     leases: FakeHostClient,
 ) -> Iterator[_Host]:
     fake = _Host(client=leases)
+    # Two reach the limit with fewer browsers than the real four; the rule is the same.
+    monkeypatch.setattr(live, "BROWSER_MAX_LIVE_PER_USER", 2)
     locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
     monkeypatch.setattr(live, "DistributedLock", lambda key, **_: _ProcessLock(locks[key]))
     monkeypatch.setattr(live, "_LIVE", {})
@@ -460,6 +471,7 @@ async def test_close_releases_once_with_a_completed_card_history_and_one_event(
     [shown] = host.shown
     assert shown.sink == "stream"
     assert shown.card == BrowserResultSnapshot(
+        session_id="s1",
         status=BrowserSessionStatus.COMPLETED,
         success=True,
         summary="Bought it",
@@ -571,6 +583,27 @@ async def test_a_run_that_just_finished_keeps_its_browser_for_the_idle_window(
     assert host.shown == []
 
 
+@pytest.mark.regression
+async def test_a_browser_stopped_at_an_approval_waits_for_the_users_answer(host: _Host) -> None:
+    """Regression: no run said an approval waits, so a filled form was closed after 15 idle minutes."""
+    await _open()
+
+    def stop(saved: BrowserRecord) -> None:
+        saved.stopped = StoppedStep.model_validate(
+            {
+                "refusal_id": "r1",
+                "session_id": "s1",
+                "step": {"final": "send", "summary": "Click Send", "site": "shop.test"},
+            }
+        )
+
+    await update_record("c1", stop)
+    await after_run("c1", _USER, "task-1", WorkOutcome.DONE, waits_on_user=False)
+
+    record = await load_record("c1")
+    assert record is not None and record.waiting_on_user()
+
+
 async def test_a_run_ending_with_no_browser_open_does_nothing(host: _Host) -> None:
     await after_run("c1", _USER, "task-1", WorkOutcome.FAILED, waits_on_user=False)
     await after_run("c1", _USER, "task-1", WorkOutcome.DONE, waits_on_user=True)
@@ -613,14 +646,17 @@ class _Renewals:
         self.redis = redis
         self.expire_after: int | None = None
         self.beats = 0
+        self.key = "c1"
 
     async def expire_when_due(self) -> None:
         self.beats += 1
         if self.beats == self.expire_after:
-            stored = await load_record("c1")
+            stored = await load_record(self.key)
             assert stored is not None
             stored.deadline = time.time() - 1
-            await self.redis.set(_KEY, stored.model_dump_json(), keepttl=True)
+            await self.redis.set(
+                f"{BROWSER_RECORD_PREFIX}{self.key}", stored.model_dump_json(), keepttl=True
+            )
 
 
 _KEY = f"{BROWSER_RECORD_PREFIX}c1"
@@ -1006,6 +1042,130 @@ async def test_one_other_browser_leaves_room_for_a_second(host: _Host) -> None:
     await _open()
     assert await load_record("c2") is not None
     assert host.shown == []
+
+
+# --- a named browser waits its turn -----------------------------------------------
+
+
+class _Turn:
+    """Time passing for a waiting browser: each look at the queue is recorded, and may change something."""
+
+    def __init__(
+        self, monkeypatch: pytest.MonkeyPatch, *changes: Callable[[], Awaitable[object]]
+    ) -> None:
+        self.changes = list(changes)
+        self.seen: list[str] = []
+        self.now = 0.0
+        clock = SimpleNamespace(time=time.time, monotonic=lambda: self.now)
+        monkeypatch.setattr(live, "time", clock)
+        monkeypatch.setattr(live, "BROWSER_QUEUE_CHECK_SECONDS", 0)
+        monkeypatch.setattr(live, "note_queued", self.looked)
+
+    async def looked(self, browser: str, queued: QueuedBrowser) -> None:
+        await note_queued(browser, queued)
+        self.now += BROWSER_QUEUE_CHECK_SECONDS
+        self.seen.append(await describe_chat_browsers("c1"))
+        if self.changes:
+            await self.changes.pop(0)()
+
+
+_QUEUED_LINE = f'- "Fifth": {_TASK} | queued: it opens by itself when another browser is done'
+
+
+async def _all_places_taken(fake_redis: fakeredis.aioredis.FakeRedis) -> None:
+    for conversation_id in ("c2", "c3"):
+        await _elsewhere(conversation_id, f"s-{conversation_id}")
+        await fake_redis.set(f"{EXECUTOR_BUSY_PREFIX}{conversation_id}", "stream:task")
+
+
+async def test_a_named_browser_waits_listed_as_queued_and_opens_when_a_place_is_free(
+    host: _Host, fake_redis: fakeredis.aioredis.FakeRedis, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A fifth form was refused, and GAIA had to remember to start it again."""
+    await _all_places_taken(fake_redis)
+    turn = _Turn(monkeypatch, _still_busy, lambda: fake_redis.delete(f"{EXECUTOR_BUSY_PREFIX}c2"))
+
+    opened = await _open_named("Fifth")
+
+    assert opened.record.name == "Fifth"
+    assert [_QUEUED_LINE in seen for seen in turn.seen] == [True, True]
+    assert "queued" not in await describe_chat_browsers("c1")
+
+
+async def _still_busy() -> None:
+    """Nothing changes."""
+
+
+async def test_a_queued_browser_is_listed_without_a_secret_its_task_spells_out(
+    host: _Host, fake_redis: fakeredis.aioredis.FakeRedis, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _all_places_taken(fake_redis)
+    turn = _Turn(monkeypatch, lambda: fake_redis.delete(f"{EXECUTOR_BUSY_PREFIX}c2"))
+    owner = replace(_OWNER, browser="Fifth", stream_id=_WORKER, worker=True)
+
+    await open_browser(owner, "https://shop.test/", "Sign in with hunter22", {"pw": _SECRET}, _free)
+
+    [seen] = turn.seen
+    assert '"Fifth": Sign in with ' in seen and "hunter22" not in seen
+
+
+async def test_a_queued_browser_gives_up_when_no_place_comes_free(
+    host: _Host, fake_redis: fakeredis.aioredis.FakeRedis, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _all_places_taken(fake_redis)
+    turn = _Turn(monkeypatch)
+
+    with pytest.raises(BrowserConcurrencyLimit):
+        await _open_named("Fifth")
+
+    assert turn.now == BROWSER_QUEUE_WAIT_SECONDS
+    assert "queued" not in await describe_chat_browsers("c1")
+
+
+async def test_a_queued_browser_never_opens_for_a_run_told_to_stop(
+    host: _Host, fake_redis: fakeredis.aioredis.FakeRedis, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _all_places_taken(fake_redis)
+    turn = _Turn(monkeypatch, lambda: fake_redis.set(f"{RUN_STOP_PREFIX}{_WORKER}", "1"))
+
+    with pytest.raises(BrowserConcurrencyLimit):
+        await _open_named("Fifth")
+
+    assert len(turn.seen) == 1
+    assert host.opened == []
+
+
+async def test_a_full_host_gives_the_place_of_a_form_waiting_for_review_to_the_next_one(
+    host: _Host, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two filled forms would hold a small host for good, as the user is asked once all are filled."""
+    await _open_named("First")
+    opens = live.open_host_session
+
+    async def full_until_released(**session: str) -> BrowserHostSession:
+        if not host.released:
+            raise BrowserHostFull("full")
+        return await opens(**session)
+
+    monkeypatch.setattr(live, "open_host_session", full_until_released)
+    _Turn(monkeypatch)
+
+    await _open_named("Second", stream_id="worker-2")
+
+    assert [r.name for r in (await chat_records("c1")).values()] == ["Second"]
+    assert [p.name for p in (await chat_paused("c1")).values()] == ["First"]
+
+
+async def test_the_main_browser_is_refused_by_a_full_host_at_once(
+    host: _Host, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(live, "open_host_session", AsyncMock(side_effect=BrowserHostFull("full")))
+    turn = _Turn(monkeypatch)
+
+    with pytest.raises(BrowserHostFull):
+        await _open()
+
+    assert turn.seen == []
 
 
 # --- secrets kept out of what is stored and said --------------------------------------
@@ -1575,3 +1735,308 @@ async def test_a_reopened_browser_is_kept_from_the_memory_folders_as_its_owner_i
     host.client.loads = [PageLoad(url=url, error_code="", status=200)]
     await attached_browser(replace(_OWNER, memories_off=off))
     assert host.blind == [off]
+
+
+# --- several browsers in one chat --------------------------------------------------------
+
+
+_WORKER = "subagent_1"
+
+
+async def _open_named(name: str, *, stream_id: str = _WORKER, worker: bool = True) -> LiveBrowser:
+    owner = replace(_OWNER, browser=name, stream_id=stream_id, worker=worker)
+    browser, _ = await open_browser(owner, "https://shop.test/", _TASK, {}, _free)
+    return browser
+
+
+async def _working(stream_id: str = _WORKER) -> RunningSubagent:
+    subagent = RunningSubagent(
+        subagent_id=stream_id,
+        subagent_thread_id=f"spawn_{stream_id}",
+        integration_id="spawn",
+        agent_name="spawn",
+        task_summary="Fill a form",
+        started_at="2026-12-31T18:00:00+00:00",
+        stream_id=stream_id,
+        dispatched_by="stream",
+    )
+    assert await RunningSubagents("c1").claim(subagent)
+    return subagent
+
+
+async def test_each_name_is_its_own_browser_and_the_same_name_the_same_one(host: _Host) -> None:
+    main = await _open()
+    tally = await _open_named("Tally form")
+    again = await _open_named("  tally   FORM ")
+
+    assert again is tally
+    assert tally.host.session_id != main.host.session_id
+    assert [record.name for record in (await chat_records("c1")).values()] == [None, "Tally form"]
+
+
+async def test_a_browser_a_subagent_works_in_is_left_alone_by_every_other_run(host: _Host) -> None:
+    await _working()
+    await _open_named("Tally")
+    executor = replace(_OWNER, browser="Tally", stream_id="stream")
+
+    with pytest.raises(BrowserUnavailableError, match='working in browser "Tally"'):
+        await attached_browser(executor)
+
+
+async def test_the_run_a_subagent_reports_to_carries_on_in_its_browser(host: _Host) -> None:
+    subagent = await _working()
+    opened = await _open_named("Tally")
+    async with opened.in_use():
+        pass
+    await RunningSubagents("c1").deregister(subagent)
+    await live.after_subagent("c1", _WORKER, stopped=False)
+
+    kept = present(await load_record(opened.owner.key))
+    assert kept.awaiting_user
+    executor = replace(_OWNER, browser="Tally", stream_id="stream")
+    assert present(await attached_browser(executor)).host.session_id == opened.host.session_id
+    assert host.released == []
+
+
+async def test_a_stopped_subagents_browser_closes_and_its_siblings_stays(host: _Host) -> None:
+    for stream_id, name in ((_WORKER, "Tally"), ("subagent_2", "Luma")):
+        await _working(stream_id)
+        async with (await _open_named(name, stream_id=stream_id)).in_use():
+            pass
+
+    await live.after_subagent("c1", _WORKER, stopped=True)
+
+    assert [record.name for record in (await chat_records("c1")).values()] == ["Luma"]
+    assert host.ends == [BrowserEnd.STOPPED]
+
+
+async def test_room_is_made_by_pausing_a_finished_form_never_by_one_being_filled(
+    host: _Host,
+) -> None:
+    """The user's fifth form must not cost them the first."""
+    await _open_named("Done", stream_id="subagent_done")
+    await _working()
+    await _open_named("Filling")
+
+    await _open_named("Next", stream_id="subagent_3")
+
+    assert {record.name for record in (await chat_records("c1")).values()} == {"Filling", "Next"}
+    assert [paused.name for paused in (await chat_paused("c1")).values()] == ["Done"]
+    # The user was asked nothing yet: no message in the chat, a card in the work still running.
+    assert [shown.sink for shown in host.shown] == [f"work:c1:{_WORKER}"]
+
+
+async def test_a_finished_subagents_form_gives_room_while_the_run_that_waited_for_it_goes_on(
+    host: _Host, fake_redis: fakeredis.aioredis.FakeRedis
+) -> None:
+    """Found on the real model: subagents the executor waits for share its stream, so the queue never moved."""
+    await fake_redis.set(f"{EXECUTOR_BUSY_PREFIX}c1", "stream:task")
+    await _working("filling")
+
+    async def opened(name: str, thread: str) -> LiveBrowser:
+        owner = replace(
+            _OWNER, browser=name, stream_id="stream", worker=True, thread_id=f"spawn_{thread}"
+        )
+        browser, _ = await open_browser(owner, "https://shop.test/", _TASK, {}, _free)
+        return browser
+
+    await opened("Filled", "gone")
+    await opened("Filling", "filling")
+    await opened("Next", "next")
+
+    assert [paused.name for paused in (await chat_paused("c1")).values()] == ["Filled"]
+    # Nor may the run that waits, or a sibling, drive the one still being filled.
+    with pytest.raises(BrowserUnavailableError, match='working in browser "Filling"'):
+        await attached_browser(replace(_OWNER, browser="Filling", stream_id="stream"))
+
+
+async def test_a_pause_for_room_is_told_in_the_executors_own_work_while_it_runs(
+    host: _Host, fake_redis: fakeredis.aioredis.FakeRedis
+) -> None:
+    await _open_named("One", stream_id="gone-1")
+    await _open_named("Two", stream_id="gone-2")
+    await fake_redis.set(f"{EXECUTOR_BUSY_PREFIX}c1", "stream:task-9")
+
+    await _open_named("Three", stream_id="gone-3")
+
+    assert [shown.sink for shown in host.shown] == ["work:c1:task-9"]
+
+
+async def test_a_pause_for_room_is_told_in_the_chat_when_no_work_of_it_runs(host: _Host) -> None:
+    await _open_named("One", stream_id="gone-1")
+    await _open_named("Two", stream_id="gone-2")
+
+    await _open_named("Three", stream_id="gone-3")
+
+    assert [shown.sink for shown in host.shown] == [f"notice:c1:{_USER}"]
+
+
+async def test_a_named_browser_left_idle_is_paused_not_closed(
+    host: _Host, renewer: _Renewals
+) -> None:
+    browser = await _open_named("Tally")
+    renewer.key, renewer.expire_after = browser.owner.key, 1
+
+    await live._hold(browser)
+
+    assert [paused.name for paused in (await chat_paused("c1")).values()] == ["Tally"]
+    assert host.ends == [BrowserEnd.PAUSED]
+
+
+async def test_a_subagents_handoff_is_not_answered_until_the_user_says_something(
+    host: _Host,
+) -> None:
+    """The run it reports to starts before the user has said a word: reaching the browser settled the sign-in."""
+    worker = await _open_named("YC")
+    worker.record.handoff = PendingHandoff(
+        handoff_id="h1",
+        category=SensitiveCategory.CREDENTIALS,
+        mode=HandoffMode.TAKE_OVER,
+        url="https://yc.test/login",
+        asked_by=_WORKER,
+        said=worker.owner.said_so_far,
+    )
+    await worker.touch()
+    told = replace(_OWNER, browser="YC", stream_id="stream")
+
+    before = present(await attached_browser(told))
+    assert before.record.handoff is not None
+
+    answered = replace(told, stream_id="stream-2", said_by_user=(*told.said_by_user, "done"))
+    after = present(await attached_browser(answered))
+    assert after.record.handoff is None
+
+
+async def test_a_subagents_refused_step_is_not_taken_as_done_until_the_user_says_something(
+    host: _Host,
+) -> None:
+    worker = await _open_named("YC")
+    worker.met_user_step(UserOnlyStep.HUMAN_CHECK, "https://yc.test/check")
+    await worker.touch()
+    told = replace(_OWNER, browser="YC", stream_id="stream")
+
+    before = present(await attached_browser(told))
+    assert present(before.record.user_step).waiting
+
+    answered = replace(told, stream_id="stream-2", said_by_user=(*told.said_by_user, "done"))
+    after = present(await attached_browser(answered))
+    assert not present(after.record.user_step).waiting
+
+
+async def test_the_executors_own_step_is_answered_by_any_later_run(host: _Host) -> None:
+    browser = await _open()
+    browser.met_user_step(UserOnlyStep.HUMAN_CHECK, "https://yc.test/check")
+    await browser.touch()
+
+    later = present(await attached_browser(replace(_OWNER, stream_id="stream-2")))
+
+    assert not present(later.record.user_step).waiting
+
+
+async def test_the_named_browser_the_executor_drives_is_never_paused_to_make_room(
+    host: _Host, fake_redis: fakeredis.aioredis.FakeRedis
+) -> None:
+    await _open_named("Driven", stream_id="stream", worker=False)
+    await _open_named("Left", stream_id="earlier", worker=False)
+    await fake_redis.set(f"{EXECUTOR_BUSY_PREFIX}c1", "stream:task")
+
+    await _open_named("Next", stream_id="stream", worker=False)
+
+    assert [paused.name for paused in (await chat_paused("c1")).values()] == ["Left"]
+
+
+async def test_a_run_settles_the_named_browsers_it_drove_and_no_other(
+    host: _Host, fake_redis: fakeredis.aioredis.FakeRedis
+) -> None:
+    await fake_redis.set(f"{EXECUTOR_BUSY_PREFIX}c1", "stream:task")
+    async with (await _open_named("Mine", stream_id="stream", worker=False)).in_use():
+        pass
+    await _open_named("Another's")
+
+    await live.after_run("c1", _USER, "task", WorkOutcome.FAILED, waits_on_user=False)
+
+    assert [record.name for record in (await chat_records("c1")).values()] == ["Another's"]
+
+
+async def test_a_subagents_browser_says_how_it_ended_in_that_subagents_own_work(
+    host: _Host,
+) -> None:
+    for name, stopped in (("Kept", False), ("Stopped", True)):
+        await _working(name)
+        async with (await _open_named(name, stream_id=name)).in_use():
+            pass
+        await live.after_subagent("c1", name, stopped=stopped)
+
+    waiting = [(where, card.status, card.browser) for where, card in host.sessions]
+    assert waiting == [("work:c1:Kept", BrowserSessionStatus.AWAITING_USER, "Kept")]
+    assert [(shown.sink, shown.card.status) for shown in host.shown] == [
+        ("work:c1:Stopped", BrowserSessionStatus.CANCELLED)
+    ]
+
+
+async def test_a_named_open_that_cannot_be_recorded_gives_its_context_back(
+    host: _Host, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def fails(key: str, saved: BrowserRecord) -> int:
+        raise RedisTimeoutError("down")
+
+    monkeypatch.setattr(live, "save_record", fails)
+
+    with pytest.raises(RedisTimeoutError):
+        await _open_named("Tally")
+
+    assert [released[:2] for released in host.released] == [("s1", _USER)]
+    assert host.shown == []
+
+
+async def test_the_oldest_browser_is_never_paused_while_a_subagent_fills_it(host: _Host) -> None:
+    await _working()
+    await _open_named("Filling")
+    await _open_named("Done", stream_id="subagent_done")
+
+    await _open_named("Next", stream_id="subagent_3")
+
+    assert [paused.name for paused in (await chat_paused("c1")).values()] == ["Done"]
+
+
+async def test_the_run_that_met_a_step_only_the_user_can_take_does_not_answer_it(
+    host: _Host,
+) -> None:
+    browser = await _open_named("YC", stream_id="stream", worker=False)
+    browser.met_user_step(UserOnlyStep.HUMAN_CHECK, "https://yc.test/check")
+    await browser.touch()
+
+    again = present(await attached_browser(browser.owner))
+
+    assert present(again.record.user_step).waiting
+
+
+async def test_an_open_whose_context_cannot_be_held_leaves_no_record_behind(
+    host: _Host, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def lost(address: object, seconds: float) -> None:
+        raise BrowserUnavailableError("The browser host did not answer.")
+
+    monkeypatch.setattr(host.client, "renew_session_lease", lost)
+
+    with pytest.raises(BrowserUnavailableError):
+        await _open_named("Tally")
+
+    assert await chat_records("c1") == {}
+
+
+async def test_a_run_that_asks_about_several_browsers_keeps_every_one_of_them(
+    host: _Host, fake_redis: fakeredis.aioredis.FakeRedis
+) -> None:
+    await fake_redis.set(f"{EXECUTOR_BUSY_PREFIX}c1", "stream:task")
+    for name in ("Tally", "Luma"):
+        async with (await _open_named(name, stream_id="stream", worker=False)).in_use():
+            pass
+
+    await live.after_run("c1", _USER, "task", WorkOutcome.DONE, waits_on_user=True)
+
+    kept = await chat_records("c1")
+    assert {record.name: record.awaiting_user for record in kept.values()} == {
+        "Tally": True,
+        "Luma": True,
+    }

@@ -13,15 +13,19 @@ actually be in:
 """
 
 import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock
 
 import fakeredis.aioredis
 import pytest
 from tests.helpers import captured_wide_event
+from tests.unit.services.browser.conftest import record
 
 from app.agents.context import live_work
 from app.agents.context.live_work import (
+    ASKED_ABOUT_BROWSERS,
+    build_chat_browsers_block,
     build_executor_status_block,
     build_running_elsewhere_block,
 )
@@ -41,6 +45,7 @@ from app.constants.cache import (
 from app.constants.log_tags import LogTag
 from app.models.agent_models import RunningSubagent
 from app.models.executor_activity_models import ExecutorActivitySnapshot
+from app.services.browser.store import save_record
 from app.services.conversation.running_work import RunningWork
 from app.services.hil.when import UserClock
 
@@ -328,3 +333,40 @@ async def test_a_failed_read_of_running_work_yields_nothing_and_says_why(
     [logged] = event["errors"]
     assert logged["msg"] == f"{LogTag.AGENT} Work running elsewhere unavailable"
     assert logged["error_type"] == "ConnectionError"
+
+
+async def test_a_turn_is_told_the_chats_open_browsers(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    await save_record("conv-browsers", record("s1"))
+
+    block = await build_chat_browsers_block(_ctx(conversation_id="conv-browsers"))
+
+    assert "- main: Buy the cart | open where the last run left it" in block
+    assert block.endswith(ASKED_ABOUT_BROWSERS)
+
+
+async def test_only_the_chat_agent_is_told_to_answer_from_the_list(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    await save_record("conv-browsers", record("s1"))
+    ctx = replace(_ctx(conversation_id="conv-browsers"), tier=AgentTier.EXECUTOR)
+
+    assert (await build_chat_browsers_block(ctx)).endswith("| open where the last run left it")
+
+
+async def test_browsers_that_cannot_be_read_cost_the_turn_nothing_but_are_logged(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def down(conversation_id: str) -> str:
+        raise ConnectionError("redis is down")
+
+    monkeypatch.setattr(live_work, "describe_chat_browsers", down)
+
+    async with captured_wide_event() as event:
+        assert await build_chat_browsers_block(_ctx()) == ""
+    assert [error["error_type"] for error in event["errors"]] == ["ConnectionError"]
+
+
+async def test_a_turn_with_no_conversation_has_no_browsers() -> None:
+    assert await build_chat_browsers_block(_ctx(conversation_id=None)) == ""

@@ -20,6 +20,7 @@ from app.browser_host.wire import BrowserHolder
 from app.config.settings import settings
 from app.constants.browser import (
     HANDOFF_ASKED,
+    HANDOFF_ASKED_BY_WORKER,
     HandoffKind,
     HandoffMode,
     HandoffStatus,
@@ -35,6 +36,7 @@ from app.services.browser.cards import show_handoff
 from app.services.browser.handoff_notify import AskedIn, tell_handoff_pending
 from app.services.browser.live import BrowserOwner, LiveBrowser
 from app.services.browser.live_view import create_live_view_link
+from app.services.browser.names import named
 from app.services.browser.store import PendingHandoff, UserStep
 from app.services.conversation.bot_followers import followed_session
 from app.services.delivery.chat_channel import ChatChannel, Phone
@@ -45,6 +47,7 @@ _CATEGORY: dict[HandoffKind, SensitiveCategory] = {
     HandoffKind.VERIFICATION: SensitiveCategory.NONE,
     HandoffKind.PAYMENT: SensitiveCategory.PAYMENT,
     HandoffKind.CAPTCHA: SensitiveCategory.NONE,
+    HandoffKind.REVIEW: SensitiveCategory.NONE,
 }
 
 
@@ -65,10 +68,15 @@ async def hand_over(browser: LiveBrowser, reason: str, kind: HandoffKind, mode: 
         # First: a host that refuses it leaves no step waiting on a user who was never asked.
         await host_client.give_browser(browser.host, BrowserHolder.USER)
     browser.record.handoff = PendingHandoff(
-        handoff_id=handoff_id, category=category, mode=mode, url=url, asked_by=owner.stream_id
+        handoff_id=handoff_id,
+        category=category,
+        mode=mode,
+        url=url,
+        asked_by=owner.stream_id,
+        said=owner.said_so_far,
     )
     if mode is HandoffMode.TAKE_OVER:
-        browser.record.user_step = UserStep(url=url, met_by=owner.stream_id)
+        browser.record.user_step = UserStep(url=url, met_by=owner.stream_id, said=owner.said_so_far)
     await browser.touch()
     saves_login = category is SensitiveCategory.CREDENTIALS and settings.BROWSER_PERSIST_LOGINS
     card = BrowserHandoffSnapshot(
@@ -93,7 +101,9 @@ async def hand_over(browser: LiveBrowser, reason: str, kind: HandoffKind, mode: 
         # After the card: the card is the hand-off of record, the chat app only a copy of it.
         asked_in, channels = asked
         await tell_handoff_pending(owner.user_id, owner.conversation_id, card, asked_in, channels)
-    return HANDOFF_ASKED
+    return (
+        HANDOFF_ASKED_BY_WORKER.format(name=named(owner.browser)) if owner.worker else HANDOFF_ASKED
+    )
 
 
 async def _waits_on_approval(owner: BrowserOwner) -> bool:

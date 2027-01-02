@@ -73,6 +73,16 @@ async def test_a_release_shows_the_card_with_the_steps_the_browser_took(
     assert (card.summary, card.steps) == ("Bought it", 3)
 
 
+async def test_a_recap_is_linked_once_the_job_is_over_never_when_it_is_only_paused(
+    released: _Released,
+) -> None:
+    """Making room for a queued form posted a recap link of the paused one in the chat."""
+    await finish("c1", _browser(None), Ending(BrowserEnd.CLOSED, "Bought it"), released.show)
+    await finish("c1", _browser(None), Ending.of(BrowserEnd.PAUSED), released.show)
+
+    assert [card.replay_url for card in released.cards] == ["https://replay.test/s1", None]
+
+
 async def test_a_release_captures_one_event_for_the_user_with_its_steps_duration_and_surface(
     released: _Released,
 ) -> None:

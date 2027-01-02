@@ -57,6 +57,7 @@ from app.services.hil.errors import (
     ApprovalRequestNotFoundError,
     LedgerDriftError,
     LedgerWakeUndeliveredError,
+    NothingDoneError,
     ToolAlwaysAsksError,
 )
 from app.services.hil.ledger_decide import (
@@ -976,6 +977,35 @@ class TestRedeemTerminalStates:
         assert result.ok is False
         assert result.action == ActionResult.UNKNOWN
         assert "No connected accounts" in result.detail
+
+    async def test_an_approved_call_that_did_nothing_is_recorded_failed_not_unknown(self) -> None:
+        """A browser step the page no longer offers was not taken: nobody has to go and check."""
+        from app.services.hil import ledger_decide
+        from app.services.hil.ledger_decide import redeem_approved
+
+        repo = _repo(_row(outcome=ApprovalOutcome.APPROVED, action=None))
+        repo.claim_executing = AsyncMock(return_value=True)
+        repo.finish_action = AsyncMock(return_value=True)
+        nothing = AsyncMock(side_effect=NothingDoneError("NOT DONE, nothing was sent"))
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+            patch.object(ledger_decide, "dispatch_tool", new=nothing),
+        ):
+            result = await redeem_approved(
+                "ap_abc",
+                user_id=USER_ID,
+                conversation_id="conv-1",
+                caller="executor_conv-1",
+                run_config=RUN_CONFIG,
+            )
+
+        repo.finish_action.assert_awaited_once_with("ap_abc", ActionResult.FAILED)
+        assert (result.ok, result.action, result.approval_id, result.detail) == (
+            False,
+            ActionResult.FAILED,
+            "ap_abc",
+            "NOT DONE, nothing was sent",
+        )
 
 
 @pytest.mark.unit
