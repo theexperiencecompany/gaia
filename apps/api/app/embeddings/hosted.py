@@ -30,6 +30,7 @@ from app.constants.providers import CredentialProviderName
 from app.services.llm_attribution import CallSubject
 from app.services.llm_metering import CallOwner, TokenUsage, recorded_call
 from app.services.providers.provider_credentials_service import is_usable, resolved_config
+from app.utils.openai_http import openai_http_client
 
 _OPENAI_BASE_URL: Final = "https://api.openai.com/v1"
 _RETRYABLE: Final = frozenset({429, 500, 502, 503, 504})
@@ -83,7 +84,7 @@ def _client() -> httpx.AsyncClient:
         api_key = _api_key()
         if api_key is None:
             raise HostedEmbeddingError("OpenAI is not configured")
-        client = httpx.AsyncClient(
+        client = openai_http_client(
             headers={"Authorization": f"Bearer {api_key}"},
             timeout=HOSTED_EMBEDDING_TIMEOUT_SECONDS,
         )

@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import Sequence
 from typing import override
 
@@ -18,6 +19,7 @@ from app.constants.catalog import (
 from app.constants.llm_ledger import EMBEDDING_LABEL, LlmJob
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider
+from app.embeddings.engine import shared_query_embedding
 from app.services.llm_attribution import CallSubject
 from app.services.llm_metering import CallOwner, TokenUsage, recorded_call
 from shared.py.retry import RetryPolicy, is_retryable_status, retrying
@@ -61,7 +63,8 @@ def _estimated_usage(texts: Sequence[str]) -> TokenUsage:
 class RetryingGeminiEmbeddings(GoogleGenerativeAIEmbeddings):
     """Gemini embeddings that write a ledger row per call, on token counts estimated from the text.
 
-    The query embed survives a rate-limit or server blip.
+    The query embed survives a rate-limit or server blip, and everyone asking about the same words
+    shares one call: a turn's searches, and the prep that starts it before they need it.
     """
 
     @override
@@ -98,6 +101,22 @@ class RetryingGeminiEmbeddings(GoogleGenerativeAIEmbeddings):
         output_dimensionality: int | None = None,
     ) -> list[float]:
         """Embed text, resending a transient failure under the embed-query retry policy."""
+        if task_type or title or output_dimensionality:
+            return await self._embed_query(text, task_type, title, output_dimensionality)
+        # Shielded: a search that gives up leaves the call for the others.
+        return await asyncio.shield(shared_query_embedding(self.model, text, self._embed_query))
+
+    def start_query(self, text: str) -> None:
+        """Begin the embed a later aembed_query of the same text will share; a failure is reported once, there."""
+        shared_query_embedding(self.model, text, self._embed_query)
+
+    async def _embed_query(
+        self,
+        text: str,
+        task_type: str | None = None,
+        title: str | None = None,
+        output_dimensionality: int | None = None,
+    ) -> list[float]:
         embed_once = super().aembed_query
 
         async def embed() -> list[float]:

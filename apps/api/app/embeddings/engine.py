@@ -7,7 +7,7 @@ processes of their own (app.embeddings.local), waited on from a thread.
 """
 
 import asyncio
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Callable, Coroutine
 import time
 from typing import TypeVar
 
@@ -38,34 +38,41 @@ FAIL_FAST_ERRORS: tuple[type[Exception], ...] = (
 )
 
 
-#: Query text -> (started, hosted embedding task). An embedding depends on the text alone,
-#: so concurrent and recent callers share one OpenAI call.
-_hosted_queries: dict[str, tuple[float, asyncio.Task[list[float]]]] = {}
+#: (model, query text) -> (started, embedding task). An embedding depends on those two alone,
+#: so concurrent and recent callers share one provider call.
+_hosted_queries: dict[tuple[str, str], tuple[float, asyncio.Task[list[float]]]] = {}
 
 
-def _settle_hosted_query(text: str, task: asyncio.Task[list[float]]) -> None:
+def _settle_hosted_query(key: tuple[str, str], task: asyncio.Task[list[float]]) -> None:
     """Drop a failed embedding so it is not served past its failure, and report it."""
     if task.cancelled() or (error := task.exception()) is None:
         return
-    _hosted_queries.pop(text, None)
+    _hosted_queries.pop(key, None)
     log.warning("Query embedding failed", error=str(error), error_type=type(error).__name__)
 
 
-def _shared_hosted_query(text: str) -> asyncio.Task[list[float]]:
-    """Return the text's hosted query embedding, started now unless one is in flight or fresh."""
+def shared_query_embedding(
+    model: str, text: str, embed: Callable[[str], Coroutine[object, object, list[float]]]
+) -> asyncio.Task[list[float]]:
+    """Return the text's query embedding under model, started now unless one is in flight or fresh."""
     now = time.monotonic()
+    key = (model, text)
     for stale in [
         known
         for known, (started, _) in _hosted_queries.items()
         if now - started > QUERY_EMBEDDING_TTL_SECONDS
     ]:
         del _hosted_queries[stale]
-    if (entry := _hosted_queries.get(text)) is not None:
+    if (entry := _hosted_queries.get(key)) is not None:
         return entry[1]
-    task = asyncio.create_task(hosted.embed_query(text))
-    task.add_done_callback(lambda done: _settle_hosted_query(text, done))
-    _hosted_queries[text] = (now, task)
+    task = asyncio.create_task(embed(text))
+    task.add_done_callback(lambda done: _settle_hosted_query(key, done))
+    _hosted_queries[key] = (now, task)
     return task
+
+
+def _shared_hosted_query(text: str) -> asyncio.Task[list[float]]:
+    return shared_query_embedding(HOSTED_EMBEDDING_MODEL.name, text, hosted.embed_query)
 
 
 def start_query_embedding(text: str) -> None:

@@ -1,5 +1,6 @@
 """init_embeddings picks the stub under sim, Gemini when a Google key exists, and the keyless local model otherwise."""
 
+import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -32,7 +33,7 @@ def test_a_google_key_selects_gemini_embeddings(monkeypatch: pytest.MonkeyPatch)
 
     embeddings = init_embeddings().loader_func()
 
-    assert isinstance(embeddings, GoogleGenerativeAIEmbeddings)
+    assert isinstance(embeddings, RetryingGeminiEmbeddings)
     assert embeddings.model == GEMINI_EMBEDDING_MODEL
 
 
@@ -72,12 +73,12 @@ def _rate_limited() -> ClientError:
 
 def _gemini(
     monkeypatch: pytest.MonkeyPatch, *answers: object
-) -> tuple[GoogleGenerativeAIEmbeddings, AsyncMock]:
+) -> tuple[RetryingGeminiEmbeddings, AsyncMock]:
     """Build the configured Gemini embeddings, its SDK call answering each of answers in turn."""
     monkeypatch.setattr(store_module, "_EMBED_QUERY_RETRY", _NO_WAIT_RETRY, raising=False)
     monkeypatch.setattr(settings, "GOOGLE_API_KEY", "google-test-key")  # pragma: allowlist secret
     embeddings = init_embeddings().loader_func()
-    assert isinstance(embeddings, GoogleGenerativeAIEmbeddings)
+    assert isinstance(embeddings, RetryingGeminiEmbeddings)
     embed_content = AsyncMock(
         side_effect=[
             answer
@@ -107,6 +108,22 @@ async def test_a_rate_limited_query_embed_is_retried_until_it_answers(
         (f"{LogTag.VECTOR} Gemini query embed failed, retrying", 1),
         (f"{LogTag.VECTOR} Gemini query embed failed, retrying", 2),
     ]
+
+
+async def test_everyone_asking_about_the_same_words_shares_one_embed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    embeddings, embed_content = _gemini(monkeypatch, _VECTOR, _VECTOR)
+
+    first, second = await asyncio.gather(
+        embeddings.aembed_query("email my boss"), embeddings.aembed_query("email my boss")
+    )
+    later = await embeddings.aembed_query("email my boss")
+    assert (first, second, later, embed_content.await_count) == (_VECTOR, _VECTOR, _VECTOR, 1)
+
+    embeddings.start_query("email my sister")
+    await embeddings.aembed_query("email my sister")
+    assert embed_content.await_count == 2
 
 
 async def test_a_refused_query_embed_is_not_retried(monkeypatch: pytest.MonkeyPatch) -> None:

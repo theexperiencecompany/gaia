@@ -7,6 +7,8 @@ from langchain_core.embeddings import Embeddings
 from langgraph.store.base import PutOp, SearchItem
 import pytest
 
+from app.agents.tools.core.local_embeddings import FastEmbedEmbeddings
+from app.agents.tools.core.store import RetryingGeminiEmbeddings
 from app.constants.catalog import (
     KNOWLEDGE_MIN_SECTION_CHARS,
     KNOWLEDGE_MIN_SIMILARITY,
@@ -19,6 +21,7 @@ from app.db.vector.knowledge_catalog import (
     chunk_markdown,
     knowledge_docs,
     search_knowledge,
+    start_knowledge_search,
 )
 from tests.helpers import REPO_ROOT, present
 
@@ -221,3 +224,24 @@ async def test_a_section_with_no_similarity_is_never_about_the_question() -> Non
         patch(f"{_MOD}.catalog_embedder", AsyncMock(return_value=embedder)),
     ):
         assert await search_knowledge("block an hour tomorrow", limit=5) == []
+
+
+@pytest.mark.parametrize(
+    ("kind", "query", "started"),
+    [
+        (RetryingGeminiEmbeddings, "what can you do", ["what can you do"]),
+        (RetryingGeminiEmbeddings, " ", []),
+        (FastEmbedEmbeddings, "what can you do", []),
+    ],
+    ids=["hosted", "blank", "local-model-embeds-once"],
+)
+async def test_only_a_hosted_search_is_started_before_it_is_asked_for(
+    kind: type[Embeddings], query: str, started: list[str]
+) -> None:
+    embeddings = MagicMock(spec=kind, start_query=MagicMock(), aembed_query=AsyncMock())
+    embedder = CatalogEmbedder("any", embeddings)
+    with patch(f"{_MOD}.catalog_embedder", AsyncMock(return_value=embedder)):
+        await start_knowledge_search(query)
+
+    assert [call.args[0] for call in embeddings.start_query.call_args_list] == started
+    embeddings.aembed_query.assert_not_awaited()

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from langgraph.store.base import PutOp
 
+from app.agents.tools.core.store import RetryingGeminiEmbeddings
 from app.constants.catalog import (
     GAIA_KNOWLEDGE_PATH,
     KNOWLEDGE_MIN_SECTION_CHARS,
@@ -99,6 +100,16 @@ async def seed_knowledge_catalog(store: CatalogStore) -> None:
     await seed_catalog(
         store, knowledge_docs(), namespaces=[KNOWLEDGE_NAMESPACE], lock_name=KNOWLEDGE_NAMESPACE
     )
+
+
+async def start_knowledge_search(query: str) -> None:
+    """Embed the query for search_knowledge ahead of the search, which then finds it done or under way.
+
+    Only with the hosted model: the local one runs on our own CPU and shares nothing.
+    """
+    embeddings = (await catalog_embedder()).embeddings
+    if query.strip() and isinstance(embeddings, RetryingGeminiEmbeddings):
+        embeddings.start_query(query)
 
 
 async def search_knowledge(query: str, limit: int) -> list[str]:

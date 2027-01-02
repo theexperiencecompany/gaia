@@ -455,6 +455,10 @@ COMMS_MODEL_NAME = "gpt-5.6-luna"
 # Comms texts without thinking; a lane's reasoning key raises it per run.
 COMMS_REASONING_EFFORT = "none"
 OPENAI_MAX_OUTPUT_TOKENS = 16_000
+# How long an unused connection to OpenAI is kept: a person reads, thinks or listens for most of a minute.
+OPENAI_IDLE_CONNECTION_SECONDS: Final = 240.0
+# A connection whose peer stopped answering is given up after this.
+OPENAI_DEAD_PEER_SECONDS: Final = 120
 # The executor's and subagents' model, direct on OpenAI; OpenRouter's DEFAULT_MODEL_NAME is
 # the same model, so their fallback behaves alike.
 OPENAI_AGENT_MODEL_NAME: Final = "gpt-6-luna"
