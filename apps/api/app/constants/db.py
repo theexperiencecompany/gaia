@@ -16,7 +16,7 @@ LANGGRAPH_TABLES = frozenset(
 )
 # Tables no code reads any more, kept until the version that did has stopped serving; the schema
 # gates look past them. The migration that drops one takes it out of here.
-RETIRED_TABLES = frozenset({"memory_conversation_chunks"})
+RETIRED_TABLES: frozenset[str] = frozenset()
 
 # Same race in langgraph's checkpointer/store setup(): its CREATE TABLE IF NOT EXISTS
 # collides on pg_type ("checkpoint_migrations") when two starters run it at once.
