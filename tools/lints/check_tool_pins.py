@@ -215,6 +215,11 @@ _PNPM_MIRRORS = (
     (REPO_ROOT / "apps/web/Dockerfile", r"corepack prepare pnpm@(\d+\.\d+\.\d+)"),
     (REPO_ROOT / "apps/bots/Dockerfile", r"corepack prepare pnpm@(\d+\.\d+\.\d+)"),
     (REPO_ROOT / "apps/api/Dockerfile", r"corepack prepare pnpm@(\d+\.\d+\.\d+)"),
+    # outside the workspace, so a newer global pnpm would run there and ignore its overrides
+    (
+        REPO_ROOT / "tools/api-codegen/package.json",
+        r'"packageManager"\s*:\s*"pnpm@(\d+\.\d+\.\d+)"',
+    ),
 )
 _PNPM_ACTION_SETUP = "pnpm/action-setup"
 
