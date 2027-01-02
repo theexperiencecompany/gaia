@@ -5491,7 +5491,7 @@
       },
       {
         "question": "¿GAIA es de código abierto como Logseq?",
-        "answer": "Sí, en otro sentido. Logseq es de código abierto bajo AGPL-3.0, mientras que GAIA es de código abierto bajo AGPL-3.0 y puede autoalojarse con Docker. GAIA añade funciones de asistente: correo, calendario, tareas y flujos."
+        "answer": "Sí. Los dos son de código abierto bajo la licencia AGPL-3.0, y GAIA se puede autoalojar con Docker. GAIA añade funciones de asistente: correo, calendario, tareas y flujos."
       },
       {
         "question": "¿Tiene Logseq alguna función de IA o automatización?",
