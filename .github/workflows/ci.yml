@@ -702,7 +702,7 @@ jobs:
           - uses: ./.github/actions/task-files
           # Save cache on master only so batch refs do not churn the 10 GB pool.
           - name: Set up Go for the CI pipeline models
-            uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+            uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
             with:
               go-version-file: verification/ci-pipeline/go.mod
               cache: ${{ github.ref == 'refs/heads/master' }}
@@ -862,7 +862,7 @@ jobs:
               api-codegen: ${{ contains(fromJSON(needs.detect.outputs.job_tasks)['lint-mixed'], 'ci:api-schema') }}
           - name: Install Go
             if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-mixed'], 'gaia-connect:check')
-            uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+            uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
             with:
               go-version-file: tools/gaia-connect/go.mod
               cache: ${{ github.ref == 'refs/heads/master' }}
