@@ -104,10 +104,6 @@ const Composer: React.FC<MainSearchbarProps> = React.memo(function Composer({
     if (replyToMessage) inputRef.current?.focus();
   }, [replyToMessage, inputRef]);
 
-  // Workflow auto-send lives in ChatPage, not here: Composer remounts across
-  // the NewChatLayout -> ChatWithMessages switch (hasMessages toggling true),
-  // which would reset a once-only guard and fire the workflow twice.
-
   // Let the parent (drag-and-drop on the chat page) attach files directly.
   useImperativeHandle(fileUploadRef, () => ({ attachFiles }), [attachFiles]);
 

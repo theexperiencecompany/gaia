@@ -100,6 +100,7 @@
 @source "../../../stores/keyConnectStore.ts";
 @source "../../../stores/layoutStore.ts";
 @source "../../../stores/loginModalStore.ts";
+@source "../../../stores/setupChecklistStore.ts";
 @source "../../../stores/todoStore.ts";
 @source "../../../stores/uiStore.ts";
 @source "../../../stores/upgradeModalStore.ts";
@@ -618,7 +619,7 @@
 @source "../../../features/chat/live/useLiveChat.ts";
 @source "../../../features/chat/temporary/MemorySwitch.tsx";
 @source "../../../features/chat/temporary/TemporaryChatBanner.tsx";
-@source "../../../features/chat/temporary/TemporaryChatPage.tsx";
+@source "../../../features/chat/temporary/TemporaryChatGreeting.tsx";
 @source "../../../features/chat/utils/AutoInvertIcon.tsx";
 @source "../../../features/chat/utils/callToolResult.ts";
 @source "../../../features/chat/utils/chatNavigation.ts";
@@ -755,7 +756,11 @@
 @source "../../../features/settings/api/providersApi.ts";
 @source "../../../features/settings/api/queryKeys.ts";
 @source "../../../features/settings/hooks/useHilPreferences.ts";
+@source "../../../features/settings/hooks/useProviderCatalog.ts";
 @source "../../../features/settings/hooks/useSetupStatus.ts";
+@source "../../../features/settings/utils/providerCatalog.ts";
+@source "../../../features/setup-wizard/components/SetupChecklistBanner.tsx";
+@source "../../../features/setup-wizard/utils/setupChecklist.ts";
 @source "../../../features/short-links/api/shortLinksApi.ts";
 @source "../../../features/short-links/components/ShareLinkControls.tsx";
 @source "../../../features/short-links/components/ShareLinkSettingsModal.tsx";
@@ -909,7 +914,7 @@
 @source "../../../features/chat/components/interface/LoadingIndicator.tsx";
 @source "../../../features/chat/components/interface/MarkdownImage.tsx";
 @source "../../../features/chat/components/interface/MarkdownRenderer.tsx";
-@source "../../../features/chat/components/interface/NewChatPage.tsx";
+@source "../../../features/chat/components/interface/NewChat.tsx";
 @source "../../../features/chat/components/interface/OpenUIRenderer.tsx";
 @source "../../../features/chat/components/interface/RichContentRenderer.tsx";
 @source "../../../features/chat/components/tools/MCPAppLoading.tsx";
@@ -919,6 +924,7 @@
 @source "../../../features/landing/components/demo/DummyComposer.tsx";
 @source "../../../features/landing/components/demo/DummySlashCommandDropdown.tsx";
 @source "../../../features/landing/components/demo/SimpleChatBubbles.tsx";
+@source "../../../features/settings/components/providers/providerRows.ts";
 @source "../../../features/todo/components/fields/BaseFieldChip.tsx";
 @source "../../../features/todo/components/fields/DateFieldChip.tsx";
 @source "../../../features/todo/components/fields/FieldChipOption.tsx";
@@ -1025,7 +1031,8 @@
 @source "../../../features/chat/components/bubbles/user/ChatBubbleUser.tsx";
 @source "../../../features/chat/components/bubbles/user/ChatBubbleUserFooter.tsx";
 @source "../../../features/chat/components/bubbles/user/TodoRunWakeIndicator.tsx";
-@source "../../../features/chat/components/interface/layouts/ChatWithMessages.tsx";
+@source "../../../features/chat/components/interface/layouts/ChatLayout.tsx";
+@source "../../../features/chat/components/interface/layouts/ChatTranscript.tsx";
 @source "../../../features/chat/components/interface/rows/DayDivider.tsx";
 @source "../../../features/chat/components/interface/rows/GaiaRow.tsx";
 @source "../../../features/chat/components/interface/rows/NoticeLinks.tsx";
