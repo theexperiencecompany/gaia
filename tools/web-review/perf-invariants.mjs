@@ -124,6 +124,8 @@ async function main() {
     `Cold /c has <= ${BUDGETS.cold_c_duplicate_api_calls_max} duplicate GET API calls (${coldGets.length} total${coldDupes.length ? `, dupes: ${JSON.stringify(coldDupes)}` : ""})`,
   );
 
+  // Nodes and heap also count what left the page and was not collected yet, which varies by run.
+  await cdp.send("HeapProfiler.collectGarbage");
   const coldMetrics = await cdp.send("Performance.getMetrics");
   const coldDomNodes = Math.round(metricValue(coldMetrics, "Nodes"));
   const coldHeapMB = Math.round((metricValue(coldMetrics, "JSHeapUsedSize") / (1024 * 1024)) * 10) / 10;
