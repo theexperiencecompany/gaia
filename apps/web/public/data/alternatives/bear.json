@@ -21,7 +21,7 @@
     "cross platform markdown notes ai",
     "bear notes windows",
     "proactive ai notes mac",
-    "source-available bear alternative",
+    "open-source bear alternative",
     "self-hosted bear alternative",
     "bear alternative {{CURRENT_YEAR}}"
   ],
@@ -37,7 +37,7 @@
     "Works on web, Windows, macOS, Linux, and chat apps",
     "Knowledge is captured automatically from your digital activity",
     "No sync add-on: web, desktop, and chat apps in one plan",
-    "Source-available and self-hostable unlike Bear's closed app",
+    "Open source and self-hostable unlike Bear's closed app",
     "Proactive assistant that connects notes to email, tasks, and calendar"
   ],
   "migrationSteps": [
@@ -57,7 +57,7 @@
     },
     {
       "question": "How does GAIA's pricing compare to Bear's sync subscription?",
-      "answer": "Bear Pro is a paid plan with sync across devices. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month that syncs across your devices out of the box. Self-hosted GAIA is free for non-commercial use (plus your own model API costs) with no feature restrictions tied to sync."
+      "answer": "Bear Pro is a paid plan with sync across devices. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month that syncs across your devices out of the box. Self-hosted GAIA is free (plus your own model API costs) with no feature restrictions tied to sync."
     },
     {
       "question": "Can GAIA ingest my existing Bear notes?",
@@ -111,13 +111,13 @@
       "competitor": "Nested hashtag system for flexible, folder-free note organization with powerful search"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available and self-hostable, unlike Bear, which is a closed app",
+      "feature": "Open source",
+      "gaia": "Open source and self-hostable, unlike Bear, which is a closed app",
       "competitor": "Proprietary closed-source app; notes stored in iCloud or locally"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Bear has a Free plan; Bear Pro adds sync, Bear Web and more."
     },
     {

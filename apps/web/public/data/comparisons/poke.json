@@ -5,7 +5,7 @@
   "tagline": "An AI assistant that lives in your text messages",
   "description": "Poke is a personal assistant you text in Messages, Telegram or, in some markets, WhatsApp, connected to your email and apps. GAIA adds web and desktop apps and workflows.",
   "metaTitle": "Poke AI Alternatives: GAIA vs Poke, Side by Side",
-  "metaDescription": "Poke lives in your texts. GAIA works in iMessage, WhatsApp and Telegram too, and adds web and desktop apps, triggered workflows and source-available code.",
+  "metaDescription": "Poke lives in your texts. GAIA works in iMessage, WhatsApp and Telegram too, and adds web and desktop apps, triggered workflows and open-source code.",
   "keywords": [
     "poke ai alternatives",
     "poke ai alternative",
@@ -14,7 +14,7 @@
     "poke assistant",
     "imessage ai assistant"
   ],
-  "intro": "Poke made a good idea popular: an assistant you simply text, with no app to learn. It connects to your email and calendar, nudges you when something needs attention, and runs recipes from the chat. GAIA shares the messaging habit, working in iMessage, WhatsApp and Telegram, and goes past the chat window: a web and desktop app for longer work, workflows triggered by your tools, memory you can inspect, and code that is public under a source-available license.",
+  "intro": "Poke made a good idea popular: an assistant you simply text, with no app to learn. It connects to your email and calendar, nudges you when something needs attention, and runs recipes from the chat. GAIA shares the messaging habit, working in iMessage, WhatsApp and Telegram, and goes past the chat window: a web and desktop app for longer work, workflows triggered by your tools, memory you can inspect, and code that is public under an open-source license.",
   "rows": [
     {
       "feature": "Core approach",
@@ -37,8 +37,8 @@
       "competitor": "Uses memory of past chats; what it stores and how you edit it is not documented publicly"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) with self-hosting via Docker",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) with self-hosting via Docker",
       "competitor": "Proprietary, cloud-only"
     },
     {
@@ -57,7 +57,7 @@
     "Workflows triggered by your email, calendar and team tools",
     "Memory you can see, edit and delete",
     "A desktop app that can look at your screen and use your clipboard",
-    "Source-available, with self-hosting via Docker"
+    "Open source, with self-hosting via Docker"
   ],
   "competitorAdvantages": [
     "Nothing to install: it lives entirely in your text messages",
@@ -68,15 +68,15 @@
   "faqs": [
     {
       "question": "What makes GAIA different from Poke?",
-      "answer": "Both are assistants you can text. Poke lives only inside your messaging apps. GAIA also has a web app and a desktop app, runs workflows triggered by your tools, lets you view and edit everything it remembers, and is source-available under the PolyForm Noncommercial license."
+      "answer": "Both are assistants you can text. Poke lives only inside your messaging apps. GAIA also has a web app and a desktop app, runs workflows triggered by your tools, lets you view and edit everything it remembers, and is open source under the AGPL-3.0 license."
     },
     {
       "question": "Does GAIA work in iMessage like Poke?",
       "answer": "Yes. You link iMessage in GAIA's settings with your phone number and then text GAIA in Messages. It also works in WhatsApp, Telegram, Slack and Discord."
     },
     {
-      "question": "Is there a source-available alternative to Poke?",
-      "answer": "GAIA is one. Its code is public under the PolyForm Noncommercial license, so you can read it and self-host it for personal, noncommercial use. The hosted service is a paid subscription."
+      "question": "Is there an open-source alternative to Poke?",
+      "answer": "GAIA is one. Its code is public under the AGPL-3.0 license, so you can read it and self-host it. The hosted service is a paid subscription."
     }
   ],
   "relatedPersonas": [

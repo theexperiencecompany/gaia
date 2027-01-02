@@ -13,7 +13,7 @@
     "nuclino vs gaia",
     "team wiki alternative",
     "ai alternative to nuclino",
-    "source-available nuclino alternative",
+    "open-source nuclino alternative",
     "nuclino replacement",
     "knowledge base tool alternative"
   ],
@@ -65,13 +65,13 @@
       "competitor": "Visual graph view maps manual [[wiki links]] between pages: shows relationships you explicitly define"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: runs on your own server with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable via Docker: runs on your own server with the AI model you choose",
       "competitor": "Proprietary closed-source SaaS; no self-hosting option"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Nuclino has a Free plan; paid plans are per seat, and Sidekick needs Business."
     },
     {
@@ -85,7 +85,7 @@
     "AI-driven knowledge graph builds contextual links between emails, tasks, meetings, and documents without explicit wiki-linking",
     "Proactively surfaces relevant context before meetings and during task work without manual search",
     "Deep integrations pull knowledge from tools where it already lives rather than requiring re-entry",
-    "Source-available and self-hostable: your own server and AI model, with no per-seat pricing when self-hosted",
+    "Open source and self-hostable: your own server and AI model, with no per-seat pricing when self-hosted",
     "Natural language querying retrieves synthesized answers across all connected knowledge sources"
   ],
   "competitorAdvantages": [
@@ -109,7 +109,7 @@
     },
     {
       "question": "How does GAIA's pricing compare with Nuclino's for growing teams?",
-      "answer": "Nuclino's Business plan charges per seat, and GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person, so both grow with your team. Nuclino's free tier is capped at 50 content items. Self-hosting GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Nuclino's Business plan charges per seat, and GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person, so both grow with your team. Nuclino's free tier is capped at 50 content items. Self-hosting GAIA is free (plus your own model API costs)."
     },
     {
       "question": "What does GAIA capture that Nuclino misses?",

@@ -2,21 +2,21 @@
   "slug": "activepieces",
   "name": "Activepieces",
   "domain": "activepieces.com",
-  "tagline": "Source-available automation platform with flows and AI agents",
-  "description": "Activepieces is a source-available automation platform built as a Zapier alternative, with 770+ apps, a visual flow builder and AI agents. GAIA is a proactive AI assistant that manages your email, calendar, tasks, and workflows, without you needing to build each one first.",
+  "tagline": "Open-source automation platform with flows and AI agents",
+  "description": "Activepieces is an open-source automation platform built as a Zapier alternative, with 770+ apps, a visual flow builder and AI agents. GAIA is a proactive AI assistant that manages your email, calendar, tasks, and workflows, without you needing to build each one first.",
   "metaTitle": "Activepieces Alternative: Flow Builder vs Proactive AI",
   "metaDescription": "Activepieces builds flows and agents you set up. GAIA is a ready-made assistant for email, tasks, and workflows. Compare self-hosting and pricing.",
   "keywords": [
     "GAIA vs Activepieces",
     "Activepieces alternative",
-    "source-available automation",
+    "open-source automation",
     "Zapier alternative",
     "AI assistant vs automation platform",
     "no-code workflow automation",
     "self-hosted automation",
     "AI productivity comparison"
   ],
-  "intro": "Activepieces has built a strong reputation as one of the best source-available alternatives to Zapier. With 770+ app integrations, a visual flow builder, AI agents, Chat that builds from a description, and an MCP server, it is a compelling platform for teams that want to automate without vendor lock-in. Cloud usage is counted in credits. It is still a platform you set up: you describe or design each flow and agent, then publish it. GAIA is a personal AI assistant that understands context across your email, calendar, and tasks, so you can hand things to it without building them first. It checks with you before anything you didn't clearly ask for.",
+  "intro": "Activepieces has built a strong reputation as one of the best open-source alternatives to Zapier. With 770+ app integrations, a visual flow builder, AI agents, Chat that builds from a description, and an MCP server, it is a compelling platform for teams that want to automate without vendor lock-in. Cloud usage is counted in credits. It is still a platform you set up: you describe or design each flow and agent, then publish it. GAIA is a personal AI assistant that understands context across your email, calendar, and tasks, so you can hand things to it without building them first. It checks with you before anything you didn't clearly ask for.",
   "rows": [
     {
       "feature": "Core approach",
@@ -44,13 +44,13 @@
       "competitor": "Flows and agents run on the schedules, webhooks and app events you set up"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial): self-host with Docker, inspect the code, and adapt it for non-commercial use",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0): self-host with Docker, inspect the code, and adapt it",
       "competitor": "Core under MIT license with commercial EE modules; 770+ open-source pieces built by hundreds of contributors"
     },
     {
       "feature": "Self-hosting",
-      "gaia": "Self-hostable with Docker, free for non-commercial use (plus your own model API costs): runs on your own server, with the AI model you choose",
+      "gaia": "Self-hostable with Docker, free (plus your own model API costs): runs on your own server, with the AI model you choose",
       "competitor": "Community Edition is free to self-host with Docker; Agents and Chat are added by paid plans"
     },
     {
@@ -70,7 +70,7 @@
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Activepieces has a free plan and paid plans, counted in credits."
     }
   ],
@@ -86,7 +86,7 @@
     "Visual flow builder makes it easy for non-technical users to define, test, and manage automations without writing code or prompting an AI",
     "The free self-hosted Community Edition and one credit per cloud run, however many steps, keep costs easy to predict"
   ],
-  "verdict": "Activepieces is an excellent choice for teams that want flows and AI agents across many SaaS tools, the option to self-host, and a visual builder they can inspect. It is a best-in-class source-available Zapier alternative. GAIA is a different thing: a ready-made assistant that watches your email and calendar and works with your connected tools. If you need broad workflow automation across hundreds of apps with a visual builder, Activepieces is a strong fit. If you want a proactive assistant that understands the context of your work, triaging your inbox, creating tasks and scheduling meetings in natural language, GAIA is built for that.",
+  "verdict": "Activepieces is an excellent choice for teams that want flows and AI agents across many SaaS tools, the option to self-host, and a visual builder they can inspect. It is a best-in-class open-source Zapier alternative. GAIA is a different thing: a ready-made assistant that watches your email and calendar and works with your connected tools. If you need broad workflow automation across hundreds of apps with a visual builder, Activepieces is a strong fit. If you want a proactive assistant that understands the context of your work, triaging your inbox, creating tasks and scheduling meetings in natural language, GAIA is built for that.",
   "faqs": [
     {
       "question": "Can GAIA and Activepieces be used together?",
@@ -98,7 +98,7 @@
     },
     {
       "question": "Which is better for self-hosting, GAIA or Activepieces?",
-      "answer": "Both are self-hostable with inspectable code: GAIA is source-available (PolyForm Noncommercial) and Activepieces core is MIT-licensed. Activepieces has a free Community Edition with Docker Compose deployment, though Agents and Chat need a paid plan. GAIA is self-hostable via Docker, free for non-commercial use (plus your own model API costs). Pick Activepieces for a visual automation platform for your team; GAIA for a proactive AI assistant on your own server."
+      "answer": "Both are self-hostable with inspectable code: GAIA is open source (AGPL-3.0) and Activepieces core is MIT-licensed. Activepieces has a free Community Edition with Docker Compose deployment, though Agents and Chat need a paid plan. GAIA is self-hostable via Docker, free (plus your own model API costs). Pick Activepieces for a visual automation platform for your team; GAIA for a proactive AI assistant on your own server."
     }
   ],
   "relatedPersonas": [

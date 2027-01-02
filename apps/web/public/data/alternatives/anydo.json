@@ -12,14 +12,14 @@
     "WhatsApp reminders need a paid plan"
   ],
   "metaTitle": "Best Any.do Alternative in {{CURRENT_YEAR}}",
-  "metaDescription": "Looking for an Any.do alternative? GAIA is source-available AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
+  "metaDescription": "Looking for an Any.do alternative? GAIA is open source AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
   "keywords": [
     "any.do alternative",
     "best any do alternative",
     "any.do replacement",
     "ai daily planner",
     "proactive ai planner",
-    "source-available any.do alternative",
+    "open-source any.do alternative",
     "self-hosted any.do alternative",
     "any.do alternative for individuals",
     "any.do alternative {{CURRENT_YEAR}}",
@@ -39,7 +39,7 @@
     "Proactive by design: surfaces tasks and alerts without a daily prompt",
     "Email-native task creation requires zero manual task entry",
     "Persistent memory connects context across sessions and tools",
-    "Source-available and self-hostable for data privacy",
+    "Open source and self-hostable for data privacy",
     "Connects straight to Gmail and your work tools, beyond task and calendar links"
   ],
   "migrationSteps": [
@@ -63,7 +63,7 @@
     },
     {
       "question": "Is GAIA cheaper than Any.do Premium?",
-      "answer": "Any.do Premium is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, calendar integration, memory, deep integrations, and workflow automation. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Any.do Premium is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, calendar integration, memory, deep integrations, and workflow automation. Self-hosted GAIA is free (plus your own model API costs)."
     }
   ],
   "comparisonRows": [
@@ -108,13 +108,13 @@
       "competitor": "Google Calendar, Outlook, Gmail add-on, Slack, WhatsApp, Zapier, Make, and an official MCP connector"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available and self-hostable, so your tasks and history stay under your control",
+      "feature": "Open source",
+      "gaia": "Open source and self-hostable, so your tasks and history stay under your control",
       "competitor": "Proprietary closed-source platform"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Free plan and paid plans available."
     }
   ],

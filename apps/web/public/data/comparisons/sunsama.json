@@ -5,7 +5,7 @@
   "tagline": "Mindful daily planner combining tasks, calendar, and intentional work rituals",
   "description": "Sunsama is a mindful daily planning tool that guides you through a morning ritual to pull tasks from connected apps, estimate time, and time-block your day — with a philosophy centered on intentional, focused work rather than maximum throughput. GAIA is a proactive AI productivity OS that manages your email, calendar, tasks, and the rest of your tools autonomously, actively reducing the volume of work reaching you rather than helping you plan through it more mindfully.",
   "metaTitle": "Sunsama vs GAIA: Planning Without the Ritual",
-  "metaDescription": "Sunsama vs GAIA: Sunsama stores tasks you enter by hand; GAIA triages email, manages tasks, and runs workflows across your tools. Source-available.",
+  "metaDescription": "Sunsama vs GAIA: Sunsama stores tasks you enter by hand; GAIA triages email, manages tasks, and runs workflows across your tools. Open source.",
   "keywords": [
     "GAIA vs Sunsama",
     "AI daily planner",
@@ -60,13 +60,13 @@
       "competitor": "Intentionally reactive by design: surfaces tasks and calendar for your deliberate review during morning ritual; no background autonomous action"
     },
     {
-      "feature": "Source-available & self-hosting",
-      "gaia": "Source-available (PolyForm Noncommercial): self-host with Docker, own your data entirely, no data used for model training when self-hosted",
+      "feature": "Open source & self-hosting",
+      "gaia": "Open source (AGPL-3.0): self-host with Docker, own your data entirely, no data used for model training when self-hosted",
       "competitor": "Closed-source SaaS; no self-hosting; 14-day free trial; no permanent free plan"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Paid plans only, no free tier; trial available; single tier with all features."
     }
   ],
@@ -75,7 +75,7 @@
     "Autonomous graph-based memory connects email, calendar, tasks, and people so every automated action benefits from full context about your projects and relationships",
     "Creates tasks from email and conversations automatically: no manual task input or morning import ritual required",
     "Natural-language multi-step automations across your tools go far beyond Sunsama's read-only task imports",
-    "Source-available and self-hostable: complete data ownership, free for non-commercial use, unlike Sunsama's paid-only model"
+    "Open source and self-hostable: complete data ownership, free, unlike Sunsama's paid-only model"
   ],
   "competitorAdvantages": [
     "Guided morning ritual and deliberate shutdown practice address the psychological layer of productivity: creating intention and closure that pure automation tools cannot replicate",
@@ -94,7 +94,7 @@
     },
     {
       "question": "Is GAIA less expensive than Sunsama?",
-      "answer": "Sunsama is a paid annual plan with no free tier — the 14-day trial is the only way to evaluate it without paying. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month, and GAIA can be self-hosted free for non-commercial use (plus your own model API costs). Both are paid hosted products, so the real comparison is scope: GAIA covers email, calendar, and workflows, not just daily planning. For users comfortable with self-hosting, GAIA costs only your own hosting and model API fees while Sunsama has no self-hosting path."
+      "answer": "Sunsama is a paid annual plan with no free tier — the 14-day trial is the only way to evaluate it without paying. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month, and GAIA can be self-hosted free (plus your own model API costs). Both are paid hosted products, so the real comparison is scope: GAIA covers email, calendar, and workflows, not just daily planning. For users comfortable with self-hosting, GAIA costs only your own hosting and model API fees while Sunsama has no self-hosting path."
     }
   ],
   "relatedPersonas": [

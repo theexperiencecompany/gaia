@@ -56,7 +56,7 @@
     },
     {
       "feature": "Self-hosting",
-      "gaia": "Source-available (PolyForm Noncommercial). Self-host with Docker (8 GB RAM); free for personal and other noncommercial use only, a business needs an enterprise license",
+      "gaia": "Open source (AGPL-3.0). Self-host with Docker (8 GB RAM); free, for businesses too",
       "competitor": "Self-host with Docker and Node.js 24+ from GitHub under AGPL-3.0 with extra terms: teams of five or more business users need an enterprise license, and selling access needs written permission"
     },
     {
@@ -70,7 +70,7 @@
     "Workflows run on their own when something happens in Gmail, Google Calendar, GitHub, Slack or Linear, not only on a schedule",
     "Reach it where you already are: WhatsApp, Telegram, iMessage, Discord, Slack, voice and a desktop app with a wake word",
     "Long-term memory you can read, edit and delete, so GAIA knows your people and preferences across chats",
-    "Source-available with a self-host option, so personal users can run it on their own server with the AI model they choose"
+    "Open source with a self-host option, so you can run it on your own server with the AI model you choose"
   ],
   "competitorAdvantages": [
     "A purpose-built email app and a deeper inbox toolkit: bulk unsubscribe, bulk archive, cold email blocker and analytics",
@@ -86,7 +86,7 @@
     },
     {
       "question": "Can I self-host Inbox Zero?",
-      "answer": "Yes. Its GitHub README describes a Docker setup with Node.js 24 or later. The license is AGPL-3.0 with additional terms from Inbox Zero Inc.: organizations with five or more business users need an enterprise license, and selling access to the software needs written permission. GAIA can also be self-hosted with Docker, and it is source-available under PolyForm Noncommercial, free only for personal and other noncommercial use."
+      "answer": "Yes. Its GitHub README describes a Docker setup with Node.js 24 or later. The license is AGPL-3.0 with additional terms from Inbox Zero Inc.: organizations with five or more business users need an enterprise license, and selling access to the software needs written permission. GAIA can also be self-hosted with Docker, and it is open source under the AGPL-3.0 license, free."
     },
     {
       "question": "Does GAIA work with Outlook like Inbox Zero does?",
@@ -94,7 +94,7 @@
     },
     {
       "question": "How much do Inbox Zero and GAIA cost?",
-      "answer": "Inbox Zero sells Starter, Plus and Professional plans per user, with a 7-day free trial and no free plan listed. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}} per month with no free hosted plan; self-hosting is free for personal and other noncommercial use, plus your own model costs."
+      "answer": "Inbox Zero sells Starter, Plus and Professional plans per user, with a 7-day free trial and no free plan listed. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}} per month with no free hosted plan; self-hosting is free, plus your own model costs."
     },
     {
       "question": "Does GAIA send emails without asking?",

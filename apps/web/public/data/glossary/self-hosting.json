@@ -14,7 +14,7 @@
     "self-hosted assistant"
   ],
   "category": "development",
-  "howGaiaUsesIt": "GAIA is source-available (PolyForm Noncommercial) and designed for self-hosting. You can run the entire GAIA stack on your own infrastructure using Docker Compose.",
+  "howGaiaUsesIt": "GAIA is open source (AGPL-3.0) and designed for self-hosting. You can run the entire GAIA stack on your own infrastructure using Docker Compose.",
   "relatedGuide": "self-hosted-ai-assistant",
   "relatedTerms": [
     "open-source-ai",

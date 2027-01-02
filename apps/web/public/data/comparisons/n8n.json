@@ -46,8 +46,8 @@
       "competitor": "500+ native integrations, any API over HTTP, and MCP"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial), self-hostable via Docker",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0), self-hostable via Docker",
       "competitor": "Source-available under n8n's fair-code Sustainable Use License"
     },
     {

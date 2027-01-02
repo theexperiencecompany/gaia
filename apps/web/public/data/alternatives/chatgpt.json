@@ -19,7 +19,7 @@
     "chatgpt replacement",
     "ai assistant with memory",
     "proactive ai assistant",
-    "source-available chatgpt alternative",
+    "open-source chatgpt alternative",
     "self-hosted chatgpt alternative",
     "chatgpt alternative for individuals",
     "chatgpt alternative {{CURRENT_YEAR}}",
@@ -41,7 +41,7 @@
     "Directly connected to Gmail, Google Calendar, Todoist, and the rest of your tools",
     "Takes real action: schedules meetings, sends emails when you ask, creates tasks",
     "Proactive: surfaces important information before you ask",
-    "Source-available and self-hostable, with the AI model you choose"
+    "Open source and self-hostable, with the AI model you choose"
   ],
   "migrationSteps": [
     "Create a GAIA account and connect Gmail via OAuth (two minutes)",
@@ -60,7 +60,7 @@
     },
     {
       "question": "Is GAIA cheaper than ChatGPT Plus?",
-      "answer": "ChatGPT Plus is a paid plan that includes Dots and app connections. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month and focuses on email, calendar, todos and workflows. If you self-host GAIA, it is free for noncommercial use (plus your own model API costs)."
+      "answer": "ChatGPT Plus is a paid plan that includes Dots and app connections. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month and focuses on email, calendar, todos and workflows. If you self-host GAIA, it is free (plus your own model API costs)."
     },
     {
       "question": "Does GAIA have memory like ChatGPT's memory feature?",
@@ -99,7 +99,7 @@
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "ChatGPT Free plan, plus paid Go, Plus, Pro, Business and Enterprise plans"
     }
   ],

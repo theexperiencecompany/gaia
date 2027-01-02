@@ -13,7 +13,7 @@
     "confluence vs gaia",
     "atlassian confluence alternative",
     "ai alternative to confluence",
-    "source-available confluence alternative",
+    "open-source confluence alternative",
     "confluence replacement",
     "confluence for small teams alternative"
   ],
@@ -65,13 +65,13 @@
       "competitor": "Real-time co-editing, inline comments, page versioning, and structured team spaces for collaborative documentation"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: runs on your own server, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable via Docker: runs on your own server, with the AI model you choose",
       "competitor": "Cloud SaaS; self-managed Data Center closed to new customers in March 2026 and reaches end of life in March 2029"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Confluence has a Free plan for 10 users; paid plans are per seat, with enterprise tiers."
     },
     {
@@ -84,7 +84,7 @@
     "Proactively generates documentation and summaries from email, calendar, and Jira tickets: no manual writing required",
     "Deep integrations span the full tool stack beyond the Atlassian ecosystem",
     "AI monitors your inbox and Slack to surface action items and keep documentation current automatically",
-    "Source-available and self-hostable on your own server, with the AI model you choose",
+    "Open source and self-hostable on your own server, with the AI model you choose",
     "Unified interface for email, tasks, calendar, and documentation instead of switching between Confluence and Jira",
     "Graph-based memory connects people, projects, decisions, and communications across every tool"
   ],
@@ -101,7 +101,7 @@
     },
     {
       "question": "Is GAIA a good Confluence alternative for small teams?",
-      "answer": "For small teams, GAIA is a strong alternative. Confluence's free tier is limited to 10 users and its full feature set scales in cost quickly. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person, for-profit organizations can self-host GAIA under an enterprise license (contact the GAIA team), and its proactive AI capabilities reduce the documentation burden that often makes Confluence maintenance difficult for small teams."
+      "answer": "For small teams, GAIA is a strong alternative. Confluence's free tier is limited to 10 users and its full feature set scales in cost quickly. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person, companies can self-host GAIA, and its proactive AI capabilities reduce the documentation burden that often makes Confluence maintenance difficult for small teams."
     },
     {
       "question": "How does GAIA help with documentation compared to Confluence?",
@@ -113,7 +113,7 @@
     },
     {
       "question": "How does GAIA's pricing compare with Confluence's for larger teams?",
-      "answer": "Confluence's Standard and Premium plans charge per seat. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person, and each team member needs their own plan, so GAIA also costs more as a team grows. Self-hosting GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Confluence's Standard and Premium plans charge per seat. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person, and each team member needs their own plan, so GAIA also costs more as a team grows. Self-hosting GAIA is free (plus your own model API costs)."
     }
   ],
   "relatedPersonas": [

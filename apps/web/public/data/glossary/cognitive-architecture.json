@@ -28,7 +28,7 @@
     },
     {
       "question": "Is GAIA's cognitive architecture customizable?",
-      "answer": "Yes. Because GAIA is source-available, its cognitive architecture is fully inspectable and customizable. You can modify how specific components behave, add new memory systems, or modify the reasoning flow for specific types of tasks."
+      "answer": "Yes. Because GAIA is open source, its cognitive architecture is fully inspectable and customizable. You can modify how specific components behave, add new memory systems, or modify the reasoning flow for specific types of tasks."
     }
   ]
 }

@@ -11,7 +11,7 @@
     "GAIA vs Zoho",
     "best Zoho alternative",
     "Zoho One alternative",
-    "source-available Zoho alternative",
+    "open-source Zoho alternative",
     "Zoho AI alternative",
     "all-in-one productivity suite alternative",
     "Zoho replacement {{CURRENT_YEAR}}",
@@ -19,7 +19,7 @@
     "Zoho vs GAIA",
     "self-hosted business suite alternative"
   ],
-  "intro": "Zoho One's pitch is compelling: replace your fragmented tool stack with a single suite of integrated applications for a fixed per-user price. CRM, project management, email hosting, HR, finance, help desk — there is an app for every business function, and they all share the same data model and authentication layer. For businesses willing to commit to the Zoho ecosystem, the integration story is genuinely tight. Data flows between Zoho CRM, Zoho Projects, and Zoho Mail without the glue code you typically need when connecting third-party tools.\n\nThe challenge is that switching to Zoho One means replacing tools your team already knows and has customised over years. Gmail, Slack, Notion, GitHub, and Linear are not just tools — they represent muscle memory, integrations, and institutional knowledge built over time. Many teams that evaluate Zoho One discover the switching cost is higher than anticipated. Even after migration, the individual apps often lag behind best-in-class standalone products in their category: Zoho Mail is solid but not Gmail, Zoho Projects is functional but not Linear or Asana, Zoho CRM is capable but not HubSpot.\n\nGAIA takes the opposite approach: it meets your tools where they are. Rather than asking you to migrate to a new suite, GAIA connects to Gmail, Slack, Google Calendar, Notion, GitHub, Linear, and more via deep integrations and MCP, then adds a proactive AI layer on top of all of them. It reads your email and creates tasks automatically, schedules work blocks around your calendar events, monitors tool activity to surface what needs attention, and runs multi-step automations across your stack — all within the tools your team already uses and trusts. No migration required, no new app to learn.\n\nThe economics also differ substantially. Zoho One is a paid per-seat suite billed annually — a meaningful expense for teams of any size. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}} per month per person, and self-hosting GAIA on your own infrastructure is free for non-commercial use (plus your own model API costs). For startups and growing teams evaluating their tool costs, GAIA's model provides significantly more AI-powered productivity per dollar — without the lock-in risk of committing your entire business to a single vendor's ecosystem.",
+  "intro": "Zoho One's pitch is compelling: replace your fragmented tool stack with a single suite of integrated applications for a fixed per-user price. CRM, project management, email hosting, HR, finance, help desk — there is an app for every business function, and they all share the same data model and authentication layer. For businesses willing to commit to the Zoho ecosystem, the integration story is genuinely tight. Data flows between Zoho CRM, Zoho Projects, and Zoho Mail without the glue code you typically need when connecting third-party tools.\n\nThe challenge is that switching to Zoho One means replacing tools your team already knows and has customised over years. Gmail, Slack, Notion, GitHub, and Linear are not just tools — they represent muscle memory, integrations, and institutional knowledge built over time. Many teams that evaluate Zoho One discover the switching cost is higher than anticipated. Even after migration, the individual apps often lag behind best-in-class standalone products in their category: Zoho Mail is solid but not Gmail, Zoho Projects is functional but not Linear or Asana, Zoho CRM is capable but not HubSpot.\n\nGAIA takes the opposite approach: it meets your tools where they are. Rather than asking you to migrate to a new suite, GAIA connects to Gmail, Slack, Google Calendar, Notion, GitHub, Linear, and more via deep integrations and MCP, then adds a proactive AI layer on top of all of them. It reads your email and creates tasks automatically, schedules work blocks around your calendar events, monitors tool activity to surface what needs attention, and runs multi-step automations across your stack — all within the tools your team already uses and trusts. No migration required, no new app to learn.\n\nThe economics also differ substantially. Zoho One is a paid per-seat suite billed annually — a meaningful expense for teams of any size. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}} per month per person, and self-hosting GAIA on your own infrastructure is free (plus your own model API costs). For startups and growing teams evaluating their tool costs, GAIA's model provides significantly more AI-powered productivity per dollar — without the lock-in risk of committing your entire business to a single vendor's ecosystem.",
   "rows": [
     {
       "feature": "Core approach",
@@ -67,8 +67,8 @@
       "competitor": "Shared data model across Zoho apps, which Zia draws on for context"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: runs on your own server, no vendor lock-in",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable via Docker: runs on your own server, no vendor lock-in",
       "competitor": "Proprietary closed-source SaaS platform; no self-hosting option"
     },
     {
@@ -78,14 +78,14 @@
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Paid per-user plans; Zoho One also has a Free Plan for up to 3 users, only in LATAM (excluding Brazil)"
     }
   ],
   "gaiaAdvantages": [
     "Works with your existing Gmail, Slack, Notion, and GitHub: no costly migration or retraining required",
     "Proactively creates tasks, drafts email replies, and manages calendar events from across your tool stack automatically",
-    "Source-available and self-hostable on your own server, with no vendor lock-in",
+    "Open source and self-hostable on your own server, with no vendor lock-in",
     "AI-native design focused on workflow orchestration rather than bundling average apps together",
     "GAIA Pro at ${{PRO_MONTHLY_PRICE}}/month per person includes proactive AI across email, calendar, and tasks",
     "Deep integrations let you keep best-in-class tools for each function instead of settling for Zoho's version"
@@ -107,11 +107,11 @@
     },
     {
       "question": "Is GAIA cheaper than Zoho One?",
-      "answer": "It depends. Zoho One charges per user on annual plans and bundles many business apps. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month per person, and self-hosting GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "It depends. Zoho One charges per user on annual plans and bundles many business apps. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month per person, and self-hosting GAIA is free (plus your own model API costs)."
     },
     {
-      "question": "Is GAIA source-available unlike Zoho?",
-      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub and can be self-hosted on your own server, free for non-commercial use (plus your own model API costs). No self-hosting is listed for Zoho One. Businesses can self-host GAIA under an enterprise license (contact the GAIA team)."
+      "question": "Is GAIA open source unlike Zoho?",
+      "answer": "Yes. GAIA is open source (AGPL-3.0) on GitHub and can be self-hosted on your own server, free (plus your own model API costs). No self-hosting is listed for Zoho One. Businesses can self-host GAIA."
     },
     {
       "question": "What is the main difference between GAIA and Zoho One?",
@@ -119,15 +119,15 @@
     },
     {
       "question": "Does either GAIA or Zoho One have a free plan?",
-      "answer": "Zoho One has a Free Plan for up to 3 users with 16 apps, but it is only offered in LATAM (excluding Brazil). Elsewhere it offers a trial and paid per-user plans. GAIA has no free plan: hosted GAIA is ${{PRO_MONTHLY_PRICE}}/month, and self-hosting is free for non-commercial use (plus your own model API costs)."
+      "answer": "Zoho One has a Free Plan for up to 3 users with 16 apps, but it is only offered in LATAM (excluding Brazil). Elsewhere it offers a trial and paid per-user plans. GAIA has no free plan: hosted GAIA is ${{PRO_MONTHLY_PRICE}}/month, and self-hosting is free (plus your own model API costs)."
     },
     {
       "question": "Can GAIA work alongside Zoho CRM?",
       "answer": "Yes. GAIA connects to the communication tools that feed CRM workflows — Gmail for email management, Slack for team communication, and Google Calendar for meeting scheduling. Teams using Zoho CRM as their pipeline of record can use GAIA to manage the personal productivity layer on top: triaging emails, creating follow-up tasks, preparing meeting briefs, and routing action items automatically."
     },
     {
-      "question": "Is GAIA source-available and self-hostable unlike Zoho?",
-      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub and can be self-hosted via Docker on your own server, with the AI model you choose, free for non-commercial use. Zoho is proprietary, with no self-hosting listed for Zoho One. Businesses can self-host GAIA under an enterprise license (contact the GAIA team)."
+      "question": "Is GAIA open source and self-hostable unlike Zoho?",
+      "answer": "Yes. GAIA is open source (AGPL-3.0) on GitHub and can be self-hosted via Docker on your own server, with the AI model you choose, free. Zoho is proprietary, with no self-hosting listed for Zoho One. Businesses can self-host GAIA."
     },
     {
       "question": "What types of teams benefit most from GAIA over Zoho One?",

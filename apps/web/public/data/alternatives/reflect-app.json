@@ -12,19 +12,19 @@
     "Few integrations listed beyond calendar, contacts, sync and a browser extension"
   ],
   "metaTitle": "Best Reflect Alternative in {{CURRENT_YEAR}}",
-  "metaDescription": "Looking for a Reflect alternative? GAIA is source-available AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
+  "metaDescription": "Looking for a Reflect alternative? GAIA is open source AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
   "keywords": [
     "reflect app alternative",
     "best reflect alternative",
     "reflect note app replacement",
     "ai networked notes",
     "proactive ai notes",
-    "source-available reflect alternative",
+    "open-source reflect alternative",
     "self-hosted reflect alternative",
     "reflect alternative for individuals",
     "reflect alternative {{CURRENT_YEAR}}",
     "AI second brain",
-    "source-available PKM",
+    "open-source PKM",
     "self-hosted note taking"
   ],
   "whyPeopleLook": "Reflect is a beautifully designed note-taking app with networked linking, rebuilt as the open-source Reflect Open in July 2026. But like all note apps, it asks you to write in it. It shows calendar events, yet lists no connection to your email and no help that acts on its own. People who want their knowledge tool to learn from their digital activity and bring things up unprompted find it too passive.",
@@ -39,7 +39,7 @@
     "Knowledge is captured passively: no need to actively write notes",
     "Email and calendar integrate to build context automatically",
     "Proactive: surfaces relevant past knowledge based on what you're doing now",
-    "Source-available and self-hostable, including the assistant that acts on your email",
+    "Open source and self-hostable, including the assistant that acts on your email",
     "Full productivity assistant beyond a note-taking app"
   ],
   "migrationSteps": [
@@ -55,7 +55,7 @@
     },
     {
       "question": "Is GAIA cheaper than Reflect?",
-      "answer": "Reflect's Mac app is free, with a paid iPhone app and your own AI key billed separately. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month and covers email, calendar, tasks, memory and the rest of your tools. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Reflect's Mac app is free, with a paid iPhone app and your own AI key billed separately. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month and covers email, calendar, tasks, memory and the rest of your tools. Self-hosted GAIA is free (plus your own model API costs)."
     },
     {
       "question": "Can GAIA replace Reflect for networked note-taking?",
@@ -63,7 +63,7 @@
     },
     {
       "question": "How do GAIA and Reflect differ on open source?",
-      "answer": "Both publish their code. Reflect Open uses the more permissive MIT license. GAIA uses the PolyForm Noncommercial license, so self-hosting is free for noncommercial use, and it covers email and workflows, not only notes."
+      "answer": "Both publish their code. Reflect Open uses the more permissive MIT license. GAIA uses the AGPL-3.0, so self-hosting is free, and it covers email and workflows, not only notes."
     }
   ],
   "comparisonRows": [
@@ -103,13 +103,13 @@
       "competitor": "No workflow builder listed; a command-line tool lets scripts and AI agents read your notes"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available and self-hostable: the whole assistant runs on your own server, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source and self-hostable: the whole assistant runs on your own server, with the AI model you choose",
       "competitor": "Reflect Open is MIT-licensed open source and keeps notes as local files; the older Reflect Classic is still maintained"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Mac app free; iPhone and iPad app needs a paid subscription; AI is billed by your own provider"
     }
   ],

@@ -74,7 +74,7 @@ export const CONFIG: BestHubConfig = {
         an Outlook-only executive gets GAIA on request rather than triggered by
         every new message. On price: there is no genuinely free AI executive
         assistant that acts on your accounts. GAIA's hosted service is paid, and
-        self-hosting it is free for personal, noncommercial use.
+        self-hosting it is free.
       </p>
     </>
   ),
@@ -84,7 +84,7 @@ export const CONFIG: BestHubConfig = {
   gaiaTake:
     "Triages email, schedules, tracks follow-ups and runs workflows on its own.",
   pickBody:
-    "GAIA works across Gmail or Outlook, Google Calendar, Slack, Notion, Linear, Todoist and the rest of your stack. It drafts and sends replies, schedules and moves meetings, turns commitments in email into todos, and runs workflows on a schedule or when something happens in a connected tool. You choose whether it asks before it sends, deletes or posts, and you can reach it from the web, the desktop app or WhatsApp, Telegram and iMessage. It is source-available under the PolyForm Noncommercial license.",
+    "GAIA works across Gmail or Outlook, Google Calendar, Slack, Notion, Linear, Todoist and the rest of your stack. It drafts and sends replies, schedules and moves meetings, turns commitments in email into todos, and runs workflows on a schedule or when something happens in a connected tool. You choose whether it asks before it sends, deletes or posts, and you can reach it from the web, the desktop app or WhatsApp, Telegram and iMessage. It is open source under the AGPL-3.0 license.",
   pickLinks: [
     {
       href: "/compare/copilot",
@@ -134,7 +134,7 @@ export const CONFIG: BestHubConfig = {
     {
       question: "Is there a free AI executive assistant?",
       answer:
-        "Not one that acts on your accounts at no cost. GAIA's hosted service is a paid subscription. Its code is source-available, so you can self-host it for personal, noncommercial use and pay only for your server and AI model.",
+        "Not one that acts on your accounts at no cost. GAIA's hosted service is a paid subscription. Its code is open source, so you can self-host it and pay only for your server and AI model.",
     },
     {
       question: "Which AI executive assistant works with Outlook?",

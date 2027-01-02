@@ -15,7 +15,7 @@
     "ai alternative to pi ai",
     "pi ai replacement {{CURRENT_YEAR}}",
     "personal ai assistant alternative",
-    "source-available pi ai alternative"
+    "open-source pi ai alternative"
   ],
   "intro": "Pi, developed by Inflection AI, took a distinctive approach to personal AI: rather than competing on benchmark performance or feature breadth, Pi focused on the quality of conversation itself. It is designed to be warm, thoughtful, and genuinely engaging, more like a trusted advisor than a task-execution engine. Users describe conversations with Pi as feeling more human and emotionally resonant than interactions with other AI assistants. For people who want an AI to think through problems, explore ideas, or simply have a supportive conversation, Pi's interpersonal quality is its clearest strength.\n\nThe trade-off of Pi's conversational focus is operational depth. Pi is not designed to take action in your tools. Since July 2026 it has tools for reminders, to-do lists and shopping, but its site does not list email, calendar or project tool connections. It is a conversation partner first. If you want to think through how to approach a difficult email, Pi might help you structure your thinking. Actually drafting and sending that email, or triaging the thirty other messages in your inbox, is left for you to do manually.\n\nGAIA approaches personal AI from a productivity-first perspective without sacrificing conversational quality. GAIA's AI layer is built on leading language models, which means interactions feel natural and substantive. But GAIA also has operational depth: it is connected to Gmail, Google Calendar, Slack, GitHub, Notion, Todoist, Linear, and more, and it takes real actions in those tools. When you tell GAIA that you want your inbox organized, it actually organizes it. When you mention that you have a call tomorrow that you are not prepared for, GAIA generates a briefing document from your email history and prior context.\n\nFor professionals who value both conversational quality and operational capability, GAIA provides a more complete personal AI. The empathetic, high-quality conversation that Pi optimizes for is a feature of good AI assistants generally, but conversation without execution is incomplete for knowledge workers whose core challenge is managing the overwhelming volume of work that flows through their digital tools daily.",
   "rows": [
@@ -65,13 +65,13 @@
       "competitor": "Remembers conversation context and personal details, with memory improved in July 2026"
     },
     {
-      "feature": "Source-available / self-hosting",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable: runs on your own server, with the AI model you choose",
+      "feature": "Open source / self-hosting",
+      "gaia": "Open source (AGPL-3.0) and self-hostable: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source; data processed by Inflection AI"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Free to use Pi; no paid plan is listed on Inflection's site as of December 2026"
     }
   ],
@@ -80,7 +80,7 @@
     "Bidirectional tool integrations connecting conversation to real-world execution",
     "Graph-based memory connecting the full context of your work, not just conversation history",
     "Workflow automation converts natural-language instructions into multi-step cross-tool actions",
-    "Source-available and self-hostable on your own server, with the AI model you choose",
+    "Open source and self-hostable on your own server, with the AI model you choose",
     "Combines conversational quality with operational depth: understands context and acts on it"
   ],
   "competitorAdvantages": [

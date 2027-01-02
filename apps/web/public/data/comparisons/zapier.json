@@ -51,8 +51,8 @@
       "competitor": "Zaps follow the same path every time; AI Agents reason within the bounds you configure"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable",
       "competitor": "Proprietary cloud-only platform"
     }
   ],
@@ -61,7 +61,7 @@
     "Natural language automation creation, no manual configuration",
     "Built-in email, calendar, and task management",
     "Proactive actions without waiting for triggers",
-    "Source-available and self-hostable for personal, noncommercial use, on your own server with the AI model you choose"
+    "Open source and self-hostable, on your own server with the AI model you choose"
   ],
   "competitorAdvantages": [
     "10,000+ app integrations covering nearly every SaaS tool",

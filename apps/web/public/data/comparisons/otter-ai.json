@@ -5,7 +5,7 @@
   "tagline": "AI meeting transcription and notes",
   "description": "Otter.ai transcribes meetings, writes summaries and action items, and now prepares briefs and follow-ups. GAIA is a proactive AI assistant for your tasks, email, calendar, and wider tool stack.",
   "metaTitle": "Otter.ai vs GAIA: Notes That Turn Into Action",
-  "metaDescription": "Otter.ai records meetings, writes briefs and drafts follow-ups. GAIA works across email, tasks and calendar with or without a meeting. Source-available.",
+  "metaDescription": "Otter.ai records meetings, writes briefs and drafts follow-ups. GAIA works across email, tasks and calendar with or without a meeting. Open source.",
   "keywords": [
     "otter.ai alternative",
     "gaia vs otter ai",
@@ -15,7 +15,7 @@
     "ai alternative to otter ai",
     "otter ai replacement {{CURRENT_YEAR}}",
     "meeting transcription alternative",
-    "source-available otter ai alternative"
+    "open-source otter ai alternative"
   ],
   "intro": "Otter.ai established itself as the go-to tool for meeting transcription, allowing professionals to stop furiously typing notes and instead focus on the conversation. Its AI Notetaker can join Zoom, Google Meet, and Microsoft Teams calls automatically, or record bot-free on desktop, generating real-time transcripts, summaries, and action items.\n\nOtter now does much more than take notes. Work Mode, on all paid plans, writes pre-meeting briefs, follow-up emails, and CRM updates. AI Chat connects to Gmail, Google Drive, Notion, Jira, and Salesforce, and an MCP server brings meeting knowledge into ChatGPT and Claude. If your work starts from meetings, Otter covers a lot of it.\n\nGAIA starts from a different place. It is a general assistant, not a meeting recorder. It does not join or record calls. Give it notes or a transcript and it can create tasks in your project tool, draft the follow-up email, and update the relevant Notion or documentation page. It checks before sending or deleting anything you didn't clearly ask for.\n\nMost of what GAIA does needs no meeting at all. It sorts Gmail, drafts replies, manages your calendar, keeps todos and reminders, sends a daily brief, and runs workflows on a schedule or when something happens in your connected apps. You can reach it in the web app, desktop apps, or chat apps such as iMessage, WhatsApp, Telegram, and Slack.\n\nFor users who need high-quality, real-time transcription during live calls, Otter.ai is the right tool. For professionals who want an AI that manages work across their whole tool stack, GAIA is the broader assistant, with the option of self-hosting on your own server with the AI model you choose.",
   "rows": [
@@ -65,13 +65,13 @@
       "competitor": "Searchable meeting history, with AI Chat across meetings and connected apps"
     },
     {
-      "feature": "Source-available / self-hosting",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable: runs on your own server, with the AI model you choose",
+      "feature": "Open source / self-hosting",
+      "gaia": "Open source (AGPL-3.0) and self-hostable: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary SaaS; meeting transcripts stored on Otter's servers"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Otter.ai has a free plan and paid plans, billed per user."
     }
   ],
@@ -80,7 +80,7 @@
     "Pre-meeting briefings save significant manual research time before every call",
     "Drafts follow-up emails and updates documents after meetings without manual effort",
     "Deep integrations connect meeting outcomes to your entire tool stack",
-    "Source-available and self-hostable: runs on your own server, with the AI model you choose",
+    "Open source and self-hostable: runs on your own server, with the AI model you choose",
     "Proactively manages email and calendar context surrounding every meeting"
   ],
   "competitorAdvantages": [
@@ -104,7 +104,7 @@
     },
     {
       "question": "Is GAIA's meeting data private?",
-      "answer": "Hosted GAIA processes your data in the cloud with outside AI models. Companies can self-host GAIA under an enterprise license (contact the GAIA team), so it runs on your own server, with the AI model you choose. Otter.ai is a hosted service."
+      "answer": "Hosted GAIA processes your data in the cloud with outside AI models. Companies can self-host GAIA, so it runs on your own server, with the AI model you choose. Otter.ai is a hosted service."
     },
     {
       "question": "What integrations does GAIA have that Otter.ai lacks?",

@@ -12,19 +12,19 @@
     "Email and calendar are not built in, and tasks are Markdown checkboxes"
   ],
   "metaTitle": "Obsidian Alternative in {{CURRENT_YEAR}}: Memory Without Plugins",
-  "metaDescription": "Obsidian needs plugins and manual links. GAIA builds memory from your email and calendar and links ideas for you. Source-available and self-hostable.",
+  "metaDescription": "Obsidian needs plugins and manual links. GAIA builds memory from your email and calendar and links ideas for you. Open source and self-hostable.",
   "keywords": [
     "obsidian alternative",
     "best obsidian alternative",
     "obsidian replacement",
     "ai knowledge management",
     "graph memory ai",
-    "source-available obsidian alternative",
+    "open-source obsidian alternative",
     "self-hosted obsidian alternative",
     "obsidian alternative for individuals",
     "obsidian alternative {{CURRENT_YEAR}}",
     "AI second brain",
-    "source-available PKM",
+    "open-source PKM",
     "self-hosted note taking"
   ],
   "whyPeopleLook": "Obsidian's local-first, Markdown-based approach to knowledge management has built a devoted following. Its graph view, bidirectional linking, and plugin ecosystem are genuinely powerful for personal knowledge management. But it has no built-in AI, so you write, link, and tag yourself or set up plugins or an outside agent to help. Email and calendar are not part of the app. Users who want connected memory without the setup and upkeep often look for AI-native alternatives.",
@@ -40,7 +40,7 @@
     "Graph relationships are inferred by AI, not manually linked",
     "Integrated with email and calendar so context is always complete",
     "Proactive memory surfacing without needing to search manually",
-    "Source-available and self-hostable on your own server"
+    "Open source and self-hostable on your own server"
   ],
   "migrationSteps": [
     "Export your Obsidian vault as Markdown files",
@@ -58,8 +58,8 @@
       "answer": "Obsidian is superior for long-form writing, Markdown formatting, and building a curated PKM vault. GAIA is better for automatic knowledge capture, cross-tool context, and proactive assistance."
     },
     {
-      "question": "Is GAIA source-available like Obsidian?",
-      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial). Unlike Obsidian (which has a closed core despite community plugins), GAIA's entire codebase is available on GitHub."
+      "question": "Is GAIA open source like Obsidian?",
+      "answer": "Yes. GAIA is open source (AGPL-3.0). Unlike Obsidian (which has a closed core despite community plugins), GAIA's entire codebase is available on GitHub."
     },
     {
       "question": "Does GAIA store notes locally like Obsidian?",
@@ -103,13 +103,13 @@
       "competitor": "Obsidian Sync is a paid add-on for end-to-end encrypted sync; alternatively, users self-manage sync via iCloud, Dropbox, or Git"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available and self-hostable, with code you can inspect on GitHub",
+      "feature": "Open source",
+      "gaia": "Open source and self-hostable, with code you can inspect on GitHub",
       "competitor": "Core app is free but closed-source; your notes are local files you own, and security audits are published"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Obsidian is free to use without limits; Sync and Publish are paid add-ons"
     }
   ],

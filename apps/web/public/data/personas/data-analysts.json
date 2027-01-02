@@ -65,7 +65,7 @@
     },
     {
       "question": "Is GAIA suitable for enterprise data teams?",
-      "answer": "GAIA is source-available (PolyForm Noncommercial), and companies with strict data governance requirements can self-host GAIA under an enterprise license (contact the GAIA team). Teams that do can run GAIA on their own infrastructure with complete control over data access and integrations."
+      "answer": "GAIA is open source (AGPL-3.0), and companies with strict data governance requirements can self-host GAIA. Teams that do can run GAIA on their own infrastructure with complete control over data access and integrations."
     }
   ],
   "relatedComparisons": [

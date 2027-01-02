@@ -15,7 +15,7 @@
     "AnythingLLM Gmail agent",
     "AnythingLLM scheduled jobs",
     "self-hosted AI calendar assistant",
-    "source-available AI assistant"
+    "open-source AI assistant"
   ],
   "intro": "AnythingLLM is one of the most approachable ways to run a private AI app. It installs as a desktop app or a Docker server, chats with your documents with citations, connects to local or cloud models, supports MCP, and has agent skills that include Gmail, Google Calendar and Outlook agents plus scheduled jobs. It is MIT licensed and the desktop app is a free download. The email and calendar skills are worth a close look: they work when you ask, or on a schedule you define, and the docs say they are available in single-user mode only. GAIA takes a different route. Once Gmail is connected, GAIA goes through every new email each day without a prompt, turns the ones that need you into todos with drafted replies, puts the rest in your morning briefing, and starts workflows when something happens in a connected app. AnythingLLM is a private workspace you operate. GAIA is an assistant that keeps working in your inbox and calendar between your visits.",
   "rows": [
@@ -61,12 +61,12 @@
     },
     {
       "feature": "Licence and self-hosting",
-      "gaia": "Source-available under the PolyForm Noncommercial license; self-hosting is free for personal and other noncommercial use only, and a business needs an enterprise license. Install with `curl -fsSL https://heygaia.io/install.sh | sh` then `gaia up`; needs Docker, 8 GB RAM, 2+ cores and 20 GB disk",
+      "gaia": "Open source under the AGPL-3.0 license; self-hosting is free, for businesses too. Install with `curl -fsSL https://heygaia.io/install.sh | sh` then `gaia up`; needs Docker, 8 GB RAM, 2+ cores and 20 GB disk",
       "competitor": "MIT licence; desktop download, Docker, bare metal and one-click deploys to several clouds"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams; no free hosted plan; self-hosting is free for noncommercial use, plus your own model costs",
+      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams; no free hosted plan; self-hosting is free, plus your own model costs",
       "competitor": "AnythingLLM Desktop and Docker self-host are free; Desktop Pro is an optional subscription; AnythingLLM Cloud has Basic, Pro and custom Enterprise plans"
     }
   ],
@@ -78,12 +78,12 @@
     "One hosted Pro plan at ${{PRO_MONTHLY_PRICE}}/month covers Gmail, calendar and workflows with nothing to run"
   ],
   "competitorAdvantages": [
-    "MIT licence with no noncommercial restriction, plus a free desktop app and free Docker self-host",
+    "MIT licence, plus a free desktop app and free Docker self-host",
     "Runs entirely on your computer with a built-in local model engine, no account or API key needed",
     "Strong document chat: PDFs, Word files and more with source citations, plus a local meeting assistant",
     "Gmail, Google Calendar and Outlook agent skills with approval prompts for anything that changes your mailbox or calendar"
   ],
-  "verdict": "Pick AnythingLLM if you want a private, local-first app for chatting with your documents and running agents, with an MIT licence and a free desktop download. It can also read and draft email and manage calendar events when you ask or on a schedule. Pick GAIA if you want inbox triage and calendar work to happen on their own, with triggers from your apps. GAIA can be self-hosted too, but only free for noncommercial use.",
+  "verdict": "Pick AnythingLLM if you want a private, local-first app for chatting with your documents and running agents, with an MIT licence and a free desktop download. It can also read and draft email and manage calendar events when you ask or on a schedule. Pick GAIA if you want inbox triage and calendar work to happen on their own, with triggers from your apps. GAIA can be self-hosted too, free.",
   "faqs": [
     {
       "question": "Can AnythingLLM read my Gmail and manage my calendar?",
@@ -95,11 +95,11 @@
     },
     {
       "question": "Is AnythingLLM free, and what does it cost to host?",
-      "answer": "The desktop app and Docker self-hosting are free, and an optional Desktop Pro subscription lifts limits on its Magic features. AnythingLLM Cloud has Basic, Pro and Enterprise plans. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month and there is no free hosted plan. Self-hosting GAIA is free only for personal and other noncommercial use."
+      "answer": "The desktop app and Docker self-hosting are free, and an optional Desktop Pro subscription lifts limits on its Magic features. AnythingLLM Cloud has Basic, Pro and Enterprise plans. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month and there is no free hosted plan. Self-hosting GAIA is free."
     },
     {
       "question": "Is AnythingLLM open source, and is GAIA?",
-      "answer": "AnythingLLM is MIT licensed. GAIA is source-available under the PolyForm Noncommercial license, which is not open source: a business that self-hosts it needs an enterprise license."
+      "answer": "AnythingLLM is MIT licensed. GAIA is open source under the AGPL-3.0 license: free to self-host, for businesses too."
     },
     {
       "question": "Which is better for chatting with my own documents?",

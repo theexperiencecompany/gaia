@@ -5,7 +5,7 @@
   "tagline": "Video meetings with built-in AI and the ZoomMate agent",
   "description": "Zoom is the leading video conferencing platform, with built-in AI and the ZoomMate agent. GAIA is a proactive AI assistant for your inbox, tasks, calendar and tools, before and after meetings.",
   "metaTitle": "Zoom vs GAIA: Proactive AI That Acts",
-  "metaDescription": "Zoom is video meetings with AI and the ZoomMate agent. GAIA sorts Gmail, manages tasks and runs workflows across your tools. Source-available and self-hostable.",
+  "metaDescription": "Zoom is video meetings with AI and the ZoomMate agent. GAIA sorts Gmail, manages tasks and runs workflows across your tools. Open source and self-hostable.",
   "keywords": [
     "zoom alternative",
     "gaia vs zoom",
@@ -14,10 +14,10 @@
     "zoom ai companion alternative",
     "ai alternative to zoom",
     "zoom meeting productivity",
-    "source-available zoom alternative",
+    "open-source zoom alternative",
     "zoom replacement {{CURRENT_YEAR}}"
   ],
-  "intro": "Zoom transformed remote work by making video conferencing reliable and accessible. Its AI features, first sold as AI Companion, are now built into Zoom Workplace for eligible paid plans: meeting summaries, transcription, and compose help. In June 2026 Zoom added ZoomMate, an agent that acts on conversations: it can prepare meeting summaries and briefings, schedule follow-ups, create tasks, and run workflows.\n\nFor people whose work happens in Zoom, that covers a lot. ZoomMate is strongest when the meeting, chat, and documents are in Zoom or in the tools it connects to, such as Salesforce, Jira, and Google Drive.\n\nGAIA approaches meetings as one part of a continuous workflow. It does not join or record calls. Before your calendar event, it can prepare a briefing from your email history, Notion pages, and GitHub issues. After the meeting, give it the notes or transcript and it can create Todoist or Linear tasks for action items, draft follow-up emails in Gmail, and update documents in Notion.\n\nGAIA also works where Zoom is not the center: it sorts your Gmail inbox each day, keeps todos and reminders, does web research, and answers in chat apps like iMessage, WhatsApp, and Telegram. Zoom is a meetings and work platform; GAIA is a personal assistant across the tools you already use.\n\nGAIA also offers self-hosting. As a source-available (PolyForm Noncommercial) platform, it can run on your own server with the AI model you choose, which matters to teams with strict compliance requirements.",
+  "intro": "Zoom transformed remote work by making video conferencing reliable and accessible. Its AI features, first sold as AI Companion, are now built into Zoom Workplace for eligible paid plans: meeting summaries, transcription, and compose help. In June 2026 Zoom added ZoomMate, an agent that acts on conversations: it can prepare meeting summaries and briefings, schedule follow-ups, create tasks, and run workflows.\n\nFor people whose work happens in Zoom, that covers a lot. ZoomMate is strongest when the meeting, chat, and documents are in Zoom or in the tools it connects to, such as Salesforce, Jira, and Google Drive.\n\nGAIA approaches meetings as one part of a continuous workflow. It does not join or record calls. Before your calendar event, it can prepare a briefing from your email history, Notion pages, and GitHub issues. After the meeting, give it the notes or transcript and it can create Todoist or Linear tasks for action items, draft follow-up emails in Gmail, and update documents in Notion.\n\nGAIA also works where Zoom is not the center: it sorts your Gmail inbox each day, keeps todos and reminders, does web research, and answers in chat apps like iMessage, WhatsApp, and Telegram. Zoom is a meetings and work platform; GAIA is a personal assistant across the tools you already use.\n\nGAIA also offers self-hosting. As an open-source (AGPL-3.0) platform, it can run on your own server with the AI model you choose, which matters to teams with strict compliance requirements.",
   "rows": [
     {
       "feature": "Core approach",
@@ -65,13 +65,13 @@
       "competitor": "Zoom Marketplace, MCP, and ZoomMate connectors such as Salesforce, Jira and Google Drive"
     },
     {
-      "feature": "Source-available / self-hosting",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable: runs on your own server, with the AI model you choose",
+      "feature": "Open source / self-hosting",
+      "gaia": "Open source (AGPL-3.0) and self-hostable: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source SaaS; data processed on Zoom's servers"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Zoom has a free plan and paid plans; ZoomMate has plans of its own."
     }
   ],
@@ -80,7 +80,7 @@
     "Converts meeting action items into real tasks in Todoist, Linear, or Jira: no copy-paste",
     "Manages the full email and calendar workflow surrounding meetings",
     "Deep integrations create a connected loop from meeting to outcome",
-    "Source-available and self-hostable for privacy-sensitive teams",
+    "Open source and self-hostable for privacy-sensitive teams",
     "Proactive work across Gmail, tasks and chat apps, not only meetings and Zoom"
   ],
   "competitorAdvantages": [
@@ -108,7 +108,7 @@
     },
     {
       "question": "How does GAIA's pricing compare to Zoom's free tier?",
-      "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan. You can also self-host GAIA free for non-commercial use (plus your own model API costs), on your own server with the AI model you choose. Zoom has a free plan and runs in Zoom's cloud."
+      "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan. You can also self-host GAIA free (plus your own model API costs), on your own server with the AI model you choose. Zoom has a free plan and runs in Zoom's cloud."
     }
   ],
   "relatedPersonas": [

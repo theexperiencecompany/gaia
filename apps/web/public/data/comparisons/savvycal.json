@@ -13,7 +13,7 @@
     "Calendly alternative",
     "AI calendar assistant",
     "scheduling automation AI",
-    "source-available SavvyCal alternative",
+    "open-source SavvyCal alternative",
     "proactive AI assistant"
   ],
   "intro": "SavvyCal is a thoughtfully designed scheduling tool that improves on the standard booking-link formula in a meaningful way: when someone visits your scheduling page, they can connect their own calendar and see their availability overlaid directly on yours. This removes the need to switch between tabs when picking a time, and ranked availability lets you signal when you prefer to meet versus when you are merely free. These are genuine improvements over Calendly for individual and team scheduling. But SavvyCal is built around booking. You can connect Claude or ChatGPT to it to block time or book and cancel meetings, yet it lists no inbox access, meeting briefings or task list. GAIA approaches scheduling from the opposite direction. It lives inside your connected accounts, reading your calendar, finding free slots, preparing meeting briefings, managing invites, and triggering follow-up workflows automatically. If you want a polished way to let external guests self-schedule, SavvyCal is excellent at that job. If you want an AI that handles your entire scheduling life as part of a broader productivity system, GAIA covers that wider ground.",
@@ -54,13 +54,13 @@
       "competitor": "Workflows for reminders and follow-ups, plus Zapier and webhooks; no natural-language builder listed"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: runs on your own server, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable via Docker: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source SaaS; no self-hosting option"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Free to set up links and use polls; letting people book needs a paid Basic or Premium plan per user"
     }
   ],
@@ -69,7 +69,7 @@
     "Full Gmail automation: triages your inbox, drafts replies, and converts emails into tasks without any manual input",
     "Natural-language meeting follow-up workflows that draft recaps, assign tasks, and update connected tools after every meeting",
     "Graph-based persistent memory links meetings to attendees, emails, tasks, and past context: so every briefing is informed by your entire work history",
-    "Source-available and self-hostable: runs on your own server with the AI model you choose, with no per-user pricing for personal, noncommercial use"
+    "Open source and self-hostable: runs on your own server with the AI model you choose, with no per-user pricing"
   ],
   "competitorAdvantages": [
     "Recipient calendar overlay is a genuine UX improvement over standard booking links: guests see mutual availability without switching tabs",

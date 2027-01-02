@@ -6,7 +6,7 @@
   "toolBSlug": "discord",
   "tagline": "Post Trello board updates to Discord community channels automatically",
   "metaTitle": "Trello + Discord Integration with GAIA",
-  "metaDescription": "Connect Trello and Discord with GAIA, the source-available AI assistant. Post Trello board updates to Discord community channels automatically.",
+  "metaDescription": "Connect Trello and Discord with GAIA, the open-source AI assistant. Post Trello board updates to Discord community channels automatically.",
   "keywords": [
     "Trello Discord integration",
     "Trello Discord automation",
@@ -15,7 +15,7 @@
     "project updates Discord server",
     "community project management"
   ],
-  "intro": "Communities and teams that organize in Discord need project updates to surface in the platform where they already spend their time. When Trello board activity — card completions, new assignments, milestone achievements — stays locked inside Trello, Discord-first teams are left in the dark unless they actively check the board.\n\nGAIA connects Trello and Discord so board activity flows automatically into the right Discord channels. Card completions get posted to team channels, new cards notify assignees in DMs, and board summaries keep the broader community informed of project progress. Teams working on source-available projects, game development, or community initiatives can share project updates with their Discord audience without any manual copy-pasting.\n\nThis integration is particularly suited for source-available communities, gaming studios, creator collectives, and any team that runs its community on Discord while tracking project work in Trello.",
+  "intro": "Communities and teams that organize in Discord need project updates to surface in the platform where they already spend their time. When Trello board activity — card completions, new assignments, milestone achievements — stays locked inside Trello, Discord-first teams are left in the dark unless they actively check the board.\n\nGAIA connects Trello and Discord so board activity flows automatically into the right Discord channels. Card completions get posted to team channels, new cards notify assignees in DMs, and board summaries keep the broader community informed of project progress. Teams working on open-source projects, game development, or community initiatives can share project updates with their Discord audience without any manual copy-pasting.\n\nThis integration is particularly suited for open-source communities, gaming studios, creator collectives, and any team that runs its community on Discord while tracking project work in Trello.",
   "useCases": [
     {
       "title": "Post card completions to Discord channels",

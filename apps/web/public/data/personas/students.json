@@ -55,7 +55,7 @@
   "faqs": [
     {
       "question": "Is there a free way for students to use GAIA?",
-      "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month. Students can self-host GAIA free for non-commercial use (plus their own model API costs), which also gives complete control over their data."
+      "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month. Students can self-host GAIA free (plus their own model API costs), which also gives complete control over their data."
     },
     {
       "question": "Can GAIA help with research papers?",

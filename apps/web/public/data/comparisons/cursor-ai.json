@@ -62,13 +62,13 @@
       "competitor": "Desktop, web and terminal, native iOS and Android apps, and agents you can call from Slack and Microsoft Teams"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial): inspect the code, contribute, and self-host with Docker and the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0): inspect the code, contribute, and self-host with Docker and the AI model you choose",
       "competitor": "Proprietary closed-source editor; source code is not publicly available"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Grok Build has a Free plan with limited agent requests; paid Grok plans add usage, and third-party models are billed separately"
     }
   ],
@@ -76,7 +76,7 @@
     "Manages the full developer workflow outside the editor: email, calendar, GitHub notifications, Linear tickets, and standup prep in one place",
     "Graph-based persistent memory links code work to tasks, meetings, and communications so context is never siloed inside the editor",
     "Natural language workflow automations span email, calendar, tasks, and messaging: no manual stitching between tools required",
-    "Source-available and self-hostable for personal, noncommercial use, with the AI model you choose",
+    "Open source and self-hostable, with the AI model you choose",
     "MCP integrations cover the entire developer toolchain from inbox to deployment"
   ],
   "competitorAdvantages": [

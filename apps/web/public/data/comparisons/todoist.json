@@ -51,8 +51,8 @@
       "competitor": "Shared projects, task comments, file attachments, team workspaces"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable",
       "competitor": "Proprietary closed-source platform"
     }
   ],
@@ -61,7 +61,7 @@
     "Context-aware prioritization that adapts to your workload",
     "Workflow automation connecting tasks to real actions across tools",
     "Proactive monitoring that surfaces tasks before you think of them",
-    "Source-available with self-hosting for data ownership"
+    "Open source with self-hosting for data ownership"
   ],
   "competitorAdvantages": [
     "Best-in-class task input with natural language parsing",

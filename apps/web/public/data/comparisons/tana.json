@@ -59,13 +59,13 @@
       "competitor": "AI command nodes and event triggers, a free local MCP server, and custom AI workflows and the Input API on Pro"
     },
     {
-      "feature": "Source-available & self-hosting",
-      "gaia": "Source-available (PolyForm Noncommercial): self-host with Docker on your own server, with the AI model you choose",
+      "feature": "Open source & self-hosting",
+      "gaia": "Open source (AGPL-3.0): self-host with Docker on your own server, with the AI model you choose",
       "competitor": "Closed-source SaaS; no self-hosting; free and paid plans available"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Tana Outliner has a Free plan and paid plans; student discounts offered."
     }
   ],
@@ -74,7 +74,7 @@
     "Action-oriented AI that does not just connect knowledge but acts on it: triaging email, scheduling meetings, creating tasks, and running cross-tool workflows",
     "Proactively monitors your inbox, calendar, and connected tools; surfaces insights and executes tasks before you ask",
     "Natural language interaction with no learning curve: productive from day one without understanding a complex knowledge architecture",
-    "Source-available and self-hostable: your own server and AI model, with no per-seat cost for personal use"
+    "Open source and self-hostable: your own server and AI model, with no per-seat cost"
   ],
   "competitorAdvantages": [
     "Supertag system is uniquely powerful for knowledge workers who need typed, queryable, structured nodes: turning every note into a first-class entity with custom schema properties",
@@ -89,7 +89,7 @@
     },
     {
       "question": "Is Tana more expensive than GAIA?",
-      "answer": "Tana Outliner has a Free plan and paid Plus and Pro plans; GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month. However, GAIA can be self-hosted free for non-commercial use (plus your own model API costs), which Tana does not list. For users comfortable with self-hosting, GAIA costs only hosting and model API fees. Additionally, GAIA's ${{PRO_MONTHLY_PRICE}}/month includes email management, calendar scheduling, task automation, and your other tool integrations, a significantly broader feature scope than Tana's knowledge management focus."
+      "answer": "Tana Outliner has a Free plan and paid Plus and Pro plans; GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month. However, GAIA can be self-hosted free (plus your own model API costs), which Tana does not list. For users comfortable with self-hosting, GAIA costs only hosting and model API fees. Additionally, GAIA's ${{PRO_MONTHLY_PRICE}}/month includes email management, calendar scheduling, task automation, and your other tool integrations, a significantly broader feature scope than Tana's knowledge management focus."
     },
     {
       "question": "How long does it take to get productive in Tana vs GAIA?",

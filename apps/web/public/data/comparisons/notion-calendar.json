@@ -13,7 +13,7 @@
     "AI calendar app",
     "Notion Calendar vs AI assistant",
     "best calendar app for productivity",
-    "source-available Notion Calendar alternative",
+    "open-source Notion Calendar alternative",
     "proactive AI productivity tool"
   ],
   "intro": "Notion Calendar, the app born out of Cron's acclaimed keyboard-first design and acquired by Notion in 2022, is one of the most thoughtfully built calendar apps available today. It pairs a fast, polished scheduling interface with the ability to link events directly to Notion pages and databases, making it a natural choice for teams already living inside Notion. But a calendar app, however beautifully crafted, addresses only one dimension of daily productivity. The calendar app itself does not read your inbox; that work now sits with Notion Agent and Custom Agents inside Notion. GAIA takes a different position: it is a proactive AI assistant that monitors your email and calendar, acts on your behalf across your connected services, and maintains a graph-based memory of your projects and the people in them, without waiting to be asked.",
@@ -59,13 +59,13 @@
       "competitor": "Google, Outlook and iCloud calendars, Zoom, Google Meet and Notion; Notion Agent adds Gmail and MCP connections"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: runs on your own server, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable via Docker: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source application; no self-hosting option; free to use but tied to Notion's cloud infrastructure"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "The calendar is free to use; full AI agent features sit in paid Notion plans"
     }
   ],
@@ -73,7 +73,7 @@
     "Manages email, tasks, and multi-step workflows in addition to calendar: not just scheduling",
     "Proactively reads your Gmail inbox and creates tasks or drafts replies without waiting for a prompt",
     "Deep integrations unified in one AI interface, going far beyond Notion Calendar's calendar-centric scope",
-    "Source-available and self-hostable: runs on your own server with the AI model you choose with no per-seat pricing when self-hosted",
+    "Open source and self-hostable: runs on your own server with the AI model you choose with no per-seat pricing when self-hosted",
     "Graph-based persistent memory that links tasks, meetings, emails, and people for deep contextual understanding",
     "Has a Linux desktop app; Notion Calendar lists none"
   ],
@@ -83,7 +83,7 @@
     "Built-in scheduling links provide a Calendly-like experience without a separate subscription",
     "Free to use for core calendar features, with no separate app subscription required"
   ],
-  "verdict": "Choose Notion Calendar if you already live inside Notion and want the fastest, most polished way to connect your calendar to your pages and databases, it is a best-in-class calendar app for that specific workflow. Choose GAIA if you want an assistant you can reach from chat apps, not mainly from inside Notion: reading your email, creating tasks automatically, automating multi-step workflows across your tools, and maintaining a persistent memory of your work, all from a source-available platform you can self-host on your own infrastructure.",
+  "verdict": "Choose Notion Calendar if you already live inside Notion and want the fastest, most polished way to connect your calendar to your pages and databases, it is a best-in-class calendar app for that specific workflow. Choose GAIA if you want an assistant you can reach from chat apps, not mainly from inside Notion: reading your email, creating tasks automatically, automating multi-step workflows across your tools, and maintaining a persistent memory of your work, all from an open-source platform you can self-host on your own infrastructure.",
   "faqs": [
     {
       "question": "Can GAIA replace Notion Calendar for calendar management?",

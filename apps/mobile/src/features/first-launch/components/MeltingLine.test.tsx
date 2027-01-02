@@ -11,7 +11,7 @@ vi.mock("@shopify/react-native-skia", () => ({
 }));
 vi.mock("react-native-worklets", () => ({ scheduleOnRN: () => undefined }));
 vi.mock("../lib/title-line", () => ({
-  setLine: () => ({ pieces: [{ paragraph: {}, x: 0, y: 0 }], width: 10 }),
+  setLine: () => ({ paragraph: {}, width: 10 }),
 }));
 const { MeltingLine } = await import("./MeltingLine");
 

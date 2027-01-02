@@ -5,7 +5,7 @@
   "tagline": "Community chat with voice channels and bots",
   "description": "Discord is a community and team chat platform with voice channels and bots. GAIA is a proactive AI assistant, usable inside Discord, that manages tasks, email, calendar, and workflows.",
   "metaTitle": "Discord vs GAIA: Proactive AI That Acts",
-  "metaDescription": "Discord is chat and voice for communities. GAIA works inside Discord and beyond: email, tasks, calendar and workflows across your tools. Source-available.",
+  "metaDescription": "Discord is chat and voice for communities. GAIA works inside Discord and beyond: email, tasks, calendar and workflows across your tools. Open source.",
   "keywords": [
     "discord alternative",
     "gaia vs discord",
@@ -16,9 +16,9 @@
     "discord productivity alternative",
     "discord replacement {{CURRENT_YEAR}}",
     "team chat with ai automation",
-    "source-available discord alternative"
+    "open-source discord alternative"
   ],
-  "intro": "Discord started as a platform for gaming communities and evolved into one of the most popular team communication tools for developer communities, startups, and online creator ecosystems. Its combination of persistent text channels, voice rooms, bots, and server organization made it a compelling alternative to Slack for many communities. Its own AI chatbot, Clyde, was shut down in December 2023, so AI help in chats now comes mostly from third-party apps.\n\nFor developer communities, source-available projects, and creator ecosystems, Discord works well as a communication hub. But communication and productivity are not the same thing. Discord channels fill with discussions, decisions, feature requests, and bug reports, yet none of that content becomes a Jira ticket, a Todoist task, or a Linear issue on its own. Action items agreed in a thread need someone to track them elsewhere.\n\nGAIA addresses the gap between communication and execution, and it has a Discord bot, so you can ask it from inside Discord. Paste or describe a bug report and it can create the GitHub issue or Jira ticket. Share a decision and it can update the Notion page and create the Linear task. When an email lands with an important request, GAIA triages it and creates the right action.\n\nFor teams using Discord for community or team communication, GAIA complements it rather than replacing it, managing the tasks, email, calendar, and cross-tool automation that turn discussions into shipped work. It does not join voice calls or record them.",
+  "intro": "Discord started as a platform for gaming communities and evolved into one of the most popular team communication tools for developer communities, startups, and online creator ecosystems. Its combination of persistent text channels, voice rooms, bots, and server organization made it a compelling alternative to Slack for many communities. Its own AI chatbot, Clyde, was shut down in December 2023, so AI help in chats now comes mostly from third-party apps.\n\nFor developer communities, open-source projects, and creator ecosystems, Discord works well as a communication hub. But communication and productivity are not the same thing. Discord channels fill with discussions, decisions, feature requests, and bug reports, yet none of that content becomes a Jira ticket, a Todoist task, or a Linear issue on its own. Action items agreed in a thread need someone to track them elsewhere.\n\nGAIA addresses the gap between communication and execution, and it has a Discord bot, so you can ask it from inside Discord. Paste or describe a bug report and it can create the GitHub issue or Jira ticket. Share a decision and it can update the Notion page and create the Linear task. When an email lands with an important request, GAIA triages it and creates the right action.\n\nFor teams using Discord for community or team communication, GAIA complements it rather than replacing it, managing the tasks, email, calendar, and cross-tool automation that turn discussions into shipped work. It does not join voice calls or record them.",
   "rows": [
     {
       "feature": "Core approach",
@@ -66,13 +66,13 @@
       "competitor": "Persistent voice channels with video, screen share, and Stage channels for large audience broadcasts"
     },
     {
-      "feature": "Source-available / self-hosting",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable: runs on your own server, with the AI model you choose",
+      "feature": "Open source / self-hosting",
+      "gaia": "Open source (AGPL-3.0) and self-hostable: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source platform"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Discord is free to use; Nitro and Nitro Basic are optional paid plans."
     }
   ],
@@ -81,7 +81,7 @@
     "Manages the full productivity workflow: email, calendar, and tasks: that Discord does not touch",
     "Deep integrations connect communication outcomes to execution across all work tools",
     "Proactive email triage ensures communications outside Discord get properly actioned",
-    "Source-available and self-hostable for communities who want to run it on their own server",
+    "Open source and self-hostable for communities who want to run it on their own server",
     "Workflow automation turns conversation triggers into cross-tool actions"
   ],
   "competitorAdvantages": [
@@ -109,7 +109,7 @@
     },
     {
       "question": "Is there a free way to use GAIA, like Discord's free tier?",
-      "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month, with no free hosted plan. You can self-host GAIA free for non-commercial use (plus your own model API costs), on your own server with the AI model you choose. Discord is free to use; the tools serve different purposes."
+      "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month, with no free hosted plan. You can self-host GAIA free (plus your own model API costs), on your own server with the AI model you choose. Discord is free to use; the tools serve different purposes."
     }
   ],
   "relatedPersonas": [

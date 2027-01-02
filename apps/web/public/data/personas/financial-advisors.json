@@ -62,7 +62,7 @@
   "faqs": [
     {
       "question": "How does GAIA handle the compliance sensitivity of financial communications?",
-      "answer": "GAIA drafts client communications based on templates and guidelines you provide, and keeps you in the review and approval loop before anything is sent. It is source-available (PolyForm Noncommercial) and advisory firms such as RIAs and broker-dealers can self-host it under an enterprise license (contact the GAIA team), deploying it within their own infrastructure with complete data control."
+      "answer": "GAIA drafts client communications based on templates and guidelines you provide, and keeps you in the review and approval loop before anything is sent. It is open source (AGPL-3.0) and advisory firms such as RIAs and broker-dealers can self-host it, deploying it within their own infrastructure with complete data control."
     },
     {
       "question": "Can GAIA integrate with Salesforce or financial CRM tools?",

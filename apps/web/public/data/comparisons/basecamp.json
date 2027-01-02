@@ -54,8 +54,8 @@
       "competitor": "Automatic check-ins and notifications; no proactive monitoring of your inbox or outside tools is listed on its site"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: runs on your own server, free for non-commercial use",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable via Docker: runs on your own server, free",
       "competitor": "Proprietary closed-source SaaS platform; no self-hosting option available"
     },
     {
@@ -65,7 +65,7 @@
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Flat monthly plans with no per-user fees; Basecamp's free plan covers one project for up to 3 people"
     }
   ],
@@ -74,7 +74,7 @@
     "Proactively prepares meeting briefings from Google Calendar and surfaces priority alerts from email without being prompted",
     "MCP integrations orchestrate actions across Gmail, Slack, GitHub, Todoist, and more in a single natural language workflow",
     "Persistent graph-based memory links emails, tasks, meetings, and people across tools: building contextual awareness that grows over time",
-    "Source-available, and self-hostable by for-profit organizations under an enterprise license (contact the GAIA team); GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person"
+    "Open source, and self-hostable; GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person"
   ],
   "competitorAdvantages": [
     "Deliberately simple, opinionated structure that reduces tool sprawl: message boards, to-dos, chat, files, and schedules all in one place without configuration overhead",
@@ -89,7 +89,7 @@
     },
     {
       "question": "How does GAIA's pricing compare with Basecamp's for small teams?",
-      "answer": "Basecamp charges flat plan fees with no per-user fees and has a free plan for one project, while GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person. GAIA is a personal AI assistant rather than a shared project hub, so for a larger team Basecamp is usually the more predictable cost. Self-hosting GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Basecamp charges flat plan fees with no per-user fees and has a free plan for one project, while GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person. GAIA is a personal AI assistant rather than a shared project hub, so for a larger team Basecamp is usually the more predictable cost. Self-hosting GAIA is free (plus your own model API costs)."
     },
     {
       "question": "Can GAIA replace Basecamp for team collaboration?",

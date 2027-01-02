@@ -55,12 +55,12 @@
     },
     {
       "feature": "License",
-      "gaia": "Source-available under the PolyForm Noncommercial license; self-hosting is free for personal and other noncommercial use only, and a business needs an enterprise license",
+      "gaia": "Open source under the AGPL-3.0 license; self-hosting is free, for businesses too",
       "competitor": "Apache 2.0 open source (github.com/janhq/jan)"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month (monthly or yearly billing), plus Enterprise for teams; no free hosted plan. Self-hosting under PolyForm Noncommercial is free for noncommercial use, plus your own model costs",
+      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month (monthly or yearly billing), plus Enterprise for teams; no free hosted plan. Self-hosting under the AGPL-3.0 license is free, plus your own model costs",
       "competitor": "Jan is free and open source; cloud models are billed by your own provider accounts"
     }
   ],
@@ -68,7 +68,7 @@
     "Acts on your email, calendar and todos on its own: the inbox desk sorts Gmail every day and drafts replies that wait in Gmail for you",
     "Runs workflows on a schedule or when something happens in Gmail, Google Calendar, GitHub, Slack or Linear",
     "Long-term memory you can view, edit and delete, plus a morning briefing of what needs your decision",
-    "Source-available (PolyForm Noncommercial) with Docker self-hosting on OpenAI, OpenRouter, Gemini or local Ollama"
+    "Open source (AGPL-3.0) with Docker self-hosting on OpenAI, OpenRouter, Gemini or local Ollama"
   ],
   "competitorAdvantages": [
     "Open source under Apache 2.0, so you can inspect, audit and modify it",
@@ -83,7 +83,7 @@
     },
     {
       "question": "Is Jan open source and is GAIA?",
-      "answer": "Jan is Apache 2.0 open source per its GitHub README. GAIA is source-available under the PolyForm Noncommercial license, which is not an OSI open source license: self-hosting is free for personal and other noncommercial use, and a business needs an enterprise license."
+      "answer": "Jan is Apache 2.0 open source per its GitHub README. GAIA is open source under the AGPL-3.0 license: self-hosting is free, for businesses too."
     },
     {
       "question": "Can GAIA run fully locally like Jan?",
@@ -95,7 +95,7 @@
     },
     {
       "question": "How much does Jan cost compared with GAIA?",
-      "answer": "Jan is free and open source, and local use needs no account. Cloud models are billed by your own providers. Hosted GAIA is one Pro plan at ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan; self-hosting GAIA is free for noncommercial use under PolyForm Noncommercial."
+      "answer": "Jan is free and open source, and local use needs no account. Cloud models are billed by your own providers. Hosted GAIA is one Pro plan at ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan; self-hosting GAIA is free under the AGPL-3.0 license."
     }
   ],
   "relatedPersonas": [

@@ -12,7 +12,7 @@
     "What is left is built for developers, not for people who want plain language automation"
   ],
   "metaTitle": "Best Pipedream Alternative in {{CURRENT_YEAR}}",
-  "metaDescription": "Pipedream Workflows shut down in December 2026. GAIA is source-available AI that triages email, manages tasks, and runs workflows. Self-hostable.",
+  "metaDescription": "Pipedream Workflows shut down in December 2026. GAIA is open source AI that triages email, manages tasks, and runs workflows. Self-hostable.",
   "keywords": [
     "pipedream alternative",
     "best pipedream alternative",
@@ -20,8 +20,8 @@
     "no code automation ai",
     "developer automation alternative",
     "pipedream non-technical alternative",
-    "ai workflow automation source-available",
-    "source-available pipedream alternative",
+    "ai workflow automation open source",
+    "open-source pipedream alternative",
     "self-hosted pipedream alternative",
     "pipedream alternative {{CURRENT_YEAR}}"
   ],
@@ -37,7 +37,7 @@
     "Non-technical users can build workflows via natural language: no code required",
     "Proactive personal AI assistant beyond just automation execution",
     "Graph-based memory provides context across automation runs",
-    "Source-available codebase inspectable and extendable without platform lock-in",
+    "Open-source codebase inspectable and extendable without platform lock-in",
     "One flat hosted plan with a monthly allowance"
   ],
   "migrationSteps": [
@@ -60,8 +60,8 @@
       "answer": "GAIA supports scheduled workflows and events from tools such as Gmail, Google Calendar, Slack and GitHub. It is not a general HTTP endpoint service, and Pipedream Workflows, which was one, has shut down."
     },
     {
-      "question": "Is GAIA source-available like some Pipedream workflows are shareable?",
-      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub. You can inspect the code and self-host it for personal, noncommercial use. Pipedream publishes its component registry under its own source-available license, while the service itself is hosted."
+      "question": "Is GAIA open source like some Pipedream workflows are shareable?",
+      "answer": "Yes. GAIA is open source (AGPL-3.0) on GitHub. You can inspect the code and self-host it. Pipedream publishes its component registry under its own source-available license, while the service itself is hosted."
     }
   ],
   "comparisonRows": [
@@ -106,13 +106,13 @@
       "competitor": "Triggers can send events to your app; what happens next is up to your code"
     },
     {
-      "feature": "Source-available & self-hosting",
+      "feature": "Open source & self-hosting",
       "gaia": "Open codebase you can inspect and extend without platform lock-in",
       "competitor": "Hosted service; its component registry is public under the Pipedream Source Available License"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Pipedream has a free plan for development; production use needs a paid plan."
     }
   ],

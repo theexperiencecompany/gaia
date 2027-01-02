@@ -55,12 +55,12 @@
     },
     {
       "feature": "License",
-      "gaia": "Source-available under the PolyForm Noncommercial license; self-hosting is free for personal and other noncommercial use only, and a business needs an enterprise license",
+      "gaia": "Open source under the AGPL-3.0 license; self-hosting is free, for businesses too",
       "competitor": "Dify Open Source License: Apache 2.0 with added conditions (no multi-tenant service and no removing the logo in the frontend without a commercial license); dify.ai calls the Community edition source-available"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month (monthly or yearly billing), plus Enterprise for teams; no free hosted plan. Self-hosting under PolyForm Noncommercial is free for noncommercial use, plus your own model costs",
+      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month (monthly or yearly billing), plus Enterprise for teams; no free hosted plan. Self-hosting under the AGPL-3.0 license is free, plus your own model costs",
       "competitor": "Dify Cloud has a free Sandbox plan, paid Professional and Team plans per workspace, and custom Enterprise; the Community edition is free"
     }
   ],
@@ -68,7 +68,7 @@
     "Acts on your email, calendar and todos on its own: the inbox desk sorts Gmail every day and drafts replies that wait in Gmail for you",
     "Runs workflows on a schedule or when something happens in Gmail, Google Calendar, GitHub, Slack or Linear",
     "Long-term memory you can view, edit and delete, plus a morning briefing of what needs your decision",
-    "Source-available (PolyForm Noncommercial) with Docker self-hosting on OpenAI, OpenRouter, Gemini or local Ollama"
+    "Open source (AGPL-3.0) with Docker self-hosting on OpenAI, OpenRouter, Gemini or local Ollama"
   ],
   "competitorAdvantages": [
     "Visual workflow editor with agents, a knowledge pipeline for RAG, a plugin marketplace and run logs, built for teams shipping AI apps",
@@ -87,7 +87,7 @@
     },
     {
       "question": "Is Dify open source and is GAIA?",
-      "answer": "Dify uses a modified Apache 2.0 license with added conditions on multi-tenant use and on removing the logo, and dify.ai calls the Community edition source-available. GAIA is source-available under the PolyForm Noncommercial license: self-hosting is free for personal and other noncommercial use, and a business needs an enterprise license."
+      "answer": "Dify uses a modified Apache 2.0 license with added conditions on multi-tenant use and on removing the logo, and dify.ai calls the Community edition source-available. GAIA is open source under the AGPL-3.0 license: self-hosting is free, for businesses too."
     },
     {
       "question": "Can I self-host Dify and GAIA?",
@@ -95,7 +95,7 @@
     },
     {
       "question": "How do Dify and GAIA pricing compare?",
-      "answer": "Dify Cloud has a free Sandbox plan, paid Professional and Team plans priced per workspace, and Enterprise on request. Hosted GAIA is one Pro plan at ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan, plus Enterprise for teams. Self-hosting GAIA is free for noncommercial use under PolyForm Noncommercial."
+      "answer": "Dify Cloud has a free Sandbox plan, paid Professional and Team plans priced per workspace, and Enterprise on request. Hosted GAIA is one Pro plan at ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan, plus Enterprise for teams. Self-hosting GAIA is free under the AGPL-3.0 license."
     }
   ],
   "relatedPersonas": [

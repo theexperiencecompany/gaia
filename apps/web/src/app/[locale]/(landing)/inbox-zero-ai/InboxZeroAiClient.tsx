@@ -377,7 +377,7 @@ export default function InboxZeroAiClient() {
             href: "/open-source-ai-assistant",
             label: "Open Source & Self-Host",
             description:
-              "Run GAIA on your own servers with full privacy. Source-available and free to self-host for personal use.",
+              "Run GAIA on your own servers with full privacy. Open source and free to self-host.",
           },
         ]}
       />

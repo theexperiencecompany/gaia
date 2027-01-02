@@ -75,7 +75,7 @@ export const CONFIG: BestHubConfig = {
   gaiaTake:
     "Monitors email, calendar, and tasks across your tools and acts before you ask.",
   pickBody:
-    "GAIA is a proactive personal AI assistant. It runs workflows on a schedule or when something happens in your tools, and works inside Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Todoist, Linear and more. It remembers your preferences across every conversation, and you can reach it from the web, the desktop app or WhatsApp, Telegram and iMessage. Its code is source-available under the PolyForm Noncommercial license, so you can read exactly how your data is handled.",
+    "GAIA is a proactive personal AI assistant. It runs workflows on a schedule or when something happens in your tools, and works inside Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Todoist, Linear and more. It remembers your preferences across every conversation, and you can reach it from the web, the desktop app or WhatsApp, Telegram and iMessage. Its code is open source under the AGPL-3.0 license, so you can read exactly how your data is handled.",
   pickLinks: [
     { href: "/compare/chatgpt", label: "See GAIA vs ChatGPT head-to-head" },
     {
@@ -132,7 +132,7 @@ export const CONFIG: BestHubConfig = {
     {
       question: "Is GAIA open source?",
       answer:
-        "GAIA is source-available, not open source: the full code is public under the PolyForm Noncommercial license, which lets you read it and self-host it for personal, noncommercial use. The hosted service at heygaia.io is a paid subscription.",
+        "Yes. GAIA is open source: the full code is public under the AGPL-3.0 license, so you can read it, change it and self-host it free. The hosted service at heygaia.io is a paid subscription.",
     },
     {
       question: "Can I use GAIA alongside ChatGPT or Claude?",

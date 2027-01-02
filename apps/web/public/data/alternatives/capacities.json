@@ -12,7 +12,7 @@
     "Notes are still mostly what you write or send in yourself"
   ],
   "metaTitle": "Best Capacities Alternative in {{CURRENT_YEAR}}",
-  "metaDescription": "Looking for a Capacities alternative? GAIA is source-available AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
+  "metaDescription": "Looking for a Capacities alternative? GAIA is open source AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
   "keywords": [
     "capacities alternative",
     "best capacities pkm alternative",
@@ -21,7 +21,7 @@
     "proactive knowledge management",
     "automatic pkm tool",
     "ai personal knowledge base {{CURRENT_YEAR}}",
-    "source-available capacities alternative",
+    "open-source capacities alternative",
     "self-hosted capacities alternative",
     "capacities alternative {{CURRENT_YEAR}}"
   ],
@@ -38,7 +38,7 @@
     "Knowledge built automatically from email and calendar: zero manual input",
     "Proactive surfacing: relevant knowledge appears when you need it",
     "Graph-based memory models relationships between entities automatically",
-    "Source-available and self-hostable; Capacities is closed-source SaaS",
+    "Open source and self-hostable; Capacities is closed-source SaaS",
     "One assistant for email, calendar, tasks, and memory"
   ],
   "migrationSteps": [
@@ -54,15 +54,15 @@
     },
     {
       "question": "Is GAIA cheaper than Capacities Pro?",
-      "answer": "Capacities Pro is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, calendar integration, task management, and tool connections alongside knowledge management. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Capacities Pro is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, calendar integration, task management, and tool connections alongside knowledge management. Self-hosted GAIA is free (plus your own model API costs)."
     },
     {
       "question": "Does GAIA have an AI chat for knowledge queries like Capacities?",
       "answer": "Yes. GAIA's chat interface can query your knowledge base, summarize past discussions, and surface relevant context from memory, drawing on your email and calendar as well. Capacities also offers AI chat on Pro and can show calendar events."
     },
     {
-      "question": "Is GAIA source-available where Capacities is not?",
-      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub, and Capacities does not list a self-hosted version or public source code. With GAIA you can self-host on your own server with the AI model you choose."
+      "question": "Is GAIA open-source where Capacities is not?",
+      "answer": "Yes. GAIA is open source (AGPL-3.0) on GitHub, and Capacities does not list a self-hosted version or public source code. With GAIA you can self-host on your own server with the AI model you choose."
     }
   ],
   "comparisonRows": [
@@ -107,13 +107,13 @@
       "competitor": "Surfaces related content inside the app; acting on your behalf on outside events is not listed on its site"
     },
     {
-      "feature": "Source-available & self-hosting",
-      "gaia": "Source-available and self-hostable, where Capacities is closed-source SaaS",
+      "feature": "Open source & self-hosting",
+      "gaia": "Open source and self-hostable, where Capacities is closed-source SaaS",
       "competitor": "European company with strong privacy commitments; closed-source SaaS; no self-hosting; free core plan available"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Capacities has a free Basic plan; Pro adds AI, tasks and calendar."
     }
   ],

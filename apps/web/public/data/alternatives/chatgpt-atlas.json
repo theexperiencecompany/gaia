@@ -3,11 +3,11 @@
   "domain": "chatgpt.com",
   "faqs": [
     {
-      "answer": "ChatGPT Atlas shut down in August 2026. Former users need a living product, ideally source-available so no shutdown can strand them again.",
+      "answer": "ChatGPT Atlas shut down in August 2026. Former users need a living product, ideally open source so no shutdown can strand them again.",
       "question": "Why do I need an Atlas alternative?"
     },
     {
-      "answer": "GAIA is source-available (PolyForm Noncommercial) and self-hostable via Docker. Your assistant keeps working regardless of any company's roadmap.",
+      "answer": "GAIA is open source (AGPL-3.0) and self-hostable via Docker. Your assistant keeps working regardless of any company's roadmap.",
       "question": "Can GAIA disappear like Atlas did?"
     },
     {
@@ -17,7 +17,7 @@
   ],
   "gaiaAdvantages": [
     "Living product with active development",
-    "Source-available and self-hostable: shutdown-proof by design",
+    "Open source and self-hostable: shutdown-proof by design",
     "Email, calendar, and task automation in one place",
     "Graph-based memory that rebuilds your context fast",
     "Deep integrations covering the tools Atlas touched"
@@ -37,7 +37,7 @@
     "best atlas ai replacement",
     "atlas shutdown what now"
   ],
-  "metaDescription": "Atlas has shut down. GAIA is the source-available Atlas alternative: shutdown-proof, with email and calendar automation built in.",
+  "metaDescription": "Atlas has shut down. GAIA is the open-source Atlas alternative: shutdown-proof, with email and calendar automation built in.",
   "metaTitle": "Best ChatGPT Atlas Alternative After Shutdown",
   "migrationSteps": [
     "Find any bookmarks or passwords you exported from Atlas",
@@ -55,7 +55,7 @@
   ],
   "slug": "chatgpt-atlas",
   "tagline": "Stranded by a shutdown? Rebuild on open ground.",
-  "whyPeopleLook": "OpenAI announced in July 2026 that Atlas would stop working on August 9, 2026, and pointed users to its desktop app and Chrome extension. People searching for a ChatGPT Atlas alternative want two things: the helpful layer back quickly, and less dependence on one company's browser. Self-hosting a source-available assistant is one way to get that.",
+  "whyPeopleLook": "OpenAI announced in July 2026 that Atlas would stop working on August 9, 2026, and pointed users to its desktop app and Chrome extension. People searching for a ChatGPT Atlas alternative want two things: the helpful layer back quickly, and less dependence on one company's browser. Self-hosting an open-source assistant is one way to get that.",
   "comparisonRows": [
     {
       "feature": "Status",
@@ -64,7 +64,7 @@
     },
     {
       "feature": "Shutdown risk",
-      "gaia": "Source-available and self-hostable: shutdown-proof by design",
+      "gaia": "Open source and self-hostable: shutdown-proof by design",
       "competitor": "OpenAI announced the shutdown in July 2026, about a month ahead"
     },
     {
@@ -74,7 +74,7 @@
     },
     {
       "feature": "Leaving",
-      "gaia": "Source-available, with self-hosting free for non-commercial use",
+      "gaia": "Open source, with self-hosting free",
       "competitor": "Bookmarks and passwords could be exported before the shutdown; open tabs did not transfer"
     },
     {

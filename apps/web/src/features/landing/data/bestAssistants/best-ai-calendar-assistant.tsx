@@ -69,7 +69,7 @@ export const CONFIG: BestHubConfig = {
   gaiaTake:
     "Schedules, buffers, preps, and follows up across your tools before you ask.",
   pickBody:
-    "GAIA is a proactive productivity OS that runs your calendar end to end. It schedules meetings around your preferences, enforces buffer time between back-to-backs, briefs you before important calls, and turns outcomes into tasks and follow-ups across Gmail, Slack, Notion, and the rest of your tools. Its code is source-available under the PolyForm Noncommercial license, so you can inspect exactly how your data is handled.",
+    "GAIA is a proactive productivity OS that runs your calendar end to end. It schedules meetings around your preferences, enforces buffer time between back-to-backs, briefs you before important calls, and turns outcomes into tasks and follow-ups across Gmail, Slack, Notion, and the rest of your tools. Its code is open source under the AGPL-3.0 license, so you can inspect exactly how your data is handled.",
   pickLinks: [
     { href: "/compare/motion", label: "See GAIA vs Motion head-to-head" },
     { href: "/alternative-to/motion", label: "Best Motion alternative guide" },
@@ -118,7 +118,7 @@ export const CONFIG: BestHubConfig = {
     {
       question: "Is GAIA open source?",
       answer:
-        "GAIA is source-available, not open source: the full code is public under the PolyForm Noncommercial license, which lets you read it and self-host it for personal, noncommercial use. The hosted service at heygaia.io is a paid subscription.",
+        "Yes. GAIA is open source: the full code is public under the AGPL-3.0 license, so you can read it, change it and self-host it free. The hosted service at heygaia.io is a paid subscription.",
     },
   ],
   comparisonsTitle: "Every calendar comparison",

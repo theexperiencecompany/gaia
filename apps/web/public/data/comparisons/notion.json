@@ -4,7 +4,7 @@
   "domain": "notion.so",
   "tagline": "The connected workspace for notes, docs, and projects",
   "description": "Notion is an all-in-one workspace for docs, wikis, databases, and projects, with AI agents built in. GAIA is a proactive AI assistant that works across your email, calendar, tasks, and other tools from your chat apps, and reads and writes your Notion pages and databases.",
-  "metaTitle": "Notion vs GAIA: Source-Available AI That Acts",
+  "metaTitle": "Notion vs GAIA: Open-Source AI That Acts",
   "metaDescription": "Notion vs GAIA: Notion is a workspace with its own AI agents; GAIA is an assistant in your chat apps that works across email, calendar and tasks.",
   "keywords": [
     "GAIA vs Notion",
@@ -64,13 +64,13 @@
       "competitor": "Connections for Slack, GitHub, Google Drive, Gmail, and more, MCP both ways (agent side on Business and Enterprise), and the Notion API"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: it runs on your own server, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable via Docker: it runs on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source SaaS platform; no self-hosting option available"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Notion has a Free plan; Custom Agents need Business or Enterprise and use credits"
     }
   ],
@@ -79,7 +79,7 @@
     "Acts before you ask: surfaces what needs attention across email, calendar, and tools without waiting to be opened",
     "Natural language multi-step workflows that span your entire tool stack, including writing back to Notion databases",
     "Graph-based persistent memory builds a living map of your projects, people, and decisions across every tool you use",
-    "Source-available and self-hostable: your own server and AI model, with no per-seat pricing when self-hosted"
+    "Open source and self-hostable: your own server and AI model, with no per-seat pricing when self-hosted"
   ],
   "competitorAdvantages": [
     "Exceptionally flexible block-based editor for building docs, wikis, databases, and internal tools with a polished UI",
@@ -102,7 +102,7 @@
     },
     {
       "question": "How does GAIA's pricing compare with Notion's for teams?",
-      "answer": "Notion charges per seat, and Custom Agents need its Business or Enterprise plan and use credits. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person, and each team member needs their own plan, so GAIA's cost also grows with every person you add. For-profit organizations can self-host GAIA under an enterprise license (contact the GAIA team), and self-hosting GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Notion charges per seat, and Custom Agents need its Business or Enterprise plan and use credits. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person, and each team member needs their own plan, so GAIA's cost also grows with every person you add. Companies can self-host GAIA, and self-hosting GAIA is free (plus your own model API costs)."
     }
   ],
   "relatedPersonas": [

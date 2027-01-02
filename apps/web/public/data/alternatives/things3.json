@@ -19,7 +19,7 @@
     "things app replacement",
     "cross platform task manager ai",
     "ai gtd tool",
-    "source-available things 3 alternative",
+    "open-source things 3 alternative",
     "self-hosted things 3 alternative",
     "things 3 alternative for individuals",
     "things 3 alternative {{CURRENT_YEAR}}",
@@ -39,7 +39,7 @@
     "Works on Windows, Linux, the web and chat apps: not Apple-only",
     "Proactive AI eliminates manual task triage and entry",
     "Email integration connects inbox to task list automatically",
-    "Source-available and self-hostable for data privacy",
+    "Open source and self-hostable for data privacy",
     "No Apple-ecosystem purchase required"
   ],
   "migrationSteps": [
@@ -63,7 +63,7 @@
     },
     {
       "question": "How does GAIA's pricing compare to Things 3's one-time cost?",
-      "answer": "Things 3 is a paid one-time purchase per Apple platform. Hosted GAIA is a subscription, and self-hosting is free for non-commercial use (plus your own model API costs). The Pro plan at ${{PRO_MONTHLY_PRICE}}/month is ongoing but includes AI and all integrations."
+      "answer": "Things 3 is a paid one-time purchase per Apple platform. Hosted GAIA is a subscription, and self-hosting is free (plus your own model API costs). The Pro plan at ${{PRO_MONTHLY_PRICE}}/month is ongoing but includes AI and all integrations."
     }
   ],
   "comparisonRows": [
@@ -103,13 +103,13 @@
       "competitor": "Shows calendar events with to-dos in Today and Upcoming; two-way calendar editing is not listed on its site"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available and self-hostable on your own server, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source and self-hostable on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source application"
     },
     {
       "feature": "Pricing model",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "One-time purchase for each platform, no subscription; Things offers a 15-day free trial"
     }
   ],

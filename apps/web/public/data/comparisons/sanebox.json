@@ -5,7 +5,7 @@
   "tagline": "Email management for any inbox",
   "description": "SaneBox is an email filtering service that moves non-urgent messages out of your inbox into smart folders so you focus on what matters. GAIA goes further by reading, triaging, drafting replies, creating tasks, and automating cross-tool workflows, an AI assistant for the whole day, not only the inbox.",
   "metaTitle": "SaneBox vs GAIA: Filter, Draft, and Act",
-  "metaDescription": "SaneBox vs GAIA: SaneBox sorts mail and can draft replies; GAIA also handles calendar, tasks and your other tools. Source-available and self-hostable.",
+  "metaDescription": "SaneBox vs GAIA: SaneBox sorts mail and can draft replies; GAIA also handles calendar, tasks and your other tools. Open source and self-hostable.",
   "keywords": [
     "GAIA vs SaneBox",
     "AI email management",
@@ -47,13 +47,13 @@
       "competitor": "Reminders, snooze and sender training run inside email; no automations with other apps are listed on its site"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial): self-host with Docker on your own server, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0): self-host with Docker on your own server, with the AI model you choose",
       "competitor": "Closed-source proprietary SaaS; filtering reads headers, and the opt-in AI Bundle processes content; no self-hosting listed"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Paid plans only, no free tier; trial available."
     }
   ],
@@ -61,7 +61,7 @@
     "Reads and understands email content to draft context-aware replies, removing the most time-consuming part of inbox management entirely",
     "Automatically converts emails into structured tasks and calendar events: closing the loop from inbox to action without manual copy-paste",
     "Multi-step workflow automation connects email to Slack, Notion, GitHub, Linear, and other tools in a single natural-language instruction",
-    "Source-available and self-hostable: runs on your own server with the AI model you choose, with no separate filtering service",
+    "Open source and self-hostable: runs on your own server with the AI model you choose, with no separate filtering service",
     "Graph-based persistent memory links emails to the people, projects, and tasks they belong to, enabling context that persists across every interaction"
   ],
   "competitorAdvantages": [
@@ -81,7 +81,7 @@
     },
     {
       "question": "Is GAIA more expensive than SaneBox?",
-      "answer": "SaneBox's entry plan is paid for one account with two features, while GAIA's Pro plan starts at ${{PRO_MONTHLY_PRICE}}/month with full feature access. However, GAIA can be self-hosted free for non-commercial use (plus your own model API costs) — an option SaneBox does not offer. Comparing value, GAIA replaces not just an email filter but also a task manager, calendar assistant, and workflow automation layer."
+      "answer": "SaneBox's entry plan is paid for one account with two features, while GAIA's Pro plan starts at ${{PRO_MONTHLY_PRICE}}/month with full feature access. However, GAIA can be self-hosted free (plus your own model API costs) — an option SaneBox does not offer. Comparing value, GAIA replaces not just an email filter but also a task manager, calendar assistant, and workflow automation layer."
     }
   ],
   "relatedPersonas": [

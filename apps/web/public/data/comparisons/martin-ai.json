@@ -3,9 +3,9 @@
   "name": "Martin AI",
   "domain": "trymartin.com",
   "tagline": "AI productivity assistant",
-  "description": "Martin AI is a phone, text and iOS assistant. GAIA adds tool connections, event workflows, proactive automation and source-available code.",
+  "description": "Martin AI is a phone, text and iOS assistant. GAIA adds tool connections, event workflows, proactive automation and open-source code.",
   "metaTitle": "Martin AI vs GAIA: Phone Assistant or Work Assistant",
-  "metaDescription": "Martin AI works by phone, text and iOS app and drafts replies on its own. GAIA covers email, tasks and workflows across your tools and is source-available.",
+  "metaDescription": "Martin AI works by phone, text and iOS app and drafts replies on its own. GAIA covers email, tasks and workflows across your tools and is open source.",
   "keywords": [
     "GAIA vs Martin AI",
     "Martin AI alternative",
@@ -40,8 +40,8 @@
       "competitor": "Background tasks and custom tasks, such as morning drafts and calls on Pro. An event-triggered workflow builder is not listed on its site"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial), self-hostable, community-driven development",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0), self-hostable, community-driven development",
       "competitor": "Proprietary platform"
     },
     {
@@ -53,7 +53,7 @@
   "gaiaAdvantages": [
     "Built-in connections to work tools such as Notion, GitHub and Linear, plus MCP",
     "Workflows that start on a schedule or an event, asking before anything others will see",
-    "Source-available, with self-hosting on your own server",
+    "Open source, with self-hosting on your own server",
     "Memory you can view, edit and delete",
     "Web, desktop, phone browsers and chat apps"
   ],
@@ -61,11 +61,11 @@
     "Phone calls in and out, including wake-up calls, plus texting and an iOS app",
     "On Martin Pro, cc Martin on an email thread and it finds a meeting time and books it"
   ],
-  "verdict": "Choose Martin AI if you want an assistant you can phone, with texting, plus wake-up calls and morning email drafts on its Pro plan. Choose GAIA if you want a source-available assistant that works across your email, calendar, tasks and tools, runs event-triggered workflows and keeps memory you can edit.",
+  "verdict": "Choose Martin AI if you want an assistant you can phone, with texting, plus wake-up calls and morning email drafts on its Pro plan. Choose GAIA if you want an open-source assistant that works across your email, calendar, tasks and tools, runs event-triggered workflows and keeps memory you can edit.",
   "faqs": [
     {
       "question": "How is GAIA different from Martin AI?",
-      "answer": "Martin centres on phone, text and its iOS app, with morning drafts and calls. GAIA works in your email, calendar, tasks and integrations, runs workflows on a schedule or on events, and is source-available (PolyForm Noncommercial) with self-hosting. It does not make phone calls."
+      "answer": "Martin centres on phone, text and its iOS app, with morning drafts and calls. GAIA works in your email, calendar, tasks and integrations, runs workflows on a schedule or on events, and is open source (AGPL-3.0) with self-hosting. It does not make phone calls."
     }
   ],
   "relatedPersonas": [

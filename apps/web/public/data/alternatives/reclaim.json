@@ -19,7 +19,7 @@
     "reclaim.ai replacement",
     "smart calendar ai",
     "ai scheduling assistant",
-    "source-available reclaim.ai alternative",
+    "open-source reclaim.ai alternative",
     "self-hosted reclaim.ai alternative",
     "reclaim.ai alternative for individuals",
     "reclaim.ai alternative {{CURRENT_YEAR}}",
@@ -38,8 +38,8 @@
     "Email integration closes the loop from inbox to calendar to task",
     "Proactive intelligence surfaces issues before they become conflicts",
     "Tool integrations beyond calendar management",
-    "Source-available with self-hosting option",
-    "One hosted plan, or self-host free for noncommercial use"
+    "Open source with self-hosting option",
+    "One hosted plan, or self-host free"
   ],
   "migrationSteps": [
     "Disconnect Reclaim from Google Calendar",
@@ -62,7 +62,7 @@
     },
     {
       "question": "How does GAIA's pricing compare to Reclaim?",
-      "answer": "Reclaim has a free Lite plan and paid per-seat plans such as Starter and Business. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month and includes email management, deep integrations, memory, and workflow automation. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Reclaim has a free Lite plan and paid per-seat plans such as Starter and Business. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month and includes email management, deep integrations, memory, and workflow automation. Self-hosted GAIA is free (plus your own model API costs)."
     },
     {
       "question": "What are the main Reclaim AI competitors?",
@@ -101,13 +101,13 @@
       "competitor": "Reschedules tasks and defends time blocks automatically"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available with a self-hosting option on your own server, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source with a self-hosting option on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source platform"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Reclaim has a free Lite plan and paid plans."
     }
   ],

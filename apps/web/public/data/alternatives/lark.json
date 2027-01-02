@@ -11,15 +11,15 @@
     "ByteDance ownership raises data residency questions for regulated teams",
     "Consolidation means migration: chat, docs, calendar, and video must all move to Lark to get the benefit"
   ],
-  "metaTitle": "Lark Alternative: Source-Available, Self-Hostable Option",
-  "metaDescription": "Lark alternative for teams with data residency worries: Lark is owned by ByteDance; GAIA is source-available, self-hostable and triages email and runs tasks.",
+  "metaTitle": "Lark Alternative: Open Source, Self-Hostable Option",
+  "metaDescription": "Lark alternative for teams with data residency worries: Lark is owned by ByteDance; GAIA is open source, self-hostable and triages email and runs tasks.",
   "keywords": [
     "lark alternative",
     "best lark alternative",
     "larksuite alternative",
     "lark replacement",
     "ai alternative to lark",
-    "source-available lark alternative",
+    "open-source lark alternative",
     "self-hosted lark alternative",
     "lark alternative {{CURRENT_YEAR}}"
   ],
@@ -34,9 +34,9 @@
   "gaiaAdvantages": [
     "Works across your existing tools with no suite migration required",
     "Acts proactively on email and calendar without manual trigger configuration",
-    "Source-available and self-hostable on your own server, with the AI model you choose",
+    "Open source and self-hostable on your own server, with the AI model you choose",
     "Natural language workflows across your integrations",
-    "Self-hosting is free for personal, noncommercial use (plus your own model API costs)"
+    "Self-hosting is free (plus your own model API costs)"
   ],
   "migrationSteps": [
     "Keep Lark for team chat and video while you evaluate",
@@ -55,11 +55,11 @@
     },
     {
       "question": "Is GAIA a good Lark alternative for privacy sensitive teams?",
-      "answer": "GAIA is source-available and self-hostable, so it runs on your own server with the AI model you choose. Lark is owned by ByteDance, which raises data residency questions for some regulated teams. Regulated businesses can self-host GAIA under an enterprise license (contact the GAIA team)."
+      "answer": "GAIA is open source and self-hostable, so it runs on your own server with the AI model you choose. Lark is owned by ByteDance, which raises data residency questions for some regulated teams. Regulated businesses can self-host GAIA."
     },
     {
       "question": "How much does GAIA cost compared to Lark?",
-      "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month, with self-hosting free for non-commercial use (plus your own model API costs). Lark paid plans scale per user, and each GAIA user needs their own plan too; GAIA adds AI automation without migrating the whole suite."
+      "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month, with self-hosting free (plus your own model API costs). Lark paid plans scale per user, and each GAIA user needs their own plan too; GAIA adds AI automation without migrating the whole suite."
     }
   ],
   "comparisonRows": [
@@ -104,7 +104,7 @@
       "competitor": "Rule-based workflow automation for approval chains, notifications, and data updates within Lark's platform"
     },
     {
-      "feature": "Source-available",
+      "feature": "Open source",
       "gaia": "Audit the code and self-host via Docker, on your own server with the AI model you choose",
       "competitor": "Proprietary SaaS from ByteDance; no self-hosting option listed; data subject to Lark's data practices"
     },
@@ -115,7 +115,7 @@
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Free Lark Starter plan for up to 20 users; per-seat Pro and custom Enterprise plans above it"
     },
     {

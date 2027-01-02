@@ -74,7 +74,7 @@
       "Voice conversations and browser automation are not available on self-host; reading web pages still works.",
       "WhatsApp and iMessage chat are part of the hosted service only. Self-host runs the Telegram, Discord and Slack bots.",
       "App integrations go through your own Composio project, so those app calls leave your server.",
-      "It is source-available under the PolyForm Noncommercial license, not OSI open source. Self-hosting is free for personal and other noncommercial use; a business running it needs an enterprise license."
+      "It is open source under the AGPL-3.0 license. Self-hosting is free; that includes businesses."
     ]
   },
   "faqs": [
@@ -92,7 +92,7 @@
     },
     {
       "question": "What does self-hosting GAIA cost?",
-      "answer": "Self-hosting is free for personal and other noncommercial use under the PolyForm Noncommercial license; you pay only for your server and any model API you use. A business running GAIA needs an enterprise license."
+      "answer": "Self-hosting is free under the AGPL-3.0 license; you pay only for your server and any model API you use. Businesses can self-host it too."
     },
     {
       "question": "How does GAIA compare with OpenClaw for self-hosting?",
@@ -103,7 +103,7 @@
     {
       "href": "/open-source-ai-assistant",
       "label": "Open source AI assistant",
-      "description": "What source-available means for GAIA, and what the license allows."
+      "description": "What open-source means for GAIA, and what the license allows."
     },
     {
       "href": "/compare/openclaw",

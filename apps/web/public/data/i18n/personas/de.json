@@ -15,7 +15,7 @@
       "Linear-KI-Automatisierung",
       "Entwickler-Workflow-Automatisierung",
       "beste KI für Softwareentwickler",
-      "Source-available KI für Entwickler",
+      "Open-Source-KI für Entwickler",
       "Self-hosted KI-Entwicklertool",
       "KI-Generator für Standup-Zusammenfassungen",
       "Tool für Entwickler-Kontextwechsel",
@@ -53,7 +53,7 @@
       },
       {
         "question": "Sind meine Code-Daten bei GAIA sicher?",
-        "answer": "GAIA ist source-available (PolyForm Noncommercial) und für nicht-kommerzielle Nutzung selbst hostbar; gewinnorientierte Unternehmen können GAIA mit einer Enterprise-Lizenz selbst hosten (wende dich an das GAIA-Team). Du kannst es auf deiner eigenen Infrastruktur mit vollständiger Datenkontrolle betreiben. GAIA nutzt deine Daten weder zum Training noch werden sie an Dritte weitergegeben."
+        "answer": "GAIA ist Open Source (AGPL-3.0) und selbst hostbar; gewinnorientierte Unternehmen können GAIA selbst hosten. Du kannst es auf deiner eigenen Infrastruktur mit vollständiger Datenkontrolle betreiben. GAIA nutzt deine Daten weder zum Training noch werden sie an Dritte weitergegeben."
       }
     ]
   },
@@ -73,7 +73,7 @@
       "Notion-Roadmap-Automatisierung",
       "Workflow-Tool für Produktmanager",
       "Beste KI für Produktmanager",
-      "Source-available-KI für PMs",
+      "Open-Source-KI für PMs",
       "KI für Sprint-Planung",
       "Stakeholder-Reporting-KI-Tool",
       "KI für Meeting-Vorbereitung von Produktmanagern",
@@ -184,7 +184,7 @@
       "Tool zur E-Mail-Triage für Gründer",
       "Automatisierung der Hiring-Pipeline für Startups",
       "Beste KI für Startup-Gründer",
-      "Source-available-KI für Gründer",
+      "Open-Source-KI für Gründer",
       "Selbst gehostete KI für Startups",
       "KI-Stabschef für Startups",
       "KI zur Gründer-Kalenderverwaltung",
@@ -223,7 +223,7 @@
       },
       {
         "question": "Ist GAIA sicher genug für sensible Startup-Daten?",
-        "answer": "GAIA ist source-available (PolyForm Noncommercial). Als Unternehmen können Sie GAIA mit einer Enterprise-Lizenz selbst hosten (wenden Sie sich an das GAIA-Team) und auf Ihrer eigenen Infrastruktur bereitstellen, um die vollständige Datenhoheit zu gewährleisten. Es werden niemals Daten an Dritte weitergegeben oder für das Modelltraining verwendet."
+        "answer": "GAIA ist Open Source (AGPL-3.0). Als Unternehmen können Sie GAIA selbst hosten und auf Ihrer eigenen Infrastruktur bereitstellen, um die vollständige Datenhoheit zu gewährleisten. Es werden niemals Daten an Dritte weitergegeben oder für das Modelltraining verwendet."
       },
       {
         "question": "Kann GAIA meinen Kalender als Gründer verwalten?",
@@ -280,7 +280,7 @@
     "faqs": [
       {
         "question": "Gibt es eine kostenlose Möglichkeit für Studierende, GAIA zu nutzen?",
-        "answer": "Die gehostete Version von GAIA ist ein kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat. Wer GAIA kostenlos nutzen möchte, kann es für nicht-kommerzielle Zwecke selbst hosten (zzgl. eigener Modell-API-Kosten) und behält so die vollständige Kontrolle über die eigenen Daten."
+        "answer": "Die gehostete Version von GAIA ist ein kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat. Wer GAIA kostenlos nutzen möchte, kann es selbst hosten (zzgl. eigener Modell-API-Kosten) und behält so die vollständige Kontrolle über die eigenen Daten."
       },
       {
         "question": "Kann GAIA bei wissenschaftlichen Arbeiten helfen?",
@@ -576,7 +576,7 @@
       "Notion AI for ML projects",
       "data scientist workflow tool",
       "best AI for data scientists",
-      "source-available AI for data science",
+      "Open-Source-AI for data science",
       "AI for stakeholder reporting in data science",
       "Perplexity AI for research tracking",
       "data science team coordination tool",
@@ -692,7 +692,7 @@
       "Linear sprint analytics AI",
       "engineering manager productivity tool",
       "best AI for engineering managers",
-      "source-available AI for engineering leadership",
+      "Open-Source-AI for engineering leadership",
       "AI for PR cycle time tracking",
       "self-hosted AI for engineering teams",
       "Slack automation for engineering managers",
@@ -1048,7 +1048,7 @@
     "faqs": [
       {
         "question": "Is GAIA affordable for bootstrapped indie hackers?",
-        "answer": "Die gehostete Version von GAIA ist ein kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat. Für nicht-kommerzielle Projekte können Sie GAIA kostenlos auf Ihrer eigenen Infrastruktur selbst hosten. Dann zahlen Sie nur Ihr Hosting und Ihre eigenen Modell-API-Kosten und erhalten den vollen Funktionsumfang."
+        "answer": "Die gehostete Version von GAIA ist ein kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat. Sie können GAIA kostenlos auf Ihrer eigenen Infrastruktur selbst hosten. Dann zahlen Sie nur Ihr Hosting und Ihre eigenen Modell-API-Kosten und erhalten den vollen Funktionsumfang."
       },
       {
         "question": "How does GAIA help with build-in-public workflows?",
@@ -1264,7 +1264,7 @@
     "faqs": [
       {
         "question": "How does GAIA handle confidential executive communications?",
-        "answer": "GAIA ist source-available (PolyForm Noncommercial). Gewinnorientierte Unternehmen können GAIA mit einer Enterprise-Lizenz selbst hosten (wenden Sie sich an das GAIA-Team), sodass Führungskräfte es auf dedizierter Infrastruktur mit Sicherheitskontrollen auf Enterprise-Niveau betreiben und vollständige Vertraulichkeit sicherstellen können. Es werden keine Daten an Dritte weitergegeben oder für das Modelltraining verwendet."
+        "answer": "GAIA ist Open Source (AGPL-3.0). Gewinnorientierte Unternehmen können GAIA selbst hosten, sodass Führungskräfte es auf dedizierter Infrastruktur mit Sicherheitskontrollen auf Enterprise-Niveau betreiben und vollständige Vertraulichkeit sicherstellen können. Es werden keine Daten an Dritte weitergegeben oder für das Modelltraining verwendet."
       },
       {
         "question": "Can GAIA integrate with an existing executive assistant's workflow?",
@@ -1378,7 +1378,7 @@
     "faqs": [
       {
         "question": "Is GAIA secure enough for attorney-client communications?",
-        "answer": "GAIA ist source-available (PolyForm Noncommercial). Kanzleien können GAIA mit einer Enterprise-Lizenz selbst hosten (wenden Sie sich an das GAIA-Team) und auf ihrer eigenen Infrastruktur mit voller Datenhoheit betreiben, sodass das Anwaltsgeheimnis gewahrt bleibt. Es werden niemals Daten an Dritte weitergegeben oder für das Training verwendet."
+        "answer": "GAIA ist Open Source (AGPL-3.0). Kanzleien können GAIA selbst hosten und auf ihrer eigenen Infrastruktur mit voller Datenhoheit betreiben, sodass das Anwaltsgeheimnis gewahrt bleibt. Es werden niemals Daten an Dritte weitergegeben oder für das Training verwendet."
       },
       {
         "question": "How does GAIA help lawyers track deadlines?",
@@ -1446,7 +1446,7 @@
       },
       {
         "question": "Is GAIA suitable for enterprise data teams?",
-        "answer": "GAIA ist source-available (PolyForm Noncommercial), und gewinnorientierte Unternehmen können GAIA mit einer Enterprise-Lizenz selbst hosten (wenden Sie sich an das GAIA-Team) – geeignet für Unternehmensbereitstellungen mit strengen Anforderungen an die Data Governance. Teams können GAIA auf ihrer eigenen Infrastruktur betreiben und behalten die volle Kontrolle über Datenzugriff und Integrationen."
+        "answer": "GAIA ist Open Source (AGPL-3.0), und gewinnorientierte Unternehmen können GAIA selbst hosten – geeignet für Unternehmensbereitstellungen mit strengen Anforderungen an die Data Governance. Teams können GAIA auf ihrer eigenen Infrastruktur betreiben und behalten die volle Kontrolle über Datenzugriff und Integrationen."
       }
     ]
   },
@@ -1503,7 +1503,7 @@
       },
       {
         "question": "How does GAIA handle sensitive HR communications?",
-        "answer": "GAIA ist source-available (PolyForm Noncommercial). Gewinnorientierte Unternehmen können GAIA mit einer Enterprise-Lizenz selbst hosten (wenden Sie sich an das GAIA-Team), gemeinnützige und öffentliche Arbeitgeber unter der nicht-kommerziellen Lizenz, sodass HR-Teams es auf der eigenen Infrastruktur mit vollständiger Datenkontrolle betreiben und Mitarbeiterdaten innerhalb der Organisation bleiben. Es werden keine Daten an Dritte weitergegeben."
+        "answer": "GAIA ist Open Source (AGPL-3.0). Gewinnorientierte Unternehmen können GAIA selbst hosten, gemeinnützige und öffentliche Arbeitgeber, sodass HR-Teams es auf der eigenen Infrastruktur mit vollständiger Datenkontrolle betreiben und Mitarbeiterdaten innerhalb der Organisation bleiben. Es werden keine Daten an Dritte weitergegeben."
       },
       {
         "question": "Can GAIA help manage the performance review cycle?",
@@ -1628,7 +1628,7 @@
       },
       {
         "question": "Is GAIA suitable for use in schools and educational institutions?",
-        "answer": "GAIA ist source-available (PolyForm Noncommercial): Schulen und Bildungseinrichtungen können GAIA unter der nicht-kommerziellen Lizenz kostenlos selbst hosten (zzgl. eigener Modell-API-Kosten), was es für Bereitstellungen mit Datenschutzanforderungen geeignet macht. Nur gewinnorientierte Bildungsunternehmen brauchen eine Enterprise-Lizenz (wenden Sie sich an das GAIA-Team). Einrichtungen können GAIA auf ihrer eigenen Infrastruktur betreiben und behalten die volle Kontrolle über die Daten von Lehrkräften und Lernenden."
+        "answer": "GAIA ist Open Source (AGPL-3.0): Schulen und Bildungseinrichtungen können GAIA kostenlos selbst hosten (zzgl. eigener Modell-API-Kosten), was es für Bereitstellungen mit Datenschutzanforderungen geeignet macht. Das gilt auch für private Bildungsunternehmen. Einrichtungen können GAIA auf ihrer eigenen Infrastruktur betreiben und behalten die volle Kontrolle über die Daten von Lehrkräften und Lernenden."
       }
     ]
   },
@@ -1684,7 +1684,7 @@
     "faqs": [
       {
         "question": "How does GAIA handle the compliance sensitivity of financial communications?",
-        "answer": "GAIA entwirft Kundenkommunikation auf Basis der Vorlagen und Richtlinien, die Sie vorgeben, und lässt Sie alles prüfen und freigeben, bevor etwas versendet wird. GAIA ist source-available (PolyForm Noncommercial), und RIAs sowie Broker-Dealer können GAIA mit einer Enterprise-Lizenz selbst hosten (wenden Sie sich an das GAIA-Team), um es mit vollständiger Datenkontrolle auf ihrer eigenen Infrastruktur zu betreiben."
+        "answer": "GAIA entwirft Kundenkommunikation auf Basis der Vorlagen und Richtlinien, die Sie vorgeben, und lässt Sie alles prüfen und freigeben, bevor etwas versendet wird. GAIA ist Open Source (AGPL-3.0), und RIAs sowie Broker-Dealer können GAIA selbst hosten, um es mit vollständiger Datenkontrolle auf ihrer eigenen Infrastruktur zu betreiben."
       },
       {
         "question": "Can GAIA integrate with Salesforce or financial CRM tools?",
@@ -1715,7 +1715,7 @@
       "healthcare administrative automation",
       "physician email management AI"
     ],
-    "intro": "Angehörige der Gesundheitsberufe tragen eine der höchsten Verwaltungslasten aller Berufe. Laut einer AMA-Umfrage von 2024 verbringen Ärztinnen und Ärzte durchschnittlich 15,5 Stunden pro Woche mit Verwaltungsaufgaben, wobei elektronische Kommunikation und Papierkram Zeit kosten, die in die Patientenversorgung fließen könnte. Wichtig: GAIA arbeitet ausschließlich auf der Verwaltungs- und Produktivitätsebene und greift nicht auf klinische Systeme, elektronische Patientenakten oder geschützte Gesundheitsdaten zu. Gewinnorientierte Praxen und Gesundheitsunternehmen mit Compliance-Anforderungen können GAIA mit einer Enterprise-Lizenz selbst hosten (wenden Sie sich an das GAIA-Team), öffentliche und gemeinnützige Gesundheitseinrichtungen unter der nicht-kommerziellen Lizenz; der Betrieb auf eigener Infrastruktur kann ihre Compliance-Anforderungen an Verwaltungsabläufe unterstützen.",
+    "intro": "Angehörige der Gesundheitsberufe tragen eine der höchsten Verwaltungslasten aller Berufe. Laut einer AMA-Umfrage von 2024 verbringen Ärztinnen und Ärzte durchschnittlich 15,5 Stunden pro Woche mit Verwaltungsaufgaben, wobei elektronische Kommunikation und Papierkram Zeit kosten, die in die Patientenversorgung fließen könnte. Wichtig: GAIA arbeitet ausschließlich auf der Verwaltungs- und Produktivitätsebene und greift nicht auf klinische Systeme, elektronische Patientenakten oder geschützte Gesundheitsdaten zu. Gewinnorientierte Praxen und Gesundheitsunternehmen mit Compliance-Anforderungen können GAIA selbst hosten, öffentliche und gemeinnützige Gesundheitseinrichtungen; der Betrieb auf eigener Infrastruktur kann ihre Compliance-Anforderungen an Verwaltungsabläufe unterstützen.",
     "painPoints": [
       "Administrative email volume including scheduling requests, referrals, and departmental communications creates daily inbox overload",
       "Scheduling complexity across clinics, hospitals, and patient appointments requires constant coordination",
@@ -1752,7 +1752,7 @@
       },
       {
         "question": "Can GAIA be deployed in a HIPAA-compliant manner?",
-        "answer": "Ja. GAIA ist source-available (PolyForm Noncommercial). Eine gewinnorientierte Praxis kann GAIA mit einer Enterprise-Lizenz selbst hosten (wenden Sie sich an das GAIA-Team); öffentliche und gemeinnützige Gesundheitseinrichtungen hosten GAIA unter der nicht-kommerziellen Lizenz selbst. In beiden Fällen läuft GAIA vollständig innerhalb der eigenen Infrastruktur, und die Einrichtung behält die volle Kontrolle über Datenflüsse, was organisatorische und regulatorische Anforderungen an Verwaltungssysteme unterstützen kann."
+        "answer": "Ja. GAIA ist Open Source (AGPL-3.0). Eine gewinnorientierte Praxis kann GAIA selbst hosten; öffentliche und gemeinnützige Gesundheitseinrichtungen hosten GAIA selbst. In beiden Fällen läuft GAIA vollständig innerhalb der eigenen Infrastruktur, und die Einrichtung behält die volle Kontrolle über Datenflüsse, was organisatorische und regulatorische Anforderungen an Verwaltungssysteme unterstützen kann."
       },
       {
         "question": "How does GAIA help physicians manage their administrative email load?",
@@ -1884,8 +1884,8 @@
         "description": "With deep integrations via MCP, GAIA connects Gmail, Google Calendar, Slack, Notion, and Todoist into a unified operational layer — so the CoS can track deliverables, deadlines, and decisions across tools from a single interface."
       },
       {
-        "title": "Source-available und selbst hostbar",
-        "description": "GAIA ist source-available (PolyForm Noncommercial), und gewinnorientierte Unternehmen mit Anforderungen an die Datenresidenz können GAIA mit einer Enterprise-Lizenz selbst hosten (wenden Sie sich an das GAIA-Team). Die verwaltete Version kostet im Pro-Tarif {{PRO_MONTHLY_PRICE}} $/Monat pro Person."
+        "title": "Open Source und selbst hostbar",
+        "description": "GAIA ist Open Source (AGPL-3.0), und gewinnorientierte Unternehmen mit Anforderungen an die Datenresidenz können GAIA selbst hosten. Die verwaltete Version kostet im Pro-Tarif {{PRO_MONTHLY_PRICE}} $/Monat pro Person."
       }
     ],
     "faqs": [
@@ -1899,7 +1899,7 @@
       },
       {
         "question": "Is GAIA appropriate for managing a C-suite executive's sensitive communications?",
-        "answer": "GAIA ist source-available (PolyForm Noncommercial), und Ihr Unternehmen kann GAIA mit einer Enterprise-Lizenz selbst hosten (wenden Sie sich an das GAIA-Team) und vollständig innerhalb der eigenen Infrastruktur ohne Datenzugriff Dritter betreiben. Für Organisationen, die volle Kontrolle über die Kommunikation der Geschäftsführung brauchen, bietet dieses Self-Hosting vollständige Datensouveränität. Der verwaltete Pro-Tarif für {{PRO_MONTHLY_PRICE}} $/Monat steht ebenfalls für Teams bereit, denen eine gehostete Lösung genügt."
+        "answer": "GAIA ist Open Source (AGPL-3.0), und Ihr Unternehmen kann GAIA selbst hosten und vollständig innerhalb der eigenen Infrastruktur ohne Datenzugriff Dritter betreiben. Für Organisationen, die volle Kontrolle über die Kommunikation der Geschäftsführung brauchen, bietet dieses Self-Hosting vollständige Datensouveränität. Der verwaltete Pro-Tarif für {{PRO_MONTHLY_PRICE}} $/Monat steht ebenfalls für Teams bereit, denen eine gehostete Lösung genügt."
       }
     ]
   },
@@ -1950,8 +1950,8 @@
         "description": "With deep integrations via MCP, GAIA connects to the tools each client already uses — Notion, Slack, Todoist, Google Workspace — so the VA can operate within the client's existing stack rather than asking every client to adopt something new."
       },
       {
-        "title": "Source-available und selbst hostbar",
-        "description": "GAIA ist source-available (PolyForm Noncommercial) und für nicht-kommerzielle Nutzung kostenlos selbst hostbar. Die gehostete Version kostet {{PRO_MONTHLY_PRICE}} $/Monat pro Person, ohne Preise pro Kunde, die mit wachsendem Kundenstamm die Marge auffressen."
+        "title": "Open Source und selbst hostbar",
+        "description": "GAIA ist Open Source (AGPL-3.0) und kostenlos selbst hostbar. Die gehostete Version kostet {{PRO_MONTHLY_PRICE}} $/Monat pro Person, ohne Preise pro Kunde, die mit wachsendem Kundenstamm die Marge auffressen."
       }
     ],
     "faqs": [
@@ -1965,7 +1965,7 @@
       },
       {
         "question": "How does GAIA handle client confidentiality?",
-        "answer": "GAIA ist source-available (PolyForm Noncommercial). Für den gewerblichen Einsatz können Sie GAIA mit einer Enterprise-Lizenz selbst hosten (wenden Sie sich an das GAIA-Team) und auf Ihrer eigenen Infrastruktur ohne Zugriff Dritter auf Kundendaten betreiben. Für VAs, die sensible Kundenkommunikation verwalten, bietet das vollständige Datenkontrolle. Der verwaltete Pro-Tarif für {{PRO_MONTHLY_PRICE}} $/Monat steht ebenfalls für VAs bereit, denen eine gehostete Lösung genügt."
+        "answer": "GAIA ist Open Source (AGPL-3.0). Auch für Ihr Unternehmen können Sie GAIA selbst hosten und auf Ihrer eigenen Infrastruktur ohne Zugriff Dritter auf Kundendaten betreiben. Für VAs, die sensible Kundenkommunikation verwalten, bietet das vollständige Datenkontrolle. Der verwaltete Pro-Tarif für {{PRO_MONTHLY_PRICE}} $/Monat steht ebenfalls für VAs bereit, denen eine gehostete Lösung genügt."
       }
     ]
   },

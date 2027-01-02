@@ -57,13 +57,13 @@
       "competitor": "Google Calendar, Outlook, Gmail add-on, Slack, WhatsApp, Zapier, Make, and an official MCP connector"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable: runs on your own server, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source platform"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Free plan and paid plans available."
     }
   ],
@@ -72,7 +72,7 @@
     "Deeply orchestrated integrations controlled by a single AI agent rather than disconnected add-ons",
     "Multi-step workflow automation in natural language spanning the tools you already use",
     "Graph-based persistent memory that connects tasks, meetings, emails, and projects for lasting context",
-    "Source-available and self-hostable for teams and individuals with data privacy requirements",
+    "Open source and self-hostable for teams and individuals with data privacy requirements",
     "Can start on new emails and events before you open an app, and checks with you before risky steps"
   ],
   "competitorAdvantages": [
@@ -93,7 +93,7 @@
     },
     {
       "question": "Is GAIA more expensive than Any.do?",
-      "answer": "Any.do's Premium plan is a paid annual plan, making it cheaper than GAIA's Pro tier on a headline price basis. However, GAIA replaces multiple tools simultaneously — email management, calendar assistant, workflow automation platform, and task manager. Users who currently pay for several productivity tools often find GAIA more cost-effective overall. GAIA can also be self-hosted free for non-commercial use (plus your own model API costs)."
+      "answer": "Any.do's Premium plan is a paid annual plan, making it cheaper than GAIA's Pro tier on a headline price basis. However, GAIA replaces multiple tools simultaneously — email management, calendar assistant, workflow automation platform, and task manager. Users who currently pay for several productivity tools often find GAIA more cost-effective overall. GAIA can also be self-hosted free (plus your own model API costs)."
     }
   ],
   "relatedPersonas": [

@@ -56,7 +56,7 @@
     },
     {
       "feature": "Self-hosting",
-      "gaia": "Source-available (PolyForm Noncommercial). Self-host with Docker (8 GB RAM); free for personal and other noncommercial use only, a business needs an enterprise license",
+      "gaia": "Open source (AGPL-3.0). Self-host with Docker (8 GB RAM); free, for businesses too",
       "competitor": "No self-hosting on your own server is listed; Enterprise offers private cloud or dedicated tenancy. SOC 2, ISO 27001 and GDPR, with HIPAA for Enterprise"
     },
     {
@@ -70,7 +70,7 @@
     "Workflows run on their own when something happens in Gmail, Google Calendar, GitHub, Slack or Linear",
     "Reach it on WhatsApp, Telegram, iMessage, Discord, Slack, by voice, or from a desktop app with a wake word",
     "One hosted Pro price with a monthly allowance",
-    "Source-available with a self-host option, so personal users can run it on their own server with the AI model they choose"
+    "Open source with a self-host option, so you can run it on your own server with the AI model you choose"
   ],
   "competitorAdvantages": [
     "Team-first design: Spaces for shared accounts, clients and projects, and free viewer seats",
@@ -90,7 +90,7 @@
     },
     {
       "question": "Can I self-host Fyxer?",
-      "answer": "fyxer.com does not state a self-hosting option as of 2026-12-19. GAIA can be self-hosted with Docker: it is source-available under PolyForm Noncommercial, free only for personal and other noncommercial use, and a business running it needs an enterprise license."
+      "answer": "fyxer.com does not state a self-hosting option as of 2026-12-19. GAIA can be self-hosted with Docker: it is open source under the AGPL-3.0 license, free, for businesses too."
     },
     {
       "question": "Does GAIA take meeting notes like Fyxer?",

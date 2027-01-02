@@ -17,7 +17,7 @@
     "AI productivity beyond Apple ecosystem",
     "Craft docs AI writing assistant"
   ],
-  "intro": "Craft has earned a devoted following for a simple reason: it is one of the most visually refined document and note-taking apps around. Its block-based editor, nested pages, real-time collaboration, and beautiful export options make it a genuine pleasure to use. It has native apps for macOS, iOS, Windows, and Android plus a web app, an AI assistant that works across your whole space, a task system, and an API and MCP server for outside tools.\n\nCraft is still a place you go to write and organise. You can forward an email into it, or see calendar events through Apple Calendar on Apple devices, but reading your inbox, drafting replies, or preparing a briefing when a meeting is added is not listed on its site as of December 2026. Its assistant works when you ask.\n\nGAIA takes a different approach. It sorts Gmail, drafts replies, and turns email into tasks. It reads your Google Calendar and can prepare a briefing before meetings. It runs workflows on a schedule or on an event, and you can message it from iMessage, WhatsApp, Telegram, Slack, or Discord as well as the web and desktop.\n\nOn pricing, Craft has a Free plan capped at 1,500 blocks, then Plus, Family, Team, and Enterprise plans. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month per person with a monthly allowance, with self-hosting free for non-commercial use (plus your own model API costs).\n\nFor people who love Craft's editor, GAIA can connect through Craft's MCP server and feed it: adding notes from email or meeting context into Craft, so you keep the document experience and get help with what happens around it.",
+  "intro": "Craft has earned a devoted following for a simple reason: it is one of the most visually refined document and note-taking apps around. Its block-based editor, nested pages, real-time collaboration, and beautiful export options make it a genuine pleasure to use. It has native apps for macOS, iOS, Windows, and Android plus a web app, an AI assistant that works across your whole space, a task system, and an API and MCP server for outside tools.\n\nCraft is still a place you go to write and organise. You can forward an email into it, or see calendar events through Apple Calendar on Apple devices, but reading your inbox, drafting replies, or preparing a briefing when a meeting is added is not listed on its site as of December 2026. Its assistant works when you ask.\n\nGAIA takes a different approach. It sorts Gmail, drafts replies, and turns email into tasks. It reads your Google Calendar and can prepare a briefing before meetings. It runs workflows on a schedule or on an event, and you can message it from iMessage, WhatsApp, Telegram, Slack, or Discord as well as the web and desktop.\n\nOn pricing, Craft has a Free plan capped at 1,500 blocks, then Plus, Family, Team, and Enterprise plans. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month per person with a monthly allowance, with self-hosting free (plus your own model API costs).\n\nFor people who love Craft's editor, GAIA can connect through Craft's MCP server and feed it: adding notes from email or meeting context into Craft, so you keep the document experience and get help with what happens around it.",
   "rows": [
     {
       "feature": "Core approach",
@@ -50,8 +50,8 @@
       "competitor": "Tasks with schedules, deadlines, reminders, and repeats; forwarded emails can become tasks"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: your own server and AI model, free for non-commercial use",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable via Docker: your own server and AI model, free",
       "competitor": "Proprietary closed-source application; no self-hosting option; data stored on Craft's servers"
     },
     {
@@ -66,7 +66,7 @@
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Craft has a Free plan capped at 1,500 blocks, plus Plus, Family, Team, and Enterprise plans."
     }
   ],
@@ -75,7 +75,7 @@
     "Proactively prepares meeting briefings from Google Calendar and surfaces priority alerts from email without being prompted",
     "Reachable from iMessage, WhatsApp, Telegram, Slack, Discord, the web, and desktop apps",
     "MCP integrations orchestrate actions across Gmail, Slack, GitHub, Todoist, and more in a single automated workflow",
-    "Source-available, and self-hostable by for-profit organizations under an enterprise license (contact the GAIA team) with the AI model you choose"
+    "Open source, and self-hostable with the AI model you choose"
   ],
   "competitorAdvantages": [
     "Exceptionally polished Apple-native design with beautiful typography, fluid animations, and deep iOS and macOS integration that makes document creation genuinely enjoyable",

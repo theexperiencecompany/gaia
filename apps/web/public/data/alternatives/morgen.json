@@ -33,7 +33,7 @@
     "Workflows on a schedule or triggered by Gmail, Calendar, Slack and GitHub",
     "Reachable from iMessage, WhatsApp, Telegram, Slack and Discord",
     "Memory of your preferences that you can view, edit and delete",
-    "Source-available, with self-hosting via Docker"
+    "Open source, with self-hosting via Docker"
   ],
   "gaiaFitScore": 3,
   "migrationSteps": [
@@ -53,7 +53,7 @@
     },
     {
       "question": "How much does GAIA cost?",
-      "answer": "GAIA's hosted service is a paid subscription per person, with Pro at ${{PRO_MONTHLY_PRICE}}/month, and GAIA Enterprise is priced on request. The code is source-available under the PolyForm Noncommercial license, so self-hosting is free for personal, noncommercial use, and for-profit organizations self-host under an enterprise license (contact the GAIA team)."
+      "answer": "GAIA's hosted service is a paid subscription per person, with Pro at ${{PRO_MONTHLY_PRICE}}/month, and GAIA Enterprise is priced on request. The code is open source under the AGPL-3.0 license, so self-hosting is free, and companies can self-host it too."
     },
     {
       "question": "How do I switch from Morgen to GAIA?",
@@ -97,8 +97,8 @@
       "competitor": "Apps for Windows, Mac, Linux, web and mobile"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) with self-hosting via Docker; for-profit organizations self-host under an enterprise license",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) with self-hosting via Docker; companies can self-host it too",
       "competitor": "Proprietary and cloud-hosted"
     },
     {

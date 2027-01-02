@@ -73,13 +73,13 @@
       "competitor": "Web, plus apps for Mac, Windows, Linux, iPhone, iPad, and Android"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: when self-hosted, your email data stays on your server apart from calls to the model provider you configure",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable via Docker: when self-hosted, your email data stays on your server apart from calls to the model provider you configure",
       "competitor": "Proprietary closed-source SaaS service; no self-hosting option; all data processed through 37signals infrastructure"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Paid subscription with a free trial and no free tier; HEY for Domains is billed per user"
     }
   ],
@@ -88,7 +88,7 @@
     "Proactively manages email without user input: triages urgency, drafts replies, creates tasks, and labels messages before you open your inbox",
     "Connects email to your tool stack through built-in integrations, running cross-tool automations without you bringing your own agent",
     "Graph-based memory links emails, tasks, meetings, and people so every AI action is informed by the full context of your work",
-    "Source-available and self-hostable: runs on your own server with the AI model you choose, free for non-commercial use (plus your own model API costs), with a hosted Pro plan"
+    "Open source and self-hostable: runs on your own server with the AI model you choose, free (plus your own model API costs), with a hosted Pro plan"
   ],
   "competitorAdvantages": [
     "Opinionated Imbox, Feed, and Paper Trail model gives email a clear structure that many users find genuinely reduces cognitive load without any configuration",

@@ -12,14 +12,14 @@
     "Value proposition is speed, not intelligence or automation"
   ],
   "metaTitle": "Best Superhuman Alternative in {{CURRENT_YEAR}}",
-  "metaDescription": "Looking for a Superhuman alternative? GAIA is source-available AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
+  "metaDescription": "Looking for a Superhuman alternative? GAIA is open source AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
   "keywords": [
     "superhuman alternative",
     "best superhuman alternative",
     "superhuman email replacement",
     "ai email assistant",
     "affordable email ai",
-    "source-available superhuman alternative",
+    "open-source superhuman alternative",
     "self-hosted superhuman alternative",
     "superhuman alternative for individuals",
     "superhuman alternative {{CURRENT_YEAR}}",
@@ -40,7 +40,7 @@
     "Manages email plus calendar, tasks, and workflows: not just email",
     "Proactive: monitors inbox and surfaces important emails without asking",
     "Costs ${{PRO_MONTHLY_PRICE}}/month flat: with far more capability",
-    "Source-available and self-hostable; Superhuman is closed-source SaaS",
+    "Open source and self-hostable; Superhuman is closed-source SaaS",
     "No onboarding call required to get started"
   ],
   "migrationSteps": [
@@ -64,7 +64,7 @@
     },
     {
       "question": "How is GAIA's pricing compared to Superhuman?",
-      "answer": "Superhuman is a paid plan with no free tier. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month. Self-hosted GAIA is free for non-commercial use (plus your own model API costs). GAIA includes email, calendar, tasks, and the rest of your tools."
+      "answer": "Superhuman is a paid plan with no free tier. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month. Self-hosted GAIA is free (plus your own model API costs). GAIA includes email, calendar, tasks, and the rest of your tools."
     }
   ],
   "comparisonRows": [
@@ -90,7 +90,7 @@
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Paid plans with per-seat pricing and no free tier; guided onboarding included."
     },
     {

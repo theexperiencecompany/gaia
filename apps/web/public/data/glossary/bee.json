@@ -12,7 +12,7 @@
       "question": "What replaces Bee's recall with action?"
     }
   ],
-  "howGaiaUsesIt": "GAIA is the action half of Bee's loop: source-available and self-hostable via Docker for non-commercial use. Connect your Gmail and Calendar, and GAIA turns the same daily context Bee records into drafted follow-ups, scheduled meetings, and completed tasks, on infrastructure you control.",
+  "howGaiaUsesIt": "GAIA is the action half of Bee's loop: open source and self-hostable via Docker. Connect your Gmail and Calendar, and GAIA turns the same daily context Bee records into drafted follow-ups, scheduled meetings, and completed tasks, on infrastructure you control.",
   "keywords": [
     "bee ai",
     "what is bee ai",

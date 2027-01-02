@@ -55,12 +55,12 @@
     },
     {
       "feature": "Where it runs and self-hosting",
-      "gaia": "Web app, desktop app (macOS, Windows, Linux) and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots. Self-hostable with Docker; source-available under the PolyForm Noncommercial license (WhatsApp and iMessage are hosted-only)",
+      "gaia": "Web app, desktop app (macOS, Windows, Linux) and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots. Self-hostable with Docker; open source under the AGPL-3.0 license (WhatsApp and iMessage are hosted-only)",
       "competitor": "Web, desktop apps for Mac and Windows, iOS and Android apps and a Chrome extension. A self-hosted version is not described on fellow.ai as of 2026-12-19"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: one paid Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams, with no free hosted plan. Self-hosting is free for personal and other noncommercial use only (plus your own model costs); a business needs an enterprise license",
+      "gaia": "Hosted: one paid Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams, with no free hosted plan. Self-hosting is free (plus your own model costs); that includes businesses",
       "competitor": "Fellow has a free plan with 5 AI notes per user for life, plus paid Team, Business and Enterprise plans; unlimited AI notes start on Business"
     }
   ],
@@ -68,7 +68,7 @@
     "Sorts every new Gmail message each day into reply, act, FYI or junk ahead of the morning briefing, with drafted replies waiting in Gmail",
     "Reachable from a web app, a desktop app and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots",
     "Runs workflows on a schedule or when something happens in a connected app, so work moves without a prompt from you",
-    "Can be self-hosted with Docker (personal and noncommercial use) under a source-available license, with Ollama for fully local models"
+    "Can be self-hosted with Docker under an open-source license, with Ollama for fully local models"
   ],
   "competitorAdvantages": [
     "Records, transcribes and summarizes meetings, including botless desktop recording and in-person capture, which GAIA does not do",
@@ -83,11 +83,11 @@
     },
     {
       "question": "Can I self-host Fellow?",
-      "answer": "No self-hosted version of Fellow is described on its website as of 2026-12-19. GAIA can be self-hosted with Docker (`curl -fsSL https://heygaia.io/install.sh | sh`, then `gaia up`); that is free for personal and other noncommercial use only, and it is source-available under the PolyForm Noncommercial license. It needs Docker, 8 GB of RAM, 2 or more cores and 20 GB of disk."
+      "answer": "No self-hosted version of Fellow is described on its website as of 2026-12-19. GAIA can be self-hosted with Docker (`curl -fsSL https://heygaia.io/install.sh | sh`, then `gaia up`); that is free, and it is open source under the AGPL-3.0 license. It needs Docker, 8 GB of RAM, 2 or more cores and 20 GB of disk."
     },
     {
       "question": "How much does Fellow cost compared with GAIA?",
-      "answer": "Fellow has a free plan with 5 AI notes per user for life, plus Team, Business and Enterprise plans; unlimited AI notes start on Business. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan, and self-hosting is free for personal and other noncommercial use only."
+      "answer": "Fellow has a free plan with 5 AI notes per user for life, plus Team, Business and Enterprise plans; unlimited AI notes start on Business. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan, and self-hosting is free."
     },
     {
       "question": "Does Fellow train AI on my meeting data?",

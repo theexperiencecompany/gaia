@@ -53,12 +53,12 @@
     },
     {
       "feature": "License",
-      "gaia": "Source-available under the PolyForm Noncommercial license. Self-hosting is free for personal and noncommercial use only; a business needs an enterprise license",
+      "gaia": "Open source under the AGPL-3.0 license. Self-hosting is free; that includes businesses",
       "competitor": "MIT license"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month plus Enterprise for teams, with no free hosted plan. Self-hosting costs nothing for noncommercial use, plus your own model costs",
+      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month plus Enterprise for teams, with no free hosted plan. Self-hosting costs nothing, plus your own model costs",
       "competitor": "Free to run under MIT. Jev is free on the Gateway's free tier (5 calls per 5-minute window) and paid credits remove the limit"
     }
   ],
@@ -66,7 +66,7 @@
     "Covers email, calendar, tasks and chat apps in one assistant instead of a single inbox",
     "Proactive: sorts new Gmail every day before the morning briefing and runs workflows on triggers",
     "Long-term memory of your preferences, people and plans that you can view, edit and delete",
-    "Hosted or self-hosted, with source available under the PolyForm Noncommercial license"
+    "Hosted or self-hosted, with open source code under the AGPL-3.0 license"
   ],
   "competitorAdvantages": [
     "Very fast and cheap sorting: about a minute and around 3 cents for 1,000 emails, per its README",
@@ -89,7 +89,7 @@
     },
     {
       "question": "Is Jevmail a company product?",
-      "answer": "The README calls it an independent side project, not affiliated with TypeSafe AI, Vercel or Google. There is no hosted service or pricing page; you run it yourself. GAIA is a hosted product with a Pro plan, and can also be self-hosted free for noncommercial use."
+      "answer": "The README calls it an independent side project, not affiliated with TypeSafe AI, Vercel or Google. There is no hosted service or pricing page; you run it yourself. GAIA is a hosted product with a Pro plan, and can also be self-hosted free."
     }
   ],
   "relatedPersonas": [

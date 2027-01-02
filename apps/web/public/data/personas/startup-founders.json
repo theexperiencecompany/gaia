@@ -14,7 +14,7 @@
     "founder email triage tool",
     "startup hiring pipeline automation",
     "best AI for startup founders",
-    "source-available AI for founders",
+    "open-source AI for founders",
     "self-hosted AI for startups",
     "AI chief of staff for startups",
     "founder calendar management AI",
@@ -65,7 +65,7 @@
     },
     {
       "question": "Is GAIA secure enough for sensitive startup data?",
-      "answer": "GAIA is source-available (PolyForm Noncommercial), and startups can self-host it under an enterprise license (contact the GAIA team), deploying it on their own infrastructure for complete data sovereignty. No data is ever shared with third parties or used for model training."
+      "answer": "GAIA is open source (AGPL-3.0), and startups can self-host it, deploying it on their own infrastructure for complete data sovereignty. No data is ever shared with third parties or used for model training."
     },
     {
       "question": "Can GAIA manage my calendar as a founder?",

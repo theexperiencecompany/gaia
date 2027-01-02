@@ -4690,10 +4690,10 @@
       "GitHub Discord Benachrichtigungen",
       "GitHub-Aktivität in Discord posten",
       "GitHub und Discord verbinden",
-      "Source-available Community Discord",
+      "Open-Source-Community Discord",
       "Entwickler-Community-Automatisierung"
     ],
-    "intro": "Source-available-Projekte und Entwickler-Communitys leben auf Discord, doch Repository-Aktivität bleibt abgeschottet, sofern niemand manuell Updates postet. Mitwirkende verpassen wichtige Tickets und PRs, weil sie das Repository nicht beobachten. Maintainer verbringen Zeit mit manuellem Kopieren von Links in Ankündigungen. Community-Mitglieder mit Beitragswunsch finden ohne Wühlen in GitHubs Oberfläche kaum, wo Hilfe nötig ist.\n\nGAIA verbindet beide, um Ihre Entwickler-Community automatisch informiert und engagiert zu halten. Wenn ein neues Ticket geöffnet, ein PR gemergt oder ein Release veröffentlicht wird, formatiert GAIA das Ereignis zu einer sauberen Nachricht und leitet es an den passenden Channel. Mitglieder können reagieren, diskutieren und das Original auf GitHub öffnen – ganz ohne manuellen Ankündigungsaufwand der Maintainer.\n\nDie Integration ist unverzichtbar für Source-available-Projekt-Maintainer mit aktiver Mitwirkenden-Community, für entwicklerfokussierte Firmen mit öffentlichen Servern und für interne Engineering-Teams, die Discord als primäre Kommunikationsplattform nutzen und Echtzeit-Code-Aktivitäts-Feeds wollen.",
+    "intro": "Open-Source-Projekte und Entwickler-Communitys leben auf Discord, doch Repository-Aktivität bleibt abgeschottet, sofern niemand manuell Updates postet. Mitwirkende verpassen wichtige Tickets und PRs, weil sie das Repository nicht beobachten. Maintainer verbringen Zeit mit manuellem Kopieren von Links in Ankündigungen. Community-Mitglieder mit Beitragswunsch finden ohne Wühlen in GitHubs Oberfläche kaum, wo Hilfe nötig ist.\n\nGAIA verbindet beide, um Ihre Entwickler-Community automatisch informiert und engagiert zu halten. Wenn ein neues Ticket geöffnet, ein PR gemergt oder ein Release veröffentlicht wird, formatiert GAIA das Ereignis zu einer sauberen Nachricht und leitet es an den passenden Channel. Mitglieder können reagieren, diskutieren und das Original auf GitHub öffnen – ganz ohne manuellen Ankündigungsaufwand der Maintainer.\n\nDie Integration ist unverzichtbar für Open-Source-Projekt-Maintainer mit aktiver Mitwirkenden-Community, für entwicklerfokussierte Firmen mit öffentlichen Servern und für interne Engineering-Teams, die Discord als primäre Kommunikationsplattform nutzen und Echtzeit-Code-Aktivitäts-Feeds wollen.",
     "useCases": [
       {
         "title": "PR-Merge-Ankündigungen in einem Channel posten",
@@ -4740,7 +4740,7 @@
         "answer": "Absolut. Sie können mehrere Repositories mit einem einzigen Server verbinden und die Ereignisse jedes Repositorys an verschiedene Channels leiten. Eine Mono-Repo-Organisation könnte etwa Frontend-PRs nach #frontend-dev und Backend-PRs nach #backend-dev leiten."
       },
       {
-        "question": "Ist das nur für öffentliche Source-available-Projekte?",
+        "question": "Ist das nur für öffentliche Open-Source-Projekte?",
         "answer": "Nein. GAIA funktioniert ebenso gut für private Repositories und interne Engineering-Teams mit Chat-Plattform für Kommunikation. Alle Repository-Daten werden sicher behandelt, und GAIA postet nur in die von Ihnen konfigurierten Channels mit den von Ihnen gewährten Berechtigungen."
       }
     ]
@@ -5241,7 +5241,7 @@
       "Notion und Discord verbinden",
       "Community-Dokumentations-Workflow"
     ],
-    "intro": "Communitys und Teams mit Wissensdatenbank in Notion und Gesprächen in Discord stehen vor einem vertrauten Problem: Wichtige Entscheidungen, Ankündigungen und Ressourcen bleiben auf einer Seite gefangen und erreichen nie die Menschen auf der anderen. Ein großes Update wird als Seite veröffentlicht, doch Community-Mitglieder sehen es nie, sofern niemand den Link manuell teilt. Eine kritische Entscheidung aus einem Diskussionsthread geht der Historie verloren, weil niemand Zeit nahm, sie in der Wissensdatenbank zu dokumentieren.\n\nGAIA überbrückt beide zu einem kontinuierlichen Informationsfluss zwischen Wissensdatenbank und Community. Wenn eine Seite veröffentlicht oder aktualisiert wird, kann GAIA eine formatierte Ankündigung im relevanten Channel posten, sodass Ihre Community stets über neue Inhalte weiß. Wenn in einem Thread eine wichtige Entscheidung fällt, kann GAIA sie in einer Notion-Datenbank erfassen – dokumentiert, durchsuchbar und für Abwesende der Unterhaltung zugänglich.\n\nDiese Integration ist ideal für Source-available-Communitys, DAOs, Creator-Communitys und Entwickler-Ökosysteme mit öffentlicher Dokumentation in der Wissensdatenbank bei Echtzeit-Community in Discord. Sie ist auch wertvoll für interne Teams, die den Server als Chat-Plattform nutzen, aber eine dauerhafte Wissensdatenbank pflegen müssen.",
+    "intro": "Communitys und Teams mit Wissensdatenbank in Notion und Gesprächen in Discord stehen vor einem vertrauten Problem: Wichtige Entscheidungen, Ankündigungen und Ressourcen bleiben auf einer Seite gefangen und erreichen nie die Menschen auf der anderen. Ein großes Update wird als Seite veröffentlicht, doch Community-Mitglieder sehen es nie, sofern niemand den Link manuell teilt. Eine kritische Entscheidung aus einem Diskussionsthread geht der Historie verloren, weil niemand Zeit nahm, sie in der Wissensdatenbank zu dokumentieren.\n\nGAIA überbrückt beide zu einem kontinuierlichen Informationsfluss zwischen Wissensdatenbank und Community. Wenn eine Seite veröffentlicht oder aktualisiert wird, kann GAIA eine formatierte Ankündigung im relevanten Channel posten, sodass Ihre Community stets über neue Inhalte weiß. Wenn in einem Thread eine wichtige Entscheidung fällt, kann GAIA sie in einer Notion-Datenbank erfassen – dokumentiert, durchsuchbar und für Abwesende der Unterhaltung zugänglich.\n\nDiese Integration ist ideal für Open-Source-Communitys, DAOs, Creator-Communitys und Entwickler-Ökosysteme mit öffentlicher Dokumentation in der Wissensdatenbank bei Echtzeit-Community in Discord. Sie ist auch wertvoll für interne Teams, die den Server als Chat-Plattform nutzen, aber eine dauerhafte Wissensdatenbank pflegen müssen.",
     "useCases": [
       {
         "title": "Notion-Seitenpublikationen in Discord automatisch ankündigen",
@@ -12632,7 +12632,7 @@
       "Discord Trello Workflow",
       "gaia discord trello"
     ],
-    "intro": "Source-available-Communitys und Creator-Teams koordinieren oft auf Discord, tracken Arbeit aber in Trello. Die Lücke zwischen beiden bedeutet, dass Karten spät angelegt werden, Bearbeiter Updates verpassen und Mitwirkende nicht wissen, was erledigt wurde, bis sie das Board manuell prüfen.\n\nGAIA überbrückt beide, sodass Community-Mitglieder Karten direkt aus dem Chat anlegen und aktualisieren können und Board-Aktivität zurück in den relevanten Channel postet. Ihr Community-Kanban-Board bleibt aktuell, ohne dass jemand die Unterhaltung verlassen muss.",
+    "intro": "Open-Source-Communitys und Creator-Teams koordinieren oft auf Discord, tracken Arbeit aber in Trello. Die Lücke zwischen beiden bedeutet, dass Karten spät angelegt werden, Bearbeiter Updates verpassen und Mitwirkende nicht wissen, was erledigt wurde, bis sie das Board manuell prüfen.\n\nGAIA überbrückt beide, sodass Community-Mitglieder Karten direkt aus dem Chat anlegen und aktualisieren können und Board-Aktivität zurück in den relevanten Channel postet. Ihr Community-Kanban-Board bleibt aktuell, ohne dass jemand die Unterhaltung verlassen muss.",
     "useCases": [
       {
         "title": "Karten aus Discord-Nachrichten erstellen",

@@ -58,7 +58,7 @@
     {
       "heading": "Is there a free AI assistant like Jarvis?",
       "paragraphs": [
-        "Not from GAIA's hosted service, which is a paid subscription. The code is source-available under the PolyForm Noncommercial license, so you can self-host GAIA for personal, noncommercial use on your own hardware and pay only for the server and the AI model you plug in."
+        "Not from GAIA's hosted service, which is a paid subscription. The code is open source under the AGPL-3.0 license, so you can self-host GAIA on your own hardware and pay only for the server and the AI model you plug in."
       ]
     }
   ],

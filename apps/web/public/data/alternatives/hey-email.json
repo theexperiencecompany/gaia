@@ -12,14 +12,14 @@
     "HEY's opinionated structure makes it hard to use alongside existing Gmail or Outlook workflows; it's all-or-nothing"
   ],
   "metaTitle": "Best HEY Email Alternative in {{CURRENT_YEAR}}",
-  "metaDescription": "Looking for a HEY Email alternative? GAIA is source-available AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
+  "metaDescription": "Looking for a HEY Email alternative? GAIA is open source AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
   "keywords": [
     "hey email alternative",
     "hey email alternative reddit",
     "hey.com alternative",
     "hey mail alternative",
     "affordable hey email alternative",
-    "source-available hey email alternative",
+    "open-source hey email alternative",
     "hey email alternative {{CURRENT_YEAR}}"
   ],
   "whyPeopleLook": "HEY attracted users frustrated with Gmail's clutter, but its answer: the Imbox, Screener, and Paper Trail asks you to move mailboxes and decide on every new sender. HEY can connect to AI assistants, yet its own sorting is not AI. People who want to stay on Gmail, or want triage that runs without setup, look elsewhere.",
@@ -34,7 +34,7 @@
     "GAIA automatically triages email with AI: no manual Screener workflow required",
     "Tasks and calendar events created directly from email threads without copy-paste",
     "Email context connects to calendar and tasks in one unified workspace",
-    "Source-available and self-hostable; HEY is a closed SaaS product",
+    "Open source and self-hostable; HEY is a closed SaaS product",
     "GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month flat and includes built-in AI triage, task, and workflow features"
   ],
   "migrationSteps": [
@@ -50,7 +50,7 @@
     },
     {
       "question": "Is GAIA cheaper than HEY?",
-      "answer": "HEY is a paid plan for personal use. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, task tracking, calendar integration, workflow automation, and tool connections. GAIA also has a self-hosted option, free for non-commercial use (plus your own model API costs)."
+      "answer": "HEY is a paid plan for personal use. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, task tracking, calendar integration, workflow automation, and tool connections. GAIA also has a self-hosted option, free (plus your own model API costs)."
     },
     {
       "question": "Can GAIA work with my existing Gmail account?",
@@ -113,13 +113,13 @@
       "competitor": "Web, macOS, Windows, Linux, iOS, iPad and Android apps, plus a CLI and terminal app; no chat app bots listed"
     },
     {
-      "feature": "Source-available",
+      "feature": "Open source",
       "gaia": "Self-host via Docker so your email stays off GAIA servers; you choose the AI model",
       "competitor": "Proprietary closed-source SaaS service; no self-hosting option; all data processed through 37signals infrastructure"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Paid plans only, no free tier; trial available; per-seat pricing."
     }
   ],

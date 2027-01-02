@@ -21,7 +21,7 @@
     "no setup productivity ai",
     "coda io simpler alternative",
     "ai document automation tool",
-    "source-available coda alternative",
+    "open-source coda alternative",
     "self-hosted coda alternative",
     "coda alternative {{CURRENT_YEAR}}"
   ],
@@ -37,7 +37,7 @@
     "Zero configuration: GAIA works immediately with your existing tools",
     "Proactive AI surfaces what matters without you building a system",
     "Email and calendar integrated natively, not via packs that need maintenance",
-    "Source-available and self-hostable unlike Coda's closed SaaS",
+    "Open source and self-hostable unlike Coda's closed SaaS",
     "One price per person, with no doc maker roles to manage"
   ],
   "migrationSteps": [
@@ -61,7 +61,7 @@
     },
     {
       "question": "Is GAIA cheaper than Coda Pro?",
-      "answer": "Coda is now Superhuman Docs, and its Pro plan is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for an individual with full email, task, calendar, memory, and automation features. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Coda is now Superhuman Docs, and its Pro plan is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for an individual with full email, task, calendar, memory, and automation features. Self-hosted GAIA is free (plus your own model API costs)."
     }
   ],
   "comparisonRows": [
@@ -111,13 +111,13 @@
       "competitor": "Formulas, tables and Packs take time to master, though Docs AI can now build much of it from a description"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available and self-hostable, unlike a closed SaaS doc platform",
+      "feature": "Open source",
+      "gaia": "Open source and self-hostable, unlike a closed SaaS doc platform",
       "competitor": "Proprietary closed-source SaaS platform; no self-hosting option"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Superhuman Docs has a Free plan; paid plans available; per-seat pricing; enterprise tiers available."
     },
     {

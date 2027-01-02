@@ -49,13 +49,13 @@
       "competitor": "Mail Drop, calendar events in Forecast, Siri, Shortcuts, and Omni Automation plug-ins"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable: runs on your own server, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source application"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "One-time license or subscription; OmniFocus has a free 14-day trial"
     }
   ],
@@ -64,7 +64,7 @@
     "AI proactively captures tasks from emails, calendar events, and messages so nothing requires manual entry",
     "Deep integrations allow GAIA to orchestrate work across your entire tool stack, not just a standalone task store",
     "Natural language automations remove repetitive manual steps without needing AppleScript or JavaScript",
-    "Source-available and self-hostable for people who want it on their own server",
+    "Open source and self-hostable for people who want it on their own server",
     "Graph-based persistent memory connects tasks to context: projects, meetings, people, and deadlines: automatically"
   ],
   "competitorAdvantages": [
@@ -86,7 +86,7 @@
     },
     {
       "question": "OmniFocus has a one-time price. Is GAIA more expensive over time?",
-      "answer": "For a solo Apple user who only needs task management, OmniFocus's one-time purchase can be more cost-effective over several years. However, GAIA's Pro plan starts at ${{PRO_MONTHLY_PRICE}}/month and replaces multiple tools at once — a task manager, email assistant, calendar tool, and automation platform — which would typically cost far more purchased separately. GAIA can also be self-hosted free for non-commercial use (plus your own model API costs) by technically inclined users."
+      "answer": "For a solo Apple user who only needs task management, OmniFocus's one-time purchase can be more cost-effective over several years. However, GAIA's Pro plan starts at ${{PRO_MONTHLY_PRICE}}/month and replaces multiple tools at once — a task manager, email assistant, calendar tool, and automation platform — which would typically cost far more purchased separately. GAIA can also be self-hosted free (plus your own model API costs) by technically inclined users."
     }
   ],
   "relatedPersonas": [

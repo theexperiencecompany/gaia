@@ -12,10 +12,10 @@
     "Your work may sit in tools outside Google that you want in the same view"
   ],
   "metaTitle": "Best Google Calendar Alternative in {{CURRENT_YEAR}}",
-  "metaDescription": "Looking for a Google Calendar alternative? GAIA is source-available AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
+  "metaDescription": "Looking for a Google Calendar alternative? GAIA is open source AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
   "keywords": [
     "google calendar alternative",
-    "google calendar alternative source-available",
+    "google calendar alternative open source",
     "google calendar app alternative",
     "better google calendar app",
     "ai google calendar alternative",
@@ -35,7 +35,7 @@
     "Event creation from informal scheduling requests in Gmail, not only confirmations and invites",
     "Conflict detection across calendar + task load, not just event overlaps",
     "GAIA connects calendar context to email threads, tasks, and notes in one place",
-    "Source-available and self-hostable; Google Calendar is a closed cloud service"
+    "Open source and self-hostable; Google Calendar is a closed cloud service"
   ],
   "migrationSteps": [
     "Connect your Google Calendar to GAIA via the Google integration (GAIA reads and writes events)",
@@ -54,7 +54,7 @@
     },
     {
       "question": "How does GAIA's pricing compare to Google Calendar?",
-      "answer": "Google Calendar is free. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month, worth it if you want an assistant that manages your calendar, email, and tasks for you. For self-hosters, GAIA is free for non-commercial use to run on your own infrastructure via Docker (plus your own model API costs)."
+      "answer": "Google Calendar is free. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month, worth it if you want an assistant that manages your calendar, email, and tasks for you. For self-hosters, GAIA is free to run on your own infrastructure via Docker (plus your own model API costs)."
     },
     {
       "question": "What does GAIA add to Google Calendar that Google doesn't?",
@@ -103,13 +103,13 @@
       "competitor": "Dated Google Tasks show on the calendar, and Gemini can pull action items from email threads"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available and self-hostable, unlike a closed cloud service",
+      "feature": "Open source",
+      "gaia": "Open source and self-hostable, unlike a closed cloud service",
       "competitor": "Free proprietary Google service: no self-hosting; data stored on Google's infrastructure as part of the Google Workspace ecosystem"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Google Calendar is free with a Google account; some Gemini and booking features need Google One or Workspace plans"
     }
   ],

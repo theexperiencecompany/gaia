@@ -5,7 +5,7 @@
   "tagline": "Unified task inbox and calendar time-blocking tool for power users",
   "description": "Akiflow is a planning app that gathers tasks from dozens of tools into one inbox, time-blocks them on your calendar and adds an AI assistant called Aki. GAIA is a proactive assistant that also sorts your Gmail, drafts replies and runs workflows across your tools, from your chat apps.",
   "metaTitle": "Akiflow vs GAIA: Tasks From Email, Auto-Planned",
-  "metaDescription": "Akiflow plans tasks and calendar with its Aki assistant. GAIA also sorts Gmail, drafts replies and runs workflows across your tools. Source-available.",
+  "metaDescription": "Akiflow plans tasks and calendar with its Aki assistant. GAIA also sorts Gmail, drafts replies and runs workflows across your tools. Open source.",
   "keywords": [
     "GAIA vs Akiflow",
     "AI task calendar tool",
@@ -59,13 +59,13 @@
       "competitor": "Aki offers proactive support and scheduled routines such as a morning overview, alongside auto-scheduling and daily planning rituals"
     },
     {
-      "feature": "Source-available & self-hosting",
-      "gaia": "Source-available (PolyForm Noncommercial): self-host with Docker for personal use, with the AI model you choose; GAIA never trains AI on your data",
+      "feature": "Open source & self-hosting",
+      "gaia": "Open source (AGPL-3.0): self-host with Docker, with the AI model you choose; GAIA never trains AI on your data",
       "competitor": "Closed-source SaaS; no self-hosting; no free plan: 7-day trial only"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Single paid plan with monthly or annual billing; no free tier beyond a trial; teams set up through sales."
     }
   ],
@@ -74,7 +74,7 @@
     "Manages the calendar layer autonomously: finds available slots, schedules meetings, and generates pre-meeting briefings without drag-and-drop planning sessions",
     "Graph-based memory connects tasks to the emails, meetings, and people that generated them, providing full context for every automated action",
     "Natural-language multi-step automations across your tools go far beyond task aggregation to executing actions across your entire productivity stack",
-    "Self-hostable for personal, noncommercial use (plus your own model API costs), running on your own server with the AI model you choose"
+    "Self-hostable free (plus your own model API costs), running on your own server with the AI model you choose"
   ],
   "competitorAdvantages": [
     "Strong unified task inbox: gathering tasks from dozens of tools (Asana, Jira, Linear, Notion, GitHub, Todoist, Slack) into one keyboard-driven view is Akiflow's defining advantage",
@@ -93,7 +93,7 @@
     },
     {
       "question": "Is GAIA more affordable than Akiflow?",
-      "answer": "Akiflow is a paid plan with no free tier — only a 7-day trial. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month, and self-hosting is free for non-commercial use (plus your own model API costs). For users willing to self-host, GAIA is significantly more affordable than Akiflow. On hosted plans, GAIA covers a wider scope, including email triage, drafted replies and cross-tool automations, while Akiflow centres on tasks, calendar and its Aki assistant."
+      "answer": "Akiflow is a paid plan with no free tier — only a 7-day trial. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month, and self-hosting is free (plus your own model API costs). For users willing to self-host, GAIA is significantly more affordable than Akiflow. On hosted plans, GAIA covers a wider scope, including email triage, drafted replies and cross-tool automations, while Akiflow centres on tasks, calendar and its Aki assistant."
     }
   ],
   "relatedPersonas": [

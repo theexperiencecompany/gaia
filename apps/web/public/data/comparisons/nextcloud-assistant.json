@@ -55,12 +55,12 @@
     },
     {
       "feature": "License",
-      "gaia": "Source-available under the PolyForm Noncommercial license; self-hosting is free for personal and other noncommercial use only, and a business needs an enterprise license",
+      "gaia": "Open source under the AGPL-3.0 license; self-hosting is free, for businesses too",
       "competitor": "The Assistant app is AGPL-3.0-or-later and the server is AGPL v3; the project describes the Assistant as open source"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month (monthly or yearly billing), plus Enterprise for teams; no free hosted plan. Self-hosting under PolyForm Noncommercial is free for noncommercial use, plus your own model costs",
+      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month (monthly or yearly billing), plus Enterprise for teams; no free hosted plan. Self-hosting under the AGPL-3.0 license is free, plus your own model costs",
       "competitor": "Nextcloud is open source; the company sells Standard, Premium and Ultimate enterprise subscriptions per user, starting at 100 users"
     }
   ],
@@ -68,7 +68,7 @@
     "Acts on your email, calendar and todos on its own: the inbox desk sorts Gmail every day and drafts replies that wait in Gmail for you",
     "Runs workflows on a schedule or when something happens in Gmail, Google Calendar, GitHub, Slack or Linear",
     "Long-term memory you can view, edit and delete, plus a morning briefing of what needs your decision",
-    "Source-available (PolyForm Noncommercial) with Docker self-hosting on OpenAI, OpenRouter, Gemini or local Ollama"
+    "Open source (AGPL-3.0) with Docker self-hosting on OpenAI, OpenRouter, Gemini or local Ollama"
   ],
   "competitorAdvantages": [
     "Runs on your own server with local models, so documents and chats can stay on infrastructure you control",
@@ -91,11 +91,11 @@
     },
     {
       "question": "Is Nextcloud open source and is GAIA?",
-      "answer": "Nextcloud server is AGPL v3 and the Assistant app is AGPL-3.0-or-later. GAIA is source-available under the PolyForm Noncommercial license, which is not an OSI open source license: self-hosting is free for personal and other noncommercial use, and a business needs an enterprise license."
+      "answer": "Nextcloud server is AGPL v3 and the Assistant app is AGPL-3.0-or-later. GAIA is open source under the AGPL-3.0 license: self-hosting is free, for businesses too."
     },
     {
       "question": "How much does Nextcloud Assistant cost compared with GAIA?",
-      "answer": "Nextcloud is open source, and the company sells enterprise subscriptions per user starting at 100 users, with quotes for the Assistant. Hosted GAIA is one Pro plan at ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan, plus Enterprise for teams; self-hosting GAIA is free for noncommercial use under PolyForm Noncommercial."
+      "answer": "Nextcloud is open source, and the company sells enterprise subscriptions per user starting at 100 users, with quotes for the Assistant. Hosted GAIA is one Pro plan at ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan, plus Enterprise for teams; self-hosting GAIA is free under the AGPL-3.0 license."
     }
   ],
   "relatedPersonas": [

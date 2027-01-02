@@ -51,7 +51,7 @@
   "faqs": [
     {
       "question": "Is GAIA secure enough for attorney-client communications?",
-      "answer": "GAIA is source-available (PolyForm Noncommercial). Law firms can self-host GAIA on their own infrastructure under an enterprise license (contact the GAIA team), keeping full data sovereignty to help protect attorney-client privilege. No data is ever shared with third parties or used for training."
+      "answer": "GAIA is open source (AGPL-3.0). Law firms can self-host GAIA on their own infrastructure, keeping full data sovereignty to help protect attorney-client privilege. No data is ever shared with third parties or used for training."
     },
     {
       "question": "How does GAIA help lawyers track deadlines?",

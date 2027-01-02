@@ -21,7 +21,7 @@
     "proactive document ai",
     "craft notes app alternative",
     "ai doc management tool",
-    "source-available craft alternative",
+    "open-source craft alternative",
     "self-hosted craft alternative",
     "craft alternative {{CURRENT_YEAR}}"
   ],
@@ -36,7 +36,7 @@
   "gaiaAdvantages": [
     "Knowledge is built passively from email and calendar: no manual document creation",
     "Proactive surfacing of relevant knowledge based on current work context",
-    "Source-available and self-hostable; Craft is closed-source SaaS",
+    "Open source and self-hostable; Craft is closed-source SaaS",
     "Full productivity assistant including email, tasks, and calendar",
     "One assistant for email, tasks, and calendar in your chat apps"
   ],
@@ -57,7 +57,7 @@
     },
     {
       "question": "Is GAIA cheaper than Craft?",
-      "answer": "Craft's Plus plan is paid. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, calendar integration, tasks, and tool connections. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Craft's Plus plan is paid. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, calendar integration, tasks, and tool connections. Self-hosted GAIA is free (plus your own model API costs)."
     },
     {
       "question": "Can GAIA and Craft be used together?",
@@ -96,8 +96,8 @@
       "competitor": "Tasks with schedules, deadlines, reminders, and repeats; forwarded emails can become tasks"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available and self-hostable, where Craft is closed-source SaaS",
+      "feature": "Open source",
+      "gaia": "Open source and self-hostable, where Craft is closed-source SaaS",
       "competitor": "Proprietary closed-source application; no self-hosting option; data stored on Craft's servers"
     },
     {
@@ -112,7 +112,7 @@
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Craft has a Free plan capped at 1,500 blocks, plus Plus, Family, Team, and Enterprise plans."
     }
   ],

@@ -56,7 +56,7 @@
     },
     {
       "feature": "Self-hosting",
-      "gaia": "Source-available (PolyForm Noncommercial). Self-host with Docker (8 GB RAM); free for personal and other noncommercial use only, a business needs an enterprise license",
+      "gaia": "Open source (AGPL-3.0). Self-host with Docker (8 GB RAM); free, for businesses too",
       "competitor": "No self-hosting option is stated on mixmax.com (as of 2026-12-19); the site lists Google auditing, GDPR and SOC 2 on every plan"
     },
     {
@@ -69,7 +69,7 @@
     "Handles the mail you receive: sorts the inbox each day and turns replies and deadlines into todos, with drafts waiting in Gmail",
     "Manages your calendar from plain requests and connects Calendly and Cal.com",
     "Workflows run on their own when something happens in Gmail, Google Calendar, GitHub, Slack or Linear",
-    "Reach it on WhatsApp, Telegram, iMessage, Discord, Slack, by voice, or from a desktop app, and self-host it for personal use",
+    "Reach it on WhatsApp, Telegram, iMessage, Discord, Slack, by voice, or from a desktop app, and self-host it",
     "Pricing is not tied to a recipient count: one hosted Pro plan"
   ],
   "competitorAdvantages": [
@@ -90,7 +90,7 @@
     },
     {
       "question": "Can I self-host Mixmax?",
-      "answer": "mixmax.com does not state a self-hosting option as of 2026-12-19. GAIA can be self-hosted with Docker: it is source-available under PolyForm Noncommercial, free only for personal and other noncommercial use, and a business needs an enterprise license."
+      "answer": "mixmax.com does not state a self-hosting option as of 2026-12-19. GAIA can be self-hosted with Docker: it is open source under the AGPL-3.0 license, free, for businesses too."
     },
     {
       "question": "Can GAIA send follow-up sequences like Mixmax?",

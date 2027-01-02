@@ -52,13 +52,13 @@
       "competitor": "Shows calendar events with to-dos in Today and Upcoming; two-way calendar editing is not listed on its site"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable: runs on your own server, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source application"
     },
     {
       "feature": "Pricing model",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "One-time purchase for each platform, no subscription; Things offers a 15-day free trial"
     }
   ],
@@ -67,7 +67,7 @@
     "AI proactively creates tasks from emails, calendar events, and messages so nothing falls through the cracks",
     "Deep integrations allow GAIA to orchestrate work across your entire tool stack, not just a standalone app",
     "Natural language automations eliminate repetitive manual workflows without scripting or Shortcuts setup",
-    "Source-available and self-hostable for teams and individuals who want to run it on their own server",
+    "Open source and self-hostable for teams and individuals who want to run it on their own server",
     "Graph-based persistent memory connects tasks to context: projects, meetings, people, and deadlines"
   ],
   "competitorAdvantages": [
@@ -88,7 +88,7 @@
     },
     {
       "question": "Things 3 has a one-time price. Is GAIA more expensive over time?",
-      "answer": "For individual Apple users who only need task management, Things 3 can be more cost-effective over several years given its one-time pricing. GAIA's Pro plan starts at ${{PRO_MONTHLY_PRICE}}/month but replaces multiple tools — a task manager, email assistant, calendar tool, and automation platform — which typically cost far more individually. GAIA can also be self-hosted free for non-commercial use (plus your own model API costs)."
+      "answer": "For individual Apple users who only need task management, Things 3 can be more cost-effective over several years given its one-time pricing. GAIA's Pro plan starts at ${{PRO_MONTHLY_PRICE}}/month but replaces multiple tools — a task manager, email assistant, calendar tool, and automation platform — which typically cost far more individually. GAIA can also be self-hosted free (plus your own model API costs)."
     }
   ],
   "relatedPersonas": [

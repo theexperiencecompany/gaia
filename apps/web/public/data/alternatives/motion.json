@@ -19,14 +19,14 @@
     "motion app replacement",
     "ai calendar scheduling",
     "ai time management",
-    "source-available motion alternative",
+    "open-source motion alternative",
     "self-hosted motion alternative",
     "motion alternative for individuals",
     "motion alternative {{CURRENT_YEAR}}",
     "AI calendar management",
     "smart scheduling AI"
   ],
-  "whyPeopleLook": "People look for a Motion alternative when the auto-scheduler stops fitting how they work. Motion (usemotion.com) is an AI calendar and project planner: you give each task a duration, priority and deadline, and it places the task into open calendar time, then moves it when a meeting lands on top. The common reasons to leave are the cost of a paid-only tool for one person, a calendar that rearranges itself more often than some people like, and the upkeep, since the scheduler works best when every task has an estimate and a deadline. Motion centres on calendar, projects, docs and meetings; inbox triage is not listed on its site as of December 2026.\n\nPick the alternative by what you want to keep. For auto-scheduling with protected habits and focus time on top of Google Calendar or Outlook, Reclaim.ai is the closest match. For manual timeboxing with a daily planning ritual, look at Sunsama or Akiflow. For tasks with a calendar view and no auto-scheduling, Todoist or TickTick are enough. For an assistant that handles email and the calendar together, GAIA reads Gmail and Google Calendar, turns emails that ask for something into todos, flags conflicts, creates events when you ask and runs workflows in the background. GAIA does not keep re-slotting your tasks the way Motion does, so if hands-off auto-scheduling is the feature you love, stay with Motion or try Reclaim.\n\nIf you wanted a free Motion alternative: hosted GAIA is a paid plan, but its code is source-available under the PolyForm Noncommercial license, so you can self-host it for noncommercial use with Docker and your own OpenAI or Gemini API key. It is not open source in the OSI sense.",
+  "whyPeopleLook": "People look for a Motion alternative when the auto-scheduler stops fitting how they work. Motion (usemotion.com) is an AI calendar and project planner: you give each task a duration, priority and deadline, and it places the task into open calendar time, then moves it when a meeting lands on top. The common reasons to leave are the cost of a paid-only tool for one person, a calendar that rearranges itself more often than some people like, and the upkeep, since the scheduler works best when every task has an estimate and a deadline. Motion centres on calendar, projects, docs and meetings; inbox triage is not listed on its site as of December 2026.\n\nPick the alternative by what you want to keep. For auto-scheduling with protected habits and focus time on top of Google Calendar or Outlook, Reclaim.ai is the closest match. For manual timeboxing with a daily planning ritual, look at Sunsama or Akiflow. For tasks with a calendar view and no auto-scheduling, Todoist or TickTick are enough. For an assistant that handles email and the calendar together, GAIA reads Gmail and Google Calendar, turns emails that ask for something into todos, flags conflicts, creates events when you ask and runs workflows in the background. GAIA does not keep re-slotting your tasks the way Motion does, so if hands-off auto-scheduling is the feature you love, stay with Motion or try Reclaim.\n\nIf you wanted a free Motion alternative: hosted GAIA is a paid plan, but its code is open source under the AGPL-3.0 license, so you can self-host it with Docker and your own OpenAI or Gemini API key.",
   "gaiaFitScore": 4,
   "gaiaReplaces": [
     "Automatic task creation from email so no manual entry is needed",
@@ -37,9 +37,9 @@
   "gaiaAdvantages": [
     "Email-native: tasks are created automatically from Gmail content",
     "Proactive alerts about calendar conflicts and upcoming deadlines",
-    "Self-hosting is free for non-commercial use (plus your own model API costs)",
+    "Self-hosting is free (plus your own model API costs)",
     "Deep integrations beyond calendar: manages your entire digital workflow",
-    "Source-available codebase vs. Motion's closed, proprietary system"
+    "Open-source codebase vs. Motion's closed, proprietary system"
   ],
   "migrationSteps": [
     "Copy your tasks out of Motion and ask GAIA to add them, or use a connected Todoist",
@@ -54,7 +54,7 @@
     },
     {
       "question": "Is GAIA cheaper than Motion?",
-      "answer": "Motion is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month with much broader functionality including email management, deep integrations, and workflow automation. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Motion is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month with much broader functionality including email management, deep integrations, and workflow automation. Self-hosted GAIA is free (plus your own model API costs)."
     },
     {
       "question": "Can GAIA create tasks from email?",
@@ -70,7 +70,7 @@
     },
     {
       "question": "Is there a free alternative to Motion?",
-      "answer": "Yes. Todoist and TickTick have free plans for task lists with dates; hosted GAIA is a paid plan, though self-hosting it is free for non-commercial use. Free tools rarely include true auto-scheduling, so if that is the feature you need, compare Reclaim.ai's plans with Motion's."
+      "answer": "Yes. Todoist and TickTick have free plans for task lists with dates; hosted GAIA is a paid plan, though self-hosting it is free. Free tools rarely include true auto-scheduling, so if that is the feature you need, compare Reclaim.ai's plans with Motion's."
     },
     {
       "question": "Which Motion alternative auto-schedules tasks into my calendar?",
@@ -109,13 +109,13 @@
       "competitor": "Reschedules your day and warns you early about at-risk tasks"
     },
     {
-      "feature": "Source-available",
+      "feature": "Open source",
       "gaia": "Open codebase instead of a closed proprietary system",
       "competitor": "Proprietary closed-source platform"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Paid plans after a free trial; no free plan listed"
     }
   ],

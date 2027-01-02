@@ -19,7 +19,7 @@
     "notion replacement",
     "ai productivity tool",
     "proactive ai assistant",
-    "source-available notion alternative",
+    "open-source notion alternative",
     "self-hosted notion alternative",
     "notion alternative for individuals",
     "notion alternative {{CURRENT_YEAR}}",
@@ -27,7 +27,7 @@
     "AI-powered project management",
     "tasks from email AI",
     "AI second brain",
-    "source-available PKM",
+    "open-source PKM",
     "self-hosted note taking"
   ],
   "whyPeopleLook": "Notion is powerful but asks a lot from its users. People spend hours building databases, templates, and linked views before the workspace fits them. Its AI agents help, but Custom Agents need a Business or Enterprise plan and still work from a workspace someone has to shape. Some people want a personal assistant they can simply message, not another system to set up. GAIA connects to your existing tools and helps manage your tasks, email, and calendar without requiring you to rebuild your workflow from scratch.",
@@ -42,7 +42,7 @@
   "gaiaAdvantages": [
     "Proactive: GAIA surfaces what needs your attention without you asking",
     "No setup required; connects to Gmail, Google Calendar, and the rest of your tools in minutes",
-    "Source-available and self-hostable so you can run it on your own server, with the AI model you choose",
+    "Open source and self-hostable so you can run it on your own server, with the AI model you choose",
     "One individual plan at ${{PRO_MONTHLY_PRICE}}/month for hosted GAIA",
     "Works on desktop, web, iMessage, WhatsApp, Telegram, Slack, and Discord"
   ],
@@ -59,7 +59,7 @@
     },
     {
       "question": "How does GAIA's pricing compare to Notion's free tier?",
-      "answer": "Notion has a Free plan; hosted GAIA does not. It is a paid plan. Pro plans start at ${{PRO_MONTHLY_PRICE}}/month. It manages your email, calendar, and tasks. If you self-host, GAIA is free for non-commercial use (plus your own model API costs), while Notion does not offer a self-hosted version."
+      "answer": "Notion has a Free plan; hosted GAIA does not. It is a paid plan. Pro plans start at ${{PRO_MONTHLY_PRICE}}/month. It manages your email, calendar, and tasks. If you self-host, GAIA is free (plus your own model API costs), while Notion does not offer a self-hosted version."
     },
     {
       "question": "Does GAIA have a database or wiki feature?",
@@ -98,7 +98,7 @@
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Notion has a Free plan; paid plans are per seat, and Custom Agents need Business or Enterprise."
     }
   ],

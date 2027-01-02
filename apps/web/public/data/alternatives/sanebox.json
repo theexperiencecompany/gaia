@@ -19,7 +19,7 @@
     "sanebox replacement",
     "ai inbox filter",
     "smart email management",
-    "source-available sanebox alternative",
+    "open-source sanebox alternative",
     "self-hosted sanebox alternative",
     "sanebox alternative for individuals",
     "sanebox alternative {{CURRENT_YEAR}}",
@@ -40,7 +40,7 @@
     "Takes action on email rather than just organizing it",
     "Full calendar and task integration beyond email filtering",
     "Proactive: surfaces urgent emails before you ask",
-    "Source-available, and can be self-hosted with the AI model you choose",
+    "Open source, and can be self-hosted with the AI model you choose",
     "Acts on important email instead of only filtering it"
   ],
   "migrationSteps": [
@@ -57,7 +57,7 @@
     },
     {
       "question": "Is GAIA more expensive than SaneBox?",
-      "answer": "SaneBox is a paid email service, with AI drafting in its Dinner plan or as an add-on. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month with active email management, calendar, tasks, memory, and the rest of your tools included. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "SaneBox is a paid email service, with AI drafting in its Dinner plan or as an add-on. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month with active email management, calendar, tasks, memory, and the rest of your tools included. Self-hosted GAIA is free (plus your own model API costs)."
     },
     {
       "question": "Can GAIA train on my email patterns like SaneBox?",
@@ -69,7 +69,7 @@
     },
     {
       "question": "What is the best free SaneBox alternative?",
-      "answer": "For sorting alone, the free option is the one built into your mailbox: Gmail's inbox categories and filters, or Outlook's Focused Inbox. If you also want help with the email that matters (drafting replies, creating tasks, scheduling meetings), GAIA connects to Gmail or Outlook; it is a paid plan at ${{PRO_MONTHLY_PRICE}}/month, or free to self-host for non-commercial use."
+      "answer": "For sorting alone, the free option is the one built into your mailbox: Gmail's inbox categories and filters, or Outlook's Focused Inbox. If you also want help with the email that matters (drafting replies, creating tasks, scheduling meetings), GAIA connects to Gmail or Outlook; it is a paid plan at ${{PRO_MONTHLY_PRICE}}/month, or free to self-host."
     },
     {
       "question": "Who are SaneBox's main competitors?",
@@ -112,13 +112,13 @@
       "competitor": "Reminders, snooze and sender training run inside email; no automations with other apps are listed on its site"
     },
     {
-      "feature": "Source-available",
+      "feature": "Open source",
       "gaia": "Self-host with Docker on your own server, with the AI model you choose",
       "competitor": "Closed-source proprietary SaaS; filtering reads headers, and the opt-in AI Bundle processes content; no self-hosting listed"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Paid plans only, no free tier; trial available."
     }
   ],

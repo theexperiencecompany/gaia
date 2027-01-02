@@ -19,7 +19,7 @@
     "fantastical replacement",
     "cross platform calendar ai",
     "ai calendar manager",
-    "source-available fantastical alternative",
+    "open-source fantastical alternative",
     "self-hosted fantastical alternative",
     "fantastical alternative for individuals",
     "fantastical alternative {{CURRENT_YEAR}}",
@@ -38,7 +38,7 @@
     "Cross-platform: web, desktop, phone browsers and chat apps",
     "Proactive calendar management rather than just a calendar viewer",
     "Email integration connects inbox to calendar automatically",
-    "Source-available and self-hostable unlike Fantastical",
+    "Open source and self-hostable unlike Fantastical",
     "Calendar, email, and tasks in one plan, not a calendar-only premium tier"
   ],
   "migrationSteps": [
@@ -62,7 +62,7 @@
     },
     {
       "question": "Is GAIA cheaper than Fantastical Premium?",
-      "answer": "Fantastical has a free plan, and Premium adds scheduling and contacts extras. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month and covers email, todos, integrations and workflows. Self-hosted GAIA is free for personal, noncommercial use (plus your own model API costs)."
+      "answer": "Fantastical has a free plan, and Premium adds scheduling and contacts extras. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month and covers email, todos, integrations and workflows. Self-hosted GAIA is free (plus your own model API costs)."
     }
   ],
   "comparisonRows": [
@@ -107,13 +107,13 @@
       "competitor": "Google, iCloud, Exchange, CalDAV, Todoist, Google Tasks, Zoom, Teams and Zapier, plus an MCP server for AI apps"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available and self-hostable, unlike a closed premium app",
+      "feature": "Open source",
+      "gaia": "Open source and self-hostable, unlike a closed premium app",
       "competitor": "Proprietary closed-source application"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Fantastical has a free plan; Individual, Family and Team Premium plans unlock more, with a 14-day trial"
     }
   ],

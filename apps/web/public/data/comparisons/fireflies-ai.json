@@ -15,7 +15,7 @@
     "ai alternative to fireflies",
     "fireflies ai replacement {{CURRENT_YEAR}}",
     "meeting recorder alternative",
-    "source-available fireflies alternative"
+    "open-source fireflies alternative"
   ],
   "intro": "Fireflies.ai built a loyal following by solving a specific and real problem: making meeting content searchable and shareable. Its Notetaker joins video calls, records and transcribes them, and makes the transcripts searchable with AI. You can also record without the bot using its Chrome extension. For sales teams and managers who rely on call intelligence, this is genuinely valuable.\n\nFireflies has since grown well past notes. It now calls its assistant Fred and describes it as a teammate for meetings, email, and messages. It sorts Gmail or Outlook and drafts replies, sends meeting prep and daily briefs, turns action items into tasks in tools such as Jira and Asana, syncs CRMs, and connects with 240+ apps. It also has an MCP server.\n\nGAIA comes at the same day from the other side. It is a general assistant rather than a recorder, and it does not join or record meetings. Give it notes or a transcript and it can create tasks in Todoist, Linear, Asana, or Jira with deadlines and priorities, draft the follow-up email, and update Notion pages with the decisions made.\n\nGAIA also does work that starts nowhere near a call. It keeps todos and reminders, manages your calendar, browses the web, does research, writes documents, slides and spreadsheets, and runs workflows on a schedule or on events. You can reach it from iMessage, WhatsApp, Telegram, Slack, Discord, the web, or desktop apps, and it checks before doing anything others would see that you didn't clearly ask for.\n\nFor teams that need recorded meetings with call analytics, Fireflies is a specialized and capable choice. For professionals who want one assistant across their whole day, with the option to self-host, GAIA is the broader system.",
   "rows": [
@@ -65,13 +65,13 @@
       "competitor": "Email Assistant sorts Gmail or Outlook, drafts replies and tracks follow-ups"
     },
     {
-      "feature": "Source-available / self-hosting",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable: runs on your own server, with the AI model you choose",
+      "feature": "Open source / self-hosting",
+      "gaia": "Open source (AGPL-3.0) and self-hostable: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary SaaS; recordings and transcripts stored on Fireflies servers"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Fireflies.ai has a free plan and paid plans, billed per seat."
     }
   ],
@@ -80,7 +80,7 @@
     "Pre-meeting briefing generation saves manual research before every call",
     "Full email management and follow-up automation beyond meeting boundaries",
     "Cross-tool integrations for complete workflow orchestration",
-    "Source-available and self-hostable for people who want to run it on their own server",
+    "Open source and self-hostable for people who want to run it on their own server",
     "Manages the full productivity workflow: tasks, calendar, email, and meetings together"
   ],
   "competitorAdvantages": [
@@ -104,7 +104,7 @@
     },
     {
       "question": "Is GAIA's meeting data more private than Fireflies?",
-      "answer": "Companies can fully self-host GAIA under an enterprise license (contact the GAIA team), so it runs on your own server with the AI model you choose. Hosted GAIA processes data in the cloud. Fireflies is a cloud service, with private storage on its Enterprise plan."
+      "answer": "Companies can fully self-host GAIA, so it runs on your own server with the AI model you choose. Hosted GAIA processes data in the cloud. Fireflies is a cloud service, with private storage on its Enterprise plan."
     },
     {
       "question": "What makes GAIA different from meeting AI tools like Fireflies?",

@@ -12,19 +12,19 @@
     "Anything still in Mem after January 15, 2027 will no longer be reachable"
   ],
   "metaTitle": "Best Mem Alternative in {{CURRENT_YEAR}}",
-  "metaDescription": "Mem shuts down on January 15, 2027. GAIA is a source-available assistant for email, tasks and workflows. Export your notes and see how to move.",
+  "metaDescription": "Mem shuts down on January 15, 2027. GAIA is an open-source assistant for email, tasks and workflows. Export your notes and see how to move.",
   "keywords": [
     "mem ai alternative",
     "best mem alternative",
     "mem.ai replacement",
     "ai note taker",
     "automatic knowledge capture",
-    "source-available mem.ai alternative",
+    "open-source mem.ai alternative",
     "self-hosted mem.ai alternative",
     "mem.ai alternative for individuals",
     "mem.ai alternative {{CURRENT_YEAR}}",
     "AI second brain",
-    "source-available PKM",
+    "open-source PKM",
     "self-hosted note taking"
   ],
   "whyPeopleLook": "Mem is shutting down on January 15, 2027. Its notes became read-only on December 18, 2026, and it no longer sells paid plans. People who used it need to export their library before that date, find a notes app for the files and decide whether they also want an assistant that follows through on email, calendar and tasks.",
@@ -39,7 +39,7 @@
     "Knowledge built automatically from existing tools: no manual note entry",
     "Email and calendar context enriches memory without extra effort",
     "Surfaces what matters across email, calendar and tasks before you ask",
-    "Source-available and self-hostable, so it does not depend on one hosted service",
+    "Open source and self-hostable, so it does not depend on one hosted service",
     "Broader productivity scope beyond knowledge management"
   ],
   "migrationSteps": [
@@ -55,7 +55,7 @@
     },
     {
       "question": "Is GAIA cheaper than Mem.ai?",
-      "answer": "Mem no longer sells paid plans and closes on January 15, 2027. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for email, calendar, tasks, integrations and workflows. Self-hosted GAIA is free for non-commercial use, plus your own model API costs."
+      "answer": "Mem no longer sells paid plans and closes on January 15, 2027. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for email, calendar, tasks, integrations and workflows. Self-hosted GAIA is free, plus your own model API costs."
     },
     {
       "question": "Does GAIA have semantic search like Mem?",
@@ -113,13 +113,13 @@
       "competitor": "Google and Outlook calendars, a Chrome web clipper, and MCP access for Claude and ChatGPT"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available and self-hostable, unlike a closed proprietary platform",
+      "feature": "Open source",
+      "gaia": "Open source and self-hostable, unlike a closed proprietary platform",
       "competitor": "Closed-source proprietary SaaS platform; no self-hosting option; data governed by Mem's privacy policy"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Mem no longer sells paid plans and stops on January 15, 2027"
     }
   ],

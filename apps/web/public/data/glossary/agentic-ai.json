@@ -2,7 +2,7 @@
   "slug": "agentic-ai",
   "term": "Agentic AI",
   "metaTitle": "What Is Agentic AI? What Makes It Agentic and Is It Safe",
-  "metaDescription": "Agentic AI means software that acts on its own and finishes multi-step tasks. See how GAIA's source-available assistant runs your day.",
+  "metaDescription": "Agentic AI means software that acts on its own and finishes multi-step tasks. See how GAIA's open-source assistant runs your day.",
   "definition": "Agentic AI describes artificial intelligence systems designed to operate autonomously, making decisions and executing multi-step tasks with minimal human oversight.",
   "extendedDescription": "Agentic AI represents a paradigm shift from reactive AI that waits for prompts to proactive AI that takes initiative. These systems combine planning, reasoning, tool use, and memory to accomplish complex objectives. An agentic AI system can break down a high-level goal into subtasks, determine which tools to use, execute actions across multiple platforms, handle errors gracefully, and refine its approach based on outcomes. This approach moves AI from being a question-answering tool to becoming a capable digital worker.",
   "keywords": [

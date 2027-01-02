@@ -52,8 +52,8 @@
       "competitor": "iPhone, Android, Mac and a Chrome extension"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) with self-hosting via Docker; for-profit organizations self-host under an enterprise license",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) with self-hosting via Docker; companies can self-host it too",
       "competitor": "Proprietary and cloud-hosted"
     },
     {
@@ -67,7 +67,7 @@
     "Workflows triggered by Gmail, Calendar, Slack, GitHub and more",
     "Integrations across work tools such as Slack, Notion, GitHub and HubSpot",
     "Reachable from iMessage, WhatsApp, Telegram, Slack and Discord",
-    "Source-available, with self-hosting via Docker"
+    "Open source, with self-hosting via Docker"
   ],
   "competitorAdvantages": [
     "Plans around your sleep and recovery from Oura, WHOOP, Garmin, Fitbit and Apple Health",
@@ -90,7 +90,7 @@
     },
     {
       "question": "How much does GAIA cost compared with Lifestack?",
-      "answer": "Lifestack sells monthly and yearly memberships and a one-time lifetime plan. GAIA's hosted service is a paid subscription per person, with Pro at ${{PRO_MONTHLY_PRICE}}/month, and GAIA Enterprise is priced on request. The code is source-available under the PolyForm Noncommercial license, so self-hosting is free for personal, noncommercial use, and for-profit organizations self-host under an enterprise license (contact the GAIA team)."
+      "answer": "Lifestack sells monthly and yearly memberships and a one-time lifetime plan. GAIA's hosted service is a paid subscription per person, with Pro at ${{PRO_MONTHLY_PRICE}}/month, and GAIA Enterprise is priced on request. The code is open source under the AGPL-3.0 license, so self-hosting is free, and companies can self-host it too."
     }
   ],
   "relatedPersonas": [

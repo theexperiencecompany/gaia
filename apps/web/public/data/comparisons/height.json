@@ -54,13 +54,13 @@
       "competitor": "Connected to Slack, GitHub, Figma and more before it shut down"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable with Docker on your own server, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable with Docker on your own server, with the AI model you choose",
       "competitor": "Was a hosted service that went offline on September 24, 2025"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "No longer sold: Height shut down on September 24, 2025"
     }
   ],
@@ -68,7 +68,7 @@
     "Covers your entire digital workflow: email, calendar, tasks, and automations: not just the project tracker",
     "Proactively surfaces what needs your attention across all connected tools without requiring you to open a dashboard",
     "Graph-based persistent memory connects tasks to emails, meetings, and people for deep cross-tool context",
-    "Source-available and self-hostable on your own server, with no per-seat lock-in for personal use",
+    "Open source and self-hostable on your own server, with no per-seat lock-in",
     "MCP integrations let GAIA act as the AI layer across every tool your team already uses"
   ],
   "competitorAdvantages": [

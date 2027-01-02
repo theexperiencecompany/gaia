@@ -63,7 +63,7 @@
     },
     {
       "question": "How does GAIA handle sensitive HR communications?",
-      "answer": "GAIA is source-available (PolyForm Noncommercial). HR teams at for-profit companies can self-host it on their own infrastructure under an enterprise license (contact the GAIA team) (non-profit and public employers self-host free under the noncommercial license), with complete data control that keeps employee information within organizational boundaries. No data is shared with third parties."
+      "answer": "GAIA is open source (AGPL-3.0). HR teams at companies can self-host it on their own infrastructure (non-profit and public employers self-host free), with complete data control that keeps employee information within organizational boundaries. No data is shared with third parties."
     },
     {
       "question": "Can GAIA help manage the performance review cycle?",

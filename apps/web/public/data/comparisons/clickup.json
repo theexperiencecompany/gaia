@@ -51,8 +51,8 @@
       "competitor": "Full team management: workload views, goals, time tracking, resource management"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable",
       "competitor": "Proprietary cloud platform"
     }
   ],
@@ -61,7 +61,7 @@
     "Proactive email management that feeds into task execution",
     "Cross-tool orchestration rather than centralizing everything in one app",
     "Natural language workflow creation without manual configuration",
-    "Source-available, with self-hosting on your own server and the AI model you choose"
+    "Open source, with self-hosting on your own server and the AI model you choose"
   ],
   "competitorAdvantages": [
     "Comprehensive project management with every view type (list, board, gantt, timeline, calendar)",

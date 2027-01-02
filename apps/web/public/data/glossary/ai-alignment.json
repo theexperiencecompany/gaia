@@ -24,7 +24,7 @@
   "faqs": [
     {
       "question": "Is GAIA aligned with my goals?",
-      "answer": "GAIA is designed around your productivity goals with explicit alignment mechanisms: you configure which actions require approval, GAIA explains its reasoning, you can override any decision, and all behavior is source-available and inspectable. Alignment is an ongoing design consideration, not a one-time fix."
+      "answer": "GAIA is designed around your productivity goals with explicit alignment mechanisms: you configure which actions require approval, GAIA explains its reasoning, you can override any decision, and all behavior is open source and inspectable. Alignment is an ongoing design consideration, not a one-time fix."
     },
     {
       "question": "Why does AI alignment matter for a productivity assistant?",

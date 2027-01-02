@@ -6,7 +6,7 @@
   "toolBSlug": "discord",
   "tagline": "Bridge Slack and Discord to cross-post announcements across both communities",
   "metaTitle": "Slack + Discord Integration with GAIA",
-  "metaDescription": "Connect Slack and Discord with GAIA, the source-available AI assistant. Bridge Slack and Discord to cross-post announcements across both communities.",
+  "metaDescription": "Connect Slack and Discord with GAIA, the open-source AI assistant. Bridge Slack and Discord to cross-post announcements across both communities.",
   "keywords": [
     "Slack Discord integration",
     "Slack Discord bridge",
@@ -15,7 +15,7 @@
     "connect Slack and Discord",
     "Slack Discord sync"
   ],
-  "intro": "Many organizations operate on both Slack for internal team communication and Discord for their developer community, customer community, or public presence. Keeping both platforms informed requires manually copying and posting the same announcements, updates, and alerts twice — a tedious process that often leads to one platform receiving information later or in a less polished format than the other.\n\nGAIA bridges Slack and Discord so that information flows between them according to your rules. Product announcements posted in a Slack channel can be automatically cross-posted to a Discord announcement channel. Community questions escalated in Discord can appear in the appropriate Slack support channel. Status updates from your engineering team in Slack can be relayed to your public Discord status channel in real time. Both communities stay informed without doubling your communication overhead.\n\nThis is particularly valuable for developer tools companies, source-available projects, gaming studios, and creator businesses that maintain an internal Slack team while building an engaged Discord community.",
+  "intro": "Many organizations operate on both Slack for internal team communication and Discord for their developer community, customer community, or public presence. Keeping both platforms informed requires manually copying and posting the same announcements, updates, and alerts twice — a tedious process that often leads to one platform receiving information later or in a less polished format than the other.\n\nGAIA bridges Slack and Discord so that information flows between them according to your rules. Product announcements posted in a Slack channel can be automatically cross-posted to a Discord announcement channel. Community questions escalated in Discord can appear in the appropriate Slack support channel. Status updates from your engineering team in Slack can be relayed to your public Discord status channel in real time. Both communities stay informed without doubling your communication overhead.\n\nThis is particularly valuable for developer tools companies, open-source projects, gaming studios, and creator businesses that maintain an internal Slack team while building an engaged Discord community.",
   "useCases": [
     {
       "title": "Cross-post product announcements from Slack to Discord",

@@ -45,7 +45,7 @@
     {
       "heading": "Privacy, plainly",
       "paragraphs": [
-        "GAIA only captures your screen inside a desktop-app conversation, and the web app and chat apps cannot trigger it. A capture is sent to the AI model provider to be read, the same way a message is. If you would rather keep everything on your own infrastructure, GAIA is source-available and can be self-hosted for personal, noncommercial use."
+        "GAIA only captures your screen inside a desktop-app conversation, and the web app and chat apps cannot trigger it. A capture is sent to the AI model provider to be read, the same way a message is. If you would rather keep everything on your own infrastructure, GAIA is open source and can be self-hosted."
       ]
     }
   ],

@@ -73,12 +73,12 @@
     },
     {
       "feature": "Code and hosting",
-      "gaia": "Public code under the PolyForm Noncommercial license, which you can run on your own server with Docker",
+      "gaia": "Public code under the AGPL-3.0 license, which you can run on your own server with Docker",
       "competitor": "Closed, and runs on Google's cloud"
     },
     {
       "feature": "Price",
-      "gaia": "One Pro plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting is free for personal, noncommercial use",
+      "gaia": "One Pro plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting is free",
       "competitor": "Free, with paid Google AI plans for more"
     }
   ],

@@ -8,7 +8,7 @@
   "metaDescription": "Logseq vs GAIA: Logseq is an open-source outliner for notes; GAIA triages email, manages tasks, and runs workflows from your chat apps.",
   "keywords": [
     "GAIA vs Logseq",
-    "source-available knowledge management",
+    "open-source knowledge management",
     "Logseq vs AI assistant",
     "PKM with AI automation",
     "local-first productivity app",
@@ -16,7 +16,7 @@
     "Logseq email integration",
     "personal knowledge management AI"
   ],
-  "intro": "Logseq has built a loyal following among power users who value local-first data ownership, open-source transparency, and the flexibility of an outliner-based graph. Its bidirectional linking and block-level references make it genuinely powerful for capturing and connecting knowledge. Its new DB version, still in beta, adds an MCP server, a command line, and sync. But Logseq is mostly a tool you fill: monitoring your inbox, turning email into tasks, or scheduling meetings is not listed. GAIA is built on the opposite premise: rather than giving you a canvas to capture your world, GAIA helps run your digital life. It sorts your Gmail, works with Google Calendar, creates and prioritizes tasks, and runs multi-step workflows described in plain English, while remaining source-available (PolyForm Noncommercial) and self-hostable.",
+  "intro": "Logseq has built a loyal following among power users who value local-first data ownership, open-source transparency, and the flexibility of an outliner-based graph. Its bidirectional linking and block-level references make it genuinely powerful for capturing and connecting knowledge. Its new DB version, still in beta, adds an MCP server, a command line, and sync. But Logseq is mostly a tool you fill: monitoring your inbox, turning email into tasks, or scheduling meetings is not listed. GAIA is built on the opposite premise: rather than giving you a canvas to capture your world, GAIA helps run your digital life. It sorts your Gmail, works with Google Calendar, creates and prioritizes tasks, and runs multi-step workflows described in plain English, while remaining open source (AGPL-3.0) and self-hostable.",
   "rows": [
     {
       "feature": "Core approach",
@@ -59,13 +59,13 @@
       "competitor": "Plugins, an HTTP API, and in the DB beta a CLI and MCP server; built-in email or calendar connections are not listed"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial): self-host with Docker on your own server with the AI model you choose; GAIA never trains AI on your data",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0): self-host with Docker on your own server with the AI model you choose; GAIA never trains AI on your data",
       "competitor": "Open source (AGPL) with local storage; the DB version (beta) adds paid sync that can also be self-hosted"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Free and open source; Logseq Sync is a paid feature for project sponsors and backers."
     }
   ],
@@ -81,15 +81,15 @@
     "Outliner and bidirectional graph excels at building and navigating large personal knowledge bases with emergent connections between ideas",
     "Highly extensible through community plugins and custom queries, giving technical users deep control over their PKM workflows"
   ],
-  "verdict": "Choose Logseq if your primary goal is a rich, locally stored, open-source knowledge base with bidirectional links and graph exploration, and you are happy to manage notes, tasks, and calendar yourself or wire up AI through MCP. Choose GAIA if you want an assistant that triages your inbox, manages your calendar, creates tasks, and executes workflows across your tools. GAIA is source-available and self-hostable, though unless you pick a local model, what a task needs goes to the model provider.",
+  "verdict": "Choose Logseq if your primary goal is a rich, locally stored, open-source knowledge base with bidirectional links and graph exploration, and you are happy to manage notes, tasks, and calendar yourself or wire up AI through MCP. Choose GAIA if you want an assistant that triages your inbox, manages your calendar, creates tasks, and executes workflows across your tools. GAIA is open source and self-hostable, though unless you pick a local model, what a task needs goes to the model provider.",
   "faqs": [
     {
       "question": "Can GAIA replace Logseq for personal knowledge management?",
       "answer": "GAIA and Logseq serve meaningfully different purposes. Logseq is purpose-built for capturing and connecting knowledge through an outliner and graph — it excels at long-form note-taking, literature review, and navigating complex idea networks. GAIA is built for productivity automation: managing email, calendar, tasks, and workflows proactively. If your core need is a sophisticated PKM with bidirectional links, Logseq remains a strong choice. If you want an AI that acts on your behalf and connects your notes to real-world actions, GAIA is the better fit."
     },
     {
-      "question": "Is GAIA source-available like Logseq?",
-      "answer": "Yes, in a different sense. Logseq is open source under AGPL-3.0, while GAIA is source-available under PolyForm Noncommercial and can be self-hosted with Docker for noncommercial use. GAIA adds assistant features on top: email, calendar, tasks, and workflows."
+      "question": "Is GAIA open source like Logseq?",
+      "answer": "Yes, in a different sense. Logseq is open source under AGPL-3.0, while GAIA is open source under the AGPL-3.0 license and can be self-hosted with Docker. GAIA adds assistant features on top: email, calendar, tasks, and workflows."
     },
     {
       "question": "Does Logseq have any AI or automation features?",

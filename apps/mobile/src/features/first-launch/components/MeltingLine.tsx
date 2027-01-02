@@ -49,7 +49,7 @@ export function MeltingLine({
   slowness,
   onGone,
 }: MeltingLineProps) {
-  const { pieces, width } = useMemo(
+  const { paragraph, width } = useMemo(
     () => setLine(text, size, font),
     [text, size, font],
   );
@@ -102,15 +102,12 @@ export function MeltingLine({
         </Paint>
       }
     >
-      {pieces.map((piece) => (
-        <Paragraph
-          key={piece.x}
-          paragraph={piece.paragraph}
-          x={x - width / 2 + piece.x}
-          y={y + piece.y}
-          width={width + size}
-        />
-      ))}
+      <Paragraph
+        paragraph={paragraph}
+        x={x - width / 2}
+        y={y}
+        width={width + size}
+      />
     </Group>
   );
 }

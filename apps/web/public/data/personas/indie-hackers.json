@@ -58,7 +58,7 @@
   "faqs": [
     {
       "question": "Is GAIA affordable for bootstrapped indie hackers?",
-      "answer": "Hosted GAIA is one paid plan at ${{PRO_MONTHLY_PRICE}}/month per person. Self-hosting is free for non-commercial use (plus your own model API costs) with full functionality; for business use, the hosted plan is the straightforward option."
+      "answer": "Hosted GAIA is one paid plan at ${{PRO_MONTHLY_PRICE}}/month per person. Self-hosting is free (plus your own model API costs) with full functionality; for business use, the hosted plan is the straightforward option."
     },
     {
       "question": "How does GAIA help with build-in-public workflows?",

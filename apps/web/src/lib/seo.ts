@@ -41,7 +41,7 @@ export const siteConfig = {
   homeTitle: "GAIA AI: The Personal Assistant That Acts Before You Ask",
   fullName: "GAIA - Your Personal AI Assistant from The Experience Company",
   description:
-    "GAIA is your source-available personal AI assistant that proactively manages your email, calendar, todos, workflows and digital tools to boost productivity.",
+    "GAIA is your open-source personal AI assistant that proactively manages your email, calendar, todos, workflows and digital tools to boost productivity.",
   url: SITE_URL,
   ogImage: "/og-image.webp",
   links: {
@@ -512,8 +512,7 @@ export function generateProOffer(): Offer {
   return {
     "@type": "Offer",
     name: "GAIA Pro",
-    description:
-      "Hosted GAIA, billed monthly. Self-hosting is free for non-commercial use.",
+    description: "Hosted GAIA, billed monthly. Self-hosting is free.",
     price,
     priceCurrency: ADVERTISED_PRO_MONTHLY.currency,
     priceSpecification: {

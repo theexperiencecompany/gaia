@@ -5,7 +5,7 @@
   "tagline": "A note-taking tool for networked thought",
   "description": "Roam Research is a networked outliner and personal knowledge management tool built around bidirectional links, block references, and daily notes. GAIA is a proactive AI productivity OS that manages your email, calendar, tasks, and workflows — acting on your behalf before you ask.",
   "metaTitle": "Roam vs GAIA: Knowledge That Acts for You",
-  "metaDescription": "Roam Research vs GAIA: Roam is a networked outliner for your notes; GAIA manages email, calendar and tasks for you. Source-available and self-hostable.",
+  "metaDescription": "Roam Research vs GAIA: Roam is a networked outliner for your notes; GAIA manages email, calendar and tasks for you. Open source and self-hostable.",
   "keywords": [
     "GAIA vs Roam Research",
     "Roam Research vs AI assistant",
@@ -54,13 +54,13 @@
       "competitor": "No calendar sync listed on its site as of December 2026; dates and meeting notes go on daily notes pages"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable: run it on your own server, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable: run it on your own server, with the AI model you choose",
       "competitor": "Proprietary app with hosted or local offline graphs; its MCP server and command-line tool are published on GitHub"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Paid plans; see Roam's site for current options"
     }
   ],
@@ -69,7 +69,7 @@
     "Full Gmail automation turns email into an action system: drafting replies, labeling threads, and creating prioritized tasks automatically without any copy-pasting",
     "Built-in connections to Slack, Notion, GitHub, Linear and more for cross-tool work that Roam does not list",
     "Natural language automations replace manual, repetitive workflows across your entire tool stack: not just templated insertions inside a single graph",
-    "Source-available (PolyForm Noncommercial) and self-hostable on your own server, with the AI model you choose"
+    "Open source (AGPL-3.0) and self-hostable on your own server, with the AI model you choose"
   ],
   "competitorAdvantages": [
     "Best-in-class networked outliner with block-level bidirectional references that create an emergent knowledge graph as you write: unmatched for research-heavy workflows",
@@ -88,7 +88,7 @@
     },
     {
       "question": "Is Roam Research worth the price compared to GAIA?",
-      "answer": "Roam Research is a paid product. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month, but GAIA can also be self-hosted free for non-commercial use (plus your own model API costs) on your own server, an option Roam does not list. The more important comparison is value delivered: Roam's price buys a networked outliner for knowledge capture, while GAIA's price buys a proactive AI assistant that manages your inbox, calendar, tasks, and cross-tool automations. For users whose bottleneck is execution rather than knowledge capture, GAIA delivers substantially more operational leverage per dollar."
+      "answer": "Roam Research is a paid product. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month, but GAIA can also be self-hosted free (plus your own model API costs) on your own server, an option Roam does not list. The more important comparison is value delivered: Roam's price buys a networked outliner for knowledge capture, while GAIA's price buys a proactive AI assistant that manages your inbox, calendar, tasks, and cross-tool automations. For users whose bottleneck is execution rather than knowledge capture, GAIA delivers substantially more operational leverage per dollar."
     }
   ],
   "relatedPersonas": [

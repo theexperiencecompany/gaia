@@ -46,13 +46,13 @@
       "competitor": "Reschedules your day and warns you early about at-risk tasks"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable on your own server with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable on your own server with the AI model you choose",
       "competitor": "Proprietary closed-source platform"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Paid plans after a free trial; no free plan listed"
     }
   ],
@@ -60,7 +60,7 @@
     "Manages your entire digital workflow, not just calendar",
     "Deep integrations including GitHub, Linear and Notion",
     "Proactive email management and task creation",
-    "Source-available with self-hosting option",
+    "Open source with self-hosting option",
     "Graph-based memory for deep context understanding"
   ],
   "competitorAdvantages": [
@@ -80,7 +80,7 @@
     },
     {
       "question": "Is GAIA more expensive than Motion?",
-      "answer": "GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month. You can also self-host GAIA free for non-commercial use (plus your own model API costs). Motion is paid, with a free trial and no free plan listed."
+      "answer": "GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month. You can also self-host GAIA free (plus your own model API costs). Motion is paid, with a free trial and no free plan listed."
     }
   ],
   "relatedPersonas": [

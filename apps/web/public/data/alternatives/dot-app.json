@@ -7,7 +7,7 @@
       "question": "Why do I need a Dot alternative?"
     },
     {
-      "answer": "GAIA is source-available (PolyForm Noncommercial) and self-hostable via Docker. No company decision can take it away from you.",
+      "answer": "GAIA is open source (AGPL-3.0) and self-hostable via Docker. No company decision can take it away from you.",
       "question": "Can GAIA shut down like Dot did?"
     },
     {
@@ -19,7 +19,7 @@
     "Living, actively developed product with a public roadmap",
     "Memory that spans conversations and all connected tools",
     "Acts on memory: drafts, schedules, and manages tasks",
-    "Source-available and self-hostable, shutdown-proof by design",
+    "Open source and self-hostable, shutdown-proof by design",
     "Deep integrations across your tools"
   ],
   "gaiaFitScore": 4,
@@ -37,7 +37,7 @@
     "dot companion alternative",
     "best dot app replacement"
   ],
-  "metaDescription": "Dot has shut down. GAIA is the source-available Dot alternative, with memory that acts across your email, calendar, and tasks.",
+  "metaDescription": "Dot has shut down. GAIA is the open-source Dot alternative, with memory that acts across your email, calendar, and tasks.",
   "metaTitle": "Best Dot App Alternative Since Shutdown",
   "migrationSteps": [
     "Write down what you used Dot for most: chats, memory, routine",
@@ -55,11 +55,11 @@
   ],
   "slug": "dot-app",
   "tagline": "The companion is gone. The habit can stay.",
-  "whyPeopleLook": "Dot users lost more than an app: they lost a daily habit and a memory of past conversations. The shutdown taught the real lesson, which is to rebuild on ground nobody can pull away. People searching for a Dot alternative want the companionship back plus a guarantee it cannot vanish again, which is exactly what source-available gives.",
+  "whyPeopleLook": "Dot users lost more than an app: they lost a daily habit and a memory of past conversations. The shutdown taught the real lesson, which is to rebuild on ground nobody can pull away. People searching for a Dot alternative want the companionship back plus a guarantee it cannot vanish again, which is exactly what open-source gives.",
   "comparisonRows": [
     {
       "feature": "Status",
-      "gaia": "Switch to an assistant that is actively developed and source-available",
+      "gaia": "Switch to an assistant that is actively developed and open source",
       "competitor": "Closed iOS companion app, shut down October 2025"
     },
     {

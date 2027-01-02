@@ -15,7 +15,7 @@
   "metaDescription": "Linear is built for engineering sprints. GAIA handles your tasks, email, and calendar together and creates tasks from Gmail. See why.",
   "keywords": [
     "linear alternative",
-    "linear alternative source-available",
+    "linear alternative open source",
     "linear alternative self hosted",
     "linear alternative reddit",
     "linear app alternative",
@@ -33,7 +33,7 @@
     "GAIA handles personal tasks, email, and calendar together: Linear centres on product work",
     "Tasks created automatically from emails and meeting action items without manual entry",
     "Proactive workload awareness: GAIA knows your calendar is full and adjusts task surfacing",
-    "Source-available and self-hostable; Linear is closed-source SaaS",
+    "Open source and self-hostable; Linear is closed-source SaaS",
     "Flat ${{PRO_MONTHLY_PRICE}}/month Pro pricing vs Linear's per-seat model"
   ],
   "migrationSteps": [
@@ -53,7 +53,7 @@
     },
     {
       "question": "Is there a free Linear alternative?",
-      "answer": "Linear has a free plan with unlimited members, capped at 2 teams and 250 issues. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month, but it is source-available, you can self-host it free for non-commercial use (plus your own model API costs) via Docker."
+      "answer": "Linear has a free plan with unlimited members, capped at 2 teams and 250 issues. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month, but it is open source, so you can self-host it free (plus your own model API costs) via Docker."
     },
     {
       "question": "Why do solo developers leave Linear?",
@@ -97,13 +97,13 @@
       "competitor": "Deep GitHub and GitLab integration; Slack and Figma connectors; Linear MCP for AI tooling access"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available and self-hostable, unlike a closed SaaS tracker",
+      "feature": "Open source",
+      "gaia": "Open source and self-hostable, unlike a closed SaaS tracker",
       "competitor": "Proprietary closed-source SaaS platform"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Linear has a free plan with unlimited members; paid per-seat plans above it, including enterprise"
     }
   ],

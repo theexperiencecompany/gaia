@@ -19,7 +19,7 @@
     "jira replacement",
     "simpler issue tracking",
     "personal ai task manager",
-    "source-available jira alternative",
+    "open-source jira alternative",
     "self-hosted jira alternative",
     "jira alternative for individuals",
     "jira alternative {{CURRENT_YEAR}}",
@@ -37,8 +37,8 @@
   "gaiaAdvantages": [
     "Little configuration: connect Gmail and Calendar and start asking",
     "Proactive daily briefings covering email, tasks, and calendar together",
-    "No Atlassian lock-in; source-available codebase with self-hosting",
-    "One paid plan per person, or free self-hosting for personal use",
+    "No Atlassian lock-in; open-source codebase with self-hosting",
+    "One paid plan per person, or free self-hosting",
     "Works for non-technical roles without requiring DevOps knowledge"
   ],
   "migrationSteps": [
@@ -62,7 +62,7 @@
     },
     {
       "question": "How does GAIA's pricing compare to Jira?",
-      "answer": "Jira is free for up to 10 users and charges per user above that. GAIA is ${{PRO_MONTHLY_PRICE}}/month for one person regardless of integrations, or free if self-hosted for non-commercial use (plus your own model API costs). For a small team, Jira's Free plan costs less."
+      "answer": "Jira is free for up to 10 users and charges per user above that. GAIA is ${{PRO_MONTHLY_PRICE}}/month for one person regardless of integrations, or free if self-hosted (plus your own model API costs). For a small team, Jira's Free plan costs less."
     }
   ],
   "comparisonRows": [
@@ -102,13 +102,13 @@
       "competitor": "Thousands of Atlassian Marketplace integrations, deeply embedded in enterprise developer toolchains"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available with self-hosting, while Jira's self-hosted Data Center edition is being retired",
+      "feature": "Open source",
+      "gaia": "Open source with self-hosting, while Jira's self-hosted Data Center edition is being retired",
       "competitor": "Proprietary; self-hosted Data Center has been closed to new customers since March 2026 and ends in March 2029"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Free Jira plan for up to 10 users; paid per-user plans, with enterprise tiers"
     }
   ],

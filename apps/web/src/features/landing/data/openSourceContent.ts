@@ -4,12 +4,12 @@ export const OPEN_SOURCE_FAQS = [
   {
     question: "Is GAIA an open source AI assistant?",
     answer:
-      "Not in the strict OSI sense. GAIA is source-available: the complete code is public on GitHub under the PolyForm Noncommercial license. You can read it, modify it and self-host it for personal and other noncommercial use. Commercial use needs a separate license, which is the main difference from an MIT or Apache project.",
+      "Yes. The complete code is on GitHub under the AGPL-3.0 license. You can read it, change it and self-host it, at home or at work. If you change GAIA and let other people use your version over a network, the license asks you to offer them your changes too. A commercial license is available if that does not suit you.",
   },
   {
     question: "Is GAIA really free to self-host?",
     answer:
-      "Yes, for personal and other noncommercial use. You can deploy it on your own infrastructure with one command and use it indefinitely with no per-seat charge and no expiring trial. Your costs are the server you run it on and the usage on your own LLM provider account.",
+      "Yes, for personal and business use. You can deploy it on your own infrastructure with one command and use it indefinitely with no per-seat charge and no expiring trial. Your costs are the server you run it on and the usage on your own LLM provider account.",
   },
   {
     question: "Can I host an AI assistant on my own server?",
@@ -19,7 +19,7 @@ export const OPEN_SOURCE_FAQS = [
     question:
       "Is there an open source alternative to ChatGPT that manages email and calendar?",
     answer:
-      "GAIA is the closest fit, with one caveat: it is source-available under the PolyForm Noncommercial license rather than OSI open source. You can read all of its code and self-host it for personal, noncommercial use, and it connects to Gmail, Outlook and Google Calendar to triage email, draft replies and manage your schedule. For-profit self-hosting needs an enterprise licence.",
+      "Yes, GAIA. It is open source under the AGPL-3.0 license, you can self-host it free, and it connects to Gmail, Outlook and Google Calendar to triage email, draft replies and manage your schedule.",
   },
   {
     question:

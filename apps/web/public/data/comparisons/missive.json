@@ -60,13 +60,13 @@
       "competitor": "Gmail, Outlook, SMS, WhatsApp and social channels; MCP connections such as Notion, Linear and Stripe; API and a Missive MCP server for Claude and ChatGPT"
     },
     {
-      "feature": "Source-available & self-hosting",
-      "gaia": "Source-available (PolyForm Noncommercial): self-host with Docker on your own server, with the AI model you choose",
+      "feature": "Open source & self-hosting",
+      "gaia": "Open source (AGPL-3.0): self-host with Docker on your own server, with the AI model you choose",
       "competitor": "Closed-source SaaS; no self-hosting; data subject to Missive's privacy policy"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Paid per-seat plans with a 30-day trial; Missive has no free plan"
     }
   ],
@@ -75,7 +75,7 @@
     "Graph-based memory connects email threads to people, meetings, projects, and tasks so every automated reply has full context, not just the current thread",
     "Calendar scheduling built in: finds slots, creates events, and generates pre-meeting briefings triggered directly from email without manual intervention",
     "Natural-language multi-step automations across your tools that go beyond routing to executing actions in Slack, Notion, GitHub, Linear, and more",
-    "Source-available and self-hostable: runs on your own server with the AI model you choose, with no per-seat cost for personal, noncommercial use"
+    "Open source and self-hostable: runs on your own server with the AI model you choose, with no per-seat cost"
   ],
   "competitorAdvantages": [
     "Best-in-class collaborative inbox: shared queues, in-thread team chat, assignment rules, and collision detection make it the strongest tool for teams that work email together",
@@ -94,7 +94,7 @@
     },
     {
       "question": "How does GAIA's pricing compare to Missive for a small team?",
-      "answer": "Missive charges per seat, monthly or yearly, has no free plan, and includes AI from the Productive plan. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month for an individual, with self-hosting free for non-commercial use (plus your own model API costs). GAIA is priced per person, it is an individual AI assistant rather than a shared team platform. For team workflows, you would typically run GAIA per person and use its integrations to coordinate rather than sharing a single GAIA inbox."
+      "answer": "Missive charges per seat, monthly or yearly, has no free plan, and includes AI from the Productive plan. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month for an individual, with self-hosting free (plus your own model API costs). GAIA is priced per person, it is an individual AI assistant rather than a shared team platform. For team workflows, you would typically run GAIA per person and use its integrations to coordinate rather than sharing a single GAIA inbox."
     }
   ],
   "relatedPersonas": [

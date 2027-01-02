@@ -64,13 +64,13 @@
       "competitor": "Google and Outlook calendars, a Chrome web clipper, and MCP access for Claude and ChatGPT"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial): self-host with Docker on your own server, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0): self-host with Docker on your own server, with the AI model you choose",
       "competitor": "Closed-source proprietary SaaS platform; no self-hosting option; data governed by Mem's privacy policy"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Mem no longer sells paid plans and stops on January 15, 2027"
     }
   ],
@@ -79,7 +79,7 @@
     "Graph-based memory connects your entire work context: tasks, projects, emails, meetings, and people: not just the notes you explicitly wrote",
     "Gmail automation including urgency triage, reply drafting and auto-labeling",
     "Natural-language multi-step workflow automation spanning your tools with triggers, conditions, and cross-platform actions",
-    "Source-available and self-hostable on your own server, with the AI model you choose"
+    "Open source and self-hostable on your own server, with the AI model you choose"
   ],
   "competitorAdvantages": [
     "A dedicated note editor with AI organization, though it closes on January 15, 2027",
@@ -98,7 +98,7 @@
     },
     {
       "question": "Is GAIA more expensive than Mem.ai?",
-      "answer": "Mem no longer sells paid plans and shuts down on January 15, 2027. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month, and GAIA can be self-hosted free for non-commercial use, with your own model API costs."
+      "answer": "Mem no longer sells paid plans and shuts down on January 15, 2027. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month, and GAIA can be self-hosted free, with your own model API costs."
     }
   ],
   "relatedPersonas": [

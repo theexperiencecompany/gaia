@@ -19,7 +19,7 @@
     "calendly replacement",
     "ai scheduling tool",
     "proactive calendar manager",
-    "source-available calendly alternative",
+    "open-source calendly alternative",
     "self-hosted calendly alternative",
     "calendly alternative for individuals",
     "calendly alternative {{CURRENT_YEAR}}",
@@ -38,7 +38,7 @@
     "Manages your entire calendar proactively, not just inbound scheduling",
     "Email integration closes the loop between scheduling and inbox",
     "Creates tasks automatically from meetings and follow-ups",
-    "Source-available and self-hostable for privacy-conscious users",
+    "Open source and self-hostable for privacy-conscious users",
     "No scheduling-link branding constraints"
   ],
   "migrationSteps": [
@@ -58,7 +58,7 @@
     },
     {
       "question": "How does GAIA's pricing compare with Calendly Teams?",
-      "answer": "Calendly Teams is a paid per-seat plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person, so each team member needs their own plan, and it covers email, calendar, and tasks rather than scheduling links alone. Self-hosting GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Calendly Teams is a paid per-seat plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person, so each team member needs their own plan, and it covers email, calendar, and tasks rather than scheduling links alone. Self-hosting GAIA is free (plus your own model API costs)."
     },
     {
       "question": "Does GAIA create tasks from meetings automatically?",
@@ -107,13 +107,13 @@
       "competitor": "150+ tools including Google Calendar, Outlook, Zoom, Teams, HubSpot, Salesforce and Stripe, plus Zapier and an MCP server for AI assistants"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available; privacy-conscious businesses can self-host GAIA under an enterprise license (contact the GAIA team)",
+      "feature": "Open source",
+      "gaia": "Open source; privacy-conscious businesses can self-host GAIA",
       "competitor": "Proprietary closed-source SaaS; no self-hosting option"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Calendly has a free plan; paid Standard, Teams and Enterprise plans, with AI features on Plus plans or as an add-on"
     }
   ],

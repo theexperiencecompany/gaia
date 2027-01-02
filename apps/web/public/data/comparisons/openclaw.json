@@ -40,8 +40,8 @@
       "competitor": "Desktop apps for macOS, Windows and Linux, iOS and Android apps, and 20+ chat channels"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable with Docker",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable with Docker",
       "competitor": "MIT open source, run by the non-profit OpenClaw Foundation"
     },
     {
@@ -61,7 +61,7 @@
     "MIT open source, runs on your own computer with your choice of model, including local ones",
     "Reaches you in 20+ chat apps, with native iOS and Android apps"
   ],
-  "verdict": "Choose OpenClaw if you want a free, MIT-licensed assistant that runs on your own computer and you are happy to connect your own model and keep it running. Choose GAIA if you want a hosted assistant that sorts your email, manages tasks and calendar, and runs workflows across your tools. GAIA is also source-available if you prefer to self-host.",
+  "verdict": "Choose OpenClaw if you want a free, MIT-licensed assistant that runs on your own computer and you are happy to connect your own model and keep it running. Choose GAIA if you want a hosted assistant that sorts your email, manages tasks and calendar, and runs workflows across your tools. GAIA is also open source if you prefer to self-host.",
   "faqs": [
     {
       "question": "Is GAIA easier to use than OpenClaw?",
@@ -69,7 +69,7 @@
     },
     {
       "question": "Can GAIA be customized like OpenClaw?",
-      "answer": "GAIA supports custom MCP integrations and workflow creation through natural language. It also offers community-built integrations in its marketplace. Being source-available, you can modify any part of the system."
+      "answer": "GAIA supports custom MCP integrations and workflow creation through natural language. It also offers community-built integrations in its marketplace. Being open source, so you can modify any part of the system."
     }
   ],
   "relatedPersonas": [

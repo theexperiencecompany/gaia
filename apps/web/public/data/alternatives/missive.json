@@ -12,7 +12,7 @@
     "Overkill for individuals who do not need shared inbox or team assignment features"
   ],
   "metaTitle": "Best Missive Alternative in {{CURRENT_YEAR}}",
-  "metaDescription": "Looking for a Missive alternative? GAIA is source-available AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
+  "metaDescription": "Looking for a Missive alternative? GAIA is open source AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
   "keywords": [
     "missive alternative",
     "best missive alternative",
@@ -21,7 +21,7 @@
     "collaborative email ai",
     "missive individual alternative",
     "proactive email task management",
-    "source-available missive alternative",
+    "open-source missive alternative",
     "self-hosted missive alternative",
     "missive alternative {{CURRENT_YEAR}}"
   ],
@@ -37,7 +37,7 @@
   "gaiaAdvantages": [
     "One individual plan; Missive's full features need a paid per-seat plan",
     "A personal assistant across your tools rather than a collaborative inbox",
-    "Source-available and self-hostable unlike Missive's closed SaaS",
+    "Open source and self-hostable unlike Missive's closed SaaS",
     "Connects email to calendar, tasks, and the rest of your tools beyond the inbox",
     "Designed for individual power users, not just teams"
   ],
@@ -54,7 +54,7 @@
     },
     {
       "question": "Is GAIA cheaper than Missive?",
-      "answer": "Missive's Starter plan is a paid per-seat plan, billed monthly or yearly, and AI starts at Productive. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for one person with email management, calendar, tasks, and the rest of your tools. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Missive's Starter plan is a paid per-seat plan, billed monthly or yearly, and AI starts at Productive. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for one person with email management, calendar, tasks, and the rest of your tools. Self-hosted GAIA is free (plus your own model API costs)."
     },
     {
       "question": "Does GAIA have Missive's internal comment and assignment features?",
@@ -107,13 +107,13 @@
       "competitor": "Gmail, Outlook, SMS, WhatsApp and social channels; MCP connections such as Notion, Linear and Stripe; API and a Missive MCP server for Claude and ChatGPT"
     },
     {
-      "feature": "Source-available & self-hosting",
+      "feature": "Open source & self-hosting",
       "gaia": "Self-host with Docker on your own server, with the AI model you choose",
       "competitor": "Closed-source SaaS; no self-hosting; data subject to Missive's privacy policy"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Paid per-seat plans with a 30-day trial; Missive has no free plan"
     }
   ],

@@ -3,7 +3,7 @@
   "name": "Manus",
   "domain": "manus.im",
   "tagline": "General AI agent for research, building apps and slides, and automations, independent again since August 2026",
-  "description": "Manus is a general AI agent that researches, builds websites and apps, makes slides and video, and runs automations with a credit-based plan. GAIA is a proactive assistant for your own email, calendar and todos, with workflows, memory you can edit, chat apps and self-hosting for noncommercial use.",
+  "description": "Manus is a general AI agent that researches, builds websites and apps, makes slides and video, and runs automations with a credit-based plan. GAIA is a proactive assistant for your own email, calendar and todos, with workflows, memory you can edit, chat apps and self-hosting.",
   "metaTitle": "Manus Alternative: Agent for Your Inbox and Calendar",
   "metaDescription": "Manus builds apps and runs research for credits. GAIA works inside your Gmail, calendar and todos on its own. An honest comparison of features and pricing.",
   "keywords": [
@@ -16,7 +16,7 @@
     "Manus AI pricing",
     "self-hosted AI agent"
   ],
-  "intro": "Manus is one of the most capable general-purpose agents you can buy. It does wide parallel research, builds websites and mobile apps, makes slides and video, runs a cloud computer around the clock, and connects to Gmail, Google Calendar, Outlook, Slack, Notion, Linear and more, including any MCP server. It has a free tier with daily credits, desktop and mobile apps, and its Cue agents work on WhatsApp and Apple Messages. Meta agreed to buy it in December 2025, but it resumed independent operations in August 2026. GAIA is narrower on purpose. It is built around your own inbox, calendar and todos: it goes through new Gmail each day and leaves drafts for you to send, runs workflows on a schedule or when something happens in a connected app, asks before it does anything you did not request, and keeps a memory you can view, edit and delete. GAIA reaches you in WhatsApp, Telegram, iMessage, Slack and Discord, and it can be self-hosted for noncommercial use. If you need an agent that builds things, Manus is stronger. If you need one that keeps your day in order, GAIA is the focused choice.",
+  "intro": "Manus is one of the most capable general-purpose agents you can buy. It does wide parallel research, builds websites and mobile apps, makes slides and video, runs a cloud computer around the clock, and connects to Gmail, Google Calendar, Outlook, Slack, Notion, Linear and more, including any MCP server. It has a free tier with daily credits, desktop and mobile apps, and its Cue agents work on WhatsApp and Apple Messages. Meta agreed to buy it in December 2025, but it resumed independent operations in August 2026. GAIA is narrower on purpose. It is built around your own inbox, calendar and todos: it goes through new Gmail each day and leaves drafts for you to send, runs workflows on a schedule or when something happens in a connected app, asks before it does anything you did not request, and keeps a memory you can view, edit and delete. GAIA reaches you in WhatsApp, Telegram, iMessage, Slack and Discord, and it can be self-hosted. If you need an agent that builds things, Manus is stronger. If you need one that keeps your day in order, GAIA is the focused choice.",
   "rows": [
     {
       "feature": "Core approach",
@@ -60,7 +60,7 @@
     },
     {
       "feature": "Self-hosting",
-      "gaia": "Source-available under the PolyForm Noncommercial license. Self-hosting is free for personal and other noncommercial use only; a business needs an enterprise license",
+      "gaia": "Open source under the AGPL-3.0 license. Self-hosting is free; that includes businesses",
       "competitor": "Not listed on its site as of December 2026. It is sold as a hosted, credit-based service"
     },
     {
@@ -74,14 +74,14 @@
     "Checks with you before anything beyond what you asked for, with per-tool rules in settings",
     "Memory you can view, edit and delete one item at a time",
     "Reaches you in WhatsApp, Telegram, iMessage, Slack and Discord",
-    "Source-available and self-hostable for personal and other noncommercial use, with a flat monthly price instead of credits"
+    "Open source and self-hostable, with a flat monthly price instead of credits"
   ],
   "competitorAdvantages": [
     "Much broader output: websites, mobile apps, slides, video and wide parallel research that GAIA does not build",
     "A free Manus tier with daily credits, and Automations that can start on app events",
     "Phone apps, Cue agents that can make phone calls, and a catalog of 416 connectors"
   ],
-  "verdict": "Pick Manus if you want an agent that produces things, such as researched reports, websites, apps, slides and video, or makes calls through Cue, and you are happy to budget credits. Pick GAIA if you want an assistant that keeps your email, calendar and todos in order every day, checks with you before anything outside your request, and can run on your own server for noncommercial use.",
+  "verdict": "Pick Manus if you want an agent that produces things, such as researched reports, websites, apps, slides and video, or makes calls through Cue, and you are happy to budget credits. Pick GAIA if you want an assistant that keeps your email, calendar and todos in order every day, checks with you before anything outside your request, and can run on your own server.",
   "faqs": [
     {
       "question": "Is Manus better than GAIA for inbox triage?",
@@ -89,7 +89,7 @@
     },
     {
       "question": "How much does Manus cost compared with GAIA?",
-      "answer": "Manus has a free plan with daily credits and paid Pro and Team plans with monthly credits. Check manus.im/pricing for current prices. GAIA has no free hosted plan: Pro is ${{PRO_MONTHLY_PRICE}}/month with a monthly allowance. Self-hosting GAIA is free only for personal and other noncommercial use, plus your own model costs."
+      "answer": "Manus has a free plan with daily credits and paid Pro and Team plans with monthly credits. Check manus.im/pricing for current prices. GAIA has no free hosted plan: Pro is ${{PRO_MONTHLY_PRICE}}/month with a monthly allowance. Self-hosting GAIA is free, plus your own model costs."
     },
     {
       "question": "What happened to Manus? Is it owned by Meta?",
@@ -97,7 +97,7 @@
     },
     {
       "question": "Can I self-host Manus?",
-      "answer": "Self-hosting is not stated on the Manus pages we reviewed. GAIA can be self-hosted with Docker (8 GB RAM, 2 or more cores, 20 GB disk) for personal and other noncommercial use. Voice and browser automation are not available on a self-hosted install."
+      "answer": "Self-hosting is not stated on the Manus pages we reviewed. GAIA can be self-hosted with Docker (8 GB RAM, 2 or more cores, 20 GB disk). Voice and browser automation are not available on a self-hosted install."
     },
     {
       "question": "Can GAIA build websites and slides like Manus?",

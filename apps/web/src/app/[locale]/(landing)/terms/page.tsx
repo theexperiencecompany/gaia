@@ -31,7 +31,7 @@ function TermsIntro() {
     <>
       <PageGaia pose="folder" isLeft />
       <h1 className="title-page mb-4">Terms of Service Agreement</h1>
-      <p className="mb-4 text-sm">Effective Date: August 14, 2026</p>
+      <p className="mb-4 text-sm">Effective Date: January 2, 2027</p>
       <p className="mb-4">
         This Terms of Service Agreement (this "Agreement") is entered into by
         and between The Experience Company, Inc., a Delaware corporation
@@ -332,13 +332,12 @@ function TermsServiceAndContent() {
           </li>
           <li>
             <strong>Self-hosted deployments:</strong> Your use of the GAIA
-            source code is governed solely by the PolyForm Noncommercial License
-            1.0.0 accompanying that code, which permits noncommercial purposes
-            only, including distributing the source code and making changes or
-            new works based on it for those purposes, subject to the notice
-            requirements of that license. This Agreement does not grant any
-            additional rights in the source code, and the PolyForm license does
-            not grant any right to use the hosted Service.
+            source code is governed solely by the GNU Affero General Public
+            License, version 3 (AGPL-3.0) accompanying that code, or by a
+            separate commercial license signed with Company. This Agreement does
+            not add to or limit your rights under that license, and that license
+            does not grant any right to use the hosted Service or Company&apos;s
+            names, logos and mascot.
           </li>
         </ul>
       </div>

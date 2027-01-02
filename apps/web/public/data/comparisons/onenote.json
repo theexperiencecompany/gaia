@@ -14,10 +14,10 @@
     "microsoft onenote alternative",
     "ai alternative to onenote",
     "onenote replacement",
-    "onenote alternative source-available",
+    "onenote alternative open source",
     "onenote for productivity alternative"
   ],
-  "intro": "Microsoft OneNote has been a staple of the digital workspace for over two decades. Free to use and available across virtually every platform, it offers a familiar notebook-and-section hierarchy that makes it easy for individuals and enterprises to capture meeting notes, clip web content, draw sketches, and organize information on freeform canvases. Its deep integration with the Microsoft 365 suite makes it a natural choice for organizations already in that ecosystem.\n\nOneNote now has Copilot, which summarizes notes, drafts content, and an update rolling out to licensed Insiders can edit pages and build them from your calendar. It needs a paid license, though, and it works when you ask. Acting on its own when an email or event arrives is not listed on its site as of December 2026.\n\nGAIA approaches productivity from the other direction. It connects to Gmail, Google Calendar, Slack, Notion, GitHub, Linear, Todoist, Outlook, and more, can run workflows on a schedule or an event, and can create tasks and drafts from what arrives. Its graph-based memory connects your projects, people, and decisions.\n\nFor teams on Microsoft 365 who want a familiar note-capture tool, OneNote remains a practical choice. For professionals who want an assistant that works across tools and reaches them in chat apps, GAIA is a better fit. And because GAIA is source-available and self-hostable, you can run it on your own server with the AI model you choose.",
+  "intro": "Microsoft OneNote has been a staple of the digital workspace for over two decades. Free to use and available across virtually every platform, it offers a familiar notebook-and-section hierarchy that makes it easy for individuals and enterprises to capture meeting notes, clip web content, draw sketches, and organize information on freeform canvases. Its deep integration with the Microsoft 365 suite makes it a natural choice for organizations already in that ecosystem.\n\nOneNote now has Copilot, which summarizes notes, drafts content, and an update rolling out to licensed Insiders can edit pages and build them from your calendar. It needs a paid license, though, and it works when you ask. Acting on its own when an email or event arrives is not listed on its site as of December 2026.\n\nGAIA approaches productivity from the other direction. It connects to Gmail, Google Calendar, Slack, Notion, GitHub, Linear, Todoist, Outlook, and more, can run workflows on a schedule or an event, and can create tasks and drafts from what arrives. Its graph-based memory connects your projects, people, and decisions.\n\nFor teams on Microsoft 365 who want a familiar note-capture tool, OneNote remains a practical choice. For professionals who want an assistant that works across tools and reaches them in chat apps, GAIA is a better fit. And because GAIA is open source and self-hostable, you can run it on your own server with the AI model you choose.",
   "rows": [
     {
       "feature": "Core approach",
@@ -65,8 +65,8 @@
       "competitor": "Real-time co-editing of shared notebooks via Microsoft 365; version history available"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: runs on your own server with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable via Docker: runs on your own server with the AI model you choose",
       "competitor": "Proprietary Microsoft product; data stored in OneDrive cloud storage"
     },
     {
@@ -76,7 +76,7 @@
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "OneNote is free; some premium features, including Copilot, need a paid Microsoft subscription."
     }
   ],
@@ -84,7 +84,7 @@
     "Proactively creates notes and tasks from your email and calendar without manual input",
     "Deep integrations span the full tool stack: not limited to the Microsoft ecosystem",
     "AI-driven memory connects information across email, meetings, tasks, and documents contextually",
-    "Source-available and self-hostable: no dependency on Microsoft's cloud infrastructure",
+    "Open source and self-hostable: no dependency on Microsoft's cloud infrastructure",
     "Manages your entire workflow, not just note storage and retrieval",
     "Graph-based memory surfaces relevant context automatically without hierarchical manual organization"
   ],
@@ -105,7 +105,7 @@
     },
     {
       "question": "Is there a free way to use GAIA, like OneNote?",
-      "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month. GAIA is source-available (PolyForm Noncommercial), and self-hosting it is free for non-commercial use — you pay only for your own server infrastructure and model API costs. OneNote is free with a Microsoft account, though the full Microsoft 365 suite that most enterprise users rely on carries a per-seat subscription cost."
+      "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month. GAIA is open source (AGPL-3.0), and self-hosting it is free — you pay only for your own server infrastructure and model API costs. OneNote is free with a Microsoft account, though the full Microsoft 365 suite that most enterprise users rely on carries a per-seat subscription cost."
     },
     {
       "question": "How does GAIA's organization system compare to OneNote's notebooks?",

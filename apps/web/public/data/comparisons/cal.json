@@ -9,14 +9,14 @@
   "keywords": [
     "GAIA vs Cal.com",
     "Cal.com alternative",
-    "source-available scheduling vs AI assistant",
+    "open-source scheduling vs AI assistant",
     "AI calendar management vs booking tool",
     "Cal.com pricing comparison",
     "AI that manages your entire calendar",
     "proactive scheduling AI assistant",
     "Cal.com self-hosted alternative",
     "AI vs Calendly alternative",
-    "smart calendar assistant source-available",
+    "smart calendar assistant open source",
     "Cal.com vs AI productivity tool",
     "automated meeting scheduling AI",
     "Cal.com alternative reddit",
@@ -24,7 +24,7 @@
     "best Cal.com replacement",
     "Cal.com vs GAIA"
   ],
-  "intro": "Cal.com is one of the most respected tools in scheduling. You set your availability, share a link, and people book time with you without the back-and-forth emails. It offers round-robin team scheduling, routing forms, workflows and a free plan for individuals. It went closed source in April 2026; a separate MIT-licensed community version, Cal.diy, can still be self-hosted.\n\nIt has also added Cal.ai, an assistant you can message by text or email, and in Slack or Telegram, where mentioning it needs an Organization account. It books and moves meetings, writes workflows and can phone guests to confirm. But it stays centred on Cal.com bookings: it can see your other calendar events but not change them, and reading your inbox or preparing meeting briefings are not listed.\n\nGAIA works at a different layer. It connects to Google Calendar and Gmail, prepares a briefing before a meeting from relevant emails and past context, spots scheduling requests buried in threads and drafts replies for your approval. You can create and reschedule any calendar event by describing what you want.\n\nThe two work well together. Cal.com handles the booking link, availability rules and confirmations. GAIA handles the email, todos and preparation around each meeting.\n\nOn pricing, Cal.com is free for individuals and charges per user for Teams. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}} per month per person, and it can be self-hosted free for personal, noncommercial use.",
+  "intro": "Cal.com is one of the most respected tools in scheduling. You set your availability, share a link, and people book time with you without the back-and-forth emails. It offers round-robin team scheduling, routing forms, workflows and a free plan for individuals. It went closed source in April 2026; a separate MIT-licensed community version, Cal.diy, can still be self-hosted.\n\nIt has also added Cal.ai, an assistant you can message by text or email, and in Slack or Telegram, where mentioning it needs an Organization account. It books and moves meetings, writes workflows and can phone guests to confirm. But it stays centred on Cal.com bookings: it can see your other calendar events but not change them, and reading your inbox or preparing meeting briefings are not listed.\n\nGAIA works at a different layer. It connects to Google Calendar and Gmail, prepares a briefing before a meeting from relevant emails and past context, spots scheduling requests buried in threads and drafts replies for your approval. You can create and reschedule any calendar event by describing what you want.\n\nThe two work well together. Cal.com handles the booking link, availability rules and confirmations. GAIA handles the email, todos and preparation around each meeting.\n\nOn pricing, Cal.com is free for individuals and charges per user for Teams. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}} per month per person, and it can be self-hosted free.",
   "rows": [
     {
       "feature": "Core approach",
@@ -57,8 +57,8 @@
       "competitor": "Purpose-built for inbound booking: unlimited event types, round-robin scheduling, team routing, availability windows, buffer times, and booking confirmations"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker, free for personal use, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable via Docker, free, with the AI model you choose",
       "competitor": "Closed source since April 2026; a separate MIT-licensed community version, Cal.diy, can be self-hosted but has no team features"
     },
     {
@@ -73,7 +73,7 @@
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Cal.com has a free plan for individuals; Teams and Organizations plans are priced per user"
     }
   ],
@@ -82,7 +82,7 @@
     "Prepares proactive meeting briefings before calls: surfacing relevant email history, past interactions, and context from across your tool stack without manual lookup",
     "MCP integrations orchestrate the full context around a meeting: tasks assigned, emails sent, documents shared, and follow-up actions created automatically",
     "Graph-based persistent memory links people, meetings, and email threads across time: building contextual understanding of every relationship and project",
-    "Source-available, and self-hostable by for-profit organizations under an enterprise license (contact the GAIA team); GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person"
+    "Open source, and self-hostable; GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person"
   ],
   "competitorAdvantages": [
     "Purpose-built booking infrastructure with availability rules, buffer times, round-robin team scheduling, and routing forms: significantly better than ad-hoc email scheduling for inbound meeting management",
@@ -97,7 +97,7 @@
     },
     {
       "question": "Is GAIA open code, and is Cal.com?",
-      "answer": "Not in the same way. GAIA's code is public under PolyForm Noncommercial and can be self-hosted free for personal use. Cal.com went closed source in April 2026; its MIT-licensed Cal.diy edition remains open. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month per person; businesses that self-host GAIA need an enterprise license."
+      "answer": "GAIA is, and Cal.com only in part. GAIA's code is public under the AGPL-3.0 license and can be self-hosted free. Cal.com went closed source in April 2026; its MIT-licensed Cal.diy edition remains open. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month per person; businesses can self-host GAIA too."
     },
     {
       "question": "Can GAIA replace a scheduling tool like Cal.com entirely?",

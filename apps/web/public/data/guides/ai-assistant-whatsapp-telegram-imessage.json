@@ -114,7 +114,7 @@
     },
     {
       "question": "Can I use GAIA on WhatsApp or Telegram for free?",
-      "answer": "No. GAIA's hosted service is a paid subscription, and the chat apps are part of it rather than a separate free bot. If you self-host GAIA for personal, noncommercial use, you run it on your own server under the PolyForm Noncommercial license."
+      "answer": "No. GAIA's hosted service is a paid subscription, and the chat apps are part of it rather than a separate free bot. If you self-host GAIA, you run it on your own server under the AGPL-3.0 license."
     },
     {
       "question": "Will it remember what I told it on another app?",

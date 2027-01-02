@@ -20,7 +20,7 @@
     "ai email client alternative",
     "proactive email management",
     "ai gmail management tool",
-    "source-available spark email alternative",
+    "open-source spark email alternative",
     "self-hosted spark email alternative",
     "spark email alternative {{CURRENT_YEAR}}"
   ],
@@ -36,7 +36,7 @@
   "gaiaAdvantages": [
     "Manages email plus calendar, tasks, and the rest of your tools: not just an inbox view",
     "Proactive: monitors email and surfaces what needs attention without asking",
-    "Source-available and self-hostable; Spark is closed-source SaaS",
+    "Open source and self-hostable; Spark is closed-source SaaS",
     "One monthly AI allowance covering email, calendar, tasks and workflows",
     "Works on web, desktop, phone browsers and chat apps like WhatsApp and Telegram"
   ],
@@ -57,7 +57,7 @@
     },
     {
       "question": "Is GAIA cheaper than Spark Premium?",
-      "answer": "Spark has a free plan, and its paid plans are Plus, Pro and Enterprise. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month and covers email, calendar, tasks, memory and your other tools. For email only, Spark may cost less. Self-hosted GAIA is free for personal, noncommercial use, plus your model costs."
+      "answer": "Spark has a free plan, and its paid plans are Plus, Pro and Enterprise. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month and covers email, calendar, tasks, memory and your other tools. For email only, Spark may cost less. Self-hosted GAIA is free, plus your model costs."
     },
     {
       "question": "Can GAIA create tasks from email?",
@@ -106,13 +106,13 @@
       "competitor": "Proactive inside the inbox: Auto-Drafts prepares replies and Autopilot rules act on new mail on the Pro plan"
     },
     {
-      "feature": "Source-available & self-hosting",
-      "gaia": "Source-available and self-hostable, unlike a closed SaaS client",
+      "feature": "Open source & self-hosting",
+      "gaia": "Open source and self-hostable, unlike a closed SaaS client",
       "competitor": "Closed-source proprietary SaaS; apps for iOS, Android, macOS and Windows, plus Spark CLI; no self-hosting listed"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Spark has a free plan; paid Plus, Pro and Enterprise plans are priced per user"
     }
   ],

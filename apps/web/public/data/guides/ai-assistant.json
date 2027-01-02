@@ -40,7 +40,7 @@
       "heading": "Where you can use it",
       "paragraphs": [
         "GAIA works on the web, in the desktop app for macOS, Windows and Linux, and from WhatsApp, Telegram and iMessage. The chat apps are part of the hosted service, so you can send a message from your phone without installing anything else.",
-        "The code is source-available under the PolyForm Noncommercial license. You can read it and self-host GAIA for personal and other noncommercial use; running it inside a business needs an enterprise license. Hosted GAIA is a paid Pro plan billed monthly or yearly, with Enterprise for teams."
+        "The code is open source under the AGPL-3.0 license. You can read it and self-host GAIA; you can run it inside a business too. Hosted GAIA is a paid Pro plan billed monthly or yearly, with Enterprise for teams."
       ]
     }
   ],
@@ -49,7 +49,7 @@
     "items": [
       "It is an assistant, not a strategic partner or a manager of people: it handles operational work and waits for your decision on judgment calls.",
       "Self-hosted GAIA does not include voice or browser automation. Its chat model can run on a local Ollama server, and memory search runs on your own machine, so a self-hosted setup can work without any hosted AI provider.",
-      "It is source-available, not OSI open source. Personal and other noncommercial self-hosting is free; for-profit self-hosting needs an enterprise license."
+      "It is open source under the AGPL-3.0 license. Self-hosting is free; that includes businesses."
     ]
   },
   "faqs": [
@@ -63,7 +63,7 @@
     },
     {
       "question": "What does GAIA cost?",
-      "answer": "Hosted GAIA is a paid Pro plan billed monthly or yearly, with Enterprise for teams; there is no free hosted plan. The code is source-available under the PolyForm Noncommercial license, so self-hosting is free for personal and other noncommercial use. Running it inside a business needs an enterprise license."
+      "answer": "Hosted GAIA is a paid Pro plan billed monthly or yearly, with Enterprise for teams; there is no free hosted plan. The code is open source under the AGPL-3.0 license, so self-hosting is free. You can run it inside a business too."
     },
     {
       "question": "Which apps does GAIA work with?",

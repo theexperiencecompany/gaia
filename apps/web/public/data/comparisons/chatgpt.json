@@ -56,13 +56,13 @@
       "competitor": "Plugins connect Gmail, Google Calendar, Slack and many more apps; Dots can connect to over 4,000, with approval controls"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial): self-host with Docker for personal use, run it on your own server with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0): self-host with Docker, run it on your own server with the AI model you choose",
       "competitor": "Closed-source proprietary platform; data handling governed by OpenAI's policy; no self-hosting option"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "ChatGPT Free plan, plus paid Go, Plus, Pro, Business and Enterprise plans"
     }
   ],
@@ -71,7 +71,7 @@
     "Full Gmail automation including urgency triage, auto-labeling, and inbox-zero workflows",
     "Graph-based memory models the relationships between tasks, people, meetings, and projects for deep contextual understanding",
     "Multi-step workflow automation with natural-language triggers and cross-tool execution across your integrations",
-    "Source-available and self-hostable: run it on your own server with the AI model you choose, and GAIA never trains on your data"
+    "Open source and self-hostable: run it on your own server with the AI model you choose, and GAIA never trains on your data"
   ],
   "competitorAdvantages": [
     "Best-in-class general reasoning, coding, and long-form writing powered by GPT-6: far broader than any single-purpose tool",
@@ -94,7 +94,7 @@
     },
     {
       "question": "Is GAIA more expensive than ChatGPT?",
-      "answer": "GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month. ChatGPT has a Free plan and several paid plans, and Dots need Plus or higher. GAIA can also be self-hosted free for noncommercial use (plus your own model API costs). ChatGPT's Pro tier gives more usage of its most capable models."
+      "answer": "GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month. ChatGPT has a Free plan and several paid plans, and Dots need Plus or higher. GAIA can also be self-hosted free (plus your own model API costs). ChatGPT's Pro tier gives more usage of its most capable models."
     }
   ],
   "relatedPersonas": [

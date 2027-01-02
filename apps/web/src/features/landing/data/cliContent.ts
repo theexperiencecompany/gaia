@@ -29,7 +29,7 @@ export const CLI_FAQS = [
   {
     question: "Is self-hosting GAIA free?",
     answer:
-      "For personal and non-profit use, yes. GAIA charges nothing of its own; you pay your AI provider for model usage. GAIA is licensed PolyForm Noncommercial, so running it inside a business needs an enterprise licence.",
+      "Yes, for businesses too. GAIA is open source under the AGPL-3.0 license and charges nothing of its own; you pay your AI provider for model usage.",
   },
   {
     question: "Do I need an API key?",

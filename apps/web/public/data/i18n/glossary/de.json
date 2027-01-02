@@ -328,7 +328,7 @@
       },
       {
         "question": "Sind meine Daten im GAIA-Wissensgraphen sicher?",
-        "answer": "Ja. GAIA ist Source-available und kann selbst gehostet werden, das heißt, du kannst es auf deiner eigenen Infrastruktur ausführen und hast die vollständige Kontrolle über deine Daten. Dein Wissensgraph bleibt privat und wird niemals zum Training von KI-Modellen verwendet."
+        "answer": "Ja. GAIA ist Open Source und kann selbst gehostet werden, das heißt, du kannst es auf deiner eigenen Infrastruktur ausführen und hast die vollständige Kontrolle über deine Daten. Dein Wissensgraph bleibt privat und wird niemals zum Training von KI-Modellen verwendet."
       }
     ]
   },
@@ -435,7 +435,7 @@
       "Private KI-Bereitstellung",
       "Selbst gehosteter Assistent"
     ],
-    "howGaiaUsesIt": "GAIA ist source-available (PolyForm Noncommercial) und für das Selbst-Hosting konzipiert. Sie können den gesamten GAIA-Stack mit Docker Compose auf Ihrer eigenen Infrastruktur betreiben. Dazu gehören das FastAPI-Backend, das Next.js-Frontend, PostgreSQL und Redis. Selbst-Hosting von GAIA bedeutet, dass Ihre E-Mails, Aufgaben, Kalenderdaten und KI-Konversationen niemals Ihre Server verlassen. Für nicht-kommerzielle Nutzung ist das Selbst-Hosting kostenlos (zzgl. eigener Modell-API-Kosten) und bietet denselben Funktionsumfang wie die gehostete Version.",
+    "howGaiaUsesIt": "GAIA ist Open Source (AGPL-3.0) und für das Selbst-Hosting konzipiert. Sie können den gesamten GAIA-Stack mit Docker Compose auf Ihrer eigenen Infrastruktur betreiben. Dazu gehören das FastAPI-Backend, das Next.js-Frontend, PostgreSQL und Redis. Selbst-Hosting von GAIA bedeutet, dass Ihre E-Mails, Aufgaben, Kalenderdaten und KI-Konversationen niemals Ihre Server verlassen. Das Selbst-Hosting kostenlos (zzgl. eigener Modell-API-Kosten) und bietet denselben Funktionsumfang wie die gehostete Version.",
     "faqs": [
       {
         "question": "Ist es schwierig, GAIA selbst zu hosten?",
@@ -449,22 +449,22 @@
   },
   "open-source-ai": {
     "term": "Open-Source-KI",
-    "metaTitle": "Open-Source-KI vs. Source-Available: der Unterschied",
-    "metaDescription": "Open-Source- und Source-Available-KI legen ihren Code offen. Erfahre den Unterschied, warum GAIA unter PolyForm Noncommercial steht und wie du es hostest.",
+    "metaTitle": "Open-Source-KI: Transparenz, Kontrolle, Community",
+    "metaDescription": "Bei Open-Source-KI kann jeder den Code lesen, ändern und selbst hosten. Erfahre, warum GAIA unter der AGPL-3.0 steht und wie du es selbst hostest.",
     "definition": "Open-Source-KI bezeichnet Software für künstliche Intelligenz, deren Quellcode öffentlich zugänglich ist, sodass jeder das Projekt einsehen, ändern, weitergeben und dazu beitragen kann.",
     "extendedDescription": "Open-Source-KI ist aus mehreren Gründen wichtig. Die Transparenz ermöglicht es den Nutzern, nachzuvollziehen, was die Software mit ihren Daten macht. Beiträge aus der Community beschleunigen die Entwicklung und Fehlerbehebung. Die Möglichkeit zum Selbst-Hosting gibt den Nutzern vollständige Datenkontrolle. Unabhängigkeit vom Anbieter verhindert eine Abhängigkeit (Vendor-Lock-in). Die offene Prüfung des KI-Verhaltens schafft Vertrauen. Gerade im Bereich KI-Assistenten ist Open Source besonders wertvoll, da diese Systeme mit sensiblen persönlichen und geschäftlichen Daten umgehen. Nutzer sollten überprüfen können, dass ihre E-Mails, Kalendereinträge und Kommunikationen sicher verarbeitet werden.",
     "keywords": [
       "Open-Source-KI",
-      "Source-available-KI-Assistent",
+      "Open-Source-KI-Assistent",
       "transparente KI",
       "Community-KI",
       "KI-Quellcode"
     ],
-    "howGaiaUsesIt": "GAIA ist Source-available. Der gesamte Quellcode ist auf GitHub verfügbar – einschließlich der KI-Agenten, Backend-API, Web-Frontend, Desktop-App, Mobile-App und aller Integrationen. Jeder kann nachvollziehen, wie GAIA Daten verarbeitet, neue Funktionen beitragen, eigene Integrationen erstellen und die Plattform selbst hosten. Durch den Source-available-Charakter von GAIA müssen Sie keiner Blackbox Ihre persönlichen Daten anvertrauen. Die Community trägt aktiv zu Integrationen, Fehlerbehebungen und Verbesserungen bei.",
+    "howGaiaUsesIt": "GAIA ist Open Source. Der gesamte Quellcode ist auf GitHub verfügbar – einschließlich der KI-Agenten, Backend-API, Web-Frontend, Desktop-App, Mobile-App und aller Integrationen. Jeder kann nachvollziehen, wie GAIA Daten verarbeitet, neue Funktionen beitragen, eigene Integrationen erstellen und die Plattform selbst hosten. Durch den Open-Source-Charakter von GAIA müssen Sie keiner Blackbox Ihre persönlichen Daten anvertrauen. Die Community trägt aktiv zu Integrationen, Fehlerbehebungen und Verbesserungen bei.",
     "faqs": [
       {
-        "question": "Gibt es eine kostenlose Möglichkeit, GAIA zu nutzen, und ist der Code offen?",
-        "answer": "Der komplette GAIA-Quellcode ist auf GitHub verfügbar (source-available unter PolyForm Noncommercial). Für nicht-kommerzielle Nutzung können Sie GAIA kostenlos und mit vollem Funktionsumfang selbst hosten, zzgl. eigener Modell-API-Kosten. Die gehostete Version ist ein kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat mit verwalteter Infrastruktur."
+        "question": "Ist GAIA wirklich Open Source, und kann ich es kostenlos nutzen?",
+        "answer": "Ja. Der komplette GAIA-Quellcode liegt unter der AGPL-3.0-Lizenz auf GitHub. Sie können GAIA kostenlos und mit vollem Funktionsumfang selbst hosten, zzgl. Server und eigener Modell-API-Kosten. Die gehostete Version ist ein kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat mit verwalteter Infrastruktur."
       },
       {
         "question": "Kann ich zu GAIA beitragen?",
@@ -1420,11 +1420,11 @@
       "KI-Werte-Alignment",
       "GAIA-Alignment"
     ],
-    "howGaiaUsesIt": "Ausrichtungsprinzipien sind in das Design von GAIA eingebettet. GAIA implementiert menschliche Kontrolle für sensible Aktionen, ist transparent darüber, was es tut und warum, erlaubt eine einfache Übersteuerung und Korrektur von Entscheidungen, beschränkt autonome Handlungen auf explizit autorisierte Aktionen und kommuniziert Unsicherheiten klar. GAIA ist Source-available, sodass das Verhalten vollständig prüfbar ist und keine Blackbox bleibt – auch das ist ein Aspekt von Alignment.",
+    "howGaiaUsesIt": "Ausrichtungsprinzipien sind in das Design von GAIA eingebettet. GAIA implementiert menschliche Kontrolle für sensible Aktionen, ist transparent darüber, was es tut und warum, erlaubt eine einfache Übersteuerung und Korrektur von Entscheidungen, beschränkt autonome Handlungen auf explizit autorisierte Aktionen und kommuniziert Unsicherheiten klar. GAIA ist Open Source, sodass das Verhalten vollständig prüfbar ist und keine Blackbox bleibt – auch das ist ein Aspekt von Alignment.",
     "faqs": [
       {
         "question": "Ist GAIA auf meine Ziele ausgerichtet?",
-        "answer": "GAIA ist um Ihre Produktivitätsziele herum konzipiert und bietet explizite Mechanismen zur Ausrichtung: Sie bestimmen, welche Aktionen genehmigt werden müssen, GAIA erklärt seine Entscheidungsfindung, Sie können jede Entscheidung übersteuern und das gesamte Verhalten ist Source-available und überprüfbar. Alignment ist eine kontinuierliche Designaufgabe und keine einmalige Korrektur."
+        "answer": "GAIA ist um Ihre Produktivitätsziele herum konzipiert und bietet explizite Mechanismen zur Ausrichtung: Sie bestimmen, welche Aktionen genehmigt werden müssen, GAIA erklärt seine Entscheidungsfindung, Sie können jede Entscheidung übersteuern und das gesamte Verhalten ist Open Source und überprüfbar. Alignment ist eine kontinuierliche Designaufgabe und keine einmalige Korrektur."
       },
       {
         "question": "Warum ist KI-Alignment bei einem Produktivitätsassistenten wichtig?",
@@ -1704,7 +1704,7 @@
       },
       {
         "question": "Kann ich das Gedächtnis von GAIA löschen?",
-        "answer": "Ja. GAIA bietet Werkzeuge, um bestimmte Erinnerungen zu löschen oder das Gedächtnis vollständig zurückzusetzen. Da der Quellcode von GAIA einsehbar ist (source-available) und GAIA selbst gehostet werden kann, haben Sie vollständige Kontrolle über die Datenbanken, die Ihre Erinnerungen speichern. Ihre persönlichen Gedächtnisdaten werden niemals weitergegeben oder für Trainingszwecke verwendet."
+        "answer": "Ja. GAIA bietet Werkzeuge, um bestimmte Erinnerungen zu löschen oder das Gedächtnis vollständig zurückzusetzen. Da der Quellcode von GAIA einsehbar ist (Open Source) und GAIA selbst gehostet werden kann, haben Sie vollständige Kontrolle über die Datenbanken, die Ihre Erinnerungen speichern. Ihre persönlichen Gedächtnisdaten werden niemals weitergegeben oder für Trainingszwecke verwendet."
       }
     ]
   },
@@ -1761,7 +1761,7 @@
       },
       {
         "question": "Ist GAIA eine Alternative zu Microsoft Copilot?",
-        "answer": "Ja, mit anderem Fokus. Microsoft Copilot hilft in den Microsoft-365-Apps. GAIA arbeitet in deinem ganzen Stack: Gmail, Kalender, Slack und zahlreiche Tools, auf einer source-available Plattform, die du für nicht-kommerzielle Nutzung selbst hosten kannst. Wenn deine Arbeit nicht in Word und Teams stattfindet, ist GAIA die breitere Alternative."
+        "answer": "Ja, mit anderem Fokus. Microsoft Copilot hilft in den Microsoft-365-Apps. GAIA arbeitet in deinem ganzen Stack: Gmail, Kalender, Slack und zahlreiche Tools, auf einer Open-Source-Plattform, die du selbst hosten kannst. Wenn deine Arbeit nicht in Word und Teams stattfindet, ist GAIA die breitere Alternative."
       }
     ]
   },
@@ -1779,7 +1779,7 @@
       "Low-Code vs. No-Code",
       "GAIA Low-Code"
     ],
-    "howGaiaUsesIt": "GAIA geht über die klassische Low-Code-Automatisierung hinaus. Statt Workflows mit einem visuellen Editor zu konfigurieren, beschreibt man sie einfach mit natürlicher Sprache. GAIA übernimmt die Umsetzung über alle verbundenen Tools hinweg – ganz ohne Kenntnisse zu Ablauf-Logik, Datenzuordnung oder API-Konfigurationen. Für technische Nutzer:innen bietet die Source-available-Architektur von GAIA die Möglichkeit, eigene MCP-Integrationen und Agenten direkt im Code anzupassen.",
+    "howGaiaUsesIt": "GAIA geht über die klassische Low-Code-Automatisierung hinaus. Statt Workflows mit einem visuellen Editor zu konfigurieren, beschreibt man sie einfach mit natürlicher Sprache. GAIA übernimmt die Umsetzung über alle verbundenen Tools hinweg – ganz ohne Kenntnisse zu Ablauf-Logik, Datenzuordnung oder API-Konfigurationen. Für technische Nutzer:innen bietet die Open-Source-Architektur von GAIA die Möglichkeit, eigene MCP-Integrationen und Agenten direkt im Code anzupassen.",
     "faqs": [
       {
         "question": "Ist GAIA ein Low-Code- oder No-Code-Tool?",
@@ -2841,7 +2841,7 @@
       "Self-hosted Datenhoheit",
       "GAIA Datenhoheit"
     ],
-    "howGaiaUsesIt": "Gaias Source-available-Architektur, die sich selbst hosten lässt, adressiert das Thema Datenhoheit direkt. Wenn Sie GAIA selbst hosten, verbleiben all Ihre E-Mails, Aufgaben, Kalenderereignisse und KI-Interaktionen auf Ihrer eigenen Infrastruktur. GAIA sendet Ihre Daten niemals an Anthropic oder GAIAs Server – es kommuniziert nur mit dem von Ihnen konfigurierten LLM-Anbieter und verwendet dabei Ihren eigenen API-Schlüssel.",
+    "howGaiaUsesIt": "Gaias Open-Source-Architektur, die sich selbst hosten lässt, adressiert das Thema Datenhoheit direkt. Wenn Sie GAIA selbst hosten, verbleiben all Ihre E-Mails, Aufgaben, Kalenderereignisse und KI-Interaktionen auf Ihrer eigenen Infrastruktur. GAIA sendet Ihre Daten niemals an Anthropic oder GAIAs Server – es kommuniziert nur mit dem von Ihnen konfigurierten LLM-Anbieter und verwendet dabei Ihren eigenen API-Schlüssel.",
     "faqs": [
       {
         "question": "Verwendet GAIA meine Daten, um KI-Modelle zu trainieren?",
@@ -2867,11 +2867,11 @@
       "Datenschutzverordnung",
       "GAIA DSGVO"
     ],
-    "howGaiaUsesIt": "Die Architektur von GAIA unterstützt die DSGVO-Konformität durch Datenminimierung (es werden nur notwendige Daten verarbeitet), vom Nutzer gesteuerte Datenlöschung, Datenportabilität (Sie können Ihre Daten jederzeit exportieren) und Self-Hosting-Optionen, die personenbezogene Daten in Ihrem Hoheitsgebiet halten. Der Source-available-Code von GAIA ermöglicht eine vollständige Einsicht in die Datenverarbeitungspraktiken.",
+    "howGaiaUsesIt": "Die Architektur von GAIA unterstützt die DSGVO-Konformität durch Datenminimierung (es werden nur notwendige Daten verarbeitet), vom Nutzer gesteuerte Datenlöschung, Datenportabilität (Sie können Ihre Daten jederzeit exportieren) und Self-Hosting-Optionen, die personenbezogene Daten in Ihrem Hoheitsgebiet halten. Der Open-Source-Code von GAIA ermöglicht eine vollständige Einsicht in die Datenverarbeitungspraktiken.",
     "faqs": [
       {
         "question": "Ist GAIA DSGVO-konform?",
-        "answer": "Der gehostete Dienst von GAIA wurde unter Berücksichtigung der DSGVO-Prinzipien entwickelt. Gewinnorientierte Unternehmen mit strengen DSGVO-Anforderungen können GAIA mit einer Enterprise-Lizenz selbst hosten (wenden Sie sich an das GAIA-Team), gemeinnützige und öffentliche Organisationen unter der nicht-kommerziellen Lizenz, sodass sämtliche Daten innerhalb ihrer eigenen Infrastruktur und Gerichtsbarkeit bleiben – die größtmögliche Kontrolle für ihre Compliance. Für spezifische Anforderungen wenden Sie sich bitte an Ihre Rechtsabteilung."
+        "answer": "Der gehostete Dienst von GAIA wurde unter Berücksichtigung der DSGVO-Prinzipien entwickelt. Gewinnorientierte Unternehmen mit strengen DSGVO-Anforderungen können GAIA selbst hosten, gemeinnützige und öffentliche Organisationen, sodass sämtliche Daten innerhalb ihrer eigenen Infrastruktur und Gerichtsbarkeit bleiben – die größtmögliche Kontrolle für ihre Compliance. Für spezifische Anforderungen wenden Sie sich bitte an Ihre Rechtsabteilung."
       },
       {
         "question": "Kann ich alle meine GAIA-Daten löschen?",
@@ -3770,7 +3770,7 @@
       },
       {
         "question": "Ist GAIAs kognitive Architektur anpassbar?",
-        "answer": "Ja. Da GAIA Source-available ist, kann die kognitive Architektur vollständig eingesehen und angepasst werden. Sie können das Verhalten bestimmter Komponenten modifizieren, neue Speichersysteme hinzufügen oder den Ablauf der Entscheidungsfindung für bestimmte Aufgaben verändern."
+        "answer": "Ja. Da GAIA Open Source ist, kann die kognitive Architektur vollständig eingesehen und angepasst werden. Sie können das Verhalten bestimmter Komponenten modifizieren, neue Speichersysteme hinzufügen oder den Ablauf der Entscheidungsfindung für bestimmte Aufgaben verändern."
       }
     ]
   },
@@ -4247,7 +4247,7 @@
     "faqs": [
       {
         "question": "Speichert GAIA meine Passwörter?",
-        "answer": "Nein. GAIA verwendet für alle Integrationen OAuth, wodurch Zugriffstoken statt Ihrer Passwörter empfangen werden. Ihre Passwörter bleiben in Ihren Konten und im Passwort-Manager gespeichert. Die Source-available-Architektur von GAIA ermöglicht es Ihnen, dieses Verhalten selbst zu überprüfen."
+        "answer": "Nein. GAIA verwendet für alle Integrationen OAuth, wodurch Zugriffstoken statt Ihrer Passwörter empfangen werden. Ihre Passwörter bleiben in Ihren Konten und im Passwort-Manager gespeichert. Die Open-Source-Architektur von GAIA ermöglicht es Ihnen, dieses Verhalten selbst zu überprüfen."
       },
       {
         "question": "Welcher Passwort-Manager wird für GAIA-Nutzer empfohlen?",
@@ -5040,7 +5040,7 @@
       },
       {
         "question": "Wohin gehen frühere Dot-Nutzer?",
-        "answer": "Suchen Sie einen Assistenten mit echtem Gedächtnis über Gespräche und Tools hinweg. GAIA ist Source-available, erinnert sich an Ihre Arbeitsweise und verbindet sich mit E-Mail und Kalender."
+        "answer": "Suchen Sie einen Assistenten mit echtem Gedächtnis über Gespräche und Tools hinweg. GAIA ist Open Source, erinnert sich an Ihre Arbeitsweise und verbindet sich mit E-Mail und Kalender."
       }
     ]
   },
@@ -5169,7 +5169,7 @@
     "metaTitle": "Was war ChatGPT Atlas? Das Aus und was es ersetzt",
     "metaDescription": "ChatGPT Atlas war ein inzwischen eingestelltes KI-Produkt. Sehen Sie, was passiert ist, was es konnte und zu welchen Assistenten Nutzer wechseln, etwa GAIA.",
     "definition": "ChatGPT Atlas war ein KI-Produkt, das im August 2026 abgeschaltet wurde. Frühere Nutzer auf der Suche nach einem tieferen Assistenten landen oft bei offenen Tools wie GAIA.",
-    "extendedDescription": "Atlas hatte seinen Moment und war dann weg. OpenAI kündigte die Einstellung im Juli 2026 an, und der Browser funktionierte im August 2026 nicht mehr, sodass Nutzer mit Gewohnheiten zurückblieben, die auf einem Produkt aufgebaut waren, das sich nicht mehr öffnet.\n\nOpenAI verweist auf die ChatGPT-Desktop-App und die Chrome-Erweiterung. Andere nutzen den Wechsel, um ein neues Tool zu wählen: behalten, was sie exportiert haben, das nächstliegende lebende Gegenstück finden und den Ablauf neu aufbauen.\n\nManche bevorzugen Source-available Tools. Ein selbst gehosteter Assistent läuft weiter, was immer ein Unternehmen über seine Roadmap entscheidet.",
+    "extendedDescription": "Atlas hatte seinen Moment und war dann weg. OpenAI kündigte die Einstellung im Juli 2026 an, und der Browser funktionierte im August 2026 nicht mehr, sodass Nutzer mit Gewohnheiten zurückblieben, die auf einem Produkt aufgebaut waren, das sich nicht mehr öffnet.\n\nOpenAI verweist auf die ChatGPT-Desktop-App und die Chrome-Erweiterung. Andere nutzen den Wechsel, um ein neues Tool zu wählen: behalten, was sie exportiert haben, das nächstliegende lebende Gegenstück finden und den Ablauf neu aufbauen.\n\nManche bevorzugen Open-Source-Tools. Ein selbst gehosteter Assistent läuft weiter, was immer ein Unternehmen über seine Roadmap entscheidet.",
     "keywords": [
       "chatgpt atlas",
       "was war chatgpt atlas",
@@ -5177,7 +5177,7 @@
       "atlas ki abschaltung",
       "atlas ki produkt"
     ],
-    "howGaiaUsesIt": "GAIA ist die abschaltsichere Antwort: source-available und per Docker selbst hostbar (kostenlos für nicht-kommerzielle Nutzung). Verbinden Sie Ihr Gmail und Ihren Kalender, und GAIA baut die hilfreiche Ebene wieder auf, die Atlas bot, diesmal auf Infrastruktur, die Sie kontrollieren.",
+    "howGaiaUsesIt": "GAIA ist die abschaltsichere Antwort: Open Source und per Docker selbst hostbar (kostenlos). Verbinden Sie Ihr Gmail und Ihren Kalender, und GAIA baut die hilfreiche Ebene wieder auf, die Atlas bot, diesmal auf Infrastruktur, die Sie kontrollieren.",
     "faqs": [
       {
         "question": "Was geschah mit ChatGPT Atlas?",
@@ -5185,7 +5185,7 @@
       },
       {
         "question": "Was ersetzt ChatGPT Atlas?",
-        "answer": "OpenAI verweist Nutzer auf die ChatGPT-Desktop-App und die Chrome-Erweiterung. GAIA ist eine weitere Option: Source-available (PolyForm Noncommercial) und für den persönlichen Gebrauch selbst hostbar, mit E-Mail, Kalender, Aufgaben und Gedächtnis."
+        "answer": "OpenAI verweist Nutzer auf die ChatGPT-Desktop-App und die Chrome-Erweiterung. GAIA ist eine weitere Option: Open Source (AGPL-3.0) und selbst hostbar, mit E-Mail, Kalender, Aufgaben und Gedächtnis."
       }
     ]
   },
@@ -5390,7 +5390,7 @@
     "metaDescription": "Bee ist Amazons kostenpflichtige tragbare KI, die Gespräche in durchsuchbare Kernaussagen verwandelt. Erfahren Sie, was sie kann und was zum Handeln nötig ist.",
     "definition": "Bee ist Amazons tragbare KI: ein kostenpflichtiges Frontier-Armband oder ein Clip, der Ihnen den ganzen Tag zuhört und Gespräche in durchsuchbare Kernaussagen, Zusammenfassungen und To-dos verwandelt.",
     "extendedDescription": "Das Versprechen von Bee ist einfach: ein Wearable, das sich erinnert, damit Sie es nicht müssen. Der Frontier wird an die Kleidung geklemmt oder am Handgelenk getragen, hält 7 Tage pro Ladung und macht aus den Gesprächen des Tages eine durchsuchbare Zeitleiste mit Kernaussagen, Zusammenfassungen, vorgeschlagenen To-dos sowie Entwürfen für E-Mails und Kalendertermine.\n\nErinnerung ist wirklich nützlich, aber sie ist nur die Hälfte des Kreislaufs. Ein durchsuchbares Protokoll eines Gesprächs verschickt kein Follow-up, verschiebt kein Meeting und legt keine Aufgabe an. Genau bei dieser zweiten Hälfte setzen Assistenten wie GAIA an: Sie nehmen den erfassten Kontext und handeln danach, in E-Mail, Kalender und Aufgaben.\n\nDie Positionierung zählt mehr als die Hardware. Wearables kommen und gehen, doch das Muster wiederholt sich: Erfassen ohne Handeln lässt die Arbeit bei Ihnen. Wer am meisten aus Bee herausholt, kombiniert das Gedächtnis mit etwas, das die Arbeit tatsächlich erledigt.",
-    "howGaiaUsesIt": "GAIA ist die handelnde Hälfte des Bee-Kreislaufs: source-available und für die nicht-kommerzielle Nutzung per Docker selbst hostbar. Verbinden Sie Gmail und Ihren Kalender, und GAIA macht aus demselben täglichen Kontext, den Bee aufzeichnet, entworfene Follow-ups, geplante Meetings und erledigte Aufgaben, auf einer Infrastruktur, die Sie kontrollieren.",
+    "howGaiaUsesIt": "GAIA ist die handelnde Hälfte des Bee-Kreislaufs: Open Source und per Docker selbst hostbar. Verbinden Sie Gmail und Ihren Kalender, und GAIA macht aus demselben täglichen Kontext, den Bee aufzeichnet, entworfene Follow-ups, geplante Meetings und erledigte Aufgaben, auf einer Infrastruktur, die Sie kontrollieren.",
     "keywords": [
       "Bee AI",
       "was ist Bee AI",

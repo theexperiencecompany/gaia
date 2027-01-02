@@ -56,7 +56,7 @@
     },
     {
       "feature": "Self-hosting",
-      "gaia": "Source-available (PolyForm Noncommercial). Self-host with Docker (8 GB RAM); free for personal and other noncommercial use only, a business needs an enterprise license",
+      "gaia": "Open source (AGPL-3.0). Self-host with Docker (8 GB RAM); free, for businesses too",
       "competitor": "No self-hosting option is stated on get-alfred.ai (as of 2026-12-19)"
     },
     {
@@ -70,7 +70,7 @@
     "Turns email into todos with deadlines, a morning briefing and workflows that run when something happens in a connected app",
     "Reach it on WhatsApp, Telegram, iMessage, Discord, Slack, by voice, or from a desktop app with a wake word",
     "Long-term memory of your preferences and people that you can view, edit and delete",
-    "Source-available with a self-host option, so personal users can run it on their own server with the AI model they choose"
+    "Open source with a self-host option, so you can run it on your own server with the AI model you choose"
   ],
   "competitorAdvantages": [
     "One low-priced plan that works inside an AI app you may already use, including Claude's free plan",
@@ -94,7 +94,7 @@
     },
     {
       "question": "Can I self-host alfred_?",
-      "answer": "get-alfred.ai does not state a self-hosting option as of 2026-12-19. GAIA can be self-hosted with Docker: it is source-available under PolyForm Noncommercial, free only for personal and other noncommercial use, and a business needs an enterprise license."
+      "answer": "get-alfred.ai does not state a self-hosting option as of 2026-12-19. GAIA can be self-hosted with Docker: it is open source under the AGPL-3.0 license, free, for businesses too."
     },
     {
       "question": "Does alfred_ send emails without asking?",

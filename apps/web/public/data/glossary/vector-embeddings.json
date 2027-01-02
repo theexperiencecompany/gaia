@@ -2,7 +2,7 @@
   "slug": "vector-embeddings",
   "term": "Vector Embeddings",
   "metaTitle": "What Are Vector Embeddings? AI Search and Similarity",
-  "metaDescription": "Vector embeddings turn text into searchable meaning. See how GAIA's source-available search finds your mail by sense, every day.",
+  "metaDescription": "Vector embeddings turn text into searchable meaning. See how GAIA's open-source search finds your mail by sense, every day.",
   "definition": "Vector embeddings are numerical representations of text, images, or other data that capture semantic meaning, enabling machines to understand similarity and relationships between pieces of information.",
   "extendedDescription": "When text is converted into a vector embedding, its meaning is encoded as a list of numbers, typically hundreds or thousands of dimensions. Similar concepts end up close together in this numerical space. The phrase 'schedule a meeting' would be close to 'book a call' but far from 'buy groceries.' This property makes vector embeddings essential for semantic search, where you find information by meaning rather than exact keyword matches. Vector databases store these embeddings and enable fast similarity searches across millions of data points.",
   "keywords": [

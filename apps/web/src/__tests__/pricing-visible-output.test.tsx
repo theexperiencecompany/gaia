@@ -619,7 +619,7 @@ describe("marketing price strings", () => {
       {
         "@type": "Offer",
         "availability": "https://schema.org/InStock",
-        "description": "Hosted GAIA, billed monthly. Self-hosting is free for non-commercial use.",
+        "description": "Hosted GAIA, billed monthly. Self-hosting is free.",
         "name": "GAIA Pro",
         "price": "30",
         "priceCurrency": "USD",

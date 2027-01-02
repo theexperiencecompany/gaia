@@ -15,7 +15,7 @@
     "CC an AI to schedule meetings",
     "AI meeting scheduler email",
     "self-hosted AI assistant",
-    "source-available AI assistant"
+    "open-source AI assistant"
   ],
   "intro": "Clara, from Clara Labs, is an AI scheduling assistant that works by email. You copy Clara on a thread and she reads it, proposes times, handles every reply and confirms the meeting, including group meetings and reschedules. If scheduling over email is the one job you want to hand off, that single-purpose focus is the point. GAIA is a broader assistant: it moves meetings and checks your calendar from plain requests, but it also sorts every new Gmail message, drafts replies, runs workflows when something happens in your tools and answers in chat on WhatsApp, Telegram and iMessage.",
   "rows": [
@@ -56,12 +56,12 @@
     },
     {
       "feature": "Where it runs and self-hosting",
-      "gaia": "Web app, desktop app (macOS, Windows, Linux) and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots. Self-hostable with Docker; source-available under the PolyForm Noncommercial license (WhatsApp and iMessage are hosted-only)",
+      "gaia": "Web app, desktop app (macOS, Windows, Linux) and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots. Self-hostable with Docker; open source under the AGPL-3.0 license (WhatsApp and iMessage are hosted-only)",
       "competitor": "Web and email; on Pro Custom, Team Custom and Enterprise, Clara runs as your own assistant on your company domain. A self-hosted version is not described on claralabs.com as of 2026-12-19"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: one paid Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams, with no free hosted plan. Self-hosting is free for personal and other noncommercial use only (plus your own model costs); a business needs an enterprise license",
+      "gaia": "Hosted: one paid Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams, with no free hosted plan. Self-hosting is free (plus your own model costs); that includes businesses",
       "competitor": "Clara has a free plan with monthly meeting credits; paid Pro and Team plans share a larger pool, and Enterprise is custom. One credit is one meeting handled"
     }
   ],
@@ -69,14 +69,14 @@
     "Sorts every new Gmail message each day into reply, act, FYI or junk ahead of the morning briefing, with drafted replies waiting in Gmail",
     "Reachable from a web app, a desktop app and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots",
     "Runs workflows on a schedule or when something happens in a connected app, so work moves without a prompt from you",
-    "Can be self-hosted with Docker (personal and noncommercial use) under a source-available license, with Ollama for fully local models"
+    "Can be self-hosted with Docker under an open-source license, with Ollama for fully local models"
   ],
   "competitorAdvantages": [
     "Gets a meeting booked from a single CC, handling replies from everyone on the thread, group meetings and reschedules",
     "Can run on your own domain under a name you choose (Custom and Enterprise plans)",
     "Priced per organization rather than per seat, with a free plan to try her"
   ],
-  "verdict": "Choose Clara if you want to hand off one job, scheduling over email, and keep working in your existing Google or Outlook setup. Choose GAIA if you also want your Gmail inbox sorted each day, workflows that run on events in your tools and a chat assistant, with the option to self-host for personal use.",
+  "verdict": "Choose Clara if you want to hand off one job, scheduling over email, and keep working in your existing Google or Outlook setup. Choose GAIA if you also want your Gmail inbox sorted each day, workflows that run on events in your tools and a chat assistant, with the option to self-host.",
   "faqs": [
     {
       "question": "Is Clara better than GAIA for scheduling meetings?",
@@ -84,11 +84,11 @@
     },
     {
       "question": "Can I self-host Clara?",
-      "answer": "No self-hosted version of Clara is described on its website as of 2026-12-19. GAIA can be self-hosted with Docker (`curl -fsSL https://heygaia.io/install.sh | sh`, then `gaia up`); that is free for personal and other noncommercial use only, and it is source-available under the PolyForm Noncommercial license. It needs Docker, 8 GB of RAM, 2 or more cores and 20 GB of disk."
+      "answer": "No self-hosted version of Clara is described on its website as of 2026-12-19. GAIA can be self-hosted with Docker (`curl -fsSL https://heygaia.io/install.sh | sh`, then `gaia up`); that is free, and it is open source under the AGPL-3.0 license. It needs Docker, 8 GB of RAM, 2 or more cores and 20 GB of disk."
     },
     {
       "question": "How does Clara's credit pricing compare with GAIA?",
-      "answer": "Clara has a free plan with a few meeting credits a month, and its Pro and Team plans share a larger pool per organization; one credit is one meeting coordinated, moved or cancelled. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan and no per-meeting credits. Self-hosting is free for noncommercial use only."
+      "answer": "Clara has a free plan with a few meeting credits a month, and its Pro and Team plans share a larger pool per organization; one credit is one meeting coordinated, moved or cancelled. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan and no per-meeting credits. Self-hosting is free."
     },
     {
       "question": "Is Clara still operating?",

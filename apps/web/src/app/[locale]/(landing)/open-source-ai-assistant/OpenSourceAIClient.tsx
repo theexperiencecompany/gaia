@@ -31,7 +31,7 @@ function sameForEveryHostedAssistant(
 const comparisonRows = [
   {
     feature: "Source code",
-    gaia: "Public (PolyForm Noncommercial)",
+    gaia: "Open source (AGPL-3.0)",
     ...sameForEveryHostedAssistant("Closed"),
   },
   {
@@ -48,7 +48,7 @@ const comparisonRows = [
   },
   {
     feature: "Free to self-host",
-    gaia: "Yes, for noncommercial use",
+    gaia: "Yes",
     ...sameForEveryHostedAssistant("No"),
   },
   {
@@ -65,9 +65,9 @@ const comparisonRows = [
 
 const differentiators = [
   {
-    title: "Source-Available",
+    title: "Open Source",
     description:
-      "The entire codebase (backend, frontend and agents) is public under the PolyForm Noncommercial license. Read it, fork it and self-host it for personal and noncommercial use.",
+      "The entire codebase (backend, frontend and agents) is open source under the AGPL-3.0 license. Read it, fork it, change it and self-host it.",
   },
   {
     title: "Self-Hostable via Docker",
@@ -104,12 +104,12 @@ const openSourceReasons = [
   {
     title: "Customization",
     description:
-      "Need a custom integration with your internal tools? Want to change how the agent reasons about your tasks? You have the code. Modify anything for your own noncommercial use.",
+      "Need a custom integration with your internal tools? Want to change how the agent reasons about your tasks? You have the code, so you can change anything.",
   },
   {
     title: "No per-seat pricing",
     description:
-      "Hosted assistants charge a subscription per user. For noncommercial use, self-hosted GAIA has no seat or usage fee of its own: you pay for your server and your LLM provider's usage. For-profit organizations self-host under an enterprise license.",
+      "Hosted assistants charge a subscription per user. Self-hosted GAIA has no seat or usage fee of its own, for companies too: you pay for your server and your LLM provider's usage.",
   },
   {
     title: "Auditability",
@@ -118,11 +118,11 @@ const openSourceReasons = [
   },
 ];
 
-const sourceAvailableFacts = [
+const selfHostingFacts = [
   {
-    title: "Open source vs source-available",
+    title: "What the AGPL-3.0 license asks of you",
     description:
-      "Open source licenses (MIT, Apache, GPL) allow any use, including commercial. GAIA's PolyForm Noncommercial license gives you the code, the right to modify it and the right to self-host it, but commercial use needs a separate license. For a personal assistant, the practical freedoms are the same.",
+      "You can use, change and share GAIA for any purpose, including at work. If you change it and let other people use your version over a network, you must offer them your changed code under the same license. The GAIA name, logo and mascot are not part of the license.",
   },
   {
     title: "What stays on your server",
@@ -137,7 +137,7 @@ const sourceAvailableFacts = [
   {
     title: "When GAIA is not the right fit",
     description:
-      "If you need an assistant that runs fully offline on local models, or you want to resell or embed it commercially without a license, look elsewhere. GAIA needs a hosted LLM and is licensed for noncommercial use.",
+      "If you want to build GAIA into a closed-source product or service, the AGPL-3.0 does not allow that. Ask us for a commercial license instead.",
   },
 ];
 
@@ -176,7 +176,7 @@ export default function OpenSourceAIClient() {
       {/* What makes GAIA different */}
       <section className="flex flex-col items-center px-6 py-20 text-center sm:py-28">
         <SectionHeader
-          label="Source-Available"
+          label="Open Source"
           headline="A self-hosted AI assistant that does real work"
           integrationsLoading="eager"
           description="Many open source AI assistant projects are chat interfaces for a model. GAIA is a full personal assistant you can run yourself: it manages email, calendar, tasks and workflows from databases on your own server."
@@ -250,7 +250,7 @@ export default function OpenSourceAIClient() {
         </div>
       </section>
 
-      {/* Source-available, plainly */}
+      {/* The license and the limits, plainly */}
       <section className="flex flex-col items-center px-6 py-20 text-center sm:py-28">
         <SectionHeader
           label="The Fine Print"
@@ -258,7 +258,7 @@ export default function OpenSourceAIClient() {
           description="The license, the data flow and the limits, stated plainly before you install anything."
         />
         <div className="w-full max-w-3xl">
-          <TitledCardGrid cards={sourceAvailableFacts} />
+          <TitledCardGrid cards={selfHostingFacts} />
         </div>
       </section>
 

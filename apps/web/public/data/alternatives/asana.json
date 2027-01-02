@@ -12,14 +12,14 @@
     "Interface complexity grows with project size, leading to abandoned tasks"
   ],
   "metaTitle": "Best Asana Alternative in {{CURRENT_YEAR}}",
-  "metaDescription": "Looking for an Asana alternative? GAIA is source-available AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
+  "metaDescription": "Looking for an Asana alternative? GAIA is open source AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
   "keywords": [
     "asana alternative",
     "best asana alternative",
     "asana replacement",
     "ai task manager",
     "proactive productivity ai",
-    "source-available asana alternative",
+    "open-source asana alternative",
     "self-hosted asana alternative",
     "asana alternative for individuals",
     "asana alternative {{CURRENT_YEAR}}",
@@ -60,7 +60,7 @@
     },
     {
       "question": "Is GAIA cheaper than Asana?",
-      "answer": "Asana's Starter plan is a paid per-seat plan billed annually. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for one person with a monthly allowance. If you self-host GAIA, it is free for non-commercial use (plus your own model API costs)."
+      "answer": "Asana's Starter plan is a paid per-seat plan billed annually. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for one person with a monthly allowance. If you self-host GAIA, it is free (plus your own model API costs)."
     },
     {
       "question": "How does GAIA handle recurring tasks compared to Asana?",
@@ -109,13 +109,13 @@
       "competitor": "100+ free integrations, including Gmail, plus AI connectors and MCP for tools like ChatGPT and Claude"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial): free to self-host for personal use, and for-profit organizations can self-host GAIA under an enterprise license (contact the GAIA team)",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0): free to self-host, and companies can self-host GAIA",
       "competitor": "Proprietary closed-source SaaS platform; no self-hosting option"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Free Asana Personal plan for up to 2 users; paid per-seat plans above it"
     }
   ],

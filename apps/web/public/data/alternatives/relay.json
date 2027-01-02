@@ -21,7 +21,7 @@
     "ai workflow automation no approval",
     "relay.app cheaper alternative",
     "autonomous ai workflow tool",
-    "source-available relay.app alternative",
+    "open-source relay.app alternative",
     "self-hosted relay.app alternative",
     "relay.app alternative {{CURRENT_YEAR}}"
   ],
@@ -36,7 +36,7 @@
   "gaiaAdvantages": [
     "Proactive by default: handles routine work and checks with you before anything you didn't clearly ask for",
     "One flat hosted plan with a monthly allowance, not per-step billing",
-    "Source-available and self-hostable for personal use; Relay.app has shut down",
+    "Open source and self-hostable; Relay.app has shut down",
     "Full personal AI assistant beyond workflow automation",
     "Graph-based memory maintains context across all workflow executions"
   ],
@@ -53,7 +53,7 @@
     },
     {
       "question": "Is GAIA cheaper than Relay.app?",
-      "answer": "Relay.app is no longer sold since it shut down in September 2026. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month with a monthly allowance. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Relay.app is no longer sold since it shut down in September 2026. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month with a monthly allowance. Self-hosted GAIA is free (plus your own model API costs)."
     },
     {
       "question": "Does GAIA have Relay.app's AI-powered workflow steps?",
@@ -106,13 +106,13 @@
       "competitor": "Nothing runs any more: all Relay.app accounts, workflows and run history were deleted"
     },
     {
-      "feature": "Source-available & self-hosting",
-      "gaia": "Source-available and self-hostable for personal, noncommercial use, so you can keep running it",
+      "feature": "Open source & self-hosting",
+      "gaia": "Open source and self-hostable, so you can keep running it",
       "competitor": "Shut down, hosted service; no self-hosted version to keep running"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "No longer sold. Relay.app shut down in September 2026, free and paid plans included."
     }
   ],

@@ -10,7 +10,7 @@
     "Forest app alternative",
     "GAIA vs Forest",
     "best Forest app alternative",
-    "source-available Forest alternative",
+    "open-source Forest alternative",
     "Forest focus app alternative",
     "Pomodoro timer alternative",
     "focus productivity app alternative",
@@ -20,7 +20,7 @@
     "AI focus management tool",
     "anti-distraction app alternative"
   ],
-  "intro": "Forest has delighted millions of users with a simple and charming premise: plant a virtual tree, stay focused during the session, and watch your forest grow. The gamification works because it makes focus feel rewarding and makes distraction feel like a small but visible failure, your tree dies if you leave the app. The real-tree planting programme adds genuine environmental meaning to every session. For people who struggle to stay off their phones, Forest's gentle accountability loop is genuinely effective at what it does.\n\nBut Forest addresses only one narrow slice of the focus problem: phone and browser distraction, in timer sessions or on a blocking schedule. It does not help you decide what to focus on in the first place, manage the email that interrupts your flow, protect your calendar from meeting creep, or reduce the cognitive overhead of managing tasks across a dozen different tools. You must still decide to start a Forest session, and that decision requires having already cleared enough mental space to know what to work on and having suppressed the urge to check the notifications competing for your attention.\n\nGAIA approaches focus from the upstream side. It proactively schedules protected work blocks on your calendar before meetings can fill them, reads your inbox and creates prioritised task lists so you always know what to tackle next, and automates the routine coordination tasks that eat into your peak hours. When your email, tasks, and calendar are managed by an AI that surfaces the right priorities at the right time, the cognitive overhead of context-switching drops substantially. You arrive at your work sessions with clarity about what matters most, and far fewer interruptions competing for your attention. GAIA connects to Gmail, Slack, Google Calendar, Notion, Todoist, and more, and it is source-available (PolyForm Noncommercial).\n\nThe two tools also sit at entirely different price points and capability scopes. Forest is free to start, with an optional Plus subscription. GAIA brings AI task management, email triage, calendar integration, and workflow automation, a fundamentally broader set of capabilities. Self-hosting GAIA is free for non-commercial use (plus your own model API costs), and the Pro plan is ${{PRO_MONTHLY_PRICE}}/month. For knowledge workers who want to go beyond phone-locking to genuinely reduce the workflow chaos that makes focus sessions necessary, GAIA operates at a different level entirely.",
+  "intro": "Forest has delighted millions of users with a simple and charming premise: plant a virtual tree, stay focused during the session, and watch your forest grow. The gamification works because it makes focus feel rewarding and makes distraction feel like a small but visible failure, your tree dies if you leave the app. The real-tree planting programme adds genuine environmental meaning to every session. For people who struggle to stay off their phones, Forest's gentle accountability loop is genuinely effective at what it does.\n\nBut Forest addresses only one narrow slice of the focus problem: phone and browser distraction, in timer sessions or on a blocking schedule. It does not help you decide what to focus on in the first place, manage the email that interrupts your flow, protect your calendar from meeting creep, or reduce the cognitive overhead of managing tasks across a dozen different tools. You must still decide to start a Forest session, and that decision requires having already cleared enough mental space to know what to work on and having suppressed the urge to check the notifications competing for your attention.\n\nGAIA approaches focus from the upstream side. It proactively schedules protected work blocks on your calendar before meetings can fill them, reads your inbox and creates prioritised task lists so you always know what to tackle next, and automates the routine coordination tasks that eat into your peak hours. When your email, tasks, and calendar are managed by an AI that surfaces the right priorities at the right time, the cognitive overhead of context-switching drops substantially. You arrive at your work sessions with clarity about what matters most, and far fewer interruptions competing for your attention. GAIA connects to Gmail, Slack, Google Calendar, Notion, Todoist, and more, and it is open source (AGPL-3.0).\n\nThe two tools also sit at entirely different price points and capability scopes. Forest is free to start, with an optional Plus subscription. GAIA brings AI task management, email triage, calendar integration, and workflow automation, a fundamentally broader set of capabilities. Self-hosting GAIA is free (plus your own model API costs), and the Pro plan is ${{PRO_MONTHLY_PRICE}}/month. For knowledge workers who want to go beyond phone-locking to genuinely reduce the workflow chaos that makes focus sessions necessary, GAIA operates at a different level entirely.",
   "rows": [
     {
       "feature": "Core approach",
@@ -68,8 +68,8 @@
       "competitor": "Apple Health sync and browser extensions; task, email or calendar links are not listed"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker on your own server, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable via Docker on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source mobile application"
     },
     {
@@ -79,7 +79,7 @@
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Forest has a free tier; Plus is an optional subscription with a free trial"
     }
   ],
@@ -88,7 +88,7 @@
     "Reduces cognitive load by automating task creation and email triage: so focus sessions start with clarity rather than chaos",
     "Manages the upstream workflow that makes deep focus possible in the first place",
     "Deep integrations ensure the full context of your work is always surfaced and actionable",
-    "Source-available and self-hostable on your own server, with the AI model you choose",
+    "Open source and self-hostable on your own server, with the AI model you choose",
     "AI productivity across email, calendar, and tasks, not just focus timing"
   ],
   "competitorAdvantages": [
@@ -108,11 +108,11 @@
     },
     {
       "question": "How does GAIA's price compare to Forest?",
-      "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month that includes AI task management, email integration, and calendar sync; self-hosting is free for non-commercial use (plus your own model API costs). Forest is free to start, with an optional Plus subscription. GAIA delivers a fundamentally more comprehensive set of capabilities."
+      "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month that includes AI task management, email integration, and calendar sync; self-hosting is free (plus your own model API costs). Forest is free to start, with an optional Plus subscription. GAIA delivers a fundamentally more comprehensive set of capabilities."
     },
     {
-      "question": "Is GAIA source-available?",
-      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub and can be self-hosted on your own infrastructure free for non-commercial use (plus your own model API costs). Forest is a proprietary closed-source mobile application. For users who care about data ownership and transparency, GAIA's source-available model is a meaningful advantage."
+      "question": "Is GAIA open source?",
+      "answer": "Yes. GAIA is open source (AGPL-3.0) on GitHub and can be self-hosted on your own infrastructure free (plus your own model API costs). Forest is a proprietary closed-source mobile application. For users who care about data ownership and transparency, GAIA's open-source model is a meaningful advantage."
     },
     {
       "question": "Who benefits most from GAIA compared to Forest?",
@@ -120,15 +120,15 @@
     },
     {
       "question": "Is there a free way to use GAIA instead of Forest?",
-      "answer": "Only by self-hosting. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month that includes AI task management, Gmail integration, Google Calendar sync, and workflow automation. Forest itself is free to start. GAIA delivers substantially broader productivity capability, and it can be self-hosted free for non-commercial use (plus your own model API costs) on your own server, for users who want that level of control."
+      "answer": "Only by self-hosting. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month that includes AI task management, Gmail integration, Google Calendar sync, and workflow automation. Forest itself is free to start. GAIA delivers substantially broader productivity capability, and it can be self-hosted free (plus your own model API costs) on your own server, for users who want that level of control."
     },
     {
       "question": "Can GAIA and Forest be used together?",
       "answer": "Yes — and many users find them complementary rather than competing. GAIA manages your workflow in the background: scheduling focus blocks on your calendar, triaging your email, and surfacing what to work on next. Forest manages the session itself: starting a timer, locking your phone, and providing gamified accountability while you execute. GAIA handles the upstream work that determines what you focus on; Forest handles the session-level phone discipline while you do it."
     },
     {
-      "question": "Is GAIA source-available unlike Forest?",
-      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub and can be self-hosted on your own infrastructure free for non-commercial use (plus your own model API costs). Forest is a proprietary closed-source mobile application with no self-hosting option. For users who care about data transparency and want to understand exactly how their productivity tool operates, GAIA's source-available codebase is auditable and extensible."
+      "question": "Is GAIA open source unlike Forest?",
+      "answer": "Yes. GAIA is open source (AGPL-3.0) on GitHub and can be self-hosted on your own infrastructure free (plus your own model API costs). Forest is a proprietary closed-source mobile application with no self-hosting option. For users who care about data transparency and want to understand exactly how their productivity tool operates, GAIA's open-source codebase is auditable and extensible."
     },
     {
       "question": "What makes GAIA different from other focus apps?",
@@ -143,8 +143,8 @@
       "answer": "Forest is available on iPhone, iPad and Android, with Chrome and Firefox extensions. GAIA is available as a web application and a native desktop app for macOS, Windows, and Linux, and through chat apps. There is no GAIA phone app, so on your phone you use the browser or a chat app."
     },
     {
-      "question": "Is GAIA source-available and self-hostable?",
-      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub and can be self-hosted on your own infrastructure via Docker. Forest is a proprietary closed-source app with no self-hosting option. For users who want to inspect how their productivity tool works, extend it with custom integrations, or run it on their own server with the AI model they choose, GAIA's source-available and self-hosted deployment provides transparency and control."
+      "question": "Is GAIA open source and self-hostable?",
+      "answer": "Yes. GAIA is open source (AGPL-3.0) on GitHub and can be self-hosted on your own infrastructure via Docker. Forest is a proprietary closed-source app with no self-hosting option. For users who want to inspect how their productivity tool works, extend it with custom integrations, or run it on their own server with the AI model they choose, GAIA's open source and self-hosted deployment provides transparency and control."
     },
     {
       "question": "How does GAIA help reduce cognitive load compared to Forest?",

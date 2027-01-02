@@ -15,7 +15,7 @@
     "ChatGPT Teams alternative reddit",
     "ChatGPT Teams alternative {{CURRENT_YEAR}}",
     "best ChatGPT Teams replacement",
-    "source-available alternative to ChatGPT Teams",
+    "open-source alternative to ChatGPT Teams",
     "ChatGPT Teams vs GAIA"
   ],
   "intro": "ChatGPT Team was renamed ChatGPT Business on August 29, 2025. It writes, analyzes and codes at a high level, connects to tools like Google Workspace and Slack, and now has proactive Dots that keep working between chats. GAIA is a narrower product: a personal assistant for your inbox, calendar, todos and workflows, in the chat apps you already use, with a self-hosting option.",
@@ -56,8 +56,8 @@
       "competitor": "Scheduled and event-triggered tasks, the Work agent and Dots run multi-step work"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial), self-hostable, never trains on your data when self-hosted",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0), self-hostable, never trains on your data when self-hosted",
       "competitor": "Proprietary; workspace data excluded from model training by default, matching Enterprise and Edu protections"
     }
   ],
@@ -66,7 +66,7 @@
     "Tool integrations with real actions",
     "Email management with auto-triage and reply drafting",
     "Autonomous task execution and workflow automation",
-    "Source-available with self-hosting for privacy"
+    "Open source with self-hosting for privacy"
   ],
   "competitorAdvantages": [
     "Superior at creative writing and content generation",
@@ -87,7 +87,7 @@
     },
     {
       "question": "Is there a free way to use GAIA, like ChatGPT's free tier?",
-      "answer": "Not on the hosted service: GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month. You can self-host GAIA free for noncommercial use (plus your own model API costs). The ChatGPT Free plan is for individuals; ChatGPT Business is paid per seat."
+      "answer": "Not on the hosted service: GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month. You can self-host GAIA free (plus your own model API costs). The ChatGPT Free plan is for individuals; ChatGPT Business is paid per seat."
     }
   ],
   "relatedPersonas": [

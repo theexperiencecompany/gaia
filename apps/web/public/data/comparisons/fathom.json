@@ -5,7 +5,7 @@
   "tagline": "AI meeting notetaker with CRM sync, part of Superhuman",
   "description": "Fathom, part of Superhuman since September 2026, records and summarizes calls, drafts follow-ups and syncs CRMs. GAIA is a proactive AI assistant for tasks, email, calendar, and meetings.",
   "metaTitle": "Fathom vs GAIA: Notes That Turn Into Action",
-  "metaDescription": "Fathom records meetings, drafts follow-ups and syncs your CRM. GAIA is a wider assistant for email, tasks and calendar, meeting or not. Source-available.",
+  "metaDescription": "Fathom records meetings, drafts follow-ups and syncs your CRM. GAIA is a wider assistant for email, tasks and calendar, meeting or not. Open source.",
   "keywords": [
     "fathom alternative",
     "gaia vs fathom",
@@ -15,7 +15,7 @@
     "ai alternative to fathom",
     "fathom replacement {{CURRENT_YEAR}}",
     "ai meeting notetaker alternative",
-    "source-available fathom alternative"
+    "open-source fathom alternative"
   ],
   "intro": "Fathom has earned an enthusiastic following, particularly among sales professionals and founders, with a polished AI meeting notetaker and a generous free plan. It records and transcribes calls, with a bot or bot-free (in beta), and delivers summaries with action items. Superhuman, the company behind Grammarly, acquired Fathom on September 14, 2026.\n\nFathom also carries work past the meeting. It drafts follow-up emails, syncs summaries into CRMs, sends action items to Asana, connects to other tools through Zapier and Make, and brings meeting history into Claude and ChatGPT over MCP. All of that starts from a meeting.\n\nGAIA approaches productivity from the whole day. It does not join or record calls. Give it notes or a transcript and it can create tasks in Todoist, Linear, Asana, Jira, or ClickUp, draft follow-up emails, and update documentation. Before meetings, it can prepare briefings from your email history and connected tools.\n\nBeyond meetings, GAIA sorts Gmail and drafts replies, manages your Google Calendar, keeps todos and reminders, does web research, writes documents, and runs workflows on a schedule or on events. It checks before sending or deleting anything you didn't clearly ask for.\n\nFor users who love Fathom's meeting notes and want nothing more, it remains excellent. For professionals whose follow-through spreads across email, tasks and documents with or without meetings, GAIA is the wider assistant.",
   "rows": [
@@ -65,13 +65,13 @@
       "competitor": "Auto-joins Zoom, Meet and Teams calls, or records bot-free (beta)"
     },
     {
-      "feature": "Source-available / self-hosting",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable: runs on your own server, with the AI model you choose",
+      "feature": "Open source / self-hosting",
+      "gaia": "Open source (AGPL-3.0) and self-hostable: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary SaaS; recordings stored on Fathom's infrastructure"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Fathom has a free plan, plus paid Premium, Team, Business and Enterprise plans."
     }
   ],
@@ -80,7 +80,7 @@
     "Pre-meeting briefings eliminate manual research before calls",
     "Full email management and follow-up automation extending beyond meetings",
     "Deep integrations for complete tool-stack connectivity",
-    "Source-available; privacy-conscious businesses can self-host GAIA under an enterprise license (contact the GAIA team)",
+    "Open source; privacy-conscious businesses can self-host GAIA",
     "Unified AI layer connecting meetings, tasks, email, and calendar context"
   ],
   "competitorAdvantages": [
@@ -100,7 +100,7 @@
     },
     {
       "question": "How does GAIA's pricing compare to Fathom's free tier?",
-      "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month, and self-hosting is free for non-commercial use (plus your own model API costs). Fathom's free plan is generous, with unlimited recordings. GAIA's price buys broader proactive AI: email, tasks, calendar, and workflows."
+      "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month, and self-hosting is free (plus your own model API costs). Fathom's free plan is generous, with unlimited recordings. GAIA's price buys broader proactive AI: email, tasks, calendar, and workflows."
     },
     {
       "question": "How does GAIA handle meeting action items differently from Fathom?",

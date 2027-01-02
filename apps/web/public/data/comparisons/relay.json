@@ -59,13 +59,13 @@
       "competitor": "Nothing runs any more: all Relay.app accounts, workflows and run history were deleted"
     },
     {
-      "feature": "Source-available & self-hosting",
-      "gaia": "Source-available (PolyForm Noncommercial): self-host with Docker for personal use, with the AI model you choose",
+      "feature": "Open source & self-hosting",
+      "gaia": "Open source (AGPL-3.0): self-host with Docker, with the AI model you choose",
       "competitor": "Shut down, hosted service; no self-hosted version to keep running"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "No longer sold. Relay.app shut down in September 2026, free and paid plans included."
     }
   ],
@@ -74,7 +74,7 @@
     "Natural language setup: no workflow design, no template configuration; describe what you want and the AI handles the rest",
     "Graph-based memory connects emails to people, meetings to projects, and tasks to outcomes so every action benefits from your full work context",
     "Full email management layer: autonomous triage, context-aware drafting, and downstream task/calendar creation from email content",
-    "Source-available and self-hostable for personal, noncommercial use, on your own server with the AI model you choose"
+    "Open source and self-hostable, on your own server with the AI model you choose"
   ],
   "competitorAdvantages": [
     "It made human-in-the-loop a design primitive: workflows paused for approval, review or data entry. The product is now shut down",
@@ -93,7 +93,7 @@
     },
     {
       "question": "How does Relay.app pricing compare to GAIA?",
-      "answer": "Relay.app is no longer sold: it shut down in September 2026. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month with a monthly allowance, and self-hosting is free for non-commercial use (plus your own model API costs)."
+      "answer": "Relay.app is no longer sold: it shut down in September 2026. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month with a monthly allowance, and self-hosting is free (plus your own model API costs)."
     }
   ],
   "relatedPersonas": [
