@@ -1,5 +1,4 @@
 import { Location01Icon } from "@icons";
-import type { StyleSpecification } from "maplibre-gl";
 import React from "react";
 import type { z } from "zod";
 import {
@@ -20,28 +19,11 @@ import type { mapBlockSchema } from "../promptSpecs";
 import { MapAutoFit } from "./MapAutoFit";
 import { MapBlockControls } from "./MapBlockControls";
 
-// Raster tiles: vector basemaps need maplibre's Web Worker, which this app's runtime does not run.
-function cartoRaster(tiles: "dark_all" | "light_all"): StyleSpecification {
-  return {
-    version: 8,
-    sources: {
-      carto: {
-        type: "raster",
-        tiles: ["a", "b", "c", "d"].map(
-          (host) =>
-            `https://${host}.basemaps.cartocdn.com/${tiles}/{z}/{x}/{y}@2x.png`,
-        ),
-        tileSize: 256,
-        attribution: "© OpenStreetMap contributors © CARTO",
-      },
-    },
-    layers: [{ id: "carto", type: "raster", source: "carto" }],
-  };
-}
-
+// OpenStreetMap data served by OpenFreeMap: no key, commercial use allowed. It asks to be
+// credited, which MapLibre's attribution control does: https://openfreemap.org/tos/
 const MAP_STYLES = {
-  dark: cartoRaster("dark_all"),
-  light: cartoRaster("light_all"),
+  dark: "https://tiles.openfreemap.org/styles/dark",
+  light: "https://tiles.openfreemap.org/styles/positron",
 };
 
 export function MapBlockView(props: z.infer<typeof mapBlockSchema>) {
@@ -102,7 +84,6 @@ export function MapBlockView(props: z.infer<typeof mapBlockSchema>) {
           blank={blank}
           viewport={{ center: [lng, lat], zoom }}
           className="h-55 w-full overflow-hidden"
-          attributionControl={false}
         >
           {geojson && <MapGeoJSON data={geojson} />}
           {!hasExtras && !blank && !geojson && (
