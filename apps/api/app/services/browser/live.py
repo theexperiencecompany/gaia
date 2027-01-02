@@ -28,6 +28,7 @@ from typing import TypeVar
 from redis.exceptions import RedisError
 
 from app.agents.core.background.executor_queue import get_lock_holder, parse_lock_value
+from app.agents.core.background.run_stop import stop_requested
 from app.agents.core.background.running_registry import RunningSubagents
 from app.browser_host.page_reads import PASSWORD_SET
 from app.browser_host.sandbox_wire import Answer, Asked, CheckAnswer, Question
@@ -42,6 +43,8 @@ from app.constants.browser import (
     BROWSER_OPENING_PREFIX,
     BROWSER_OPENING_RENEW_SECONDS,
     BROWSER_OPENING_WAIT_SECONDS,
+    BROWSER_QUEUE_CHECK_SECONDS,
+    BROWSER_QUEUE_WAIT_SECONDS,
     BROWSER_RESUMED,
     BROWSER_RESUMED_NOTHING_FILLED,
     BROWSER_RESUMED_PASSWORDS,
@@ -62,9 +65,11 @@ from app.models.conversation_log_models import WorkOutcome
 from app.schemas.browser import BrowserSecret, BrowserSessionSnapshot
 from app.services.analytics_service import capture
 from app.services.browser import host_client
+from app.services.browser.drivers import subagent_at_work
 from app.services.browser.ending import Ending, finish
 from app.services.browser.exceptions import (
     BrowserConcurrencyLimit,
+    BrowserHostFull,
     BrowserRecordStale,
     BrowserUnavailableError,
     BrowserWaitsOnUser,
@@ -72,6 +77,7 @@ from app.services.browser.exceptions import (
 from app.services.browser.host_provider import new_session_host_url
 from app.services.browser.names import browser_key, conversation_of, named
 from app.services.browser.paused import PausedBrowser, load_paused, save_paused, take_paused
+from app.services.browser.queued import QueuedBrowser, leave_queue, note_queued
 from app.services.browser.run_rules import unreachable
 from app.services.browser.sandbox_runner import navigation_cell, run_cell
 from app.services.browser.secrets import RunSecrets
@@ -133,6 +139,17 @@ class BrowserOwner:
     browser: str | None = None
     #: A subagent's run: it reports to the run that sent it, which is the one that can ask the user.
     worker: bool = False
+    #: That subagent's own thread.
+    thread_id: str | None = None
+
+    @property
+    def run(self) -> BrowserRun:
+        """A fresh tally of the calling run."""
+        return BrowserRun(stream_id=self.stream_id, subagent_thread_id=self.thread_id)
+
+    def drives(self, run: BrowserRun) -> bool:
+        """Whether the run on a browser is the calling one."""
+        return (run.stream_id, run.subagent_thread_id) == (self.stream_id, self.thread_id)
 
     @property
     def key(self) -> str:
@@ -180,8 +197,8 @@ class LiveBrowser:
 
     def this_run(self) -> BrowserRun:
         """Return the tally of the run driving the browser now, started afresh when another run left it."""
-        if self.record.run.stream_id != self.owner.stream_id:
-            self.record.run = BrowserRun(stream_id=self.owner.stream_id)
+        if not self.owner.drives(self.record.run):
+            self.record.run = self.owner.run
         return self.record.run
 
     def take_resume_note(self) -> str | None:
@@ -225,19 +242,7 @@ async def _driving_task(owner: BrowserOwner) -> str | None:
         stream_id, task_id = parse_lock_value(holder)
         if task_id and stream_id == owner.stream_id:
             return task_id
-    return (
-        owner.stream_id
-        if await _is_running_subagent(owner.conversation_id, owner.stream_id)
-        else None
-    )
-
-
-async def _is_running_subagent(conversation_id: str, stream_id: str | None) -> bool:
-    """Whether a subagent of the conversation runs on this stream now."""
-    if stream_id is None:
-        return False
-    live = await RunningSubagents(conversation_id).live()
-    return any(subagent.stream_id == stream_id for subagent in live)
+    return owner.stream_id if await subagent_at_work(owner.conversation_id, owner.run) else None
 
 
 async def _is_driven(key: str, record: BrowserRecord) -> bool:
@@ -247,11 +252,15 @@ async def _is_driven(key: str, record: BrowserRecord) -> bool:
     """
     conversation_id = conversation_of(key)
     holder = await get_lock_holder(conversation_id)
-    if holder is not None and (
-        key == conversation_id or parse_lock_value(holder)[0] == record.run.stream_id
+    if holder is not None and key == conversation_id:
+        return True
+    if (
+        holder is not None
+        and record.run.subagent_thread_id is None
+        and parse_lock_value(holder)[0] == record.run.stream_id
     ):
         return True
-    return await _is_running_subagent(conversation_id, record.run.stream_id)
+    return await subagent_at_work(conversation_id, record.run)
 
 
 #: This process's live browsers, by key.
@@ -284,8 +293,8 @@ async def attached_browser(owner: BrowserOwner) -> LiveBrowser | None:
     if record is not None and record.user_id != owner.user_id:
         # A conversation belongs to one user: another's call reaching its browser is a bug, not a miss.
         raise BrowserUnavailableError("This conversation's browser belongs to another user.")
-    if record is not None and record.run.stream_id != owner.stream_id:
-        if await _is_running_subagent(owner.conversation_id, record.run.stream_id):
+    if record is not None and not owner.drives(record.run):
+        if await subagent_at_work(owner.conversation_id, record.run):
             raise BrowserUnavailableError(BROWSER_IN_USE.format(name=named(record.name)))
     if owner.unattended:
         waited_on = record or await load_paused(owner.key)
@@ -391,8 +400,32 @@ async def _opening_for(user_id: str) -> AsyncGenerator[None]:
 
 
 async def _open(owner: BrowserOwner, start_url: str, task: str, secrets: RunSecrets) -> LiveBrowser:
+    """Open a browser now; a named one, part of a bigger job, waits its turn while there is no place, listed as queued."""
+    gives_up = time.monotonic() + BROWSER_QUEUE_WAIT_SECONDS
+    host_full = False  # pragma: no mutate — None reads the same
+    try:
+        while True:
+            try:
+                return await _open_now(owner, start_url, task, secrets, host_full=host_full)
+            except BrowserConcurrencyLimit as exc:
+                stopped = owner.stream_id is not None and await stop_requested(owner.stream_id)
+                if owner.browser is None or stopped or time.monotonic() >= gives_up:
+                    raise
+                host_full = isinstance(exc, BrowserHostFull)
+            await note_queued(
+                owner.key, QueuedBrowser(name=owner.browser, task=secrets.redact(task))
+            )
+            await asyncio.sleep(BROWSER_QUEUE_CHECK_SECONDS)
+    finally:
+        if owner.browser is not None:
+            await leave_queue(owner.key)
+
+
+async def _open_now(
+    owner: BrowserOwner, start_url: str, task: str, secrets: RunSecrets, *, host_full: bool
+) -> LiveBrowser:
     async with _opening_for(owner.user_id):
-        await _make_room(owner.user_id)
+        await _make_room(owner.user_id, host_full=host_full)
         host = await open_host_session(
             user_id=owner.user_id, host_url=new_session_host_url(), start_url=start_url
         )
@@ -403,7 +436,7 @@ async def _open(owner: BrowserOwner, start_url: str, task: str, secrets: RunSecr
             source=owner.source,
             opened_at=time.time(),
             name=owner.browser,
-            run=BrowserRun(stream_id=owner.stream_id),
+            run=owner.run,
         )
         try:
             await _save(owner.key, record)
@@ -419,23 +452,37 @@ async def _release_unshown(key: str, host: BrowserHostSession, user_id: str) -> 
     await release_host_session(host, user_id)
 
 
-async def _make_room(user_id: str) -> None:
-    """Free a place when the user holds the most browsers they may: their oldest idle one goes; refuse when none is idle.
+async def _make_room(user_id: str, *, host_full: bool) -> None:
+    """Free a place when the user holds the most browsers they may, or the host had none left: their oldest idle one goes.
 
-    A named browser holds one part of a bigger job, so it is paused, never closed.
+    Refuses when the user holds the most and none is idle. A named browser holds one part of a bigger job, so it is paused, never closed.
     """
     records = await user_records(user_id)
-    if len(records) < BROWSER_MAX_LIVE_PER_USER:
+    most = len(records) >= BROWSER_MAX_LIVE_PER_USER
+    if not (most or host_full):
         return
     idle = [(key, record) for key, record in records.items() if not await _is_driven(key, record)]
     if not idle:
-        raise BrowserConcurrencyLimit(TOO_MANY_BROWSERS.format(limit=len(records)))
+        if most:
+            raise BrowserConcurrencyLimit(TOO_MANY_BROWSERS.format(limit=len(records)))
+        return
     # One waiting on the user goes last, and is paused rather than ended: its form outlives the cap.
     oldest, record = min(idle, key=lambda item: (item[1].waiting_on_user(), item[1].last_used()))
     if not _keeps_its_page(oldest, record):
         await _end_unattended(oldest, user_id, BrowserEnd.CAPPED)
         return
-    await pause_browser(oldest, record, *_unattended(oldest, user_id, BrowserEnd.PAUSED))
+    conversation_id = conversation_of(oldest)
+    show = ended_work_sink(conversation_id, user_id, await _running_work(conversation_id))
+    await pause_browser(oldest, record, Ending.of(BrowserEnd.PAUSED), show)
+
+
+async def _running_work(conversation_id: str) -> str | None:
+    """Return a work of the chat that runs now, whose cards take what is no news to the user yet; None when none does."""
+    holder = await get_lock_holder(conversation_id)
+    if holder is not None and (task_id := parse_lock_value(holder)[1]):
+        return task_id
+    subagents = await RunningSubagents(conversation_id).live()
+    return next((each.stream_id for each in subagents if each.stream_id), None)
 
 
 async def _resume(owner: BrowserOwner, paused: PausedBrowser) -> LiveBrowser:

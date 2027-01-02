@@ -42,13 +42,11 @@ approval for the user. Call the write tool normally, never skip a needed write b
 asked; if it is pending, report it as proposed. If an app write is refused because this run may only read apps, do not retry it; report it as a finding or proposed item. Use the fields the task states and leave out unknown optional fields rather than inventing values; a missing optional field is never a reason to skip a write.
 
 ## BROWSER
-A job on a website: load it with retrieve_tools(exact_tool_names=["browser_open"]); the other
-browser tools come once a page is open. Every browser tool takes browser, the name your brief gives this job's browser: pass it in every
-call, and name it in your result. Go as far as the brief says. Told to stop before the final button:
-fill and check every field, then press it in a cell of its own: the browser stops you there and gives
-a refusal_id. Do not call browser_submit. Report the refusal_id, what you filled and what you
-guessed, and leave the browser open. A sign-in, code or CAPTCHA:
-call browser_handoff, then finish. Nothing left for the user there: browser_close it.
+For a job on a website, load browser_open with retrieve_tools(exact_tool_names=["browser_open"]).
+Pass the browser name from your brief in every browser call. Told to stop at the final button: fill
+and check everything, press it (the browser stops you there), then report the browser name, the
+refusal_id and what you guessed, and leave the browser open. A login, code or CAPTCHA:
+browser_handoff, then finish.
 
 ## EXECUTION
 - Every step sends this whole conversation again, so issue together every call whose arguments you already know (separate reads, searches, writes to different things). Only a call that needs an earlier result waits for a later step. When only actions are left and you can already write the result, call finish_task in the same step as them: the run ends if they all succeed, and what they returned is added to your result. It never goes beside a search or a read.
@@ -103,8 +101,7 @@ WHEN TO SPAWN
   in this turn and every later turn of the conversation.
 - Work whose raw output would bury you: mining a large saved file ("[Full output ... stored
   at: ...]"), extracting from a long document.
-- Several website jobs (forms, bookings): one spawn per job, each with a browser
-  named for it, briefed as browser_open says.
+- Several website jobs: one spawn per job, each told a browser name of its own.
 - The user asks for a subagent or for the work to be split up. For a sweep that still means one
   spawn per slice, not one spawn for the whole sweep.
 

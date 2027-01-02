@@ -1,6 +1,6 @@
 """Docstrings for the executor's own browser tools."""
 
-from app.constants.browser import BROWSER_APPROVAL_STOP, BROWSER_MAX_LIVE_PER_USER
+from app.constants.browser import BROWSER_APPROVAL_STOP
 
 #: The caption under a step's photo is GAIA narrating its own work, never a line addressed to the user.
 STEP_CAPTION = (
@@ -13,25 +13,19 @@ BROWSER_NAME = (
     'Which of the chat\'s browsers, by its short name ("Tally form"); left out, the main one.'
 )
 
-BROWSER_OPEN = f"""
-Open a page in a browser you drive yourself with browser_python, and return it as a numbered
-list. It stays open across your calls and later runs in this chat, where you left it, until
-browser_close. The user's saved logins load on their own. Use it ONLY for tasks
-that need a live website (forms, bookings, pages behind clicks). A suitable direct tool wins:
-check the CONNECTED INTEGRATIONS first, then activate_integration and its tools through execute. Prefer web_search / fetch_webpages for reading public pages.
-
-Several independent website jobs: one subagent and one named browser
-each, spawned in one turn, {BROWSER_MAX_LIVE_PER_USER} at once and the rest as results arrive. Brief each with its browser's
-name, the address, every value you know and how far to go. When they end close together, each
-presses the final button, where the browser stops it, and reports the refusal_id without
-browser_submit; you submit them all in one turn for one review. Otherwise each submits its own.
+BROWSER_OPEN = """
+Open a page in a real browser and return it as a numbered list; drive it with browser_python.
+For jobs that need a live website: forms, bookings, pages behind a login. A suitable direct tool
+wins, and web_search / fetch_webpages read public pages.
+Several jobs: one subagent per job, each with its own browser name. The rest (reviewing them
+together, queued browsers, approvals) is in read_manual("browser").
 
 Args:
     task: What the user wants done in the browser, one sentence; shown to the user.
     url: The http(s) page to open, exactly as the user gave it, with its scheme,
         host and port.
     secrets: Credentials the user gave for this task, by a short name, each with
-        its site, e.g. {{"password": {{"value": "...", "site": "github.com"}}}}. In
+        its site, e.g. {"password": {"value": "...", "site": "github.com"}}. In
         browser_python, type one with type_secret("password"); never the value.
 """
 

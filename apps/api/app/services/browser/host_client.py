@@ -4,7 +4,7 @@ The host owns the engine and enforces admission; this client just speaks to it.
 create_session returns the two websocket URLs the runner hands to browser-use,
 cdp_ws and live_ws for the live-view proxy, and renew_session_lease holds the
 session as long as the record it backs lives. Every call sends its own deadline, so the host
-finishes or gives up inside it. A host at capacity raises BrowserConcurrencyLimit;
+finishes or gives up inside it. A host at capacity raises BrowserHostFull;
 a session the host no longer holds raises BrowserSessionGone; any other failure
 raises BrowserUnavailableError, so the browser tool degrades to a clean "not
 available" message rather than a raw stack trace.
@@ -45,8 +45,8 @@ from app.constants.browser import (
     IrreversibleKind,
 )
 from app.services.browser.exceptions import (
-    BrowserConcurrencyLimit,
     BrowserHostConflict,
+    BrowserHostFull,
     BrowserSessionGone,
     BrowserUnavailableError,
 )
@@ -99,7 +99,7 @@ async def _request(
             f"Could not reach the browser host at {host_url}: {exc}"
         ) from exc
     if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
-        raise BrowserConcurrencyLimit("The browser host is at capacity; try again shortly.")
+        raise BrowserHostFull("The browser host is at capacity; try again shortly.")
     try:
         response.raise_for_status()
     except httpx.HTTPStatusError as exc:

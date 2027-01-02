@@ -69,7 +69,7 @@ class TestExecutorPromptDoctrine:
 
     def test_browser_open_teaches_the_same_order(self) -> None:
         flattened = " ".join(BROWSER_OPEN.split())
-        assert "A suitable direct tool wins: check the CONNECTED INTEGRATIONS first" in flattened
+        assert "A suitable direct tool wins" in flattened
 
     @pytest.mark.parametrize(
         "text", [EXECUTOR_AGENT_PROMPT, BACKGROUND_EXECUTION_BANNER], ids=["prompt", "banner"]

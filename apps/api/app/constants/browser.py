@@ -345,6 +345,13 @@ BROWSER_CHAT_PREFIX = "browser:chat:"
 BROWSER_USER_PREFIX = "browser:user:"
 #: Live browsers one user may hold; opening another makes room by their oldest idle one.
 BROWSER_MAX_LIVE_PER_USER = 4
+#: Redis key of a named browser waiting for a place.
+BROWSER_QUEUED_PREFIX = "browser:queued:"
+#: How often a waiting run looks for a place, and how long it waits in all: a form takes a few minutes.
+BROWSER_QUEUE_CHECK_SECONDS = 3.0
+BROWSER_QUEUE_WAIT_SECONDS = 15 * 60
+#: A waiting browser is listed this long after its run last looked.
+BROWSER_QUEUED_SECONDS = 30
 #: Redis lock a user's opens take one at a time, so two chats never both find room under the cap.
 BROWSER_OPENING_PREFIX = "browser:opening:"
 #: The opening lock's lease, renewal and caps: an open (a host context, maybe a pause) takes seconds.

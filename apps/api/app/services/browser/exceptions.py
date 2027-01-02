@@ -41,6 +41,10 @@ class BrowserConcurrencyLimit(BrowserAutomationError):
     """Too many browser sessions are already running for this deployment."""
 
 
+class BrowserHostFull(BrowserConcurrencyLimit):
+    """The browser host has no room, however few browsers this user holds."""
+
+
 class BrowserHandoffNotOwned(BrowserAutomationError):
     """The caller does not own the browser handoff it tried to resolve."""
 

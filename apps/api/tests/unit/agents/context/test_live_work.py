@@ -13,6 +13,7 @@ actually be in:
 """
 
 import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock
 
@@ -23,6 +24,7 @@ from tests.unit.services.browser.conftest import record
 
 from app.agents.context import live_work
 from app.agents.context.live_work import (
+    ASKED_ABOUT_BROWSERS,
     build_chat_browsers_block,
     build_executor_status_block,
     build_running_elsewhere_block,
@@ -341,6 +343,16 @@ async def test_a_turn_is_told_the_chats_open_browsers(
     block = await build_chat_browsers_block(_ctx(conversation_id="conv-browsers"))
 
     assert "- main: Buy the cart | open where the last run left it" in block
+    assert block.endswith(ASKED_ABOUT_BROWSERS)
+
+
+async def test_only_the_chat_agent_is_told_to_answer_from_the_list(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    await save_record("conv-browsers", record("s1"))
+    ctx = replace(_ctx(conversation_id="conv-browsers"), tier=AgentTier.EXECUTOR)
+
+    assert (await build_chat_browsers_block(ctx)).endswith("| open where the last run left it")
 
 
 async def test_browsers_that_cannot_be_read_cost_the_turn_nothing_but_are_logged(

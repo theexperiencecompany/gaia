@@ -6,11 +6,18 @@ import fakeredis.aioredis
 import pytest
 
 from app.agents.core.background.running_registry import RunningSubagents
-from app.constants.browser import HandoffMode, IrreversibleKind, SensitiveCategory
+from app.constants.browser import (
+    BROWSER_QUEUED_PREFIX,
+    BROWSER_QUEUED_SECONDS,
+    HandoffMode,
+    IrreversibleKind,
+    SensitiveCategory,
+)
 from app.models.agent_models import RunningSubagent
 from app.services.browser.chat_browsers import describe_chat_browsers
 from app.services.browser.names import browser_key, conversation_of
 from app.services.browser.paused import PausedBrowser, save_paused
+from app.services.browser.queued import QueuedBrowser, note_queued
 from app.services.browser.store import (
     BrowserRecord,
     BrowserRun,
@@ -118,3 +125,13 @@ async def test_a_browser_left_open_and_one_paused_at_its_final_step_say_so() -> 
     assert '- "Open": Fill Open | open where the last run left it' in said
     assert "paused, reopens as it was; filled and stopped before a final step" in said
     assert "(refusal_id=r9)" in said
+
+
+async def test_a_queued_browser_lapses_by_itself_when_its_run_died(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    key = browser_key("c1", "Gym")
+    await note_queued(key, QueuedBrowser(name="Gym", task="Fill Gym"))
+
+    assert '- "Gym": Fill Gym | queued: it opens by itself' in await describe_chat_browsers("c1")
+    assert await fake_redis.ttl(f"{BROWSER_QUEUED_PREFIX}{key}") == BROWSER_QUEUED_SECONDS

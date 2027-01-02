@@ -109,6 +109,7 @@ def _owner(config: RunnableConfig, browser: str | None) -> BrowserOwner:
         memories_off=memories_off(config),
         browser=name,
         worker=worker,
+        thread_id=thread_id if worker else None,
     )
 
 

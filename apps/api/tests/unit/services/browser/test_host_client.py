@@ -22,8 +22,8 @@ from app.config.settings import settings
 from app.constants.browser import BROWSER_HOST_KEY_HEADER, BrowserEngine
 from app.services.browser import host_client
 from app.services.browser.exceptions import (
-    BrowserConcurrencyLimit,
     BrowserHostConflict,
+    BrowserHostFull,
     BrowserSessionGone,
     BrowserUnavailableError,
 )
@@ -103,7 +103,7 @@ async def test_a_session_is_created_with_its_seed_the_key_and_a_deadline(host: A
 async def test_a_host_at_capacity_is_a_concurrency_limit(host: Any) -> None:
     host({"POST /sessions": httpx.Response(429, json={"detail": "at_capacity"})})
 
-    with pytest.raises(BrowserConcurrencyLimit) as refused:
+    with pytest.raises(BrowserHostFull) as refused:
         await host_client.create_session(None, _HOST)
     assert refused.value.args == ("The browser host is at capacity; try again shortly.",)
 

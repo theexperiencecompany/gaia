@@ -10,6 +10,7 @@ import asyncio
 from collections.abc import Sequence
 
 from app.agents.context.section_context import SectionContext
+from app.agents.context.tiers import AgentTier
 from app.agents.core.background.executor_progress import describe_progress, read_progress
 from app.agents.core.background.executor_queue import read_executor_activity
 from app.agents.core.background.running_registry import RunningSubagents
@@ -86,15 +87,25 @@ def running_elsewhere_text(running: Sequence[RunningWork], clock: UserClock) -> 
     return "Running for them outside this chat right now:\n" + "\n".join(lines)
 
 
+#: Beside the list: the model passed "is any form still waiting?" to the running work, which answers only at its end.
+ASKED_ABOUT_BROWSERS = (
+    "Asked how it is going or what is ready: this list is the answer. Say it yourself now, queued "
+    "ones by name, without call_executor."
+)
+
+
 async def build_chat_browsers_block(ctx: SectionContext) -> str:
     """List the chat's open browsers, so a turn can say what is ready and act on the one the user means."""
     if not ctx.conversation_id:
         return ""
     try:
-        return await describe_chat_browsers(ctx.conversation_id)
+        browsers = await describe_chat_browsers(ctx.conversation_id)
     except Exception as e:
         log.error(f"{LogTag.AGENT} Chat browsers unavailable", error_type=type(e).__name__)
         return ""
+    if not browsers or ctx.tier is not AgentTier.COMMS:
+        return browsers
+    return f"{browsers}\n{ASKED_ABOUT_BROWSERS}"
 
 
 async def build_running_elsewhere_block(ctx: SectionContext) -> str:

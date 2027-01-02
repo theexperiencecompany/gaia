@@ -21,6 +21,71 @@ from typing import Final, Literal, NamedTuple, get_args
 from app.agents.prompts.reminder_prompts import REMINDER_RULES
 from app.agents.prompts.todo_prompts import TODO_FEEDBACK_RULES
 from app.config.settings import settings
+from app.constants.browser import (
+    BROWSER_AWAIT_USER_SECONDS,
+    BROWSER_IDLE_SECONDS,
+    BROWSER_MAX_LIVE_PER_USER,
+    BROWSER_PAUSED_SECONDS,
+)
+
+_MINUTE = 60
+_HOUR = 3600
+
+BROWSER_DOC: Final[str] = f"""# Browser: doing a job on a live website
+
+## The tools
+
+- `browser_open`: opens a page and lists its controls by number. You always hold it; a
+  subagent loads it with `retrieve_tools(exact_tool_names=["browser_open"])`. The other four
+  come once it has opened a page, or load by name the same way.
+- `browser_python`: reads the page, fills, clicks.
+- `browser_submit`: asks the user to approve a stopped final step, then takes it.
+- `browser_handoff`: gives the user the page, for a login, a code, a CAPTCHA, a payment, or
+  a look at it themselves (`kind="review"`).
+- `browser_close`: ends it and keeps the sites the user is signed in to.
+
+## One job
+
+1. `browser_open` the page.
+2. `browser_python`: fill and check every field, then press the final button. The browser
+   stops any press that submits, sends, pays, agrees or deletes, and gives a `refusal_id`.
+   No code gets around that stop.
+3. `browser_submit(refusal_id, why)` asks the user. End the run there.
+4. Once they approve, you get APPROVAL_READY with the call to make. That call takes the step
+   itself and shows the page after it. Read that page before you say it worked. Never press
+   the button again.
+5. `browser_close`.
+
+## Several jobs at once
+
+- One subagent per job, all spawned in one turn, each told a browser name of its own
+  ("Tally form"), the address and every value you know. Pass that name as `browser` in every
+  browser tool; the same name reaches the same page from any run.
+- Spawn them all: {BROWSER_MAX_LIVE_PER_USER} browsers work at a time, and the others are queued and open by themselves as
+  places come free. BROWSERS IN THIS CHAT lists each one's state, queued ones too.
+- You choose how the user is asked, and say it in each brief:
+  - Together: "stop at the final button and report the refusal_id". Once they have reported,
+    call `browser_submit` for each in one turn, with its `browser` and `refusal_id`.
+  - Each on its own: "submit it yourself". Best when one is much slower than the rest.
+- One that failed does not hold up the others: submit the ready ones and say which failed.
+
+## When the user answers
+
+- Approvals that wait together are numbered on their screen. They may approve some and
+  refuse others in one message.
+- A change first ("use my other phone in 2"): make it in that browser, submit it again, then
+  revoke its earlier approval.
+- "What is ready?": answer from BROWSERS IN THIS CHAT.
+- "Stop" closes every browser of the chat.
+
+## How long a browser is kept
+
+- Unused, it closes after {BROWSER_IDLE_SECONDS // _MINUTE} minutes.
+- Waiting on the user, it stays open {BROWSER_AWAIT_USER_SECONDS // _MINUTE} minutes, then is paused: for {BROWSER_PAUSED_SECONDS // _HOUR} hours the next
+  browser call in it reopens the page with its fields filled again, passwords excepted.
+- A run may drive browsers for a limited time and is told when that is nearly up. At the limit
+  the browser is paused, not lost: "go on" carries on from the same page.
+"""
 
 # Topic docs: one self-contained file per concern, faithfully merged from
 # the prior GUIDE.md + gaia-* skill content.
@@ -934,6 +999,8 @@ own todos and their reminders need no doc: activating `todos` or `reminders` bri
   to upgrade to Pro, and what to say when they hit a usage limit.
 - `approvals`: when GAIA asks before acting, the rules the user can set for a
   tool, an integration or a situation, and what always asks.
+- `browser`: how the browser tools work together: several jobs at once, queued browsers,
+  approvals, and how long a browser is kept.
 
 ## Operating rules
 
@@ -1247,6 +1314,15 @@ MANUAL_DOCS: Final[dict[str, ManualDoc]] = {
             body=APPROVALS_DOC,
         ),
         ManualDoc(
+            name="browser",
+            title="Browser: doing a job on a live website",
+            description=(
+                "How the browser tools work together: one job or several at once, queued "
+                "browsers, approvals of a final step, and how long a browser is kept."
+            ),
+            body=BROWSER_DOC,
+        ),
+        ManualDoc(
             name="device-setup",
             title="Device Setup: connecting the user's own machine",
             description=(
@@ -1278,6 +1354,7 @@ ManualTopic = Literal[
     "documents",
     "billing",
     "approvals",
+    "browser",
     "device-setup",
 ]
 
@@ -1319,6 +1396,7 @@ __all__ = [
     "ACCOUNT_DOC",
     "APPROVALS_DOC",
     "BILLING_DOC",
+    "BROWSER_DOC",
     "DOCUMENTS_DOC",
     "GAIA_CORE",
     "GOALS_DOC",

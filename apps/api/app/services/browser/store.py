@@ -117,6 +117,8 @@ class BrowserRun(BaseModel):
 
     #: The executor run it is; None for one with no stream.
     stream_id: str | None = None
+    #: A subagent's own thread: one its caller waits for shares the caller's stream.
+    subagent_thread_id: str | None = None
     #: Epoch seconds the run first drove the browser, which its time cap counts from.
     started_at: float = Field(default_factory=time.time)
     #: The run's newest browser tool calls, oldest first, for its wide event.
