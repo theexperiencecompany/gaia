@@ -31,14 +31,18 @@ pytestmark = pytest.mark.unit
         "GITHUB_CREATE_OR_UPDATE_A_REPOSITORY_SECRET",
         "GITHUB_SET_GITHUB_ACTIONS_PERMISSIONS_FOR_A_REPOSITORY",
         "GITHUB_DELETE_A_MILESTONE",
-        "JIRA_ADD_COMMENT",
-        "NOTION_CREATE_COMMENT",
-        "LINEAR_CREATE_LINEAR_COMMENT",
-        "ASANA_CREATE_TASK_COMMENT",
         "DROPBOX_CREATE_FILE_REQUEST",
         "GMAIL_CREATE_FILTER",
         "SLACK_SET_THE_TOPIC_OF_A_CONVERSATION",
         "ZOOM_CREATE_A_MEETING",
+        "GOOGLEDRIVE_CREATE_COMMENT",
+        "CLICKUP_DELETE_COMMENT",
+        "DROPBOX_CREATE_TEAM_GROUP",
+        "TODOIST_DELETE_LABEL_V1",
+        "TRELLO_DELETE_CHECKLISTS_BY_ID_CHECKLIST",
+        "GOOGLECALENDAR_QUICK_ADD",
+        "INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH",
+        "TRELLO_UPDATE_BOARDS_PREFS_COMMENTS_BY_ID_BOARD",
     ],
 )
 def test_an_unlisted_write_that_others_see_or_that_cannot_be_undone_asks(tool: str) -> None:
@@ -72,6 +76,75 @@ def test_an_unlisted_write_that_others_see_or_that_cannot_be_undone_asks(tool: s
     ],
 )
 def test_a_read_or_a_private_change_stays_unasked(tool: str) -> None:
+    assert curated_flag(tool) is False
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    "tool",
+    [
+        "CLICKUP_CREATE_TASK_COMMENT",
+        "CLICKUP_CREATE_LIST_COMMENT",
+        "CLICKUP_CREATE_CHAT_VIEW_COMMENT",
+        "CLICKUP_UPDATE_COMMENT",
+        "JIRA_ADD_COMMENT",
+        "JIRA_UPDATE_COMMENT",
+        "ASANA_CREATE_TASK_COMMENT",
+        "ASANA_CREATE_PROJECT_STATUS_UPDATE",
+        "LINEAR_CREATE_LINEAR_COMMENT",
+        "LINEAR_UPDATE_LINEAR_COMMENT",
+        "NOTION_CREATE_COMMENT",
+        "AIRTABLE_CREATE_COMMENT",
+        "AIRTABLE_UPDATE_COMMENT",
+        "TODOIST_CREATE_COMMENT_V1",
+        "TODOIST_UPDATE_COMMENT2",
+        "TRELLO_ADD_CARDS_ACTIONS_COMMENTS_BY_ID_CARD",
+        "TRELLO_UPDATE_ACTIONS_BY_ID_ACTION",
+        "TRELLO_UPDATE_ACTIONS_TEXT_BY_ID_ACTION",
+    ],
+)
+def test_a_comment_in_the_teams_own_work_tool_stays_unasked(tool: str) -> None:
+    """Regression: every ClickUp task comment asked, though teammates read comments as normal work."""
+    assert curated_flag(tool) is False
+
+
+@pytest.mark.parametrize(
+    "tool",
+    [
+        "ASANA_DELETE_TASK",
+        "ASANA_DELETE_ALLOCATION",
+        "CLICKUP_DELETE_CHECKLIST_ITEM",
+        "CLICKUP_DELETE_TIME_TRACKED",
+        "CLICKUP_DELETE_VIEW",
+        "JIRA_DELETE_WORKLOG",
+        "TRELLO_DELETE_CHECKLIST_ITEM",
+        "TRELLO_DELETE_MEMBER_BOARD_BACKGROUND",
+        "TRELLO_DELETE_MEMBER_CUSTOM_STICKER",
+        "TRELLO_DELETE_MEMBER_SAVED_SEARCH",
+        "TRELLO_DELETE_WEBHOOKS_BY_ID_WEBHOOK",
+        "TRELLO_DELETE_TOKENS_WEBHOOKS_BY_TOKEN_BY_ID_WEBHOOK",
+        "TRELLO_UPDATE_WEBHOOKS_DESCRIPTION_BY_ID_WEBHOOK",
+        "CALENDLY_DELETE_WEBHOOK_SUBSCRIPTION",
+        "CAL_DELETE_SCHEDULE_BY_ID",
+        "CAL_DELETE_DESTINATION_CALENDAR_BY_ID",
+        "DROPBOX_DELETE_MANUAL_CONTACTS_BATCH",
+        "DROPBOX_CREATE_TEAM_FOLDER",
+        "DROPBOX_RENAME_TEAM_FOLDER",
+        "GOOGLEDRIVE_CREATE_TEAM_DRIVE",
+        "GOOGLEDRIVE_DELETE_CHILD",
+        "GOOGLEDRIVE_DELETE_PARENT",
+        "GOOGLECALENDAR_CALENDAR_LIST_DELETE",
+        "OUTLOOK_DELETE_EVENT_ATTACHMENT",
+        "OUTLOOK_DELETE_CALENDAR_EVENT_ATTACHMENT",
+        "OUTLOOK_DELETE_CALENDAR_GROUP_EVENT_ATTACHMENT",
+        "OUTLOOK_DELETE_ME_EVENTS_ATTACHMENTS",
+        "MICROSOFT_TEAMS_CREATE_MEETING",
+        "TWITTER_UNFOLLOW_USER",
+    ],
+)
+def test_work_that_stays_in_the_users_own_account_and_can_be_put_back_stays_unasked(
+    tool: str,
+) -> None:
     assert curated_flag(tool) is False
 
 
