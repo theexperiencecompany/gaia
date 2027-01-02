@@ -25,9 +25,9 @@ export function useTranscript(isNeeded: boolean): Transcript | null {
   const isMissing = isNeeded && transcript === null;
   useEffect(() => {
     if (!isMissing) return;
-    loadTranscript().then((component) => {
-      setTranscript(() => component);
-    }, setFailure);
+    loadTranscript()
+      .then((component) => setTranscript(() => component))
+      .catch(setFailure);
   }, [isMissing]);
   // To the error boundary, where React.lazy's own failure would go.
   if (failure) throw failure;
