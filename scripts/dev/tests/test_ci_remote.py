@@ -157,6 +157,7 @@ MASTER_RULES: list[dict[str, Any]] = [
 def workflow_run(run_id: int, workflow_id: int, name: str, path: str) -> dict[str, Any]:
     return {
         "id": run_id,
+        "event": "pull_request",
         "workflow_id": workflow_id,
         "name": name,
         "path": f".github/workflows/{path}",
@@ -2091,9 +2092,12 @@ def test_the_watch_line_counts_the_red_check_that_stopped_it(
     assert ": 1 failed (1 still running), 1 pending " in line
 
 
-def ci_run(run_id: int, status: str, conclusion: str | None = None) -> dict[str, Any]:
+def ci_run(
+    run_id: int, status: str, conclusion: str | None = None, event: str = "pull_request"
+) -> dict[str, Any]:
     return {
         "id": run_id,
+        "event": event,
         "workflow_id": 394732533,
         "name": "CI",
         "path": ".github/workflows/ci.yml",
@@ -2297,25 +2301,61 @@ def test_a_run_that_fails_between_the_two_reads_is_never_green(
     assert run_cli(monkeypatch, ["--no-stack"]) != 0
 
 
-def test_the_stack_rollup_skips_a_superseded_runs_checks() -> None:
-    def node(run_id: int, conclusion: str) -> dict[str, Any]:
-        return {
-            "__typename": "CheckRun",
-            "name": "quality-gate",
-            "status": "COMPLETED",
-            "conclusion": conclusion,
-            "checkSuite": {
-                "workflowRun": {"databaseId": run_id, "workflow": {"databaseId": 394732533}}
-            },
-        }
+def test_a_run_started_by_hand_does_not_hide_the_prs_failed_run(
+    wire, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Regression: a hand-started mutation run on #2772's head read as green over its red gate."""
+    pr_gate = job_in(dict(FAILED_CHECK, name="quality-gate"), 98)
+    by_hand = job_in(dict(PASSED_CHECK, name="quality-gate"), 99)
+    fake = wire(FakeGh(checks=[pr_gate, by_hand], job_log=""))
+    fake.workflow_runs = [
+        ci_run(98, "completed", "failure"),
+        ci_run(99, "completed", "success", event="workflow_dispatch"),
+    ]
 
+    assert run_cli(monkeypatch, ["--no-stack"]) == 1
+    assert "FAIL  quality-gate" in capsys.readouterr().out
+
+
+def test_only_hand_started_runs_still_report_the_newest() -> None:
+    by_hand = [(98, 1, "workflow_dispatch"), (99, 1, "workflow_dispatch")]
+    assert ci_remote.superseded_runs(by_hand) == {98}
+
+
+def rollup_node(run_id: int, conclusion: str, event: str = "pull_request") -> dict[str, Any]:
+    return {
+        "__typename": "CheckRun",
+        "name": "quality-gate",
+        "status": "COMPLETED",
+        "conclusion": conclusion,
+        "checkSuite": {
+            "workflowRun": {
+                "databaseId": run_id,
+                "event": event,
+                "workflow": {"databaseId": 394732533},
+            }
+        },
+    }
+
+
+def test_the_stack_rollup_keeps_the_prs_run_over_a_hand_started_one() -> None:
+    nodes = [rollup_node(98, "FAILURE"), rollup_node(99, "SUCCESS", event="workflow_dispatch")]
+    rollup = {"contexts": {"nodes": nodes}}
+    pr_state = {"commits": {"nodes": [{"commit": {"statusCheckRollup": rollup}}]}}
+
+    assert ci_remote.rollup_contexts(pr_state) == [("quality-gate", "failed")]
+
+
+def test_the_stack_rollup_skips_a_superseded_runs_checks() -> None:
     status = {
         "__typename": "StatusContext",
         "context": "ci / node / biome",
         "state": "FAILURE",
         "targetUrl": "https://github.com/o/r/actions/runs/98/job/5",
     }
-    rollup = {"contexts": {"nodes": [node(98, "FAILURE"), status, node(99, "SUCCESS")]}}
+    rollup = {
+        "contexts": {"nodes": [rollup_node(98, "FAILURE"), status, rollup_node(99, "SUCCESS")]}
+    }
     pr_state = {"commits": {"nodes": [{"commit": {"statusCheckRollup": rollup}}]}}
 
     assert ci_remote.rollup_contexts(pr_state) == [("quality-gate", "passed")]

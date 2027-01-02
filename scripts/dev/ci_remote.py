@@ -133,6 +133,7 @@ NOISE_RE = re.compile(r"^##\[(?:group|endgroup|debug|section|start-action|end-ac
 PYTEST_PASS_RE = re.compile(r"\s(?:PASSED|SKIPPED|XFAIL|XPASS)\s+\[\s*\d+%\]$")
 RUN_ID_RE = re.compile(r"/actions/runs/(\d+)")
 JOB_ID_RE = re.compile(r"/job/(\d+)")
+HAND_STARTED_EVENT = "workflow_dispatch"
 SLUG_RE = re.compile(r"[^a-z0-9]+")
 # "mutation (shard 3/6 (21 modules))" — a packed shard renders its 1-based position.
 MATRIX_POSITION_RE = re.compile(r"\b(\d+)\s*/\s*(\d+)\b")
@@ -380,27 +381,32 @@ def job_id_of(url: str | None) -> int | None:
     return int(match.group(1)) if match else None
 
 
-def superseded_runs(runs: list[tuple[int, int]]) -> set[int]:
-    """Return the run ids a newer run of the same workflow replaced, from (run id, workflow id) pairs.
+def superseded_runs(runs: list[tuple[int, int, str]]) -> set[int]:
+    """Return the run ids another run of the same workflow replaced, from (run id, workflow id, event).
 
     One push can start two runs of a workflow on one commit (ci.yml's
     concurrency comment says when). The newer one cancels the older, whose
     gate then fails on lanes that never ran: that verdict is not the PR's.
+    A run started by hand may cover one lane only, so it never replaces a run
+    the push or PR started, however new it is.
     """
-    newest: dict[int, int] = {}
-    for run_id, workflow_id in runs:
-        newest[workflow_id] = max(run_id, newest.get(workflow_id, run_id))
-    return {run_id for run_id, workflow_id in runs if run_id != newest[workflow_id]}
+    kept: dict[int, tuple[bool, int]] = {}
+    for run_id, workflow_id, event in runs:
+        rank = (event != HAND_STARTED_EVENT, run_id)
+        kept[workflow_id] = max(rank, kept.get(workflow_id, rank))
+    return {run_id for run_id, workflow_id, _ in runs if run_id != kept[workflow_id][1]}
 
 
 def live_checks(raw: list[dict], workflow_runs: list[dict], gate: MergeGate) -> list[Check]:
-    """Normalise the head's checks from each workflow's newest run.
+    """Normalise the head's checks from the one run of each workflow that counts.
 
-    A newest run also reports as itself while it is live, since a job waiting on
+    That run also reports as itself while it is live, since a job waiting on
     needs (the gate) has no check yet, and when it ended with no job listed (a
     startup_failure), as its own conclusion.
     """
-    superseded = superseded_runs([(run["id"], run["workflow_id"]) for run in workflow_runs])
+    superseded = superseded_runs(
+        [(run["id"], run["workflow_id"], run["event"]) for run in workflow_runs]
+    )
     kept = [
         row
         for row in raw
@@ -1099,7 +1105,7 @@ def fetch_stack_states(repo: Repo, numbers: list[int]) -> dict[int, dict]:
         f"comments(last:{STACK_COMMENT_WINDOW}){{nodes{{author{{login}} body}}}} "
         "commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{"
         "__typename ... on CheckRun{name conclusion status "
-        "checkSuite{workflowRun{databaseId workflow{databaseId}}}} "
+        "checkSuite{workflowRun{databaseId event workflow{databaseId}}}} "
         "... on StatusContext{context state targetUrl}"
         "}}}}}} }"
         for n in numbers
@@ -1112,10 +1118,10 @@ def fetch_stack_states(repo: Repo, numbers: list[int]) -> dict[int, dict]:
     return {pr["number"]: pr for pr in repository.values() if pr is not None}
 
 
-def workflow_run_of(node: dict) -> tuple[int, int] | None:
-    """Return a rollup check run's (run id, workflow id); None for a commit status or a non-Actions check."""
+def workflow_run_of(node: dict) -> tuple[int, int, str] | None:
+    """Return a rollup check run's (run id, workflow id, event); None for a commit status or a non-Actions check."""
     run = (node.get("checkSuite") or {}).get("workflowRun")
-    return (run["databaseId"], run["workflow"]["databaseId"]) if run else None
+    return (run["databaseId"], run["workflow"]["databaseId"], run["event"]) if run else None
 
 
 def rollup_contexts(pr_state: dict) -> list[tuple[str, str]]:
