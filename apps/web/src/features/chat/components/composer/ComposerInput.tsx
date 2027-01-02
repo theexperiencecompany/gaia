@@ -26,7 +26,7 @@ const ComposerInput: React.FC<SearchbarInputProps> = memo(
     handleFormSubmit,
     handleKeyDown,
     inputRef,
-    hasMessages: _hasMessages,
+    hasMessages,
     slashCommand,
     onIntegrationClick,
   }) {
@@ -45,14 +45,15 @@ const ComposerInput: React.FC<SearchbarInputProps> = memo(
     useAutosizeTextarea(inputRef, searchbarText);
 
     // Focus on the next paint instead of JSX autoFocus so mount doesn't trigger
-    // a synchronous style + layout flush inside React's commit phase.
+    // a synchronous style + layout flush inside React's commit phase. Again with
+    // hasMessages: a new chat opened from another keeps this same box.
     useEffect(() => {
       if (typeof window === "undefined") return;
       const frame = requestAnimationFrame(() => {
         inputRef.current?.focus({ preventScroll: true });
       });
       return () => cancelAnimationFrame(frame);
-    }, [inputRef]);
+    }, [inputRef, hasMessages]);
 
     const handleTextChange = useCallback(
       (e: React.ChangeEvent<HTMLTextAreaElement>) => {

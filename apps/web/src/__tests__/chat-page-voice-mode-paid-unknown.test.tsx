@@ -7,7 +7,8 @@
 // as "not subscribed" and a paying user got the upgrade paywall instead of
 // entering voice mode. The fix routes through `useIsPaid()` and its
 // `isUnknown` flag: never treat "unknown" as "not paid".
-import { act, render } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 let isPaid = false;
@@ -41,8 +42,38 @@ vi.mock("@/features/chat/api/chatApi", () => ({
   chatApi: { markAsRead: vi.fn().mockResolvedValue(undefined) },
 }));
 
+// The box people type in, and the composerProps MainChat builds for it: the
+// tests call its voice-mode handlers directly, exactly as a click or hover would.
+let capturedComposerProps: {
+  onVoiceModeHover: () => void;
+  voiceModeActive: () => void;
+} | null = null;
+
 vi.mock("@/features/chat/components/composer/Composer", () => ({
-  default: () => null,
+  default: (props: NonNullable<typeof capturedComposerProps>) => {
+    capturedComposerProps = props;
+    return <textarea aria-label="Message" />;
+  },
+}));
+
+vi.mock("@/features/chat/components/composer/PaywallNotice", () => ({
+  PaywallNotice: () => null,
+}));
+
+vi.mock("@/features/chat/gaia/useNewChatOpening", () => ({
+  useNewChatOpening: () => ({ greeting: "Hello", line: null, suggestions: [] }),
+  useNewChatGaia: () => ({ act: undefined }),
+}));
+
+vi.mock("@/features/chat/gaia/GaiaSlot", () => ({ GaiaSlot: () => null }));
+
+vi.mock(
+  "@/features/chat/components/interface/sections/ChatSuggestions",
+  () => ({ ChatSuggestions: () => null }),
+);
+
+vi.mock("@/features/setup-wizard/components/SetupChecklistBanner", () => ({
+  SetupChecklistBanner: () => null,
 }));
 
 vi.mock("@/features/chat/gaia/GaiaStage", () => ({
@@ -60,44 +91,23 @@ vi.mock(
   }),
 );
 
+let firstMessageArrives: () => void = () => undefined;
 vi.mock("@/features/chat/components/interface/hooks/useChatLayout", () => ({
-  useChatLayout: () => ({
-    hasMessages: false,
-    chatRef: { current: null },
-    dummySectionRef: { current: null },
-    inputRef: { current: null },
-    fileUploadRef: { current: null },
-    convoIdParam: null,
-  }),
+  useChatLayout: () => {
+    const [hasMessages, setHasMessages] = useState(false);
+    firstMessageArrives = () => setHasMessages(true);
+    return {
+      hasMessages,
+      chatRef: { current: null },
+      inputRef: { current: null },
+      fileUploadRef: { current: null },
+      convoIdParam: null,
+    };
+  },
 }));
 
-vi.mock(
-  "@/features/chat/components/interface/layouts/ChatWithMessages",
-  () => ({
-    ChatWithMessages: () => null,
-  }),
-);
-
-// Captures the composerProps built inside MainChat so the test can invoke
-// the voice-mode gate handlers directly, exactly as Composer/NewChatLayout
-// would via a click/hover.
-let capturedComposerProps: {
-  onVoiceModeHover: () => void;
-  voiceModeActive: () => void;
-} | null = null;
-
-vi.mock("@/features/chat/components/interface/layouts/NewChatLayout", () => ({
-  NewChatLayout: ({
-    composerProps,
-  }: {
-    composerProps: {
-      onVoiceModeHover: () => void;
-      voiceModeActive: () => void;
-    };
-  }) => {
-    capturedComposerProps = composerProps;
-    return null;
-  },
+vi.mock("@/features/chat/components/interface/layouts/ChatTranscript", () => ({
+  ChatTranscript: () => <p>The messages</p>,
 }));
 
 vi.mock(
@@ -186,6 +196,7 @@ const clearPendingPrompt = vi.fn(() => {
 vi.mock("@/stores/composerStore", () => ({
   useComposerTextActions: () => ({ clearPendingPrompt }),
   usePendingPrompt: () => pendingPrompt,
+  useIsTyping: () => false,
   useComposerStore: Object.assign(
     (selector: (s: unknown) => unknown) =>
       selector({ selectedWorkflow: null, workflowAutoSend: false }),
@@ -276,5 +287,18 @@ describe("ChatPage voice-mode gate — plan status unknown vs. known-free", () =
   });
 });
 
-// Onboarding's web first message: mounted here (not its own file) because
-// ChatPage's mock preamble above is the only harness that boots it.
+// Mounted here, not in its own file: the mock preamble above is the only harness that boots ChatPage.
+describe("the message box when a new chat gets its first message", () => {
+  it("keeps what someone is typing, and their place in it", async () => {
+    render(<ChatPage />);
+    const box = screen.getByLabelText<HTMLTextAreaElement>("Message");
+    box.focus();
+    box.value = "my second message";
+
+    act(() => firstMessageArrives());
+    await screen.findByText("The messages");
+
+    expect(screen.getByLabelText("Message")).toBe(box);
+    expect(document.activeElement).toBe(box);
+  });
+});
