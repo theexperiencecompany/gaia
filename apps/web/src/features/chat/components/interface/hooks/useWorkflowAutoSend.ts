@@ -12,9 +12,8 @@ const WORKFLOW_RUN_TEXT = "Run this workflow";
  * Runs a workflow the user picked outside the composer (sidebar, workflow
  * page) as a real chat turn.
  *
- * Hosted at ChatPage, not Composer: ChatPage is memoized and never
- * remounts, while Composer remounts across the NewChatLayout ->
- * ChatWithMessages switch (hasMessages flipping true), which would cancel a send that is about to go.
+ * Hosted at ChatPage, not Composer: a voice call and an ended temporary chat take
+ * Composer off the screen, which would cancel a send that is about to go.
  */
 export const useWorkflowAutoSend = (): void => {
   const selectedWorkflow = useComposerStore((s) => s.selectedWorkflow);

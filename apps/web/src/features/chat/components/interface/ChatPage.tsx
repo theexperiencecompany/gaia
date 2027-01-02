@@ -19,11 +19,16 @@ import { FileDropModal } from "@/features/chat/components/files/FileDropModal";
 import { FounderLetter } from "@/features/chat/components/interface/founder-letter/FounderLetter";
 import { useActiveConversation } from "@/features/chat/components/interface/hooks/useActiveConversation";
 import { useChatLayout } from "@/features/chat/components/interface/hooks/useChatLayout";
+import {
+  loadTranscript,
+  useTranscript,
+} from "@/features/chat/components/interface/hooks/useTranscript";
 import { useVoiceModeControls } from "@/features/chat/components/interface/hooks/useVoiceModeControls";
 import { useWorkflowAutoSend } from "@/features/chat/components/interface/hooks/useWorkflowAutoSend";
-import { NewChatLayout } from "@/features/chat/components/interface/layouts/NewChatLayout";
+import { ChatLayout } from "@/features/chat/components/interface/layouts/ChatLayout";
 import { VoiceControlBarPending } from "@/features/chat/components/voice-agent/VoiceControlBarPending";
 import { VoiceModeBackground } from "@/features/chat/components/voice-agent/VoiceModeBackground";
+import { useNewChatOpening } from "@/features/chat/gaia/useNewChatOpening";
 import { useConversationSync } from "@/features/chat/hooks/useConversationSync";
 import { useTemporaryChatStore } from "@/features/chat/live/temporaryChat";
 import { useOpenConversation } from "@/features/chat/live/useLiveChat";
@@ -38,13 +43,6 @@ const VoiceSession = lazy(() =>
     (module) => ({ default: module.VoiceSession }),
   ),
 );
-
-// The transcript (markdown, every tool card: ~250 KB gzip) loads beside the page, so a new chat never waits for it.
-const loadTranscript = () =>
-  import("@/features/chat/components/interface/layouts/ChatWithMessages").then(
-    (module) => ({ default: module.ChatWithMessages }),
-  );
-const ChatWithMessages = lazy(loadTranscript);
 
 const MainChat = React.memo(function MainChat() {
   useWorkflowAutoSend();
@@ -137,23 +135,36 @@ const MainChat = React.memo(function MainChat() {
     ],
   );
 
-  // Existing conversations (/c/[id]), voice mode, and chats with messages stay
-  // on the transcript layout so opening a conversation never flashes NewChatLayout
-  // or fires /user/moment while IndexedDB restores.
-  const useMessagesLayout =
-    Boolean(convoIdParam) || voiceModeActive || hasMessages;
+  // Existing conversations (/c/[id]), voice mode and chats with messages show the
+  // transcript; until it has loaded, the screen stays as it was.
+  const Transcript = useTranscript(
+    Boolean(convoIdParam) || voiceModeActive || hasMessages,
+  );
+  const transcript = Transcript && (
+    <Transcript chatRef={chatRef} dragHandlers={dragHandlers} />
+  );
+  const opening = useNewChatOpening(!convoIdParam && !hasMessages);
+  const temporary = useTemporaryChatStore((state) => state.next);
+
+  const renderChat = (shown: ReactNode, messageBox: ReactNode) => (
+    <ChatLayout
+      transcript={shown}
+      opening={opening}
+      temporary={temporary}
+      inputRef={inputRef}
+      dragHandlers={dragHandlers}
+      messageBox={messageBox}
+    />
+  );
 
   if (voiceModeActive) {
     const renderVoiceConversation = (bottomBar: ReactNode) => (
       <>
         <VoiceModeBackground />
-        <Suspense fallback={bottomBar}>
-          <ChatWithMessages
-            chatRef={chatRef}
-            dragHandlers={dragHandlers}
-            bottomBar={bottomBar}
-          />
-        </Suspense>
+        {renderChat(
+          transcript ?? <div className="min-h-0 flex-1" />,
+          bottomBar,
+        )}
       </>
     );
     return (
@@ -176,35 +187,21 @@ const MainChat = React.memo(function MainChat() {
     );
   }
 
-  const newChat = (
-    <NewChatLayout dragHandlers={dragHandlers} composerProps={composerProps} />
-  );
-
   return (
     <div className="flex h-full min-h-0 flex-col">
       <FileDropModal isDragging={isDragging} />
       {/* The founder's letter — bottom-right of every chat, hidden during voice calls. */}
       <FounderLetter hidden={voiceModeActive} />
-
-      {useMessagesLayout ? (
-        <Suspense fallback={newChat}>
-          <ChatWithMessages
-            chatRef={chatRef}
-            dragHandlers={dragHandlers}
-            bottomBar={
-              isOver ? (
-                <TemporaryChatOver />
-              ) : (
-                <>
-                  <PaywallNotice className="mb-10" />
-                  <Composer {...composerProps} />
-                </>
-              )
-            }
-          />
-        </Suspense>
-      ) : (
-        newChat
+      {renderChat(
+        transcript,
+        isOver ? (
+          <TemporaryChatOver />
+        ) : (
+          <>
+            <PaywallNotice className="mb-10" />
+            <Composer {...composerProps} />
+          </>
+        ),
       )}
     </div>
   );

@@ -56,8 +56,8 @@ function useNow(): Date | null {
   );
 }
 
-/** How the user's new chat opens: by what is going on for them, or by the clock alone. */
-export function useNewChatOpening(): Opening | null {
+/** How the user's new chat opens: by what is going on for them, or by the clock alone. Only a new chat asks the server. */
+export function useNewChatOpening(isNewChat: boolean): Opening | null {
   const user = useCurrentUser();
   const now = useNow();
   const { data } = useQuery({
@@ -65,6 +65,7 @@ export function useNewChatOpening(): Opening | null {
     queryFn: () => api.get("/api/v1/user/moment", { silent: true }),
     staleTime: A_MINUTE_MS,
     refetchInterval: A_MINUTE_MS,
+    enabled: isNewChat,
   });
   const name = user && firstNameOf(user);
   // Picked once for a visit: the next minute is no reason for other words.

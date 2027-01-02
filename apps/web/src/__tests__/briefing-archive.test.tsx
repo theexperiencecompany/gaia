@@ -8,7 +8,7 @@ import type { BriefCard } from "@shared/api/generated";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fetchBriefings = vi.fn();
 
@@ -44,6 +44,15 @@ const brief: BriefCard = {
 describe("BriefingArchive", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // A week of another year is titled with its year.
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: new Date("2026-10-20T12:00:00"),
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("says it could not load and retries on request", {
