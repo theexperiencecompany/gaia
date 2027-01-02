@@ -144,8 +144,7 @@ script with agent-browser (driving-gaia §6) as the seeded dev user. Hot reload 
 or settings changes, re-sync and restart the stack. On every page: act like
 the user, exercise the unhappy paths (empty states, invalid input, the
 second submit), and check for console errors and failed network requests
-(chrome-devtools MCP when you need that introspection; a feature that
-renders but errors underneath is not done). Verify data landed in Postgres, not
+(a feature that renders but errors underneath is not done). Verify data landed in Postgres, not
 stdout (driving-gaia §4). If the journey needs state the dev seed cannot
 create (OAuth integrations, external data), fabricate it under `--sim`
 directives or verify that layer directly via the dev routes (driving-gaia
