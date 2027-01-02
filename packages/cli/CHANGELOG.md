@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.10.0](https://github.com/theexperiencecompany/gaia/compare/cli-v0.9.0...cli-v0.10.0) (2027-01-02)
+
+
+### Features
+
+* **account:** erasing an account is one retryable operation, not a script ([#2659](https://github.com/theexperiencecompany/gaia/issues/2659)) ([7607164](https://github.com/theexperiencecompany/gaia/commit/76071648f1fda0429e5d2758a7db5aeea21cdc18))
+* **bots:** bots read what they owe from Postgres, not RabbitMQ ([#3060](https://github.com/theexperiencecompany/gaia/issues/3060)) ([f5d2fd3](https://github.com/theexperiencecompany/gaia/commit/f5d2fd38ff0469378d2c06d5b482ce4518314863))
+* **connectors:** connect any CLI, REST API or SDK as an integration, on Cloud and self-host ([#2036](https://github.com/theexperiencecompany/gaia/issues/2036)) ([d297804](https://github.com/theexperiencecompany/gaia/commit/d29780420b17fa3169cb9e21fa4a3423097013cd))
+
+
+### Bug Fixes
+
+* **auth:** check who finishes a connection, link or first signup ([#3030](https://github.com/theexperiencecompany/gaia/issues/3030)) ([26b54f1](https://github.com/theexperiencecompany/gaia/commit/26b54f1d970119de4ad1f3c9648a6eec31b27e7f))
+* **deploy:** a deploy no longer cuts off chats and background work ([#2971](https://github.com/theexperiencecompany/gaia/issues/2971)) ([2562a85](https://github.com/theexperiencecompany/gaia/commit/2562a852cdf0af9bbc2997b9be7597daa017be32))
+* **selfhost-e2e:** never overwrite the developer's ~/.gaia/config.json ([#2461](https://github.com/theexperiencecompany/gaia/issues/2461)) ([73631b0](https://github.com/theexperiencecompany/gaia/commit/73631b0247b440a87a994f6a224e870fe4ccc835))
+* **selfhost-e2e:** start the stub on macOS and run the lane locally ([#2462](https://github.com/theexperiencecompany/gaia/issues/2462)) ([88991c3](https://github.com/theexperiencecompany/gaia/commit/88991c3d71f323a34e38d1f3a5eefbb91ad7b61d))
+
+
+### Performance Improvements
+
+* **ci:** image builds reuse the published build cache ([#2501](https://github.com/theexperiencecompany/gaia/issues/2501)) ([926b105](https://github.com/theexperiencecompany/gaia/commit/926b1052661ac77f716b74fdad53c02e611a9e75))
+* **ci:** parallelize typed-boundaries/dead-code/ignore-staleness, reuse single DB migration, and fix web-screens API build ([#2964](https://github.com/theexperiencecompany/gaia/issues/2964)) ([6193ce6](https://github.com/theexperiencecompany/gaia/commit/6193ce6396b5ba9377501589b52f24463747ad55))
+* **selfhost:** gaia up and its test finish sooner ([#2551](https://github.com/theexperiencecompany/gaia/issues/2551)) ([07c54f0](https://github.com/theexperiencecompany/gaia/commit/07c54f09ca58badc886597d653cc9281ae468125))
+* **selfhost:** the first code run no longer waits, and a source build makes each image once ([#2593](https://github.com/theexperiencecompany/gaia/issues/2593)) ([8d0afd6](https://github.com/theexperiencecompany/gaia/commit/8d0afd6ced094d2eb885618ce1368e5743777c03))
+* **web:** client-only chat switches, Radix/cronstrue/fuse diet, and sub-200 MB dev idle RAM ([#3107](https://github.com/theexperiencecompany/gaia/issues/3107)) ([0357f94](https://github.com/theexperiencecompany/gaia/commit/0357f94a3b9b9b53b94dec596ecfa7dec6c1308d))
+* **web:** optimize navigation, interactions, bundles, and local dev RAM/CPU ([#3105](https://github.com/theexperiencecompany/gaia/issues/3105)) ([29d7a68](https://github.com/theexperiencecompany/gaia/commit/29d7a68e08a1f94ee8e57c24464331c6dfa6a384))
+
 ## [0.9.0](https://github.com/theexperiencecompany/gaia/compare/cli-v0.8.0...cli-v0.9.0) (2026-12-06)
 
 
