@@ -128,6 +128,21 @@ async def test_the_propagated_trace_id_joins_the_event_and_never_reaches_the_tas
     assert recorder.event("_takes_no_trace_id")["trace_id"] == "trace-abc"
 
 
+async def test_a_field_only_newer_code_knows_is_ignored_and_the_job_still_runs() -> None:
+    """A job outlives the code that queued it: after a rollback, one queued ahead must still run."""
+    received: list[str] = []
+
+    async def _takes_a_user(ctx: Mapping[str, object], user_id: str) -> None:
+        received.append(user_id)
+
+    recorder = WideEventRecorder()
+    with patch("shared.py.wide_events._loguru", recorder):
+        await arq_task(_takes_a_user)({}, "u1", _gaia_from_the_future="x")
+
+    assert received == ["u1"]
+    assert "_gaia_from_the_future" in str(recorder.event("_takes_a_user")["warnings"])
+
+
 async def test_a_task_registered_with_its_own_deadline_is_cut_off_at_that_deadline() -> None:
     """Not at the default one: the envelope and ARQ's backstop must read the same number."""
 

@@ -35,7 +35,11 @@ from app.workers.config.worker_settings import (
     WORKER_JOB_TIMEOUT_SECONDS,
 )
 from app.workers.metrics import TASK_DURATION_SECONDS, TASK_TOTAL
-from app.workers.queue import ANALYTICS_CONTEXT_KWARG, TRACE_ID_KWARG
+from app.workers.queue import (
+    ANALYTICS_CONTEXT_KWARG,
+    RESERVED_KWARG_PREFIX,
+    TRACE_ID_KWARG,
+)
 from shared.py.analytics.catalog.attribution import Actor, Trigger
 from shared.py.analytics.context import AnalyticsContext, analytics_context, worker_context
 from shared.py.wide_events import log, wide_task
@@ -100,7 +104,7 @@ def arq_task(
                     deadline = asyncio.timeout(timeout_seconds)
                     try:
                         async with deadline:
-                            call = signature.bind(ctx, *args, **kwargs)
+                            call = signature.bind(ctx, *args, **_the_tasks_own(kwargs))
                             if owner_at is not None:
                                 owner = call.args[owner_at]
                                 if isinstance(owner, str) and await is_being_deleted(owner):
@@ -121,6 +125,14 @@ def arq_task(
             TASK_TOTAL.labels(task_name=task_name, status=status).inc()
 
     return wrapper
+
+
+def _the_tasks_own(kwargs: Mapping[str, object]) -> dict[str, object]:
+    """Return the kwargs the task was called with, less reserved ones a newer producer added."""
+    unknown = sorted(name for name in kwargs if name.startswith(RESERVED_KWARG_PREFIX))
+    if unknown:
+        log.warning("job queued by newer code: reserved fields ignored", fields=unknown)
+    return {name: value for name, value in kwargs.items() if name not in unknown}
 
 
 def _position_of(signature: inspect.Signature, parameter: str) -> int | None:
