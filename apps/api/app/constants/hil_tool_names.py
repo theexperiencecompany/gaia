@@ -81,6 +81,41 @@ _EXCEPTIONS: Final = (
         r"^_(?:FORWARD|INVITE|PUBLISH|REPLY|SEND(?!_FILE_UPLOAD_)|SHARE|SUBMIT)_",
     ),
     _safe(
+        "Teammates read a comment in their own work tool as part of the work, and it can be edited or deleted.",
+        r"^_(?:ADD|CREATE|UPDATE)_(?!\w*PREFS_)(?:\w+_)?COMMENTS?_|^_CREATE_PROJECT_STATUS_UPDATE_"
+        r"|^_UPDATE_ACTIONS_(?:TEXT_)?BY_ID_ACTION_",
+        "AIRTABLE",
+        "ASANA",
+        "CLICKUP",
+        "JIRA",
+        "LINEAR",
+        "NOTION",
+        "TODOIST",
+        "TRELLO",
+    ),
+    _safe(
+        "Teams makes the meeting and its link, and invites nobody.",
+        r"^_CREATE_MEETING_$",
+        "MICROSOFT_TEAMS",
+    ),
+    _safe(
+        "Taking an attachment off an event gives its guests nothing new.",
+        r"^_DELETE_(?:\w+_)?EVENTS?_ATTACHMENTS?_",
+        "OUTLOOK",
+    ),
+    _safe(
+        "A new team folder or shared drive has nobody else in it, and a name can be changed back.",
+        r"^_(?:CREATE|RENAME)_TEAM_FOLDER_|^_CREATE_TEAM_DRIVE_",
+        "DROPBOX",
+        "GOOGLEDRIVE",
+    ),
+    _safe(
+        "Ending a webhook, or renaming one, sends nothing new out of the account.",
+        r"^_DELETE_(?:\w+_)?WEBHOOKS?_|^_UPDATE_WEBHOOKS_DESCRIPTION_",
+        "CALENDLY",
+        "TRELLO",
+    ),
+    _safe(
         "Putting back or undoing an earlier call opens nothing new.",
         r"^_(?:RESTORE|UNARCHIVE|UNRETWEET|UNTRASH)_",
     ),
@@ -135,7 +170,6 @@ _ASKS_FIRST: Final = (
         "People read it: a comment, a reply, a review, a discussion, a status report.",
         r"_(?:COMMENTS?|DISCUSSION|REPL(?:Y|IES)|REVIEW|REVIEWERS|PROJECT_STATUS_UPDATE)_",
     ),
-    _asks("The text of a comment.", r"^_UPDATE_ACTIONS_", "TRELLO"),
     _asks(
         "A secret, a key or a sign-in opens the account to whoever holds it.",
         r"_(?:AUTHORIZATION|CREDENTIALS?|KEY_GENERATE|OAUTH|OIDC(?:SUBJECT)?|SECRETS?|TOKENS?)_",
@@ -209,8 +243,8 @@ _REMOVALS: Final = (
     ),
     _safe(
         "A setting, a rule or a note of an app's own, which the user can make again as it was.",
-        r"^_DELETE_(?:\w+_)?(?:CALENDAR_FROM_GROUP|EXTENS\w*|OVERRIDE|PROPERTY|RULE"
-        r"|SELECTED_CALENDARS|SELECTED_SLOT|SOCIAL_ACCOUNTS\w*|PROFILE_PHOTO|POWER_UP\w*)_",
+        r"^_DELETE_(?:\w+_)?(?:CALENDAR_FROM_GROUP|DESTINATION_CALENDAR|EXTENS\w*|OVERRIDE|PROPERTY"
+        r"|RULE|SCHEDULE|SELECTED_CALENDARS|SELECTED_SLOT|SOCIAL_ACCOUNTS\w*|PROFILE_PHOTO|POWER_UP\w*)_",
     ),
     _safe(
         "A document or a sheet keeps every earlier version of itself.",
@@ -222,10 +256,24 @@ _REMOVALS: Final = (
     _safe("The page's history keeps the block.", r"^_DELETE_BLOCK_", "NOTION"),
     _safe(
         "It takes one thing off another and leaves both in place, so it can be added again.",
-        r"^_(?:DELETE_(?:DEPENDENCY|TASK_LINK)|REMOVE_(?:ASSET_ASSOCIATION|ASSIGNEES"
+        r"^_(?:DELETE_(?:CHILD|DEPENDENCY|PARENT|TASK_LINK)|REMOVE_(?:ASSET_ASSOCIATION|ASSIGNEES"
         r"|ASSOCIATION_FROM_SCHEMA|CUSTOM_FIELD_VALUE|FILE_PROPERTIES|FOLLOWER|TASK_FROM_LIST"
         r"|WATCHER))_",
     ),
+    _safe(
+        "A time entry, a checklist item, an allocation or a view is made again as it was in one call.",
+        r"^_DELETE_(?:\w+_)?(?:ALLOCATION|CHECKLIST_ITEM|TIME_TRACKED|VIEW|WORKLOG)_",
+        "ASANA",
+        "CLICKUP",
+        "JIRA",
+        "TRELLO",
+    ),
+    _safe(
+        "Asana keeps a deleted task in its trash, where it can be restored.",
+        r"^_DELETE_TASK_",
+        "ASANA",
+    ),
+    _safe("A contact typed in by hand is typed in again.", r"^_DELETE_MANUAL_CONTACTS_", "DROPBOX"),
     _asks(
         "What it deletes may be gone for good.",
         r"^_(?:CLEAR(?!_STATUS_)|DELETE|EMPTY|ERASE|PURGE|REMOVE|WIPE)_",
@@ -295,7 +343,7 @@ _CHANGES_KEPT_IN: Final = (
     ),
     _safe(
         "The user's own view of their calendars, kept in step with the ones they can already read.",
-        r"^_(?:CALENDARS_UPDATE|CALENDAR_LIST_(?:INSERT|PATCH|UPDATE)|EVENTS_IMPORT|SYNC_EVENTS)_",
+        r"^_(?:CALENDARS_UPDATE|CALENDAR_LIST_(?:DELETE|INSERT|PATCH|UPDATE)|EVENTS_IMPORT|SYNC_EVENTS)_",
         "GOOGLECALENDAR",
     ),
     _safe(
