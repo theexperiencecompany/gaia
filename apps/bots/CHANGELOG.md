@@ -1,5 +1,52 @@
 # Changelog
 
+## [2.2.0](https://github.com/theexperiencecompany/gaia/compare/bots-v2.1.0...bots-v2.2.0) (2027-01-02)
+
+
+### Features
+
+* **bots:** bots read what they owe from Postgres, not RabbitMQ ([#3060](https://github.com/theexperiencecompany/gaia/issues/3060)) ([f5d2fd3](https://github.com/theexperiencecompany/gaia/commit/f5d2fd38ff0469378d2c06d5b482ce4518314863))
+* **bots:** iMessage shows a browser task as one card that updates ([#2897](https://github.com/theexperiencecompany/gaia/issues/2897)) ([29892fd](https://github.com/theexperiencecompany/gaia/commit/29892fdffca3e5e81651cb8f76fe699bfab2b3d5))
+* **browser:** GAIA fills several forms at once, each in its own browser, with one review ([#3153](https://github.com/theexperiencecompany/gaia/issues/3153)) ([dbe642b](https://github.com/theexperiencecompany/gaia/commit/dbe642b2c957ae393f26fd03fb10c76bb3d51e18))
+* **chat:** temporary chats GAIA never learns from and deletes when they end ([#2946](https://github.com/theexperiencecompany/gaia/issues/2946)) ([eb392fe](https://github.com/theexperiencecompany/gaia/commit/eb392fe51113120eb6791a2c2fb94bafbf3026a5))
+* **connectors:** connect any CLI, REST API or SDK as an integration, on Cloud and self-host ([#2036](https://github.com/theexperiencecompany/gaia/issues/2036)) ([d297804](https://github.com/theexperiencecompany/gaia/commit/d29780420b17fa3169cb9e21fa4a3423097013cd))
+* **hil:** asks are written from facts and sent right away; a reply answers what it was asked ([#2330](https://github.com/theexperiencecompany/gaia/issues/2330)) ([0376d4f](https://github.com/theexperiencecompany/gaia/commit/0376d4f7785a33b60898b30e69f77f07e64904e3))
+* **settings:** scan a QR code to connect Telegram, WhatsApp and iMessage ([#2924](https://github.com/theexperiencecompany/gaia/issues/2924)) ([ba3815c](https://github.com/theexperiencecompany/gaia/commit/ba3815c1e9568c98b1a019ac1c2062777aad403b))
+* **tell:** one path for GAIA to tell the user from facts; links ride as buttons ([#2328](https://github.com/theexperiencecompany/gaia/issues/2328)) ([ca1da32](https://github.com/theexperiencecompany/gaia/commit/ca1da328581eea58f236bf13792ac5caae68fdf4))
+* **tell:** one path for GAIA to tell the user from facts; links ride as buttons ([#2328](https://github.com/theexperiencecompany/gaia/issues/2328)) ([ca1da32](https://github.com/theexperiencecompany/gaia/commit/ca1da328581eea58f236bf13792ac5caae68fdf4))
+
+
+### Bug Fixes
+
+* **api:** public pages, logs and Discord cards show only what they need to ([#3027](https://github.com/theexperiencecompany/gaia/issues/3027)) ([c44c409](https://github.com/theexperiencecompany/gaia/commit/c44c409b51e4ada79562b65833b1029bdf795f26))
+* **approvals:** send means send, GAIA takes your word, and an email shows once ([#3050](https://github.com/theexperiencecompany/gaia/issues/3050)) ([e53290c](https://github.com/theexperiencecompany/gaia/commit/e53290c96b14468ddd314146ae0e21e4fdbb1d8c))
+* apps get a tool's data instead of [object Object], and a long unclosed code block no longer slows a bot ([795b651](https://github.com/theexperiencecompany/gaia/commit/795b65122823b288205a74c636b43e36fe458301))
+* apps in chat get their tool's data, and an unclosed code block no longer stalls a bot ([#2736](https://github.com/theexperiencecompany/gaia/issues/2736)) ([795b651](https://github.com/theexperiencecompany/gaia/commit/795b65122823b288205a74c636b43e36fe458301))
+* **auth:** check who finishes a connection, link or first signup ([#3030](https://github.com/theexperiencecompany/gaia/issues/3030)) ([26b54f1](https://github.com/theexperiencecompany/gaia/commit/26b54f1d970119de4ad1f3c9648a6eec31b27e7f))
+* **auth:** sign-ins, pairing links and shared keys act only for their owner ([#2956](https://github.com/theexperiencecompany/gaia/issues/2956)) ([799aa28](https://github.com/theexperiencecompany/gaia/commit/799aa2803591b35cbb0c0c2f206cb1feb48cf8e9))
+* **bots:** a browser run shows one photo that updates, not one per page ([#2744](https://github.com/theexperiencecompany/gaia/issues/2744)) ([5d64177](https://github.com/theexperiencecompany/gaia/commit/5d64177d5e0ff2ffffcb4fe37f15d26de61aba85))
+* **bots:** a Slack channel reply mentions the person who asked ([#2774](https://github.com/theexperiencecompany/gaia/issues/2774)) ([502a64a](https://github.com/theexperiencecompany/gaia/commit/502a64af6e1e0e0011259ee0bebfcc29574da7d6))
+* **bots:** a Telegram call that hits a network blip is tried again ([#2559](https://github.com/theexperiencecompany/gaia/issues/2559)) ([34a99d5](https://github.com/theexperiencecompany/gaia/commit/34a99d52519e5e701e8fdf1ba12006f4619a404a))
+* **bots:** a very long blank run no longer freezes the bot ([#2681](https://github.com/theexperiencecompany/gaia/issues/2681)) ([fe930c3](https://github.com/theexperiencecompany/gaia/commit/fe930c3a758959b45d68ccef733abe0c8f8fa6b2))
+* **bots:** bot messages keep their links, code and account ([#2537](https://github.com/theexperiencecompany/gaia/issues/2537)) ([fecde4a](https://github.com/theexperiencecompany/gaia/commit/fecde4a970bf141c241a96ac3a93e34858215ed9))
+* **drafts:** GAIA shows the draft it made, opens it from a button, and never re-fetches it ([#2331](https://github.com/theexperiencecompany/gaia/issues/2331)) ([a88c241](https://github.com/theexperiencecompany/gaia/commit/a88c2414092eeb1b9ce912ada24b5d3a0e1da730))
+* **drafts:** GAIA shows the draft it made, opens it from a button, and never re-fetches it ([#2331](https://github.com/theexperiencecompany/gaia/issues/2331)) ([a88c241](https://github.com/theexperiencecompany/gaia/commit/a88c2414092eeb1b9ce912ada24b5d3a0e1da730))
+* **hil:** approvals name everyone an action reaches, and unlisted tools ask first ([#3034](https://github.com/theexperiencecompany/gaia/issues/3034)) ([02f6589](https://github.com/theexperiencecompany/gaia/commit/02f65893776ebb1d561301851d587fa7e3769fcc))
+* **messages:** fixed events send fixed text, varied ones GAIA writes from facts; no titles in chats ([#2329](https://github.com/theexperiencecompany/gaia/issues/2329)) ([d131606](https://github.com/theexperiencecompany/gaia/commit/d131606fcb2ec3cdf2cf597f0d021a286a314973))
+* **messages:** fixed events send fixed text, varied ones GAIA writes from facts; no titles in chats ([#2329](https://github.com/theexperiencecompany/gaia/issues/2329)) ([d131606](https://github.com/theexperiencecompany/gaia/commit/d131606fcb2ec3cdf2cf597f0d021a286a314973))
+* **security:** close an internal-network hole, and clear what fails the SonarCloud gate ([#2628](https://github.com/theexperiencecompany/gaia/issues/2628)) ([5048dbe](https://github.com/theexperiencecompany/gaia/commit/5048dbe50f0d43ed4d99796a8920a39e5a472f26))
+
+
+### Performance Improvements
+
+* **ci:** a merge reaches production sooner ([#2553](https://github.com/theexperiencecompany/gaia/issues/2553)) ([698af3e](https://github.com/theexperiencecompany/gaia/commit/698af3ee9223fa83fffa1df178c405cc032ed60b))
+* **ci:** cut PR, merge-queue and deploy wall time and ratchet speed budgets ([#2917](https://github.com/theexperiencecompany/gaia/issues/2917)) ([b9bd86d](https://github.com/theexperiencecompany/gaia/commit/b9bd86df15662ae37b1fdf283487b210b1038fe1))
+* **ci:** parallelize E2E, Postgres contract, bot, mutation, and pipeline verification lanes ([#2969](https://github.com/theexperiencecompany/gaia/issues/2969)) ([0ebee5e](https://github.com/theexperiencecompany/gaia/commit/0ebee5ec253b29021879396c4caeeb3edd86eb09))
+* **ci:** prebuilt postgres:ci, omit reused jobs, shard web-screens, balance web-e2e-screen, and fix CI flakes ([#2921](https://github.com/theexperiencecompany/gaia/issues/2921)) ([279fb11](https://github.com/theexperiencecompany/gaia/commit/279fb117e0ef365e9c96146227f314009e00a2a2))
+* **ci:** the slowest queue tests are split and stop waiting on the clock ([#2554](https://github.com/theexperiencecompany/gaia/issues/2554)) ([72fc7cf](https://github.com/theexperiencecompany/gaia/commit/72fc7cfad9309e006554c8e1a9a518c17114bc50))
+* **web:** client-only chat switches, Radix/cronstrue/fuse diet, and sub-200 MB dev idle RAM ([#3107](https://github.com/theexperiencecompany/gaia/issues/3107)) ([0357f94](https://github.com/theexperiencecompany/gaia/commit/0357f94a3b9b9b53b94dec596ecfa7dec6c1308d))
+* **web:** optimize navigation, interactions, bundles, and local dev RAM/CPU ([#3105](https://github.com/theexperiencecompany/gaia/issues/3105)) ([29d7a68](https://github.com/theexperiencecompany/gaia/commit/29d7a68e08a1f94ee8e57c24464331c6dfa6a384))
+
 ## [2.1.0](https://github.com/theexperiencecompany/gaia/compare/bots-v2.0.0...bots-v2.1.0) (2026-12-06)
 
 
