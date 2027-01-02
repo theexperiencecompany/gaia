@@ -363,9 +363,7 @@ async def _make_room(user_id: str) -> None:
     if not record.waiting_on_user():
         await _end_unattended(oldest, user_id, BrowserEnd.CAPPED)
         return
-    live = _LIVE.get(oldest)
-    secrets = live.secrets if live is not None and _in_sync(live, record) else RunSecrets({})
-    await _pause(oldest, record, secrets)
+    await pause_browser(oldest, record, *_unattended(oldest, user_id, BrowserEnd.PAUSED))
 
 
 async def _resume(owner: BrowserOwner, paused: PausedBrowser) -> LiveBrowser:
@@ -573,7 +571,11 @@ async def _hold_beat(browser: LiveBrowser) -> bool:
             browser={"session_id": browser.host.session_id, "operation": "browser_idle"},
         )
         if record.waiting_on_user():
-            await _pause(conversation_id, record, browser.secrets)
+            await pause_browser(
+                conversation_id,
+                record,
+                *_unattended(conversation_id, record.user_id, BrowserEnd.PAUSED),
+            )
         else:
             await _end_unattended(conversation_id, record.user_id, BrowserEnd.IDLE)
         return False
@@ -588,9 +590,15 @@ async def _hold_beat(browser: LiveBrowser) -> bool:
     return True
 
 
-async def _pause(conversation_id: str, record: BrowserRecord, secrets: RunSecrets) -> None:
-    """Release a browser that waited on the user too long, keeping what reopens it where it was."""
+async def pause_browser(
+    conversation_id: str, record: BrowserRecord, ending: Ending, show: CardSink
+) -> None:
+    """Release a browser its task still needs, keeping what reopens it where it was."""
     host = record.host
+    live = _LIVE.get(conversation_id)
+    # Its secrets even when another process wrote the record since: they keep a typed one out of the pause.
+    held = live is not None and live.host.session_id == host.session_id
+    secrets = live.secrets if live is not None and held else RunSecrets({})
     try:
         info = await host_client.get_session(host)
         fields = await host_client.read_fields(host)
@@ -612,7 +620,7 @@ async def _pause(conversation_id: str, record: BrowserRecord, secrets: RunSecret
     )
     # Saved before the record is taken, so a reply landing mid-release finds the pause.
     await save_paused(conversation_id, paused)
-    if not await _end_unattended(conversation_id, record.user_id, BrowserEnd.PAUSED):
+    if not await end_browser(conversation_id, ending, show):
         await take_paused(conversation_id)
 
 
@@ -625,7 +633,12 @@ def _kept(field: FieldValue, secrets: RunSecrets) -> FieldValue:
 
 async def _end_unattended(conversation_id: str, user_id: str, end: BrowserEnd) -> bool:
     """Release a browser no run is reporting on: its card goes to the chat as a notice; False when none was open."""
-    return await end_browser(conversation_id, Ending.of(end), notice_sink(conversation_id, user_id))
+    return await end_browser(conversation_id, *_unattended(conversation_id, user_id, end))
+
+
+def _unattended(conversation_id: str, user_id: str, end: BrowserEnd) -> tuple[Ending, CardSink]:
+    """Return the ending and the sink of a browser no run is reporting on: stock words, as a notice."""
+    return Ending.of(end), notice_sink(conversation_id, user_id)
 
 
 def _drop(browser: LiveBrowser) -> None:

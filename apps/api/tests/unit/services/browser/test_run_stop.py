@@ -6,12 +6,13 @@ import fakeredis.aioredis
 import pytest
 
 from app.config.settings import settings
-from app.constants.browser import BrowserEnd
+from app.constants.browser import OUT_OF_TIME_KEPT, BrowserEnd
 from app.schemas.browser import BrowserTaskFrame
 from app.services.browser import run_stop
 from app.services.browser.ending import Ending
+from app.services.browser.exceptions import BrowserUnavailableError
 from app.services.browser.sinks import CardSink
-from app.services.browser.store import BrowserRun, load_record, save_record
+from app.services.browser.store import BrowserRecord, BrowserRun, load_record, save_record
 from shared.py.conversation_wire import ToolDataEntry
 from tests.unit.services.browser.conftest import record
 
@@ -63,9 +64,26 @@ async def test_a_run_whose_users_site_was_unreachable_ends_with_that_message(
     assert ended == [Ending(BrowserEnd.UNREACHABLE, _UNREACHABLE)]
 
 
-async def test_a_run_past_its_cap_ends_saying_what_was_and_was_not_done(
-    ended: list[Ending],
+@pytest.fixture
+def paused(monkeypatch: pytest.MonkeyPatch, ended: list[Ending]) -> list[Ending]:
+    endings: list[Ending] = []
+
+    async def pause_browser(
+        conversation_id: str, held: BrowserRecord, ending: Ending, show: CardSink
+    ) -> None:
+        assert conversation_id == "c1"
+        assert held.run.stream_id == _RUN
+        assert show is run_stop.stream_sink()
+        endings.append(ending)
+
+    monkeypatch.setattr(run_stop, "pause_browser", pause_browser)
+    return endings
+
+
+async def test_a_run_past_its_cap_keeps_its_page_and_says_what_was_and_was_not_done(
+    ended: list[Ending], paused: list[Ending]
 ) -> None:
+    """Prod run fbc00d39: a form 50 steps in was closed at the cap, and carrying on started from nothing."""
     started = time.time() - settings.BROWSER_RUN_CAP_SECONDS - 1
     await _saved(BrowserRun(stream_id=_RUN, started_at=started))
 
@@ -75,7 +93,25 @@ async def test_a_run_past_its_cap_ends_saying_what_was_and_was_not_done(
     assert "Opened shop.test" in said
     assert 'Typed "Ada" into Name' in said
     assert "Buy the cart is not finished" in said
-    assert [ending.end for ending in ended] == [BrowserEnd.OUT_OF_TIME]
+    assert said.endswith(OUT_OF_TIME_KEPT)
+    assert paused == [Ending(BrowserEnd.OUT_OF_TIME, said)]
+    assert ended == []
+
+
+async def test_a_run_past_its_cap_whose_page_is_gone_does_not_say_it_was_kept(
+    ended: list[Ending], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def pause_browser(*_: object) -> None:
+        raise BrowserUnavailableError("The browser host did not answer.")
+
+    monkeypatch.setattr(run_stop, "pause_browser", pause_browser)
+    started = time.time() - settings.BROWSER_RUN_CAP_SECONDS - 1
+    await _saved(BrowserRun(stream_id=_RUN, started_at=started))
+
+    said = await run_stop.stop_run("c1", _RUN)
+
+    assert said is not None
+    assert said.endswith("Buy the cart is not finished.")
 
 
 async def test_a_run_inside_its_cap_goes_on(ended: list[Ending]) -> None:

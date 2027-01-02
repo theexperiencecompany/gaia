@@ -437,7 +437,7 @@ HANDOFF_ASKED = (
     "same browser: read the page first, it may have changed."
 )
 BROWSER_RESUMED = (
-    "This browser was paused while it waited on the user and is reopened on {url}, its "
+    "This browser was paused and is reopened on {url}, its "
     "fields re-filled ({filled}). Read the page before acting."
 )
 BROWSER_RESUMED_NOTHING_FILLED = "none"
@@ -548,13 +548,26 @@ BROWSER_LOGGED_RESULTS = 40
 BROWSER_HARMLESS_KEPT = 64
 
 
-#: How long one executor run may drive the browser before it stops and says where it got to.
-BROWSER_RUN_CAP_SECONDS = 600
+#: The cost backstop on one executor run in the browser. A stuck run ends far sooner, by the run
+#: watcher (agents/core/run_watcher.py); at this one the browser is paused, its form kept.
+BROWSER_RUN_CAP_SECONDS = 45 * 60
+#: The share of that cap after which the executor is told, once, what it can do with the time left.
+BROWSER_RUN_WARN_SHARE = 0.8
+#: What the executor reads with a browser tool's result once it is close to the cap.
+NEARLY_OUT_OF_TIME = (
+    "[Time check: this browser has worked for {spent} minutes and is paused in about {left}. "
+    "Nothing is lost either way, so choose what the task needs. Carry on here: at the pause the "
+    "page and its fields are kept (passwords are not), and the next run reopens them. Or, once "
+    "the form you are on is sent or no longer needed, browser_close it and browser_open the next "
+    "one: a new browser starts with its full time.]"
+)
 #: What a run answers when it reaches its cap: what it did, and that the task is not finished.
 OUT_OF_TIME = (
     "I stopped after {minutes} minutes in the browser on {task}. Done: {done}. "
     "Not done: {task} is not finished."
 )
+#: Follows it when the browser was paused where it was.
+OUT_OF_TIME_KEPT = " I kept the page and what I filled in, except passwords: tell me to carry on and I pick up there."
 OUT_OF_TIME_NOTHING_DONE = "nothing yet"
 #: How many of the browser's last steps OUT_OF_TIME names.
 OUT_OF_TIME_STEPS_SHOWN = 5
@@ -574,7 +587,7 @@ class BrowserEnd(StrEnum):
     CAPPED = "capped"
     #: The user's own site could not be reached; no longer ended on, kept for stored history.
     UNREACHABLE = "unreachable"
-    #: The run drove it for BROWSER_RUN_CAP_SECONDS; it ended saying what was and was not done.
+    #: The run drove it for BROWSER_RUN_CAP_SECONDS; it is paused, to reopen when the user says to go on.
     OUT_OF_TIME = "out_of_time"
     #: The run came back to one page state too often; no longer ended on, kept for stored history.
     GOING_IN_CIRCLES = "going_in_circles"
@@ -600,7 +613,7 @@ BROWSER_END_OUTCOME: dict[BrowserEnd, BrowserOutcome] = {
     BrowserEnd.PAUSED: BrowserOutcome.PAUSED,
     BrowserEnd.CAPPED: BrowserOutcome.CANCELLED,
     BrowserEnd.UNREACHABLE: BrowserOutcome.FAILED,
-    BrowserEnd.OUT_OF_TIME: BrowserOutcome.CANCELLED,
+    BrowserEnd.OUT_OF_TIME: BrowserOutcome.PAUSED,
     BrowserEnd.GOING_IN_CIRCLES: BrowserOutcome.FAILED,
 }
 #: The result card's status for each outcome. Shipped clients know only these statuses,

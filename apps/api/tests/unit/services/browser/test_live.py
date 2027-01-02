@@ -90,6 +90,7 @@ from shared.py.analytics.catalog.base import ServerEvent
 from shared.py.analytics.catalog.browser import BrowserTaskFinished
 from shared.py.conversation_wire import ToolDataEntry
 from tests._harness.waits import quiet
+from tests.helpers import present
 from tests.unit.services.browser.conftest import (
     FakeHostClient,
     browser_owner,
@@ -1113,11 +1114,11 @@ async def test_the_pause_is_saved_before_the_record_is_taken(
 
 
 async def test_a_pause_whose_browser_was_released_elsewhere_keeps_nothing(host: _Host) -> None:
-    browser = await _open()
+    await _open()
     stored = await load_record("c1")
     assert stored is not None
     await end_browser("c1", Ending.of(BrowserEnd.STOPPED), host.sink("elsewhere"))
-    await live._pause("c1", stored, browser.secrets)
+    await live.pause_browser("c1", stored, Ending.of(BrowserEnd.PAUSED), host.sink("elsewhere"))
     assert await take_paused("c1") is None
 
 
@@ -1177,6 +1178,51 @@ async def _waiting_elsewhere(conversation_id: str, session_id: str) -> None:
     waiting = record(session_id, _USER)
     waiting.awaiting_user = True
     await save_record(conversation_id, waiting)
+
+
+async def test_a_browser_paused_under_a_working_run_shows_that_runs_own_ending(
+    host: _Host,
+) -> None:
+    """Prod run fbc00d39: the time cap closed a half-filled form for good."""
+    browser = await _open({"pw": _SECRET})
+    host.client.url = "https://shop.test/apply"
+    host.client.fields = [
+        FieldValue(label="Full name", value="Ada"),
+        FieldValue(label="Token", value=_SECRET.value),
+    ]
+    # Another process wrote the record last; this one still holds the secret to keep out.
+    stored = present(await load_record("c1"))
+    await save_record("c1", stored)
+
+    stopped = Ending(BrowserEnd.OUT_OF_TIME, "I stopped after 45 minutes.")
+    await live.pause_browser("c1", stored, stopped, host.sink("stream"))
+
+    assert [(s.sink, s.words) for s in host.shown] == [("stream", stopped.summary)]
+    assert host.ends == [BrowserEnd.OUT_OF_TIME]
+    paused = present(await take_paused("c1"))
+    assert paused.url == "https://shop.test/apply"
+    assert paused.fields == [
+        FieldValue(label="Full name", value="Ada"),
+        FieldValue(label="Token", value=PASSWORD_SET),
+    ]
+    assert browser.host.session_id in [released[0] for released in host.released]
+
+
+async def test_a_browser_opened_after_closing_one_in_the_same_run_starts_with_its_full_time(
+    host: _Host,
+) -> None:
+    """The time check offers a new browser as fresh time, so its clock must not carry over."""
+    first = await _open()
+    first.this_run().started_at = 0.0
+    first.this_run().warned = True
+    await first.touch()
+    await end_browser("c1", Ending(BrowserEnd.CLOSED, "Sent form 1"), host.sink("stream"))
+
+    second = await _open()
+
+    assert second.owner.stream_id == first.owner.stream_id
+    assert second.this_run().started_at > 0.0
+    assert not second.this_run().warned
 
 
 async def test_the_cap_closes_an_idle_browser_before_one_waiting_on_the_user(
@@ -1455,13 +1501,13 @@ async def test_a_beat_for_a_context_its_host_still_serves_reports_the_browser_st
 async def test_a_pause_whose_page_cannot_be_read_releases_the_browser_as_gone_from_its_host(
     host: _Host, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    browser = await _open()
+    await _open()
     stored = await load_record("c1")
     assert stored is not None
 
     host.client.gone.add("s1")
     with pytest.raises(BrowserSessionGone):
-        await live._pause("c1", stored, browser.secrets)
+        await live.pause_browser("c1", stored, Ending.of(BrowserEnd.PAUSED), host.sink("elsewhere"))
 
     assert await load_record("c1") is None
     assert await take_paused("c1") is None

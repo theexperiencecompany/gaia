@@ -111,6 +111,8 @@ class BrowserRun(BaseModel):
     tool_calls: list[BrowserToolCall] = Field(default_factory=list)
     #: What the run answers once the user's own site could not be reached; it opens nothing else.
     unreachable: str | None = None
+    #: Whether the executor was told its time is nearly up.
+    warned: bool = False
 
 
 class BrowserRecord(BaseModel):
