@@ -16,7 +16,7 @@
   "keywords": [
     "limitless ai alternative",
     "limitless ai alternative reddit",
-    "limitless ai source-available alternative",
+    "limitless ai open-source alternative",
     "rewind ai alternative",
     "rewind ai alternative windows",
     "limitless ai alternative {{CURRENT_YEAR}}"
@@ -33,7 +33,7 @@
     "GAIA turns meeting notes and recap emails into tasks, follow-up drafts and calendar updates",
     "Email integration connects meeting outcomes to email threads without manual copy-paste",
     "Proactive surfacing: GAIA acts on information without waiting to be queried",
-    "Source-available and self-hostable; Limitless was a closed cloud service",
+    "Open source and self-hostable; Limitless was a closed cloud service",
     "Works on web, desktop, phone browsers, Discord, Slack and Telegram, with no wearable needed"
   ],
   "migrationSteps": [
@@ -49,8 +49,8 @@
       "answer": "No. GAIA does not record audio, transcribe meetings or offer a wearable like the Limitless Pendant. It reads your calendar and email and acts on meeting notes you give it: paste a transcript or summary, or let it pick up your note-taker's recap email, and it creates the tasks, drafts the follow-ups and schedules the next meeting."
     },
     {
-      "question": "Is there a source-available alternative to Limitless AI?",
-      "answer": "GAIA is source-available (PolyForm Noncommercial) and self-hostable via Docker. Limitless was a closed cloud service. Self-hosted GAIA runs on your own server, with the AI model you choose."
+      "question": "Is there an open-source alternative to Limitless AI?",
+      "answer": "GAIA is open source (AGPL-3.0) and self-hostable via Docker. Limitless was a closed cloud service. Self-hosted GAIA runs on your own server, with the AI model you choose."
     },
     {
       "question": "What is Rewind AI called now?",
@@ -111,12 +111,12 @@
     },
     {
       "feature": "Privacy",
-      "gaia": "Source-available and self-hostable on your own server, with the AI model you choose, not a closed cloud",
+      "gaia": "Open source and self-hostable on your own server, with the AI model you choose, not a closed cloud",
       "competitor": "Closed-source. Under Meta from December 2025, with service ended in the EU, UK, Brazil and other regions"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "No longer sold. Existing customers were moved to a free Unlimited plan after the acquisition"
     }
   ],

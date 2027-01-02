@@ -18,7 +18,7 @@
     "omnifocus alternative android",
     "omnifocus alternative windows",
     "omnifocus alternative reddit",
-    "omnifocus alternative source-available",
+    "omnifocus alternative open source",
     "omnifocus alternative {{CURRENT_YEAR}}"
   ],
   "whyPeopleLook": "OmniFocus is the most powerful GTD app available for Apple devices, but its paid price tag, Apple-first design, and limited AI push users to look elsewhere. Android and Windows users get only the web version. Even Mac users who love OmniFocus often struggle with the upfront setup cost, and email reaches it only when they forward it in.",
@@ -33,7 +33,7 @@
     "Runs on web, desktop, and chat apps: no Apple ecosystem lock-in",
     "Tasks created automatically from Gmail and calendar meeting action items",
     "Proactive surfacing of what to work on without configuring Perspectives manually",
-    "Source-available and self-hostable via Docker, free for non-commercial use (plus your own model API costs)",
+    "Open source and self-hostable via Docker, free (plus your own model API costs)",
     "One ${{PRO_MONTHLY_PRICE}}/month plan: no one-time license to buy"
   ],
   "migrationSteps": [
@@ -53,7 +53,7 @@
     },
     {
       "question": "Is there a free OmniFocus alternative?",
-      "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month, but it is source-available (PolyForm Noncommercial), so self-hosters can run it free for non-commercial use via Docker. OmniFocus has no free tier; it sells one-time licenses and subscriptions."
+      "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month, but it is open source (AGPL-3.0), so self-hosters can run it free via Docker. OmniFocus has no free tier; it sells one-time licenses and subscriptions."
     },
     {
       "question": "How does GAIA compare to OmniFocus for power users?",
@@ -92,13 +92,13 @@
       "competitor": "Mail Drop, calendar events in Forecast, Siri, Shortcuts, and Omni Automation plug-ins"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available and self-hostable via Docker, free for non-commercial use (plus your own model API costs)",
+      "feature": "Open source",
+      "gaia": "Open source and self-hostable via Docker, free (plus your own model API costs)",
       "competitor": "Proprietary closed-source application"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "One-time license or subscription; OmniFocus has a free 14-day trial"
     }
   ],

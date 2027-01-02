@@ -3,7 +3,7 @@
     "Warm companion feel with memory of past chats while it lasted",
     "Zero learning curve: just an iPhone app that talked"
   ],
-  "description": "Dot was a closed iOS companion that shut down in October 2025. GAIA is the source-available assistant former users move to.",
+  "description": "Dot was a closed iOS companion that shut down in October 2025. GAIA is the open-source assistant former users move to.",
   "domain": "new.computer",
   "faqs": [
     {
@@ -11,7 +11,7 @@
       "question": "Why did Dot shut down?"
     },
     {
-      "answer": "GAIA is source-available and self-hostable for personal use, so no vendor decision can take it away. Your data and workflows stay under your control.",
+      "answer": "GAIA is open source and self-hostable, so no vendor decision can take it away. Your data and workflows stay under your control.",
       "question": "Can GAIA shut down like Dot did?"
     }
   ],
@@ -19,24 +19,24 @@
     "Living product with active development, not a shutdown app",
     "Memory that spans conversations and your connected tools",
     "Acts on memory: drafts, schedules, and creates tasks",
-    "Source-available and self-hostable via Docker",
+    "Open source and self-hostable via Docker",
     "Deep integrations with the tools you already use"
   ],
-  "intro": "Dot was lovely while it lasted: a companion on your iPhone that remembered your chats. Then October 2025 arrived and it was gone. That is the risk of a closed app with one owner. GAIA keeps the part people loved, memory that builds over time, and removes the risk. It is source-available, so it cannot be shut down on you, and it puts memory to work across your email, calendar, and tasks instead of just reminiscing.",
+  "intro": "Dot was lovely while it lasted: a companion on your iPhone that remembered your chats. Then October 2025 arrived and it was gone. That is the risk of a closed app with one owner. GAIA keeps the part people loved, memory that builds over time, and removes the risk. It is open source, so it cannot be shut down on you, and it puts memory to work across your email, calendar, and tasks instead of just reminiscing.",
   "keywords": [
     "GAIA vs Dot",
     "Dot vs GAIA",
     "Dot app comparison",
     "Dot AI shutdown"
   ],
-  "metaDescription": "Compare GAIA and Dot after the shutdown. Dot was a closed iOS companion while GAIA is a source-available assistant with memory that acts.",
-  "metaTitle": "GAIA vs Dot: Source-Available Assistant vs Closed App",
+  "metaDescription": "Compare GAIA and Dot after the shutdown. Dot was a closed iOS companion while GAIA is an open-source assistant with memory that acts.",
+  "metaTitle": "GAIA vs Dot: Open-Source Assistant vs Closed App",
   "name": "Dot",
   "rows": [
     {
       "competitor": "Closed iOS companion app, shut down October 2025",
       "feature": "Status",
-      "gaia": "Actively developed source-available assistant"
+      "gaia": "Actively developed open-source assistant"
     },
     {
       "competitor": "Remembered past chats, could only talk about them",

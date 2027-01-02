@@ -10,7 +10,7 @@
     "gaia vs coda",
     "coda vs gaia"
   ],
-  "intro": "Coda occupies a unique position in the productivity tool landscape. Coda is now called Superhuman Docs, renamed in July 2026. It is a document editor, a spreadsheet and a lightweight application builder in one, with Docs AI built in. Teams use Coda to build internal tools, product roadmaps, OKR trackers, meeting templates, and interconnected databases without writing code. Its 800+ integrations connect docs to services like Jira, Slack, GitHub and Google Calendar, allowing builders to create surprisingly sophisticated workflows within a single document.\n\nBut Coda's power comes with a real complexity tax. Getting the most out of Coda still means learning its formula language, understanding how tables and views relate to one another, and investing significant time in building the templates and automations that make it valuable. For teams willing to invest that effort, Coda can replace multiple tools. For teams who don't have a dedicated \"Coda champion\" to maintain the setup, those powerful docs often become unmaintained relics.\n\nGAIA takes a different approach to complexity: instead of giving you a flexible building system that you configure yourself, GAIA applies AI directly to your existing workflow. It reads your Gmail inbox and creates tasks and calendar events automatically. It reacts to GitHub events and can check Jira on a schedule. It prepares briefings before your meetings, drafts email replies, and orchestrates multi-step workflows across your connected tools, all through natural language rather than formulas and configuration. The sophistication is in the AI, not in the setup.\n\nWhere Coda shines as a flexible building platform for teams who love configuring powerful internal tools, GAIA is better suited for professionals who want their AI assistant to do the heavy lifting automatically, connecting the dots across email, calendar, tasks, and tools without requiring them to become workflow architects. GAIA is also source-available, and businesses with privacy or compliance requirements can self-host it under an enterprise license (contact the GAIA team), running it on their own server with the AI model they choose.",
+  "intro": "Coda occupies a unique position in the productivity tool landscape. Coda is now called Superhuman Docs, renamed in July 2026. It is a document editor, a spreadsheet and a lightweight application builder in one, with Docs AI built in. Teams use Coda to build internal tools, product roadmaps, OKR trackers, meeting templates, and interconnected databases without writing code. Its 800+ integrations connect docs to services like Jira, Slack, GitHub and Google Calendar, allowing builders to create surprisingly sophisticated workflows within a single document.\n\nBut Coda's power comes with a real complexity tax. Getting the most out of Coda still means learning its formula language, understanding how tables and views relate to one another, and investing significant time in building the templates and automations that make it valuable. For teams willing to invest that effort, Coda can replace multiple tools. For teams who don't have a dedicated \"Coda champion\" to maintain the setup, those powerful docs often become unmaintained relics.\n\nGAIA takes a different approach to complexity: instead of giving you a flexible building system that you configure yourself, GAIA applies AI directly to your existing workflow. It reads your Gmail inbox and creates tasks and calendar events automatically. It reacts to GitHub events and can check Jira on a schedule. It prepares briefings before your meetings, drafts email replies, and orchestrates multi-step workflows across your connected tools, all through natural language rather than formulas and configuration. The sophistication is in the AI, not in the setup.\n\nWhere Coda shines as a flexible building platform for teams who love configuring powerful internal tools, GAIA is better suited for professionals who want their AI assistant to do the heavy lifting automatically, connecting the dots across email, calendar, tasks, and tools without requiring them to become workflow architects. GAIA is also open source, and businesses with privacy or compliance requirements can self-host it, running it on their own server with the AI model they choose.",
   "rows": [
     {
       "feature": "Core approach",
@@ -58,13 +58,13 @@
       "competitor": "Formulas, tables and Packs take time to master, though Docs AI can now build much of it from a description"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: runs on your own server, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable via Docker: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source SaaS platform; no self-hosting option"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Superhuman Docs has a Free plan; paid plans available; per-seat pricing; enterprise tiers available."
     },
     {
@@ -77,7 +77,7 @@
     "No configuration expertise needed: describe workflows in natural language and GAIA executes them",
     "Proactively reads email and calendar to create tasks and surface information without manual input",
     "Deep integrations orchestrated by AI rather than requiring per-integration Pack configuration",
-    "Source-available and self-hostable on your own server, with the AI model you choose",
+    "Open source and self-hostable on your own server, with the AI model you choose",
     "Graph-based memory connects context across email, meetings, and tools automatically",
     "Lower barrier to sophisticated automation: no formula language or workflow builder required"
   ],
@@ -106,7 +106,7 @@
     },
     {
       "question": "How does GAIA's pricing compare with Coda's for teams?",
-      "answer": "Superhuman sells Docs in Free, Pro, Business and Enterprise plans, with paid plans priced per member. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person, so each team member needs their own plan. Self-hosting GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Superhuman sells Docs in Free, Pro, Business and Enterprise plans, with paid plans priced per member. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person, so each team member needs their own plan. Self-hosting GAIA is free (plus your own model API costs)."
     }
   ],
   "relatedPersonas": [

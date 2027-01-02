@@ -4,7 +4,7 @@
   "domain": "notion.so/product/ai",
   "tagline": "AI built into your Notion workspace",
   "description": "Notion AI is the set of agents and AI tools built into Notion, which can also work with connected apps like Gmail and calendars. GAIA is a proactive AI assistant you message in your chat apps, working across email, calendar, tasks, and other tools, and it integrates with Notion directly.",
-  "metaTitle": "Notion AI vs GAIA: Source-Available AI That Acts First",
+  "metaTitle": "Notion AI vs GAIA: Open-Source AI That Acts First",
   "metaDescription": "Notion AI vs GAIA: Notion AI is agents built around a Notion workspace; GAIA is an assistant in your chat apps for email, calendar and tasks.",
   "keywords": [
     "GAIA vs Notion AI",
@@ -18,7 +18,7 @@
     "Notion AI vs autonomous AI agent",
     "Notion AI vs GAIA"
   ],
-  "intro": "Notion AI has grown far beyond a writing helper. Notion Agent handles multi-step work, Custom Agents run on schedules and triggers, and both can use connected apps, including Gmail and calendars. If your work lives inside Notion, this is genuinely impressive: the AI has the context of everything you've stored there.\n\nNotion AI is still built around a Notion workspace. Custom Agents need a Business or Enterprise plan, use credits, and have to be set up with access to each inbox, calendar, or tool.\n\nGAIA approaches the problem differently. It is a personal assistant you message in iMessage, WhatsApp, Telegram, Slack, Discord, or on the web. It sorts Gmail and drafts replies, creates calendar events, keeps todos, runs workflows on a schedule or on an event, and reaches other tools, including Notion itself.\n\nPricing differs too. Full Notion AI comes with Notion's Business and Enterprise plans, priced per seat, with monthly usage credits. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}} per month per person with a monthly allowance, and self-hosting is free for non-commercial use (plus your own model API costs).\n\nThe difference comes down to where the assistant lives. Notion AI works from your workspace; GAIA works from your chats. Teams that keep their knowledge base in Notion can use both.",
+  "intro": "Notion AI has grown far beyond a writing helper. Notion Agent handles multi-step work, Custom Agents run on schedules and triggers, and both can use connected apps, including Gmail and calendars. If your work lives inside Notion, this is genuinely impressive: the AI has the context of everything you've stored there.\n\nNotion AI is still built around a Notion workspace. Custom Agents need a Business or Enterprise plan, use credits, and have to be set up with access to each inbox, calendar, or tool.\n\nGAIA approaches the problem differently. It is a personal assistant you message in iMessage, WhatsApp, Telegram, Slack, Discord, or on the web. It sorts Gmail and drafts replies, creates calendar events, keeps todos, runs workflows on a schedule or on an event, and reaches other tools, including Notion itself.\n\nPricing differs too. Full Notion AI comes with Notion's Business and Enterprise plans, priced per seat, with monthly usage credits. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}} per month per person with a monthly allowance, and self-hosting is free (plus your own model API costs).\n\nThe difference comes down to where the assistant lives. Notion AI works from your workspace; GAIA works from your chats. Teams that keep their knowledge base in Notion can use both.",
   "rows": [
     {
       "feature": "Core approach",
@@ -56,13 +56,13 @@
       "competitor": "Notion databases serve as task systems; agents can turn emails into database entries and route incoming tasks"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: on your own server with the AI model you choose, free for non-commercial use",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable via Docker: on your own server with the AI model you choose, free",
       "competitor": "Proprietary closed-source feature of Notion's commercial SaaS platform: no self-hosting available"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Full AI is on Business and Enterprise plans, with monthly usage credits; Free and Plus get a limited trial."
     },
     {
@@ -76,7 +76,7 @@
     "Acts before you ask: monitors your calendar and surfaces pre-meeting briefings, priority alerts, and action items from across your tool stack",
     "MCP integrations let GAIA orchestrate actions across Gmail, Google Calendar, Slack, GitHub, Todoist, and Notion simultaneously",
     "Graph-based persistent memory builds contextual understanding that spans email, calendar, tasks, and documents: not just what's in one workspace",
-    "Source-available and self-hostable with no team plan needed: ${{PRO_MONTHLY_PRICE}}/month hosted Pro with a monthly allowance, or free for non-commercial use when you run your own infrastructure"
+    "Open source and self-hostable with no team plan needed: ${{PRO_MONTHLY_PRICE}}/month hosted Pro with a monthly allowance, or free when you run your own infrastructure"
   ],
   "competitorAdvantages": [
     "Deep contextual AI within Notion: agents can read and write across hundreds of pages simultaneously, making it exceptionally powerful for Notion-centric workflows",
@@ -91,7 +91,7 @@
     },
     {
       "question": "How much does Notion AI cost compared to GAIA?",
-      "answer": "Full Notion AI is included in Notion's Business and Enterprise plans, with monthly usage credits, while Free and Plus get a limited trial. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month per person, and the self-hosted version is free for non-commercial use (plus your own model API costs). Each team member needs their own GAIA plan."
+      "answer": "Full Notion AI is included in Notion's Business and Enterprise plans, with monthly usage credits, while Free and Plus get a limited trial. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month per person, and the self-hosted version is free (plus your own model API costs). Each team member needs their own GAIA plan."
     },
     {
       "question": "Does GAIA replace Notion AI or complement it?",

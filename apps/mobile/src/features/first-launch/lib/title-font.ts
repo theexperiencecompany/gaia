@@ -9,7 +9,7 @@ let font: Promise<SkTypefaceFontProvider> | null = null;
 /** The titles' own face. To use another, put it in this file's place. */
 async function read(): Promise<SkTypefaceFontProvider> {
   const { localUri } = await Asset.fromModule(
-    require("@/assets/fonts/title.otf"),
+    require("@/assets/fonts/title.ttf"),
   ).downloadAsync();
   if (!localUri) throw new Error("The titles' font is not on this phone");
   const face = Skia.Typeface.MakeFreeTypeFaceFromData(

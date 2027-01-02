@@ -50,7 +50,7 @@ function buildBody(): string {
     ]),
     "## Source code",
     bulletList([
-      `${link("theexperiencecompany/gaia", siteConfig.links.repo)}: the source-available monorepo behind this site, the API, the apps and the bots.`,
+      `${link("theexperiencecompany/gaia", siteConfig.links.repo)}: the open-source monorepo behind this site, the API, the apps and the bots.`,
       `${link("AGENTS.md in the repo", agentsFile)}: setup, testing and conventions for coding agents working on the codebase.`,
     ]),
   ]);

@@ -5,7 +5,7 @@
   "tagline": "Time tracking, reporting and planning for teams",
   "description": "Toggl Track is a popular time tracker; since September 2026 the newer Toggl adds tasks and planning. GAIA does not log billable hours; it works across your email, calendar and tasks.",
   "metaTitle": "Toggl Track vs GAIA: AI That Creates Its Own Tasks",
-  "metaDescription": "Toggl Track vs GAIA: Toggl tracks time and plans capacity; GAIA triages email, manages tasks and runs workflows across your tools. Source-available.",
+  "metaDescription": "Toggl Track vs GAIA: Toggl tracks time and plans capacity; GAIA triages email, manages tasks and runs workflows across your tools. Open source.",
   "keywords": [
     "toggl alternative",
     "gaia vs toggl",
@@ -14,10 +14,10 @@
     "toggl track for productivity",
     "ai alternative to toggl",
     "manual time tracking alternative",
-    "source-available toggl alternative",
+    "open-source toggl alternative",
     "toggl replacement {{CURRENT_YEAR}}"
   ],
-  "intro": "Toggl Track has long been a staple for freelancers, consultants, and agencies who need to bill clients accurately and prove where every hour went. In September 2026 Toggl made a new product, simply called Toggl, its flagship; Track stays supported for existing users. For anyone sending invoices based on hours worked, it remains one of the best tools available.\n\nThe new Toggl adds tasks, planning, automated time drafts and an AI assistant. It is still built around time data: inbox triage and email drafting are not listed on its site as of December 2026.\n\nGAIA approaches productivity from the other direction. Rather than starting from the hours you log, GAIA works on what you should do next. It reads your emails and turns action items into tasks, creates work blocks on your calendar when you ask, follows activity in GitHub and Linear, and automates handoffs between tools. For knowledge workers who want to spend less time managing tools, GAIA is a more active alternative, and it is source-available, so you can self-host it free for non-commercial use.",
+  "intro": "Toggl Track has long been a staple for freelancers, consultants, and agencies who need to bill clients accurately and prove where every hour went. In September 2026 Toggl made a new product, simply called Toggl, its flagship; Track stays supported for existing users. For anyone sending invoices based on hours worked, it remains one of the best tools available.\n\nThe new Toggl adds tasks, planning, automated time drafts and an AI assistant. It is still built around time data: inbox triage and email drafting are not listed on its site as of December 2026.\n\nGAIA approaches productivity from the other direction. Rather than starting from the hours you log, GAIA works on what you should do next. It reads your emails and turns action items into tasks, creates work blocks on your calendar when you ask, follows activity in GitHub and Linear, and automates handoffs between tools. For knowledge workers who want to spend less time managing tools, GAIA is a more active alternative, and it is open source, so you can self-host it free.",
   "rows": [
     {
       "feature": "Core approach",
@@ -60,13 +60,13 @@
       "competitor": "Syncs with Jira, Asana, ClickUp, Notion, Linear, GitHub and more (several in beta), plus Zapier and an MCP server"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable",
       "competitor": "Proprietary closed-source platform"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "A free Toggl plan for up to 3 members, then per-user Starter, Premium and Enterprise plans"
     }
   ],
@@ -75,8 +75,8 @@
     "Manages email, calendar, and workflows in one unified assistant",
     "Deep integrations with AI-powered orchestration",
     "No manual data entry required: AI works from your existing tools",
-    "Source-available with self-hosting on your own server with the AI model you choose",
-    "Self-hostable free for non-commercial use"
+    "Open source with self-hosting on your own server with the AI model you choose",
+    "Self-hostable free"
   ],
   "competitorAdvantages": [
     "Industry-leading billable hour tracking for client invoicing",
@@ -95,15 +95,15 @@
     },
     {
       "question": "How does GAIA's pricing compare to Toggl?",
-      "answer": "Toggl has a free Toggl plan for up to 3 members, with paid per-seat plans above it. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month. You can also self-host GAIA free for non-commercial use (plus your own model API costs) on your own server with the AI model you choose."
+      "answer": "Toggl has a free Toggl plan for up to 3 members, with paid per-seat plans above it. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month. You can also self-host GAIA free (plus your own model API costs) on your own server with the AI model you choose."
     },
     {
       "question": "Which is better for freelancers — Toggl or GAIA?",
       "answer": "For freelancers who need to bill clients by the hour, Toggl Track's reporting and invoicing workflow is hard to beat. GAIA is better suited for freelancers who want AI to manage their day — prioritizing client work, handling email follow-ups, and automating task tracking across tools."
     },
     {
-      "question": "Is GAIA source-available unlike Toggl?",
-      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub and can be self-hosted free for non-commercial use (plus your own model API costs). Toggl is a proprietary SaaS platform with no self-hosting option."
+      "question": "Is GAIA open source unlike Toggl?",
+      "answer": "Yes. GAIA is open source (AGPL-3.0) on GitHub and can be self-hosted free (plus your own model API costs). Toggl is a proprietary SaaS platform with no self-hosting option."
     }
   ],
   "relatedPersonas": [

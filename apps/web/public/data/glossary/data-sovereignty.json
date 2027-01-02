@@ -14,7 +14,7 @@
     "GAIA data sovereignty"
   ],
   "category": "development",
-  "howGaiaUsesIt": "GAIA's source-available, self-hostable architecture directly addresses data sovereignty. When you self-host GAIA, all your emails, tasks, calendar events, and AI interactions stay on your infrastructure.",
+  "howGaiaUsesIt": "GAIA's open source, self-hostable architecture directly addresses data sovereignty. When you self-host GAIA, all your emails, tasks, calendar events, and AI interactions stay on your infrastructure.",
   "relatedTerms": [
     "self-hosting",
     "open-source-ai",

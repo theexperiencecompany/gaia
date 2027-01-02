@@ -59,13 +59,13 @@
       "competitor": "Scenarios and agents run on the schedules and triggers you set up"
     },
     {
-      "feature": "Source-available & self-hosting",
-      "gaia": "Source-available (PolyForm Noncommercial): self-host with Docker for personal use, with the AI model you choose",
+      "feature": "Open source & self-hosting",
+      "gaia": "Open source (AGPL-3.0): self-host with Docker, with the AI model you choose",
       "competitor": "Closed-source cloud service; no self-hosted version is listed; data falls under Make's privacy policy"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Make has a free plan and paid plans, counted in credits."
     }
   ],
@@ -74,7 +74,7 @@
     "AI reasoning layer understands email content, calendar context, and task relationships to make judgment calls that rule-based scenario automation cannot replicate",
     "Proactively monitors your inbox, calendar, and tools: acts on changing circumstances without requiring a predefined trigger",
     "Graph-based memory improves every action over time by connecting emails to people, tasks to projects, and meetings to outcomes",
-    "Source-available and self-hostable for personal, noncommercial use, on your own server with the AI model you choose"
+    "Open source and self-hostable, on your own server with the AI model you choose"
   ],
   "competitorAdvantages": [
     "Unmatched control over complex data flows: routers, iterators, aggregators, and error handlers enable production-grade automations that simple trigger-action tools cannot achieve",
@@ -93,7 +93,7 @@
     },
     {
       "question": "How does GAIA's pricing compare to Make for an individual user?",
-      "answer": "Make's Free plan offers 1,000 credits/month, which is enough for light automation but can run out with active email or calendar workflows. The Core plan is paid. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month with a monthly allowance and no per-step billing. GAIA can also be self-hosted free for non-commercial use (plus your own model API costs), which Make does not list. For individuals who want AI help without metering every step, GAIA may cost less."
+      "answer": "Make's Free plan offers 1,000 credits/month, which is enough for light automation but can run out with active email or calendar workflows. The Core plan is paid. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month with a monthly allowance and no per-step billing. GAIA can also be self-hosted free (plus your own model API costs), which Make does not list. For individuals who want AI help without metering every step, GAIA may cost less."
     }
   ],
   "relatedPersonas": [

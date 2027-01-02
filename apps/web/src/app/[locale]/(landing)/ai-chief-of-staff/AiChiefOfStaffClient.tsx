@@ -300,7 +300,7 @@ export default function AiChiefOfStaffClient() {
             href: "/open-source-ai-assistant",
             label: "Open Source & Self-Host",
             description:
-              "Run GAIA on your own infrastructure with full data control. Source-available and free for personal use.",
+              "Run GAIA on your own infrastructure with full data control. Open source and free to self-host.",
           },
         ]}
       />

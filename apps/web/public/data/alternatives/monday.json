@@ -12,14 +12,14 @@
     "Automations feel rigid and break when workflows change"
   ],
   "metaTitle": "Best Monday.com Alternative in {{CURRENT_YEAR}}",
-  "metaDescription": "Looking for a Monday.com alternative? GAIA is source-available AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
+  "metaDescription": "Looking for a Monday.com alternative? GAIA is open source AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
   "keywords": [
     "monday.com alternative",
     "best monday alternative",
     "monday.com replacement",
     "project management ai",
     "ai task manager",
-    "source-available monday.com alternative",
+    "open-source monday.com alternative",
     "self-hosted monday.com alternative",
     "monday.com alternative for individuals",
     "monday.com alternative {{CURRENT_YEAR}}",
@@ -54,7 +54,7 @@
     },
     {
       "question": "How does GAIA's pricing compare to Monday.com?",
-      "answer": "Monday.com charges per seat with annual commitments. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month for an individual regardless of integrations, and self-hosting is free for non-commercial use (plus your own model API costs)."
+      "answer": "Monday.com charges per seat with annual commitments. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month for an individual regardless of integrations, and self-hosting is free (plus your own model API costs)."
     },
     {
       "question": "Can GAIA integrate with Monday.com boards?",
@@ -97,8 +97,8 @@
       "competitor": "Items created manually, by automations, from connected email, or by monday sidekick, agents and MCP tools"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available; businesses who want to run it on their own server can self-host GAIA under an enterprise license (contact the GAIA team)",
+      "feature": "Open source",
+      "gaia": "Open source; businesses who want to run it on their own server can self-host GAIA",
       "competitor": "Proprietary closed-source SaaS platform; no self-hosting option available"
     },
     {
@@ -113,7 +113,7 @@
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Free monday.com plan for up to 2 seats; paid per-seat plans, with AI credits from Basic"
     }
   ],

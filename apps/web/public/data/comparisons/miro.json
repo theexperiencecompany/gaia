@@ -5,7 +5,7 @@
   "tagline": "Online collaborative whiteboard for visual brainstorming and planning",
   "description": "Miro is a leading online collaborative whiteboard platform used by teams for brainstorming, sprint planning, journey mapping, and workshop facilitation. GAIA is a proactive AI assistant that manages email, calendar, tasks, and the rest of your tools — turning plans into automated action.",
   "metaTitle": "Miro vs GAIA: Proactive AI That Acts",
-  "metaDescription": "Miro vs GAIA: Miro is a visual canvas with team AI; GAIA triages email, manages tasks and runs workflows across your tools. Source-available.",
+  "metaDescription": "Miro vs GAIA: Miro is a visual canvas with team AI; GAIA triages email, manages tasks and runs workflows across your tools. Open source.",
   "keywords": [
     "miro alternative",
     "gaia vs miro",
@@ -13,7 +13,7 @@
     "miro vs gaia",
     "online whiteboard alternative",
     "ai alternative to miro",
-    "source-available miro alternative",
+    "open-source miro alternative",
     "miro replacement",
     "miro collaboration tool alternative"
   ],
@@ -65,13 +65,13 @@
       "competitor": "Built-in facilitation features: timers, voting, cursor tracking, presentation mode, and breakout frames"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: runs on your own server, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable via Docker: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source SaaS; no self-hosting option available"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Miro has a Free plan; paid plans available; per-seat pricing; enterprise tiers available."
     },
     {
@@ -84,9 +84,9 @@
     "Handles the execution layer after planning: creating tasks, sending summaries, and updating project tools automatically",
     "Proactively reads post-meeting emails and creates action items without manual entry in your connected tools",
     "Deep integrations orchestrated by AI from your inbox, calendar and chat apps, not from a board",
-    "Source-available and self-hostable on your own server, with the AI model you choose",
+    "Open source and self-hostable on your own server, with the AI model you choose",
     "Meeting briefings prepared automatically before the follow-up sessions that planning generates",
-    "Self-hosting is free for non-commercial use, and GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person"
+    "Self-hosting is free, and GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person"
   ],
   "competitorAdvantages": [
     "Unmatched infinite canvas for large-scale collaborative workshops, design sprints, and systems mapping",
@@ -105,7 +105,7 @@
     },
     {
       "question": "How does GAIA's pricing compare with Miro's for large teams?",
-      "answer": "Miro's Business plan charges per seat. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person, and each team member needs their own plan, so GAIA's cost also grows with every person you add. Self-hosting GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Miro's Business plan charges per seat. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person, and each team member needs their own plan, so GAIA's cost also grows with every person you add. Self-hosting GAIA is free (plus your own model API costs)."
     },
     {
       "question": "What workflow gaps does GAIA fill that Miro leaves open?",

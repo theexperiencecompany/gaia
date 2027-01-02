@@ -4,7 +4,7 @@
   "domain": "deepseek.com",
   "tagline": "Open-weight LLM with strong coding and low-cost API access",
   "description": "DeepSeek is a powerful open-weight large language model from China with strong coding capabilities and a low-cost API. GAIA is a proactive AI productivity assistant that connects AI intelligence to real workflow automation across email, calendar, tasks, and the rest of your tools.",
-  "metaTitle": "DeepSeek vs GAIA: Source-Available AI That Acts First",
+  "metaTitle": "DeepSeek vs GAIA: Open-Source AI That Acts First",
   "metaDescription": "DeepSeek offers open-weight models and an agent harness. See how GAIA compares on email, calendar, todos, workflows and self-hosting.",
   "keywords": [
     "deepseek alternative",
@@ -14,10 +14,10 @@
     "deepseek ai alternative",
     "ai alternative to deepseek",
     "deepseek replacement {{CURRENT_YEAR}}",
-    "source-available deepseek alternative",
+    "open-source deepseek alternative",
     "deepseek productivity alternative"
   ],
-  "intro": "DeepSeek captured the AI world's attention with models that rivaled frontier AI performance at a fraction of the training cost, while releasing its weights openly for the research and developer community. DeepSeek-R1 in particular demonstrated strong reasoning and coding capabilities that made it competitive with closed-source models from OpenAI and Anthropic. Its low API prices made it accessible to developers who wanted high-quality AI without the cost of premium APIs. For developers, researchers, and technical users who want a capable open-weight model to build on or experiment with, DeepSeek represented a genuine breakthrough.\n\nWhat DeepSeek mainly provides is raw intelligence: models that reason, code, and analyze, plus DeepSeek Harness, an open-source agent in preview that can run tasks on a schedule. Ready-made connections to your calendar, inbox or project tools are not listed on its site as of December 2026, so turning it into a daily assistant means adding plugins or building them yourself.\n\nGAIA bridges the gap between AI intelligence and real-world execution. GAIA is the layer that connects AI reasoning to your actual tools: it reads your Gmail and triages urgent messages before you ask. It creates tasks in Todoist or Linear from email content or meeting outcomes. It manages your Google Calendar, scheduling, rescheduling, and generating briefing documents for upcoming meetings. It runs multi-step workflows that span Gmail, Slack, GitHub, Notion, and Linear, triggered by natural-language instructions.\n\nThe question is not which model is more capable in a benchmark but what the AI does with its intelligence. DeepSeek is a capable foundation model that developers can build on top of. GAIA is a complete productivity system that already has those connections built, deployable today, and source-available so you can inspect, extend, and self-host it. For professionals who want an AI that manages their daily work rather than just answering questions, GAIA represents the operational layer that raw model access alone does not give you.",
+  "intro": "DeepSeek captured the AI world's attention with models that rivaled frontier AI performance at a fraction of the training cost, while releasing its weights openly for the research and developer community. DeepSeek-R1 in particular demonstrated strong reasoning and coding capabilities that made it competitive with closed-source models from OpenAI and Anthropic. Its low API prices made it accessible to developers who wanted high-quality AI without the cost of premium APIs. For developers, researchers, and technical users who want a capable open-weight model to build on or experiment with, DeepSeek represented a genuine breakthrough.\n\nWhat DeepSeek mainly provides is raw intelligence: models that reason, code, and analyze, plus DeepSeek Harness, an open-source agent in preview that can run tasks on a schedule. Ready-made connections to your calendar, inbox or project tools are not listed on its site as of December 2026, so turning it into a daily assistant means adding plugins or building them yourself.\n\nGAIA bridges the gap between AI intelligence and real-world execution. GAIA is the layer that connects AI reasoning to your actual tools: it reads your Gmail and triages urgent messages before you ask. It creates tasks in Todoist or Linear from email content or meeting outcomes. It manages your Google Calendar, scheduling, rescheduling, and generating briefing documents for upcoming meetings. It runs multi-step workflows that span Gmail, Slack, GitHub, Notion, and Linear, triggered by natural-language instructions.\n\nThe question is not which model is more capable in a benchmark but what the AI does with its intelligence. DeepSeek is a capable foundation model that developers can build on top of. GAIA is a complete productivity system that already has those connections built, deployable today, and open source so you can inspect, extend, and self-host it. For professionals who want an AI that manages their daily work rather than just answering questions, GAIA represents the operational layer that raw model access alone does not give you.",
   "rows": [
     {
       "feature": "Core approach",
@@ -55,8 +55,8 @@
       "competitor": "API and Harness plugins; ready-made email and calendar integrations are not listed on its site"
     },
     {
-      "feature": "Source-available model",
-      "gaia": "Source-available (PolyForm Noncommercial) application and self-hostable; uses leading AI models under the hood",
+      "feature": "Open-source model",
+      "gaia": "Open source (AGPL-3.0) application and self-hostable; uses leading AI models under the hood",
       "competitor": "Open-weight model: weights are publicly released; model architecture is inspectable"
     },
     {
@@ -66,12 +66,12 @@
     },
     {
       "feature": "Developer experience",
-      "gaia": "Source-available platform with extension via MCP and API; Pre-built integrations",
+      "gaia": "Open-source platform with extension via MCP and API; Pre-built integrations",
       "competitor": "Strong developer-focused API with competitive pricing; developer-friendly for building applications"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "API billed by usage; DeepSeek Harness is open source under the MIT license"
     }
   ],
@@ -80,7 +80,7 @@
     "Pre-built bidirectional integrations with the tools professionals actually use",
     "Workflow automation converts AI insights into real actions across your full tool stack",
     "Self-hostable on your own server, with the AI model you choose",
-    "Complete source-available application, not just open weights: inspect and extend the entire system",
+    "Complete open-source application, not just open weights: inspect and extend the entire system",
     "Unified productivity platform connecting tasks, email, calendar, and meetings in one AI layer"
   ],
   "competitorAdvantages": [
@@ -96,7 +96,7 @@
     },
     {
       "question": "Is DeepSeek safe to use for work data?",
-      "answer": "DeepSeek's privacy policy says it processes and stores personal data in China, which has raised governance concerns for some organisations. Companies can self-host GAIA under an enterprise license (contact the GAIA team) and choose the AI model, including a local one. With an outside model, what a task needs is still sent to that provider."
+      "answer": "DeepSeek's privacy policy says it processes and stores personal data in China, which has raised governance concerns for some organisations. Companies can self-host GAIA and choose the AI model, including a local one. With an outside model, what a task needs is still sent to that provider."
     },
     {
       "question": "Can I use DeepSeek's model with GAIA?",
@@ -104,11 +104,11 @@
     },
     {
       "question": "How does GAIA's productivity automation compare to what I can build with DeepSeek's API?",
-      "answer": "Building a productivity automation system with DeepSeek's API requires significant engineering work: building integrations, handling authentication, designing workflow triggers, and managing data persistence. GAIA provides all of this pre-built, source-available, and deployable today — with deep integrations already connected."
+      "answer": "Building a productivity automation system with DeepSeek's API requires significant engineering work: building integrations, handling authentication, designing workflow triggers, and managing data persistence. GAIA provides all of this pre-built, open source, and deployable today — with deep integrations already connected."
     },
     {
-      "question": "Is GAIA source-available like DeepSeek?",
-      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub: you can inspect the entire application code, not just model weights. GAIA can be self-hosted on your own infrastructure free for non-commercial use (plus your own model API costs), with the AI model you choose, and the ability to customize the system for your specific needs."
+      "question": "Is GAIA open source like DeepSeek?",
+      "answer": "Yes. GAIA is open source (AGPL-3.0) on GitHub: you can inspect the entire application code, not just model weights. GAIA can be self-hosted on your own infrastructure free (plus your own model API costs), with the AI model you choose, and the ability to customize the system for your specific needs."
     }
   ],
   "relatedPersonas": [

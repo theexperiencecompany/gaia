@@ -3,7 +3,7 @@
   "name": "Perplexity Comet",
   "domain": "perplexity.ai",
   "tagline": "Perplexity's free AI browser with an assistant that reads and acts on the web",
-  "description": "Comet is Perplexity's free AI browser: an assistant panel that summarizes pages, works across tabs and acts on websites. GAIA is a proactive assistant that works inside your Gmail, calendar and todos on its own, runs workflows, keeps memory you can edit, and can be self-hosted for noncommercial use.",
+  "description": "Comet is Perplexity's free AI browser: an assistant panel that summarizes pages, works across tabs and acts on websites. GAIA is a proactive assistant that works inside your Gmail, calendar and todos on its own, runs workflows, keeps memory you can edit, and can be self-hosted.",
   "metaTitle": "Perplexity Comet Alternative: Inbox and Calendar AI",
   "metaDescription": "Comet is a free AI browser that acts on the web. GAIA works inside your Gmail, calendar and todos without a browser. An honest head-to-head comparison.",
   "keywords": [
@@ -55,12 +55,12 @@
     },
     {
       "feature": "Teams and compliance",
-      "gaia": "Enterprise plan for teams. Source-available under the PolyForm Noncommercial license",
+      "gaia": "Enterprise plan for teams. Open source under the AGPL-3.0 license",
       "competitor": "Comet Enterprise adds domain blocking, browser approvals, audit logs of every query and agent step, MDM deployment, and SOC 2 Type II and HIPAA compliance"
     },
     {
       "feature": "Self-hosting",
-      "gaia": "Self-hosting is free for personal and other noncommercial use only; a business needs an enterprise license. Voice and browser automation are not available when self-hosted",
+      "gaia": "Self-hosting is free; that includes businesses. Voice and browser automation are not available when self-hosted",
       "competitor": "Not available. Comet is a downloadable browser backed by Perplexity's service"
     },
     {
@@ -74,14 +74,14 @@
     "A daily inbox desk and workflows triggered by new email, calendar events, GitHub, Slack and Linear",
     "Memory you can view, edit and delete one item at a time",
     "Reaches you in WhatsApp, Telegram, iMessage, Slack and Discord",
-    "Source-available and self-hostable for personal and other noncommercial use"
+    "Open source and self-hostable"
   ],
   "competitorAdvantages": [
     "Free, with the assistant built into the browser where most web work already happens",
     "Reads the page you are on, pulls context from other tabs, and acts on any website in parallel",
     "Enterprise controls, audit logs and SOC 2 Type II and HIPAA compliance that GAIA does not match"
   ],
-  "verdict": "Pick Comet if your work is mostly in browser tabs and you want a free assistant that reads pages, compares tabs and clicks through sites for you. Pick GAIA if you want the inbox, calendar and todos handled in the background through direct connections, with event-triggered workflows, chat apps and the option to self-host for noncommercial use. Plenty of people could run Comet for browsing and GAIA for the day's admin.",
+  "verdict": "Pick Comet if your work is mostly in browser tabs and you want a free assistant that reads pages, compares tabs and clicks through sites for you. Pick GAIA if you want the inbox, calendar and todos handled in the background through direct connections, with event-triggered workflows, chat apps and the option to self-host. Plenty of people could run Comet for browsing and GAIA for the day's admin.",
   "faqs": [
     {
       "question": "Is Comet better than GAIA for managing my inbox?",
@@ -89,11 +89,11 @@
     },
     {
       "question": "What does Comet cost compared with GAIA?",
-      "answer": "Comet is free according to Perplexity. GAIA has no free hosted plan: Pro is ${{PRO_MONTHLY_PRICE}}/month. Self-hosting GAIA is free only for personal and other noncommercial use, plus your own model costs."
+      "answer": "Comet is free according to Perplexity. GAIA has no free hosted plan: Pro is ${{PRO_MONTHLY_PRICE}}/month. Self-hosting GAIA is free, plus your own model costs."
     },
     {
       "question": "Can I self-host Comet?",
-      "answer": "No. Comet is a browser you download that works with Perplexity's service. GAIA can be self-hosted with Docker (8 GB RAM, 2 or more cores, 20 GB disk) for personal and other noncommercial use. Browser automation is not available on a self-hosted install."
+      "answer": "No. Comet is a browser you download that works with Perplexity's service. GAIA can be self-hosted with Docker (8 GB RAM, 2 or more cores, 20 GB disk). Browser automation is not available on a self-hosted install."
     },
     {
       "question": "Does GAIA work as a browser like Comet?",

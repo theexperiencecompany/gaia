@@ -30,7 +30,7 @@
     },
     {
       "feature": "Privacy model",
-      "gaia": "Source-available and self-hostable via Docker: runs on your own server, with the AI model you choose, and GAIA never trains AI on your data",
+      "gaia": "Open source and self-hostable via Docker: runs on your own server, with the AI model you choose, and GAIA never trains AI on your data",
       "competitor": "Processed and stored recordings locally on your Mac by default, but the application was closed-source and built mainly for Mac; during the wind-down, remaining users were offered export and deletion tools"
     },
     {
@@ -65,7 +65,7 @@
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Product discontinued: screen and audio capture disabled December 19, 2025"
     }
   ],
@@ -74,7 +74,7 @@
     "Structured graph-based memory models real relationships between tasks, people, meetings, and projects rather than storing a raw recording of past screen activity",
     "Live integrations with bi-directional read and write access mean GAIA can take action inside Gmail, Google Calendar, Slack, Notion, and more: not just recall what was once visible",
     "Works on web, macOS, Windows, Linux, phone browsers and chat apps, not one operating system",
-    "Source-available (PolyForm Noncommercial) and self-hostable with Docker, with no recording of your screen needed"
+    "Open source (AGPL-3.0) and self-hostable with Docker, with no recording of your screen needed"
   ],
   "competitorAdvantages": [
     "Captures everything without configuration: any application, meeting, browser tab, or conversation that appears on screen is automatically included in the searchable archive",

@@ -12,7 +12,7 @@
     },
     {
       "question": "How much does GAIA cost?",
-      "answer": "Hosted GAIA is ${{PRO_MONTHLY_PRICE}}/month. Self-hosting is free for personal, noncommercial use, plus the AI models it calls."
+      "answer": "Hosted GAIA is ${{PRO_MONTHLY_PRICE}}/month. Self-hosting is free, plus the AI models it calls."
     }
   ],
   "gaiaAdvantages": [
@@ -74,7 +74,7 @@
     },
     {
       "feature": "License",
-      "gaia": "PolyForm Noncommercial",
+      "gaia": "AGPL-3.0",
       "competitor": "MIT"
     },
     {

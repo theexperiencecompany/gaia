@@ -32,7 +32,7 @@ export const FOUNDERS_FAQS = [
   {
     question: "Is GAIA open source?",
     answer:
-      "Not in the strict sense: GAIA is source-available on GitHub under the PolyForm Noncommercial license. A startup can use hosted GAIA at heygaia.io, or self-host it under an enterprise license (contact the GAIA team).",
+      "Yes. GAIA is open source on GitHub under the AGPL-3.0 license. A startup can use hosted GAIA at heygaia.io, or self-host it free.",
   },
   {
     question: "How long does it take to set up GAIA for a startup?",

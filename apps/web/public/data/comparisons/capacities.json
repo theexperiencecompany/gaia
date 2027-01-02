@@ -59,13 +59,13 @@
       "competitor": "Surfaces related content inside the app; acting on your behalf on outside events is not listed on its site"
     },
     {
-      "feature": "Source-available & self-hosting",
-      "gaia": "Source-available (PolyForm Noncommercial): self-host with Docker on your own server with the AI model you choose; GAIA never trains AI on your data",
+      "feature": "Open source & self-hosting",
+      "gaia": "Open source (AGPL-3.0): self-host with Docker on your own server with the AI model you choose; GAIA never trains AI on your data",
       "competitor": "European company with strong privacy commitments; closed-source SaaS; no self-hosting; free core plan available"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Capacities has a free Basic plan; Pro adds AI, tasks and calendar."
     }
   ],
@@ -74,7 +74,7 @@
     "Proactively manages your inbox, calendar, and tasks: triages email, schedules meetings, and runs cross-tool automations without you needing to open the app",
     "Action-oriented AI that not only connects information but acts on it: drafting replies, creating tasks, and triggering downstream workflows from live context",
     "Natural-language multi-step automations spanning your tools go far beyond what a knowledge studio can do alone",
-    "Source-available and self-hostable: your own server and AI model, with no per-seat cost"
+    "Open source and self-hostable: your own server and AI model, with no per-seat cost"
   ],
   "competitorAdvantages": [
     "Object-oriented knowledge architecture is uniquely powerful for researchers, writers, and deep knowledge workers who need structured, typed, queryable relationships between ideas",

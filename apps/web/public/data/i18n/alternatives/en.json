@@ -11,7 +11,7 @@
       "notion vs gaia",
       "ai productivity tool",
       "proactive ai assistant",
-      "source-available notion alternative",
+      "open-source notion alternative",
       "self-hosted notion alternative",
       "notion alternative for individuals",
       "notion alternative {{CURRENT_YEAR}}",
@@ -19,7 +19,7 @@
       "AI-powered project management",
       "tasks from email AI",
       "AI second brain",
-      "source-available PKM",
+      "open-source PKM",
       "self-hosted note taking"
     ],
     "painPoints": [
@@ -40,7 +40,7 @@
     "gaiaAdvantages": [
       "Proactive — GAIA surfaces what needs your attention without you asking",
       "No setup required; connects to Gmail, Google Calendar, and the rest of your tools instantly",
-      "Source-available and self-hostable so your data stays under your control",
+      "Open source and self-hostable so your data stays under your control",
       "One paid plan at ${{PRO_MONTHLY_PRICE}}/month with no per-seat pricing for individuals",
       "Works across desktop, mobile, web, CLI, Discord, Slack, and Telegram"
     ],
@@ -57,7 +57,7 @@
       },
       {
         "question": "How does GAIA's pricing compare to Notion's free plan?",
-        "answer": "Notion has a free plan; GAIA does not. Hosted GAIA is one paid plan at ${{PRO_MONTHLY_PRICE}}/month that acts on your email, calendar, and tasks. If you self-host, GAIA is free for non-commercial use (plus your own model API costs) — unlike Notion, which restricts self-hosting entirely."
+        "answer": "Notion has a free plan; GAIA does not. Hosted GAIA is one paid plan at ${{PRO_MONTHLY_PRICE}}/month that acts on your email, calendar, and tasks. If you self-host, GAIA is free (plus your own model API costs) — unlike Notion, which restricts self-hosting entirely."
       },
       {
         "question": "Does GAIA have a database or wiki feature?",
@@ -96,7 +96,7 @@
       },
       {
         "feature": "Pricing",
-        "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+        "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
         "competitor": "Paid plans available; per-seat pricing; enterprise tiers available."
       }
     ]
@@ -105,7 +105,7 @@
     "name": "Monday.com",
     "tagline": "Visual project management platform for teams",
     "metaTitle": "Best Monday.com Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Tired of Monday.com's per-seat pricing and manual setup? GAIA is a proactive AI assistant that automates your tasks, email, and scheduling. Source-available.",
+    "metaDescription": "Tired of Monday.com's per-seat pricing and manual setup? GAIA is a proactive AI assistant that automates your tasks, email, and scheduling. Open source.",
     "keywords": [
       "monday.com alternative",
       "best monday alternative",
@@ -113,7 +113,7 @@
       "project management ai",
       "monday vs gaia",
       "ai task manager",
-      "source-available monday.com alternative",
+      "open-source monday.com alternative",
       "self-hosted monday.com alternative",
       "monday.com alternative for individuals",
       "monday.com alternative {{CURRENT_YEAR}}",
@@ -154,7 +154,7 @@
       },
       {
         "question": "How does GAIA's pricing compare to Monday.com?",
-        "answer": "Monday.com charges per seat with annual commitments. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month for an individual regardless of integrations, and self-hosting is free for non-commercial use (plus your own model API costs)."
+        "answer": "Monday.com charges per seat with annual commitments. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month for an individual regardless of integrations, and self-hosting is free (plus your own model API costs)."
       },
       {
         "question": "Can GAIA integrate with Monday.com boards?",
@@ -170,7 +170,7 @@
     "name": "Asana",
     "tagline": "Team task and project management platform",
     "metaTitle": "Best Asana Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Need an Asana alternative that actually helps you get things done? GAIA proactively manages your tasks, email, and calendar with AI. Source-available.",
+    "metaDescription": "Need an Asana alternative that actually helps you get things done? GAIA proactively manages your tasks, email, and calendar with AI. Open source.",
     "keywords": [
       "asana alternative",
       "best asana alternative",
@@ -178,7 +178,7 @@
       "ai task manager",
       "asana vs gaia",
       "proactive productivity ai",
-      "source-available asana alternative",
+      "open-source asana alternative",
       "self-hosted asana alternative",
       "asana alternative for individuals",
       "asana alternative {{CURRENT_YEAR}}",
@@ -225,7 +225,7 @@
       },
       {
         "question": "Is GAIA cheaper than Asana?",
-        "answer": "Asana's Premium plan is a paid per-seat plan billed annually. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for one person with unlimited AI actions. If you self-host GAIA, it is free for non-commercial use (plus your own model API costs)."
+        "answer": "Asana's Premium plan is a paid per-seat plan billed annually. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for one person with unlimited AI actions. If you self-host GAIA, it is free (plus your own model API costs)."
       },
       {
         "question": "How does GAIA handle recurring tasks compared to Asana?",
@@ -237,7 +237,7 @@
     "name": "ClickUp",
     "tagline": "All-in-one project management with docs, goals, and time tracking",
     "metaTitle": "Best ClickUp Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Overwhelmed by ClickUp's complexity? GAIA is a proactive AI assistant that simplifies task management, email, and scheduling. Source-available.",
+    "metaDescription": "Overwhelmed by ClickUp's complexity? GAIA is a proactive AI assistant that simplifies task management, email, and scheduling. Open source.",
     "keywords": [
       "clickup alternative",
       "best clickup alternative",
@@ -245,7 +245,7 @@
       "simpler project management",
       "clickup vs gaia",
       "ai assistant productivity",
-      "source-available clickup alternative",
+      "open-source clickup alternative",
       "self-hosted clickup alternative",
       "clickup alternative for individuals",
       "clickup alternative {{CURRENT_YEAR}}",
@@ -271,7 +271,7 @@
       "Zero configuration — GAIA works out of the box with your existing tools",
       "Proactive intelligence instead of passive task storage",
       "Faster on all devices including mobile, web, desktop, and CLI",
-      "Source-available codebase; audit and extend GAIA's capabilities yourself",
+      "Open-source codebase; audit and extend GAIA's capabilities yourself",
       "Single flat pricing instead of per-feature or per-seat tiers"
     ],
     "migrationSteps": [
@@ -311,7 +311,7 @@
       "kanban ai tool",
       "trello vs gaia",
       "smart task manager",
-      "source-available trello alternative",
+      "open-source trello alternative",
       "self-hosted trello alternative",
       "trello alternative for individuals",
       "trello alternative {{CURRENT_YEAR}}",
@@ -352,7 +352,7 @@
       },
       {
         "question": "How does GAIA's pricing compare to Trello's free plan?",
-        "answer": "Trello's free plan limits you to 10 boards. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month that handles your email, calendar, and tasks rather than counting boards. For self-hosters, GAIA is free for non-commercial use (plus your own model API costs)."
+        "answer": "Trello's free plan limits you to 10 boards. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month that handles your email, calendar, and tasks rather than counting boards. For self-hosters, GAIA is free (plus your own model API costs)."
       },
       {
         "question": "Can GAIA connect to Trello?",
@@ -368,7 +368,7 @@
     "name": "Jira",
     "tagline": "Issue tracking and agile project management for software teams",
     "metaTitle": "Best Jira Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Is Jira too complex for your needs? GAIA is a proactive AI assistant that manages personal tasks, email, and workflows simply. Source-available.",
+    "metaDescription": "Is Jira too complex for your needs? GAIA is a proactive AI assistant that manages personal tasks, email, and workflows simply. Open source.",
     "keywords": [
       "jira alternative",
       "best jira alternative",
@@ -376,7 +376,7 @@
       "simpler issue tracking",
       "jira vs gaia",
       "personal ai task manager",
-      "source-available jira alternative",
+      "open-source jira alternative",
       "self-hosted jira alternative",
       "jira alternative for individuals",
       "jira alternative {{CURRENT_YEAR}}",
@@ -400,7 +400,7 @@
     "gaiaAdvantages": [
       "Zero configuration — start in minutes versus weeks of Jira setup",
       "Proactive daily briefings covering email, tasks, and calendar together",
-      "No Atlassian lock-in; source-available codebase with self-hosting",
+      "No Atlassian lock-in; open-source codebase with self-hosting",
       "Flat pricing — not per-seat Atlassian licensing",
       "Works for non-technical roles without requiring DevOps knowledge"
     ],
@@ -425,7 +425,7 @@
       },
       {
         "question": "How does GAIA's pricing compare to Jira?",
-        "answer": "Jira charges per seat for small teams. GAIA is ${{PRO_MONTHLY_PRICE}}/month for one person regardless of integrations, and self-hosting is free for non-commercial use (plus your own model API costs). For individuals, GAIA is often more cost-effective."
+        "answer": "Jira charges per seat for small teams. GAIA is ${{PRO_MONTHLY_PRICE}}/month for one person regardless of integrations, and self-hosting is free (plus your own model API costs). For individuals, GAIA is often more cost-effective."
       }
     ]
   },
@@ -433,7 +433,7 @@
     "name": "Basecamp",
     "tagline": "Simple team project management with messaging and to-dos",
     "metaTitle": "Best Basecamp Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Looking for a smarter Basecamp alternative? GAIA is a proactive AI assistant with email, calendar, and task management built in. Source-available.",
+    "metaDescription": "Looking for a smarter Basecamp alternative? GAIA is a proactive AI assistant with email, calendar, and task management built in. Open source.",
     "keywords": [
       "basecamp alternative",
       "best basecamp alternative",
@@ -441,7 +441,7 @@
       "ai team productivity",
       "basecamp vs gaia",
       "proactive project management",
-      "source-available basecamp alternative",
+      "open-source basecamp alternative",
       "self-hosted basecamp alternative",
       "basecamp alternative for individuals",
       "basecamp alternative {{CURRENT_YEAR}}",
@@ -465,7 +465,7 @@
     "gaiaAdvantages": [
       "Proactive email and calendar integration not available in Basecamp",
       "AI-powered task prioritization instead of manual list sorting",
-      "One flat individual plan, plus self-hosting for non-commercial use",
+      "One flat individual plan, plus self-hosting",
       "Conversational interface accessible from web, mobile, desktop, and bots",
       "MCP integrations extend beyond Basecamp's limited connectors"
     ],
@@ -482,7 +482,7 @@
       },
       {
         "question": "Is GAIA cheaper than Basecamp?",
-        "answer": "GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for one user. Basecamp is a paid plan with per-user or flat-rate options. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+        "answer": "GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for one user. Basecamp is a paid plan with per-user or flat-rate options. Self-hosted GAIA is free (plus your own model API costs)."
       },
       {
         "question": "Can GAIA work alongside Basecamp?",
@@ -506,7 +506,7 @@
       "ai assistant with memory",
       "chatgpt vs gaia",
       "proactive ai assistant",
-      "source-available chatgpt alternative",
+      "open-source chatgpt alternative",
       "self-hosted chatgpt alternative",
       "chatgpt alternative for individuals",
       "chatgpt alternative {{CURRENT_YEAR}}",
@@ -534,7 +534,7 @@
       "Directly connected to Gmail, Google Calendar, Todoist, and the rest of your tools",
       "Takes real action — schedules meetings, sends emails, creates tasks",
       "Proactive: surfaces important information before you ask",
-      "Source-available and self-hostable; no OpenAI data retention concerns"
+      "Open source and self-hostable; no OpenAI data retention concerns"
     ],
     "migrationSteps": [
       "Create a GAIA account and connect Gmail via OAuth (two minutes)",
@@ -553,7 +553,7 @@
       },
       {
         "question": "Is GAIA cheaper than ChatGPT Plus?",
-        "answer": "ChatGPT Plus is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes actual tool integrations, memory, and proactive action-taking — not just a chat interface. If you self-host GAIA, it is free for non-commercial use (plus your own model API costs)."
+        "answer": "ChatGPT Plus is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes actual tool integrations, memory, and proactive action-taking — not just a chat interface. If you self-host GAIA, it is free (plus your own model API costs)."
       },
       {
         "question": "Does GAIA have memory like ChatGPT's memory feature?",
@@ -592,7 +592,7 @@
       },
       {
         "feature": "Pricing",
-        "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+        "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
         "competitor": "Free plan and paid plans available."
       }
     ]
@@ -609,7 +609,7 @@
       "ai assistant without microsoft",
       "copilot vs gaia",
       "google workspace ai assistant",
-      "source-available microsoft copilot alternative",
+      "open-source microsoft copilot alternative",
       "self-hosted microsoft copilot alternative",
       "microsoft copilot alternative for individuals",
       "microsoft copilot alternative {{CURRENT_YEAR}}",
@@ -635,7 +635,7 @@
     "gaiaAdvantages": [
       "Works with Google Workspace, not just Microsoft 365",
       "No enterprise licensing required — one individual plan at ${{PRO_MONTHLY_PRICE}}/month",
-      "Source-available codebase means no vendor lock-in",
+      "Open-source codebase means no vendor lock-in",
       "Self-hostable for organizations with strict data compliance needs",
       "Tool integrations beyond the Microsoft ecosystem"
     ],
@@ -652,15 +652,15 @@
       },
       {
         "question": "Is GAIA cheaper than Microsoft Copilot?",
-        "answer": "Significantly so. Microsoft 365 Copilot is a paid per-seat add-on on top of your existing Microsoft 365 plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for an individual, and self-hosting is free for non-commercial use (plus your own model API costs)."
+        "answer": "Significantly so. Microsoft 365 Copilot is a paid per-seat add-on on top of your existing Microsoft 365 plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for an individual, and self-hosting is free (plus your own model API costs)."
       },
       {
         "question": "Can GAIA integrate with Microsoft tools if I use both?",
         "answer": "GAIA can connect to some Microsoft services via MCP integrations. For organizations using both Google Workspace and Microsoft tools, GAIA can serve as a bridge for personal productivity tasks."
       },
       {
-        "question": "Is GAIA source-available unlike Microsoft Copilot?",
-        "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub. You can inspect the code, contribute, and self-host with your own infrastructure and API keys."
+        "question": "Is GAIA open source unlike Microsoft Copilot?",
+        "answer": "Yes. GAIA is open source (AGPL-3.0) on GitHub. You can inspect the code, contribute, and self-host with your own infrastructure and API keys."
       }
     ]
   },
@@ -668,7 +668,7 @@
     "name": "Google Gemini",
     "tagline": "Google's AI assistant with Workspace integration and web access",
     "metaTitle": "Best Google Gemini Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Google Gemini doesn't take action for you. GAIA is a proactive AI assistant that manages your Gmail, Google Calendar, and tasks automatically. Source-available.",
+    "metaDescription": "Google Gemini doesn't take action for you. GAIA is a proactive AI assistant that manages your Gmail, Google Calendar, and tasks automatically. Open source.",
     "keywords": [
       "google gemini alternative",
       "gemini alternative",
@@ -676,7 +676,7 @@
       "google ai assistant alternative",
       "gemini vs gaia",
       "proactive google workspace ai",
-      "source-available google gemini alternative",
+      "open-source google gemini alternative",
       "self-hosted google gemini alternative",
       "google gemini alternative for individuals",
       "google gemini alternative {{CURRENT_YEAR}}",
@@ -702,7 +702,7 @@
     "gaiaAdvantages": [
       "Proactive by default — surfaces important information without prompting",
       "Graph-based memory retains context across months, not just sessions",
-      "Source-available with no Google data retention concerns",
+      "Open source with no Google data retention concerns",
       "Extends beyond Google tools to your third-party integrations via MCP",
       "Self-hostable for complete data control"
     ],
@@ -722,12 +722,12 @@
         "answer": "Yes. GAIA integrates natively with Gmail and Google Calendar. It extends beyond Google's ecosystem with additional tool integrations that Gemini does not support."
       },
       {
-        "question": "Is GAIA source-available while Gemini is not?",
-        "answer": "Correct. GAIA is source-available (PolyForm Noncommercial). Gemini is a proprietary Google product. With GAIA you can inspect the code, self-host on your own servers, and use your own API keys."
+        "question": "Is GAIA open-source while Gemini is not?",
+        "answer": "Correct. GAIA is open source (AGPL-3.0). Gemini is a proprietary Google product. With GAIA you can inspect the code, self-host on your own servers, and use your own API keys."
       },
       {
         "question": "Does GAIA cost more than Google One AI Premium?",
-        "answer": "Google One AI Premium with Gemini Advanced is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month. For self-hosters, GAIA is free for non-commercial use (plus your own model API costs). GAIA offers more agentic capabilities."
+        "answer": "Google One AI Premium with Gemini Advanced is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month. For self-hosters, GAIA is free (plus your own model API costs). GAIA offers more agentic capabilities."
       }
     ]
   },
@@ -743,7 +743,7 @@
       "professional ai assistant",
       "google assistant vs gaia",
       "ai productivity assistant",
-      "source-available google assistant alternative",
+      "open-source google assistant alternative",
       "self-hosted google assistant alternative",
       "google assistant alternative for individuals",
       "google assistant alternative {{CURRENT_YEAR}}",
@@ -767,7 +767,7 @@
       "Cross-platform assistant available on mobile, desktop, and bots"
     ],
     "gaiaAdvantages": [
-      "Not being deprecated — source-available and actively developed",
+      "Not being deprecated — open-source and actively developed",
       "Professional productivity focus beyond voice commands",
       "Proactive monitoring of email and calendar without asking",
       "Self-hostable for complete privacy and data control",
@@ -794,7 +794,7 @@
       },
       {
         "question": "Does GAIA respect privacy better than Google Assistant?",
-        "answer": "GAIA is source-available and self-hostable, meaning your data can stay entirely on your own servers. Unlike Google Assistant, GAIA does not require an always-on microphone."
+        "answer": "GAIA is open source and self-hostable, meaning your data can stay entirely on your own servers. Unlike Google Assistant, GAIA does not require an always-on microphone."
       }
     ]
   },
@@ -802,7 +802,7 @@
     "name": "Motion",
     "tagline": "AI-powered auto-scheduling that fits tasks into your calendar",
     "metaTitle": "Best Motion Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Motion is expensive and doesn't read your email. GAIA is a proactive AI assistant that manages email, calendar, and tasks together. Source-available.",
+    "metaDescription": "Motion is expensive and doesn't read your email. GAIA is a proactive AI assistant that manages email, calendar, and tasks together. Open source.",
     "keywords": [
       "motion alternative",
       "best motion alternative",
@@ -810,7 +810,7 @@
       "ai calendar scheduling",
       "motion vs gaia",
       "ai time management",
-      "source-available motion alternative",
+      "open-source motion alternative",
       "self-hosted motion alternative",
       "motion alternative for individuals",
       "motion alternative {{CURRENT_YEAR}}",
@@ -834,9 +834,9 @@
     "gaiaAdvantages": [
       "Email-native: tasks are created automatically from Gmail content",
       "Proactive alerts about calendar conflicts and upcoming deadlines",
-      "One plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting is free for non-commercial use (plus your own model API costs)",
+      "One plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting is free (plus your own model API costs)",
       "Deep integrations beyond calendar — manages your entire digital workflow",
-      "Source-available codebase vs. Motion's closed, proprietary system"
+      "Open-source codebase vs. Motion's closed, proprietary system"
     ],
     "migrationSteps": [
       "Export tasks from Motion and import to GAIA or connected Todoist",
@@ -851,7 +851,7 @@
       },
       {
         "question": "Is GAIA cheaper than Motion?",
-        "answer": "Motion is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month with much broader functionality including email management, Deep integrations, and workflow automation. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+        "answer": "Motion is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month with much broader functionality including email management, Deep integrations, and workflow automation. Self-hosted GAIA is free (plus your own model API costs)."
       },
       {
         "question": "Can GAIA create tasks from email like Motion cannot?",
@@ -867,7 +867,7 @@
     "name": "Reclaim.ai",
     "tagline": "Smart scheduling for habits, tasks, and meeting preferences",
     "metaTitle": "Best Reclaim.ai Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Reclaim.ai only optimizes your calendar. GAIA is a proactive AI assistant that manages email, tasks, and scheduling together. Source-available.",
+    "metaDescription": "Reclaim.ai only optimizes your calendar. GAIA is a proactive AI assistant that manages email, tasks, and scheduling together. Open source.",
     "keywords": [
       "reclaim ai alternative",
       "best reclaim alternative",
@@ -875,7 +875,7 @@
       "smart calendar ai",
       "reclaim vs gaia",
       "ai scheduling assistant",
-      "source-available reclaim.ai alternative",
+      "open-source reclaim.ai alternative",
       "self-hosted reclaim.ai alternative",
       "reclaim.ai alternative for individuals",
       "reclaim.ai alternative {{CURRENT_YEAR}}",
@@ -900,7 +900,7 @@
       "Email integration closes the loop from inbox to calendar to task",
       "Proactive intelligence surfaces issues before they become conflicts",
       "Tool integrations beyond calendar management",
-      "Source-available with self-hosting option",
+      "Open source with self-hosting option",
       "One individual plan at ${{PRO_MONTHLY_PRICE}}/month; no per-seat enterprise pricing"
     ],
     "migrationSteps": [
@@ -924,7 +924,7 @@
       },
       {
         "question": "How does GAIA's pricing compare to Reclaim?",
-        "answer": "Reclaim Pro is a paid per-seat plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, Deep integrations, memory, and workflow automation. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+        "answer": "Reclaim Pro is a paid per-seat plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, Deep integrations, memory, and workflow automation. Self-hosted GAIA is free (plus your own model API costs)."
       }
     ]
   },
@@ -932,7 +932,7 @@
     "name": "Clockwise",
     "tagline": "AI calendar optimization for teams and focus time scheduling",
     "metaTitle": "Best Clockwise Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Clockwise only optimizes your calendar. GAIA is a proactive AI assistant that manages email, tasks, and scheduling automatically. Source-available.",
+    "metaDescription": "Clockwise only optimizes your calendar. GAIA is a proactive AI assistant that manages email, tasks, and scheduling automatically. Open source.",
     "keywords": [
       "clockwise alternative",
       "best clockwise alternative",
@@ -940,7 +940,7 @@
       "ai calendar optimization",
       "clockwise vs gaia",
       "focus time ai",
-      "source-available clockwise alternative",
+      "open-source clockwise alternative",
       "self-hosted clockwise alternative",
       "clockwise alternative for individuals",
       "clockwise alternative {{CURRENT_YEAR}}",
@@ -964,7 +964,7 @@
     "gaiaAdvantages": [
       "Manages email and tasks alongside calendar for holistic productivity",
       "Works for individuals without requiring team-wide adoption",
-      "Source-available and self-hostable",
+      "Open source and self-hostable",
       "Proactive daily briefings covering all your tools, not just calendar",
       "One plan covering email, tasks, and calendar, not calendar alone"
     ],
@@ -989,7 +989,7 @@
       },
       {
         "question": "How does GAIA compare to Clockwise on pricing?",
-        "answer": "Clockwise's paid plans charge per seat. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for an individual with email, task, and workflow management included. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+        "answer": "Clockwise's paid plans charge per seat. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for an individual with email, task, and workflow management included. Self-hosted GAIA is free (plus your own model API costs)."
       }
     ]
   },
@@ -997,7 +997,7 @@
     "name": "Fantastical",
     "tagline": "Premium calendar app for Mac, iPhone, and iPad",
     "metaTitle": "Best Fantastical Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Fantastical is Apple-only and not proactive. GAIA is a cross-platform AI assistant that manages your calendar, email, and tasks automatically. Source-available.",
+    "metaDescription": "Fantastical is Apple-only and not proactive. GAIA is a cross-platform AI assistant that manages your calendar, email, and tasks automatically. Open source.",
     "keywords": [
       "fantastical alternative",
       "best fantastical alternative",
@@ -1005,7 +1005,7 @@
       "cross platform calendar ai",
       "fantastical vs gaia",
       "ai calendar manager",
-      "source-available fantastical alternative",
+      "open-source fantastical alternative",
       "self-hosted fantastical alternative",
       "fantastical alternative for individuals",
       "fantastical alternative {{CURRENT_YEAR}}",
@@ -1030,7 +1030,7 @@
       "Cross-platform: web, desktop, mobile, and bot interfaces",
       "Proactive calendar management rather than just a calendar viewer",
       "Email integration connects inbox to calendar automatically",
-      "Source-available and self-hostable unlike Fantastical",
+      "Open source and self-hostable unlike Fantastical",
       "One plan that covers calendar, email, and tasks; no separate calendar-only premium tier"
     ],
     "migrationSteps": [
@@ -1054,7 +1054,7 @@
       },
       {
         "question": "Is GAIA cheaper than Fantastical Premium?",
-        "answer": "Fantastical Premium is a paid plan for just a calendar app. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, task management, Deep integrations, and workflow automation. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+        "answer": "Fantastical Premium is a paid plan for just a calendar app. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, task management, Deep integrations, and workflow automation. Self-hosted GAIA is free (plus your own model API costs)."
       }
     ]
   },
@@ -1062,7 +1062,7 @@
     "name": "Calendly",
     "tagline": "Scheduling automation for sharing booking links with others",
     "metaTitle": "Best Calendly Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Calendly only handles inbound scheduling. GAIA is a proactive AI assistant that manages your entire calendar, email, and tasks. Source-available.",
+    "metaDescription": "Calendly only handles inbound scheduling. GAIA is a proactive AI assistant that manages your entire calendar, email, and tasks. Open source.",
     "keywords": [
       "calendly alternative",
       "best calendly alternative",
@@ -1070,7 +1070,7 @@
       "ai scheduling tool",
       "calendly vs gaia",
       "proactive calendar manager",
-      "source-available calendly alternative",
+      "open-source calendly alternative",
       "self-hosted calendly alternative",
       "calendly alternative for individuals",
       "calendly alternative {{CURRENT_YEAR}}",
@@ -1095,7 +1095,7 @@
       "Manages your entire calendar proactively, not just inbound scheduling",
       "Email integration closes the loop between scheduling and inbox",
       "Creates tasks automatically from meetings and follow-ups",
-      "Source-available and self-hostable for privacy-conscious users",
+      "Open source and self-hostable for privacy-conscious users",
       "No scheduling link branding constraints"
     ],
     "migrationSteps": [
@@ -1115,7 +1115,7 @@
       },
       {
         "question": "How does GAIA's pricing compare with Calendly Teams?",
-        "answer": "Calendly Teams is a paid per-seat plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person, so each team member needs their own plan, and it covers email, calendar, and tasks rather than scheduling links alone. Self-hosting GAIA is free for non-commercial use (plus your own model API costs)."
+        "answer": "Calendly Teams is a paid per-seat plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person, so each team member needs their own plan, and it covers email, calendar, and tasks rather than scheduling links alone. Self-hosting GAIA is free (plus your own model API costs)."
       },
       {
         "question": "Does GAIA create tasks from meetings automatically?",
@@ -1127,7 +1127,7 @@
     "name": "Superhuman",
     "tagline": "Speed-optimized email client with keyboard shortcuts and AI features",
     "metaTitle": "Best Superhuman Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Superhuman is a paid email client. GAIA is a proactive AI assistant that manages email, calendar, and tasks together. Source-available and self-hostable.",
+    "metaDescription": "Superhuman is a paid email client. GAIA is a proactive AI assistant that manages email, calendar, and tasks together. Open source and self-hostable.",
     "keywords": [
       "superhuman alternative",
       "best superhuman alternative",
@@ -1135,7 +1135,7 @@
       "ai email assistant",
       "superhuman vs gaia",
       "affordable email ai",
-      "source-available superhuman alternative",
+      "open-source superhuman alternative",
       "self-hosted superhuman alternative",
       "superhuman alternative for individuals",
       "superhuman alternative {{CURRENT_YEAR}}",
@@ -1162,7 +1162,7 @@
       "Manages email plus calendar, tasks, and workflows — not just email",
       "Proactive: monitors inbox and surfaces important emails without asking",
       "Costs ${{PRO_MONTHLY_PRICE}}/month flat: with far more capability",
-      "Source-available and self-hostable; Superhuman is closed-source SaaS",
+      "Open source and self-hostable; Superhuman is closed-source SaaS",
       "No onboarding call required to get started"
     ],
     "migrationSteps": [
@@ -1186,7 +1186,7 @@
       },
       {
         "question": "How is GAIA's pricing compared to Superhuman?",
-        "answer": "Superhuman is a paid plan with no free tier, and so is hosted GAIA: Pro is ${{PRO_MONTHLY_PRICE}}/month. Self-hosted GAIA is free for non-commercial use (plus your own model API costs). GAIA includes email, calendar, tasks, and the rest of your tools."
+        "answer": "Superhuman is a paid plan with no free tier, and so is hosted GAIA: Pro is ${{PRO_MONTHLY_PRICE}}/month. Self-hosted GAIA is free (plus your own model API costs). GAIA includes email, calendar, tasks, and the rest of your tools."
       }
     ],
     "comparisonRows": [
@@ -1212,7 +1212,7 @@
       },
       {
         "feature": "Pricing",
-        "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+        "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
         "competitor": "Paid plans with per-seat pricing and no free tier; guided onboarding included."
       }
     ]
@@ -1221,7 +1221,7 @@
     "name": "SaneBox",
     "tagline": "AI email filtering that prioritizes your inbox automatically",
     "metaTitle": "Best SaneBox Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "SaneBox only filters email. GAIA is a proactive AI assistant that manages email, creates tasks, and handles your calendar. Source-available and self-hostable.",
+    "metaDescription": "SaneBox only filters email. GAIA is a proactive AI assistant that manages email, creates tasks, and handles your calendar. Open source and self-hostable.",
     "keywords": [
       "sanebox alternative",
       "best sanebox alternative",
@@ -1229,7 +1229,7 @@
       "ai inbox filter",
       "sanebox vs gaia",
       "smart email management",
-      "source-available sanebox alternative",
+      "open-source sanebox alternative",
       "self-hosted sanebox alternative",
       "sanebox alternative for individuals",
       "sanebox alternative {{CURRENT_YEAR}}",
@@ -1256,7 +1256,7 @@
       "Takes action on email rather than just organizing it",
       "Full calendar and task integration beyond email filtering",
       "Proactive: surfaces urgent emails before you ask",
-      "Source-available with self-hosting for complete data privacy",
+      "Open source with self-hosting for complete data privacy",
       "One plan that actively manages email, not just filters it"
     ],
     "migrationSteps": [
@@ -1272,7 +1272,7 @@
       },
       {
         "question": "Is GAIA more expensive than SaneBox?",
-        "answer": "SaneBox is a paid plan for basic filtering. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes active email management, calendar, tasks, memory, and the rest of your tools. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+        "answer": "SaneBox is a paid plan for basic filtering. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes active email management, calendar, tasks, memory, and the rest of your tools. Self-hosted GAIA is free (plus your own model API costs)."
       },
       {
         "question": "Can GAIA train on my email patterns like SaneBox?",
@@ -1288,7 +1288,7 @@
     "name": "Shortwave",
     "tagline": "AI-powered email client with search and summarization for Gmail",
     "metaTitle": "Best Shortwave Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Shortwave stays inside your email. GAIA is a proactive AI assistant that connects email, calendar, and tasks across all your tools. Source-available.",
+    "metaDescription": "Shortwave stays inside your email. GAIA is a proactive AI assistant that connects email, calendar, and tasks across all your tools. Open source.",
     "keywords": [
       "shortwave alternative",
       "best shortwave alternative",
@@ -1296,7 +1296,7 @@
       "ai gmail assistant",
       "shortwave vs gaia",
       "proactive email ai",
-      "source-available shortwave alternative",
+      "open-source shortwave alternative",
       "self-hosted shortwave alternative",
       "shortwave alternative for individuals",
       "shortwave alternative {{CURRENT_YEAR}}",
@@ -1323,7 +1323,7 @@
       "Proactive cross-tool intelligence beyond what an email client can provide",
       "Tasks and calendar integrated natively alongside email",
       "Works from any interface — web, desktop, mobile, CLI, and bots",
-      "Source-available and self-hostable for privacy-conscious users",
+      "Open source and self-hostable for privacy-conscious users",
       "Works with your existing Gmail without interface lock-in"
     ],
     "migrationSteps": [
@@ -1363,7 +1363,7 @@
       "ai task manager",
       "todoist vs gaia",
       "automatic task creation",
-      "source-available todoist alternative",
+      "open-source todoist alternative",
       "self-hosted todoist alternative",
       "todoist alternative for individuals",
       "todoist alternative {{CURRENT_YEAR}}",
@@ -1440,7 +1440,7 @@
       },
       {
         "feature": "Pricing",
-        "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+        "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
         "competitor": "Free plan and paid plans available; per-seat pricing."
       }
     ]
@@ -1457,7 +1457,7 @@
       "ai task manager",
       "ticktick vs gaia",
       "proactive to do app",
-      "source-available ticktick alternative",
+      "open-source ticktick alternative",
       "self-hosted ticktick alternative",
       "ticktick alternative for individuals",
       "ticktick alternative {{CURRENT_YEAR}}",
@@ -1484,7 +1484,7 @@
       "Calendar integration sets realistic deadlines automatically",
       "Proactive surfacing means you don't have to review a task list to know what matters",
       "Broader productivity scope including email, calendar, and your other tool integrations",
-      "Source-available with self-hosting option"
+      "Open source with self-hosting option"
     ],
     "migrationSteps": [
       "Export tasks from TickTick via the export menu",
@@ -1507,7 +1507,7 @@
       },
       {
         "question": "Is GAIA cheaper than TickTick Premium?",
-        "answer": "TickTick Premium is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, calendar integration, tool connections, and AI workflow automation. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+        "answer": "TickTick Premium is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, calendar integration, tool connections, and AI workflow automation. Self-hosted GAIA is free (plus your own model API costs)."
       }
     ]
   },
@@ -1515,7 +1515,7 @@
     "name": "Things 3",
     "tagline": "Premium GTD-inspired task manager exclusive to Apple devices",
     "metaTitle": "Best Things 3 Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Things 3 is Apple-only with no AI. GAIA is a cross-platform proactive AI assistant that manages tasks, email, and calendar automatically. Source-available.",
+    "metaDescription": "Things 3 is Apple-only with no AI. GAIA is a cross-platform proactive AI assistant that manages tasks, email, and calendar automatically. Open source.",
     "keywords": [
       "things 3 alternative",
       "best things 3 alternative",
@@ -1523,7 +1523,7 @@
       "cross platform task manager ai",
       "things 3 vs gaia",
       "ai gtd tool",
-      "source-available things 3 alternative",
+      "open-source things 3 alternative",
       "self-hosted things 3 alternative",
       "things 3 alternative for individuals",
       "things 3 alternative {{CURRENT_YEAR}}",
@@ -1549,7 +1549,7 @@
       "Works on Windows, Linux, Android, and web — not Apple-only",
       "Proactive AI eliminates manual task triage and entry",
       "Email integration connects inbox to task list automatically",
-      "Source-available and self-hostable for data privacy",
+      "Open source and self-hostable for data privacy",
       "Works across platforms; no one-time Apple-ecosystem purchase required"
     ],
     "migrationSteps": [
@@ -1573,7 +1573,7 @@
       },
       {
         "question": "How does GAIA's pricing compare to Things 3's one-time cost?",
-        "answer": "Things 3 is a paid one-time purchase per Apple platform. Hosted GAIA is a Pro plan at ${{PRO_MONTHLY_PRICE}}/month, ongoing but including AI and all integrations, and self-hosting is free for non-commercial use (plus your own model API costs)."
+        "answer": "Things 3 is a paid one-time purchase per Apple platform. Hosted GAIA is a Pro plan at ${{PRO_MONTHLY_PRICE}}/month, ongoing but including AI and all integrations, and self-hosting is free (plus your own model API costs)."
       }
     ]
   },
@@ -1581,7 +1581,7 @@
     "name": "Any.do",
     "tagline": "Task and calendar planner with AI daily planning assistant",
     "metaTitle": "Best Any.do Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Any.do's AI is surface-level. GAIA is a fully proactive AI assistant that manages tasks, email, and calendar with deep integrations. Source-available.",
+    "metaDescription": "Any.do's AI is surface-level. GAIA is a fully proactive AI assistant that manages tasks, email, and calendar with deep integrations. Open source.",
     "keywords": [
       "any.do alternative",
       "best any do alternative",
@@ -1589,7 +1589,7 @@
       "ai daily planner",
       "anydo vs gaia",
       "proactive ai planner",
-      "source-available any.do alternative",
+      "open-source any.do alternative",
       "self-hosted any.do alternative",
       "any.do alternative for individuals",
       "any.do alternative {{CURRENT_YEAR}}",
@@ -1615,7 +1615,7 @@
       "Proactive by design — surfaces tasks and alerts without a daily prompt",
       "Email-native task creation requires zero manual task entry",
       "Persistent memory connects context across sessions and tools",
-      "Source-available and self-hostable for data privacy",
+      "Open source and self-hostable for data privacy",
       "Tool integrations far beyond Any.do's limited connector set"
     ],
     "migrationSteps": [
@@ -1639,7 +1639,7 @@
       },
       {
         "question": "Is GAIA cheaper than Any.do Premium?",
-        "answer": "Any.do Premium is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, calendar integration, memory, Deep integrations, and workflow automation. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+        "answer": "Any.do Premium is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, calendar integration, memory, Deep integrations, and workflow automation. Self-hosted GAIA is free (plus your own model API costs)."
       }
     ]
   },
@@ -1647,7 +1647,7 @@
     "name": "Zapier",
     "tagline": "No-code automation connecting thousands of apps with Zaps",
     "metaTitle": "Best Zapier Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Zapier is expensive and not AI-native. GAIA is a proactive AI assistant with built-in workflow automation and the rest of your tools. Source-available.",
+    "metaDescription": "Zapier is expensive and not AI-native. GAIA is a proactive AI assistant with built-in workflow automation and the rest of your tools. Open source.",
     "keywords": [
       "zapier alternative",
       "best zapier alternative",
@@ -1655,7 +1655,7 @@
       "ai workflow automation",
       "zapier vs gaia",
       "no code automation ai",
-      "source-available zapier alternative",
+      "open-source zapier alternative",
       "self-hosted zapier alternative",
       "zapier alternative for individuals",
       "zapier alternative {{CURRENT_YEAR}}",
@@ -1681,7 +1681,7 @@
     "gaiaAdvantages": [
       "AI-native: workflows use reasoning, not just trigger-action pairs",
       "Conversational workflow creation — no GUI drag-and-drop required",
-      "Source-available and self-hostable vs. Zapier's closed SaaS",
+      "Open source and self-hostable vs. Zapier's closed SaaS",
       "Flat pricing without per-task or per-Zap limits",
       "Persistent memory across automations maintains context over time"
     ],
@@ -1698,7 +1698,7 @@
       },
       {
         "question": "Is GAIA cheaper than Zapier for automation?",
-        "answer": "Zapier's Professional plan is paid with task allowances. High-volume automations get expensive quickly. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month with no per-task pricing for personal workflows. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+        "answer": "Zapier's Professional plan is paid with task allowances. High-volume automations get expensive quickly. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month with no per-task pricing for personal workflows. Self-hosted GAIA is free (plus your own model API costs)."
       },
       {
         "question": "Can GAIA automate workflows without knowing how to code?",
@@ -1732,7 +1732,7 @@
       },
       {
         "feature": "Pricing",
-        "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+        "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
         "competitor": "Free plan and paid plans available."
       }
     ]
@@ -1741,7 +1741,7 @@
     "name": "Make",
     "tagline": "Visual workflow automation platform with advanced scenario building",
     "metaTitle": "Best Make.com Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Make.com is powerful but complex and costly. GAIA is a proactive AI assistant with built-in workflow automation and natural language setup. Source-available.",
+    "metaDescription": "Make.com is powerful but complex and costly. GAIA is a proactive AI assistant with built-in workflow automation and natural language setup. Open source.",
     "keywords": [
       "make.com alternative",
       "make alternative",
@@ -1749,7 +1749,7 @@
       "visual automation ai",
       "make vs gaia",
       "ai workflow builder",
-      "source-available make.com alternative",
+      "open-source make.com alternative",
       "self-hosted make.com alternative",
       "make.com alternative for individuals",
       "make.com alternative {{CURRENT_YEAR}}",
@@ -1774,7 +1774,7 @@
     "gaiaAdvantages": [
       "Conversational setup versus Make's visual module editor",
       "AI reasoning between workflow steps rather than static data routing",
-      "Source-available so you can extend GAIA's workflow capabilities",
+      "Open source so you can extend GAIA's workflow capabilities",
       "Flat pricing without per-operation billing for personal workflows",
       "Proactive personal assistant alongside automation capabilities"
     ],
@@ -1795,7 +1795,7 @@
       },
       {
         "question": "Is GAIA cheaper than Make for personal automation?",
-        "answer": "Make's Core plan is paid with operation allowances. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month with no per-operation limits for personal workflows. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+        "answer": "Make's Core plan is paid with operation allowances. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month with no per-operation limits for personal workflows. Self-hosted GAIA is free (plus your own model API costs)."
       },
       {
         "question": "Can GAIA handle webhooks and API integrations like Make?",
@@ -1807,15 +1807,15 @@
     "name": "n8n",
     "tagline": "Source-available workflow automation with self-hosting and 400+ integrations",
     "metaTitle": "Best n8n Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "n8n is powerful but technical. GAIA is a source-available proactive AI assistant with built-in automation that non-technical users can actually use.",
+    "metaDescription": "n8n is powerful but technical. GAIA is an open-source proactive AI assistant with built-in automation that non-technical users can actually use.",
     "keywords": [
       "n8n alternative",
       "best n8n alternative",
       "n8n replacement",
-      "source-available automation ai",
+      "open-source automation ai",
       "n8n vs gaia",
       "self hosted ai assistant",
-      "source-available n8n alternative",
+      "open-source n8n alternative",
       "self-hosted n8n alternative",
       "n8n alternative for individuals",
       "n8n alternative {{CURRENT_YEAR}}",
@@ -1842,7 +1842,7 @@
       "Proactive personal assistant beyond just automation execution",
       "Graph-based memory adds context across automation runs",
       "Full personal productivity stack: email, calendar, tasks, and automation",
-      "Active source-available community with public GitHub repository"
+      "Active open-source community with public GitHub repository"
     ],
     "migrationSteps": [
       "Identify n8n workflows that handle personal email, calendar, or task automation",
@@ -1856,8 +1856,8 @@
         "answer": "n8n's JavaScript code nodes give developers virtually unlimited flexibility. GAIA's workflow system is more constrained but far more accessible. For full technical flexibility, n8n remains superior. For most personal automation use cases, GAIA is sufficient."
       },
       {
-        "question": "Is GAIA source-available like n8n?",
-        "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub. Like n8n, you can self-host GAIA on your own infrastructure."
+        "question": "Is GAIA open source like n8n?",
+        "answer": "Yes. GAIA is open source (AGPL-3.0) on GitHub. Like n8n, you can self-host GAIA on your own infrastructure."
       },
       {
         "question": "Can GAIA and n8n work together?",
@@ -1873,7 +1873,7 @@
     "name": "Bardeen",
     "tagline": "Browser-based AI automation for web scraping and repetitive tasks",
     "metaTitle": "Best Bardeen Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Bardeen is browser-only. GAIA is a proactive AI assistant that manages email, calendar, tasks, and workflows across your entire digital life. Source-available.",
+    "metaDescription": "Bardeen is browser-only. GAIA is a proactive AI assistant that manages email, calendar, tasks, and workflows across your entire digital life. Open source.",
     "keywords": [
       "bardeen alternative",
       "best bardeen alternative",
@@ -1881,7 +1881,7 @@
       "ai browser automation",
       "bardeen vs gaia",
       "proactive ai workflow",
-      "source-available bardeen alternative",
+      "open-source bardeen alternative",
       "self-hosted bardeen alternative",
       "bardeen alternative for individuals",
       "bardeen alternative {{CURRENT_YEAR}}",
@@ -1906,7 +1906,7 @@
       "System-level integration beyond what a browser extension can access",
       "Proactive by design — works in the background without you opening a browser",
       "Full personal productivity stack: email, calendar, tasks, and memory",
-      "Source-available and self-hostable",
+      "Open source and self-hostable",
       "One flat plan without credit-based pricing"
     ],
     "migrationSteps": [
@@ -1930,7 +1930,7 @@
       },
       {
         "question": "How does GAIA's pricing compare to Bardeen's free tier?",
-        "answer": "Bardeen has a free tier; GAIA does not. Hosted GAIA is ${{PRO_MONTHLY_PRICE}}/month for core AI assistant capabilities across your tools. Self-hosted GAIA is free for non-commercial use (plus your own model API costs) without any feature restrictions tied to usage limits."
+        "answer": "Bardeen has a free tier; GAIA does not. Hosted GAIA is ${{PRO_MONTHLY_PRICE}}/month for core AI assistant capabilities across your tools. Self-hosted GAIA is free (plus your own model API costs) without any feature restrictions tied to usage limits."
       }
     ]
   },
@@ -1938,7 +1938,7 @@
     "name": "Obsidian",
     "tagline": "Local-first Markdown note-taking with graph view and plugins",
     "metaTitle": "Best Obsidian Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Obsidian requires manual maintenance and has no proactive AI. GAIA is a proactive AI assistant with graph-based memory built in. Source-available.",
+    "metaDescription": "Obsidian requires manual maintenance and has no proactive AI. GAIA is a proactive AI assistant with graph-based memory built in. Open source.",
     "keywords": [
       "obsidian alternative",
       "best obsidian alternative",
@@ -1946,12 +1946,12 @@
       "ai knowledge management",
       "obsidian vs gaia",
       "graph memory ai",
-      "source-available obsidian alternative",
+      "open-source obsidian alternative",
       "self-hosted obsidian alternative",
       "obsidian alternative for individuals",
       "obsidian alternative {{CURRENT_YEAR}}",
       "AI second brain",
-      "source-available PKM",
+      "open-source PKM",
       "self-hosted note taking"
     ],
     "painPoints": [
@@ -1973,7 +1973,7 @@
       "Graph relationships are inferred by AI, not manually linked",
       "Integrated with email and calendar so context is always complete",
       "Proactive memory surfacing without needing to search manually",
-      "Source-available and self-hostable like Obsidian"
+      "Open source and self-hostable like Obsidian"
     ],
     "migrationSteps": [
       "Export your Obsidian vault as Markdown files",
@@ -1991,8 +1991,8 @@
         "answer": "Obsidian is superior for long-form writing, Markdown formatting, and building a curated PKM vault. GAIA is better for automatic knowledge capture, cross-tool context, and proactive assistance."
       },
       {
-        "question": "Is GAIA source-available like Obsidian?",
-        "answer": "Yes. GAIA is source-available (PolyForm Noncommercial). Unlike Obsidian (which has a closed core despite community plugins), GAIA's entire codebase is available on GitHub."
+        "question": "Is GAIA open source like Obsidian?",
+        "answer": "Yes. GAIA is open source (AGPL-3.0). Unlike Obsidian (which has a closed core despite community plugins), GAIA's entire codebase is available on GitHub."
       },
       {
         "question": "Does GAIA store notes locally like Obsidian?",
@@ -2002,22 +2002,22 @@
   },
   "logseq": {
     "name": "Logseq",
-    "tagline": "Source-available, local-first outliner with bidirectional linking",
+    "tagline": "Open source, local-first outliner with bidirectional linking",
     "metaTitle": "Best Logseq Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Logseq requires manual note maintenance and has no proactive AI. GAIA is a proactive AI assistant with built-in graph memory. Source-available.",
+    "metaDescription": "Logseq requires manual note maintenance and has no proactive AI. GAIA is a proactive AI assistant with built-in graph memory. Open source.",
     "keywords": [
       "logseq alternative",
       "best logseq alternative",
       "logseq replacement",
-      "source-available knowledge ai",
+      "open-source knowledge ai",
       "logseq vs gaia",
       "ai personal knowledge base",
-      "source-available logseq alternative",
+      "open-source logseq alternative",
       "self-hosted logseq alternative",
       "logseq alternative for individuals",
       "logseq alternative {{CURRENT_YEAR}}",
       "AI second brain",
-      "source-available PKM",
+      "open-source PKM",
       "self-hosted note taking"
     ],
     "painPoints": [
@@ -2027,7 +2027,7 @@
       "No proactive AI or automation for capturing information automatically",
       "Requires manual maintenance to keep the graph useful"
     ],
-    "whyPeopleLook": "Logseq's source-available, local-first approach to networked thought has attracted users who want privacy and data ownership alongside bidirectional linking. But like Obsidian, Logseq demands constant manual input. Every note, link, and tag is your responsibility. Performance issues with large graphs and a buggy mobile experience have driven many users to seek alternatives — particularly ones that combine knowledge management with proactive AI assistance.",
+    "whyPeopleLook": "Logseq's open source, local-first approach to networked thought has attracted users who want privacy and data ownership alongside bidirectional linking. But like Obsidian, Logseq demands constant manual input. Every note, link, and tag is your responsibility. Performance issues with large graphs and a buggy mobile experience have driven many users to seek alternatives — particularly ones that combine knowledge management with proactive AI assistance.",
     "gaiaReplaces": [
       "Automatic knowledge graph construction from email and calendar data",
       "Semantic search over personal knowledge without manual tagging",
@@ -2039,7 +2039,7 @@
       "Consistent mobile and sync experience across all platforms",
       "Proactive intelligence surfaces relevant knowledge without searching",
       "Email and calendar context enriches the knowledge graph automatically",
-      "Source-available and self-hostable like Logseq"
+      "Open source and self-hostable like Logseq"
     ],
     "migrationSteps": [
       "Export your Logseq database as Markdown or JSON",
@@ -2053,8 +2053,8 @@
         "answer": "GAIA can read and process Markdown files from your Logseq export. It does not provide a Logseq-style outliner interface but can answer questions and surface information from ingested Markdown notes."
       },
       {
-        "question": "Is GAIA source-available like Logseq?",
-        "answer": "Yes. Both GAIA and Logseq are source-available (PolyForm Noncommercial). GAIA's GitHub repository is publicly available and accepts community contributions."
+        "question": "Is GAIA open source like Logseq?",
+        "answer": "Yes. Both GAIA and Logseq are open source (AGPL-3.0). GAIA's GitHub repository is publicly available and accepts community contributions."
       },
       {
         "question": "Does GAIA have better mobile support than Logseq?",
@@ -2078,12 +2078,12 @@
       "ai note taker",
       "mem vs gaia",
       "automatic knowledge capture",
-      "source-available mem.ai alternative",
+      "open-source mem.ai alternative",
       "self-hosted mem.ai alternative",
       "mem.ai alternative for individuals",
       "mem.ai alternative {{CURRENT_YEAR}}",
       "AI second brain",
-      "source-available PKM",
+      "open-source PKM",
       "self-hosted note taking"
     ],
     "painPoints": [
@@ -2104,7 +2104,7 @@
       "Knowledge built automatically from existing tools — no manual note entry",
       "Email and calendar context enriches memory without extra effort",
       "Proactive memory surfacing rather than reactive search",
-      "Source-available and self-hostable unlike Mem",
+      "Open source and self-hostable unlike Mem",
       "Broader productivity scope beyond knowledge management"
     ],
     "migrationSteps": [
@@ -2120,7 +2120,7 @@
       },
       {
         "question": "Is GAIA cheaper than Mem.ai?",
-        "answer": "Mem.ai is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, calendar, tasks, Deep integrations, and workflow automation alongside knowledge management. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+        "answer": "Mem.ai is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, calendar, tasks, Deep integrations, and workflow automation alongside knowledge management. Self-hosted GAIA is free (plus your own model API costs)."
       },
       {
         "question": "Does GAIA have semantic search like Mem?",
@@ -2136,7 +2136,7 @@
     "name": "Reflect",
     "tagline": "AI-powered note-taking with networked thinking and backlinks",
     "metaTitle": "Best Reflect Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Reflect only takes notes. GAIA is a proactive AI assistant that manages email, tasks, calendar, and builds knowledge automatically. Source-available.",
+    "metaDescription": "Reflect only takes notes. GAIA is a proactive AI assistant that manages email, tasks, calendar, and builds knowledge automatically. Open source.",
     "keywords": [
       "reflect app alternative",
       "best reflect alternative",
@@ -2144,12 +2144,12 @@
       "ai networked notes",
       "reflect vs gaia",
       "proactive ai notes",
-      "source-available reflect alternative",
+      "open-source reflect alternative",
       "self-hosted reflect alternative",
       "reflect alternative for individuals",
       "reflect alternative {{CURRENT_YEAR}}",
       "AI second brain",
-      "source-available PKM",
+      "open-source PKM",
       "self-hosted note taking"
     ],
     "painPoints": [
@@ -2170,7 +2170,7 @@
       "Knowledge is captured passively — no need to actively write notes",
       "Email and calendar integrate to build context automatically",
       "Proactive: surfaces relevant past knowledge based on what you're doing now",
-      "Source-available and self-hostable; Reflect is closed-source SaaS",
+      "Open source and self-hostable; Reflect is closed-source SaaS",
       "Full productivity assistant beyond a note-taking app"
     ],
     "migrationSteps": [
@@ -2186,15 +2186,15 @@
       },
       {
         "question": "Is GAIA cheaper than Reflect?",
-        "answer": "Reflect is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email, calendar, tasks, memory, and the rest of your tools. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+        "answer": "Reflect is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email, calendar, tasks, memory, and the rest of your tools. Self-hosted GAIA is free (plus your own model API costs)."
       },
       {
         "question": "Can GAIA replace Reflect for networked note-taking?",
         "answer": "GAIA's graph-based memory creates networks between people, projects, and events automatically from your digital activity. This is a different approach to networked thinking — emergent rather than manually constructed."
       },
       {
-        "question": "Is GAIA source-available while Reflect is not?",
-        "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub. Reflect is a closed-source SaaS product. With GAIA you can self-host and audit the code."
+        "question": "Is GAIA open-source while Reflect is not?",
+        "answer": "Yes. GAIA is open source (AGPL-3.0) on GitHub. Reflect is a closed-source SaaS product. With GAIA you can self-host and audit the code."
       }
     ]
   },
@@ -2211,7 +2211,7 @@
       "notion ai vs gaia",
       "proactive ai workspace",
       "notion ai email integration",
-      "source-available notion ai alternative",
+      "open-source notion ai alternative",
       "self-hosted notion ai alternative",
       "notion ai alternative {{CURRENT_YEAR}}"
     ],
@@ -2233,7 +2233,7 @@
     "gaiaAdvantages": [
       "Works across Gmail, Google Calendar, Todoist, and the rest of your tools — not just one app",
       "Proactive by design: surfaces what needs attention without prompting",
-      "Source-available and self-hostable; Notion AI is a closed, proprietary feature",
+      "Open source and self-hostable; Notion AI is a closed, proprietary feature",
       "One individual plan at ${{PRO_MONTHLY_PRICE}}/month; no per-seat Business plan required",
       "Graph-based memory connects context across all your tools automatically"
     ],
@@ -2250,7 +2250,7 @@
       },
       {
         "question": "Is GAIA cheaper than getting Notion AI via the Business plan?",
-        "answer": "Notion's Business plan, which includes unlimited AI, is a paid per-seat plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for an individual but includes email management, calendar integration, tool connections, and workflow automation — not just AI writing inside one app. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+        "answer": "Notion's Business plan, which includes unlimited AI, is a paid per-seat plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for an individual but includes email management, calendar integration, tool connections, and workflow automation — not just AI writing inside one app. Self-hosted GAIA is free (plus your own model API costs)."
       },
       {
         "question": "Does GAIA write content and summarize documents like Notion AI?",
@@ -2266,7 +2266,7 @@
     "name": "Evernote",
     "tagline": "Classic note-taking app with web clipper and document scanning",
     "metaTitle": "Best Evernote Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Evernote's pricing has ballooned and it still has no proactive AI. GAIA manages your notes, email, tasks, and calendar automatically. Source-available.",
+    "metaDescription": "Evernote's pricing has ballooned and it still has no proactive AI. GAIA manages your notes, email, tasks, and calendar automatically. Open source.",
     "keywords": [
       "evernote alternative",
       "best evernote alternative",
@@ -2275,7 +2275,7 @@
       "evernote vs gaia",
       "ai note taking app",
       "proactive knowledge management",
-      "source-available evernote alternative",
+      "open-source evernote alternative",
       "self-hosted evernote alternative",
       "evernote alternative {{CURRENT_YEAR}}"
     ],
@@ -2297,7 +2297,7 @@
     "gaiaAdvantages": [
       "Knowledge is built automatically from your email and calendar — no manual clipping",
       "Proactive surfacing means relevant notes appear when you need them",
-      "Source-available and self-hostable; Evernote is closed-source SaaS",
+      "Open source and self-hostable; Evernote is closed-source SaaS",
       "One stable plan without aggressive pricing restructuring",
       "Full productivity assistant beyond note storage"
     ],
@@ -2314,7 +2314,7 @@
       },
       {
         "question": "Is GAIA cheaper than Evernote in 2026?",
-        "answer": "Evernote's Starter and Advanced plans are paid annual tiers. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month with email management, task automation, calendar integration, and tool connections. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+        "answer": "Evernote's Starter and Advanced plans are paid annual tiers. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month with email management, task automation, calendar integration, and tool connections. Self-hosted GAIA is free (plus your own model API costs)."
       },
       {
         "question": "Does GAIA have notebooks and tags like Evernote?",
@@ -2330,7 +2330,7 @@
     "name": "Bear",
     "tagline": "Elegant Markdown note-taking app for Mac and iOS",
     "metaTitle": "Best Bear App Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Bear is Apple-only with no proactive AI. GAIA is a cross-platform AI assistant that manages notes, email, tasks, and calendar automatically. Source-available.",
+    "metaDescription": "Bear is Apple-only with no proactive AI. GAIA is a cross-platform AI assistant that manages notes, email, tasks, and calendar automatically. Open source.",
     "keywords": [
       "bear app alternative",
       "best bear notes alternative",
@@ -2340,7 +2340,7 @@
       "cross platform markdown notes ai",
       "bear notes windows",
       "proactive ai notes mac",
-      "source-available bear alternative",
+      "open-source bear alternative",
       "self-hosted bear alternative",
       "bear alternative {{CURRENT_YEAR}}"
     ],
@@ -2362,7 +2362,7 @@
       "Works on every platform including Android, Windows, Linux, and web",
       "Knowledge is captured automatically from your digital activity",
       "No sync paywall — all platforms included in the one plan",
-      "Source-available and self-hostable unlike Bear's closed app",
+      "Open source and self-hostable unlike Bear's closed app",
       "Proactive assistant that connects notes to email, tasks, and calendar"
     ],
     "migrationSteps": [
@@ -2382,7 +2382,7 @@
       },
       {
         "question": "How does GAIA's pricing compare to Bear's subscription for sync?",
-        "answer": "Bear Pro is a paid plan with sync across devices. Hosted GAIA is ${{PRO_MONTHLY_PRICE}}/month and includes cross-platform sync by default. Self-hosted GAIA is free for non-commercial use (plus your own model API costs) with no feature restrictions tied to sync."
+        "answer": "Bear Pro is a paid plan with sync across devices. Hosted GAIA is ${{PRO_MONTHLY_PRICE}}/month and includes cross-platform sync by default. Self-hosted GAIA is free (plus your own model API costs) with no feature restrictions tied to sync."
       },
       {
         "question": "Can GAIA ingest my existing Bear notes?",
@@ -2394,7 +2394,7 @@
     "name": "Craft",
     "tagline": "Beautiful document editor for notes, docs, and wikis",
     "metaTitle": "Best Craft Docs Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Craft is a beautiful doc editor but has no proactive AI. GAIA manages email, tasks, calendar, and knowledge automatically. Source-available and self-hostable.",
+    "metaDescription": "Craft is a beautiful doc editor but has no proactive AI. GAIA manages email, tasks, calendar, and knowledge automatically. Open source and self-hostable.",
     "keywords": [
       "craft docs alternative",
       "best craft alternative",
@@ -2404,7 +2404,7 @@
       "proactive document ai",
       "craft notes app alternative",
       "ai doc management tool",
-      "source-available craft alternative",
+      "open-source craft alternative",
       "self-hosted craft alternative",
       "craft alternative {{CURRENT_YEAR}}"
     ],
@@ -2425,7 +2425,7 @@
     "gaiaAdvantages": [
       "Knowledge is built passively from email and calendar — no manual document creation",
       "Proactive surfacing of relevant knowledge based on current work context",
-      "Source-available and self-hostable; Craft is closed-source SaaS",
+      "Open source and self-hostable; Craft is closed-source SaaS",
       "Full productivity assistant including email, tasks, and calendar",
       "No document creation limits"
     ],
@@ -2446,7 +2446,7 @@
       },
       {
         "question": "Is GAIA cheaper than Craft?",
-        "answer": "Craft's Plus plan is paid. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, calendar integration, tasks, and tool connections. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+        "answer": "Craft's Plus plan is paid. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, calendar integration, tasks, and tool connections. Self-hosted GAIA is free (plus your own model API costs)."
       },
       {
         "question": "Can GAIA and Craft be used together?",
@@ -2458,7 +2458,7 @@
     "name": "Coda",
     "tagline": "Doc-database hybrid that combines documents, tables, and automations",
     "metaTitle": "Best Coda Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Coda requires extensive setup with no proactive AI. GAIA manages tasks, email, and calendar automatically with zero configuration. Source-available.",
+    "metaDescription": "Coda requires extensive setup with no proactive AI. GAIA manages tasks, email, and calendar automatically with zero configuration. Open source.",
     "keywords": [
       "coda alternative",
       "best coda alternative",
@@ -2468,7 +2468,7 @@
       "no setup productivity ai",
       "coda io simpler alternative",
       "ai document automation tool",
-      "source-available coda alternative",
+      "open-source coda alternative",
       "self-hosted coda alternative",
       "coda alternative {{CURRENT_YEAR}}"
     ],
@@ -2490,7 +2490,7 @@
       "Zero configuration — GAIA works immediately with your existing tools",
       "Proactive AI surfaces what matters without you building a system",
       "Email and calendar integrated natively, not via packs that need maintenance",
-      "Source-available and self-hostable unlike Coda's closed SaaS",
+      "Open source and self-hostable unlike Coda's closed SaaS",
       "Flat pricing without maker-seat billing complexity"
     ],
     "migrationSteps": [
@@ -2514,7 +2514,7 @@
       },
       {
         "question": "Is GAIA cheaper than Coda Pro?",
-        "answer": "Coda Pro is a paid per-maker plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for an individual with full email, task, calendar, memory, and automation features. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+        "answer": "Coda Pro is a paid per-maker plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for an individual with full email, task, calendar, memory, and automation features. Self-hosted GAIA is free (plus your own model API costs)."
       }
     ]
   },
@@ -2522,7 +2522,7 @@
     "name": "Airtable",
     "tagline": "Flexible database-spreadsheet hybrid for teams and individuals",
     "metaTitle": "Best Airtable Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Airtable's per-seat pricing adds up fast and has no proactive AI. GAIA manages tasks, email, and calendar with AI automatically. Source-available.",
+    "metaDescription": "Airtable's per-seat pricing adds up fast and has no proactive AI. GAIA manages tasks, email, and calendar with AI automatically. Open source.",
     "keywords": [
       "airtable alternative",
       "best airtable alternative",
@@ -2531,7 +2531,7 @@
       "database spreadsheet ai",
       "cheaper airtable alternative",
       "ai task database tool",
-      "source-available airtable alternative",
+      "open-source airtable alternative",
       "self-hosted airtable alternative",
       "airtable alternative {{CURRENT_YEAR}}"
     ],
@@ -2553,7 +2553,7 @@
       "Zero base-building required — GAIA works immediately with existing tools",
       "Proactive task and workflow management without per-seat pricing",
       "Email and calendar integrated directly, not via third-party automations",
-      "Source-available and self-hostable with no data stored in third-party databases",
+      "Open source and self-hostable with no data stored in third-party databases",
       "Conversational interface replaces manual grid and gallery view navigation"
     ],
     "migrationSteps": [
@@ -2569,7 +2569,7 @@
       },
       {
         "question": "Is GAIA cheaper than Airtable?",
-        "answer": "Airtable's Team plan is a paid per-seat plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for one individual with email management, task automation, and the rest of your tools. Each team member needs their own GAIA plan. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+        "answer": "Airtable's Team plan is a paid per-seat plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for one individual with email management, task automation, and the rest of your tools. Each team member needs their own GAIA plan. Self-hosted GAIA is free (plus your own model API costs)."
       },
       {
         "question": "Does GAIA have Airtable's gallery and Gantt views?",
@@ -2585,7 +2585,7 @@
     "name": "Sunsama",
     "tagline": "Mindful daily planner that combines tasks and calendar into a unified day view",
     "metaTitle": "Best Sunsama Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Sunsama requires a daily planning ritual and is a paid plan. GAIA proactively manages your tasks, email, and calendar automatically. Source-available.",
+    "metaDescription": "Sunsama requires a daily planning ritual and is a paid plan. GAIA proactively manages your tasks, email, and calendar automatically. Open source.",
     "keywords": [
       "sunsama alternative",
       "best sunsama alternative",
@@ -2594,7 +2594,7 @@
       "daily planner ai alternative",
       "mindful productivity ai",
       "ai daily planning assistant",
-      "source-available sunsama alternative",
+      "open-source sunsama alternative",
       "self-hosted sunsama alternative",
       "sunsama alternative {{CURRENT_YEAR}}"
     ],
@@ -2616,8 +2616,8 @@
     "gaiaAdvantages": [
       "Proactive daily briefings without a manual morning planning ritual",
       "Email and calendar connected natively — no pull-in required",
-      "One plan at ${{PRO_MONTHLY_PRICE}}/month, plus self-hosting free for non-commercial use",
-      "Source-available and self-hostable; Sunsama is closed-source SaaS",
+      "One plan at ${{PRO_MONTHLY_PRICE}}/month, plus self-hosting free",
+      "Open source and self-hostable; Sunsama is closed-source SaaS",
       "Works continuously in background rather than only during a morning session"
     ],
     "migrationSteps": [
@@ -2637,7 +2637,7 @@
       },
       {
         "question": "Does GAIA cost the same as Sunsama?",
-        "answer": "Sunsama is a paid plan with no free tier. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, workflow automation, memory, and the rest of your tools. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+        "answer": "Sunsama is a paid plan with no free tier. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, workflow automation, memory, and the rest of your tools. Self-hosted GAIA is free (plus your own model API costs)."
       },
       {
         "question": "Can GAIA help with end-of-day reviews like Sunsama?",
@@ -2649,7 +2649,7 @@
     "name": "Akiflow",
     "tagline": "Unified task inbox and time-blocking planner with 30+ app integrations",
     "metaTitle": "Best Akiflow Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Akiflow requires manual time-blocking with no free tier. GAIA proactively manages tasks, email, and calendar automatically. Source-available and self-hostable.",
+    "metaDescription": "Akiflow requires manual time-blocking with no free tier. GAIA proactively manages tasks, email, and calendar automatically. Open source and self-hostable.",
     "keywords": [
       "akiflow alternative",
       "best akiflow alternative",
@@ -2658,7 +2658,7 @@
       "unified task inbox ai",
       "time blocking ai alternative",
       "ai time management planner",
-      "source-available akiflow alternative",
+      "open-source akiflow alternative",
       "self-hosted akiflow alternative",
       "akiflow alternative {{CURRENT_YEAR}}"
     ],
@@ -2680,8 +2680,8 @@
     "gaiaAdvantages": [
       "Tasks created automatically from email — no manual inbox review required",
       "Proactive scheduling suggestions based on calendar availability",
-      "One plan at ${{PRO_MONTHLY_PRICE}}/month, plus self-hosting free for non-commercial use",
-      "Source-available and self-hostable for complete data control",
+      "One plan at ${{PRO_MONTHLY_PRICE}}/month, plus self-hosting free",
+      "Open source and self-hostable for complete data control",
       "MCP integrations alongside native email and calendar management"
     ],
     "migrationSteps": [
@@ -2701,7 +2701,7 @@
       },
       {
         "question": "Is GAIA cheaper than Akiflow?",
-        "answer": "Akiflow is a paid plan with no free tier. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month and covers email, calendar, and tasks. Self-hosted GAIA is free for non-commercial use (plus your own model API costs), making it significantly more accessible."
+        "answer": "Akiflow is a paid plan with no free tier. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month and covers email, calendar, and tasks. Self-hosted GAIA is free (plus your own model API costs), making it significantly more accessible."
       },
       {
         "question": "Does GAIA aggregate tasks from tools like Asana and Jira like Akiflow?",
@@ -2713,7 +2713,7 @@
     "name": "Spark Email",
     "tagline": "AI-powered email client with team collaboration and smart inbox",
     "metaTitle": "Best Spark Email Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Spark Email helps you write faster but isn't proactive. GAIA manages your Gmail, creates tasks from email, and connects to your tools. Source-available.",
+    "metaDescription": "Spark Email helps you write faster but isn't proactive. GAIA manages your Gmail, creates tasks from email, and connects to your tools. Open source.",
     "keywords": [
       "spark email alternative",
       "best spark mail alternative",
@@ -2722,7 +2722,7 @@
       "ai email client alternative",
       "proactive email management",
       "ai gmail management tool",
-      "source-available spark email alternative",
+      "open-source spark email alternative",
       "self-hosted spark email alternative",
       "spark email alternative {{CURRENT_YEAR}}"
     ],
@@ -2744,7 +2744,7 @@
     "gaiaAdvantages": [
       "Manages email plus calendar, tasks, and the rest of your tools — not just an inbox view",
       "Proactive: monitors email and surfaces what needs attention without asking",
-      "Source-available and self-hostable; Spark is closed-source SaaS",
+      "Open source and self-hostable; Spark is closed-source SaaS",
       "One flat plan without per-feature AI credit limits",
       "Works across web, desktop, mobile, and bot interfaces"
     ],
@@ -2765,7 +2765,7 @@
       },
       {
         "question": "Is GAIA cheaper than Spark Premium?",
-        "answer": "Spark's Premium Individual plan is paid. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, calendar, tasks, memory, and the rest of your tools. For email-only use, Spark is cheaper; for full productivity management, GAIA provides more value. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+        "answer": "Spark's Premium Individual plan is paid. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, calendar, tasks, memory, and the rest of your tools. For email-only use, Spark is cheaper; for full productivity management, GAIA provides more value. Self-hosted GAIA is free (plus your own model API costs)."
       },
       {
         "question": "Can GAIA create tasks from email like Spark cannot?",
@@ -2777,7 +2777,7 @@
     "name": "Missive",
     "tagline": "Collaborative shared inbox for teams with internal comments and assignments",
     "metaTitle": "Best Missive Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Missive is expensive and team-focused. GAIA is a proactive AI assistant for personal email, calendar, and task management. Source-available and self-hostable.",
+    "metaDescription": "Missive is expensive and team-focused. GAIA is a proactive AI assistant for personal email, calendar, and task management. Open source and self-hostable.",
     "keywords": [
       "missive alternative",
       "best missive alternative",
@@ -2787,7 +2787,7 @@
       "collaborative email ai",
       "missive individual alternative",
       "proactive email task management",
-      "source-available missive alternative",
+      "open-source missive alternative",
       "self-hosted missive alternative",
       "missive alternative {{CURRENT_YEAR}}"
     ],
@@ -2809,7 +2809,7 @@
     "gaiaAdvantages": [
       "One individual plan at ${{PRO_MONTHLY_PRICE}}/month; no per-seat team pricing",
       "Proactive email intelligence rather than collaborative inbox management",
-      "Source-available and self-hostable unlike Missive's closed SaaS",
+      "Open source and self-hostable unlike Missive's closed SaaS",
       "Connects email to calendar, tasks, and the rest of your tools beyond the inbox",
       "Designed for individual power users, not just teams"
     ],
@@ -2826,7 +2826,7 @@
       },
       {
         "question": "Is GAIA cheaper than Missive?",
-        "answer": "Missive's Starter plan is a paid per-seat plan billed annually. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for one person with email management, calendar, tasks, and the rest of your tools. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+        "answer": "Missive's Starter plan is a paid per-seat plan billed annually. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for one person with email management, calendar, tasks, and the rest of your tools. Self-hosted GAIA is free (plus your own model API costs)."
       },
       {
         "question": "Does GAIA have Missive's internal comment and assignment features?",
@@ -2851,8 +2851,8 @@
       "no code automation ai",
       "developer automation alternative",
       "pipedream non-technical alternative",
-      "ai workflow automation source-available",
-      "source-available pipedream alternative",
+      "ai workflow automation open source",
+      "open-source pipedream alternative",
       "self-hosted pipedream alternative",
       "pipedream alternative {{CURRENT_YEAR}}"
     ],
@@ -2874,7 +2874,7 @@
       "Non-technical users can build workflows via natural language — no code required",
       "Proactive personal AI assistant beyond just automation execution",
       "Graph-based memory provides context across automation runs",
-      "Source-available codebase inspectable and extendable without platform lock-in",
+      "Open-source codebase inspectable and extendable without platform lock-in",
       "Flat pricing without per-workflow or per-credit billing for personal use"
     ],
     "migrationSteps": [
@@ -2897,8 +2897,8 @@
         "answer": "GAIA supports scheduled automations and can receive webhook triggers. For highly customized trigger logic and raw API access, Pipedream remains more flexible."
       },
       {
-        "question": "Is GAIA source-available like some Pipedream workflows are shareable?",
-        "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub. You can inspect the code, self-host, and contribute to the project — providing more transparency than Pipedream's closed cloud platform."
+        "question": "Is GAIA open source like some Pipedream workflows are shareable?",
+        "answer": "Yes. GAIA is open source (AGPL-3.0) on GitHub. You can inspect the code, self-host, and contribute to the project — providing more transparency than Pipedream's closed cloud platform."
       }
     ]
   },
@@ -2916,7 +2916,7 @@
       "ai workflow automation no approval",
       "relay.app cheaper alternative",
       "autonomous ai workflow tool",
-      "source-available relay.app alternative",
+      "open-source relay.app alternative",
       "self-hosted relay.app alternative",
       "relay.app alternative {{CURRENT_YEAR}}"
     ],
@@ -2937,7 +2937,7 @@
     "gaiaAdvantages": [
       "Proactive by default — executes on your behalf without requiring approval for routine tasks",
       "No step quotas; Relay.app's free plan is limited to 200 steps/month",
-      "Source-available and self-hostable; Relay.app is closed-source SaaS",
+      "Open source and self-hostable; Relay.app is closed-source SaaS",
       "Full personal AI assistant beyond workflow automation",
       "Graph-based memory maintains context across all workflow executions"
     ],
@@ -2954,7 +2954,7 @@
       },
       {
         "question": "Is GAIA cheaper than Relay.app?",
-        "answer": "Relay.app's Professional plan is paid. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month without step quotas. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+        "answer": "Relay.app's Professional plan is paid. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month without step quotas. Self-hosted GAIA is free (plus your own model API costs)."
       },
       {
         "question": "Does GAIA have Relay.app's AI-powered workflow steps?",
@@ -2970,7 +2970,7 @@
     "name": "Capacities",
     "tagline": "Object-based personal knowledge management with AI assistant",
     "metaTitle": "Best Capacities Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Capacities has no proactive AI and requires manual note input. GAIA builds knowledge automatically from email and calendar. Source-available and self-hostable.",
+    "metaDescription": "Capacities has no proactive AI and requires manual note input. GAIA builds knowledge automatically from email and calendar. Open source and self-hostable.",
     "keywords": [
       "capacities alternative",
       "best capacities pkm alternative",
@@ -2980,7 +2980,7 @@
       "proactive knowledge management",
       "automatic pkm tool",
       "ai personal knowledge base {{CURRENT_YEAR}}",
-      "source-available capacities alternative",
+      "open-source capacities alternative",
       "self-hosted capacities alternative",
       "capacities alternative {{CURRENT_YEAR}}"
     ],
@@ -3003,7 +3003,7 @@
       "Knowledge built automatically from email and calendar — zero manual input",
       "Proactive surfacing: relevant knowledge appears when you need it",
       "Graph-based memory models relationships between entities automatically",
-      "Source-available and self-hostable; Capacities is closed-source SaaS",
+      "Open source and self-hostable; Capacities is closed-source SaaS",
       "No object or block limits"
     ],
     "migrationSteps": [
@@ -3019,15 +3019,15 @@
       },
       {
         "question": "Is GAIA cheaper than Capacities Pro?",
-        "answer": "Capacities Pro is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, calendar integration, task management, and tool connections alongside knowledge management. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+        "answer": "Capacities Pro is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, calendar integration, task management, and tool connections alongside knowledge management. Self-hosted GAIA is free (plus your own model API costs)."
       },
       {
         "question": "Does GAIA have an AI chat for knowledge queries like Capacities?",
         "answer": "Yes. GAIA's conversational interface can query your knowledge base, summarize past discussions, and surface relevant context from memory — similar to Capacities' AI chat but drawing from a richer data source including email and calendar."
       },
       {
-        "question": "Is GAIA source-available where Capacities is not?",
-        "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub. Capacities is a closed-source SaaS product. With GAIA you can self-host and keep all your knowledge data on your own infrastructure."
+        "question": "Is GAIA open-source where Capacities is not?",
+        "answer": "Yes. GAIA is open source (AGPL-3.0) on GitHub. Capacities is a closed-source SaaS product. With GAIA you can self-host and keep all your knowledge data on your own infrastructure."
       }
     ]
   },
@@ -3035,7 +3035,7 @@
     "name": "Tana",
     "tagline": "Outliner-database hybrid with Supertags, AI automation, and connected notes",
     "metaTitle": "Best Tana Alternative in {{CURRENT_YEAR}}",
-    "metaDescription": "Tana has a steep learning curve and no automatic knowledge capture. GAIA builds knowledge from email and calendar proactively. Source-available.",
+    "metaDescription": "Tana has a steep learning curve and no automatic knowledge capture. GAIA builds knowledge from email and calendar proactively. Open source.",
     "keywords": [
       "tana alternative",
       "best tana notes alternative",
@@ -3045,7 +3045,7 @@
       "connected notes ai alternative",
       "tana outliner replacement",
       "proactive ai pkm tool",
-      "source-available tana alternative",
+      "open-source tana alternative",
       "self-hosted tana alternative",
       "tana alternative {{CURRENT_YEAR}}"
     ],
@@ -3067,7 +3067,7 @@
       "Zero learning curve — GAIA works immediately without schemas or Supertags",
       "Knowledge is captured automatically from email and calendar data",
       "Proactive surfacing means relevant context appears without querying",
-      "Source-available and self-hostable; Tana is closed-source SaaS",
+      "Open source and self-hostable; Tana is closed-source SaaS",
       "Captures knowledge without the complexity of Tana's structural requirements"
     ],
     "migrationSteps": [
@@ -3087,7 +3087,7 @@
       },
       {
         "question": "Is GAIA cheaper than Tana Plus?",
-        "answer": "Tana Plus is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, calendar integration, task management, workflow automation, and tool connections alongside knowledge management. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+        "answer": "Tana Plus is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, calendar integration, task management, workflow automation, and tool connections alongside knowledge management. Self-hosted GAIA is free (plus your own model API costs)."
       },
       {
         "question": "Can GAIA connect to Gmail like Tana cannot?",
@@ -3099,10 +3099,10 @@
     "name": "Google Calendar",
     "tagline": "The world's most-used calendar — but it only stores events, not intelligence",
     "metaTitle": "Google Calendar Alternative — GAIA — AI-Powered Smart Calendar",
-    "metaDescription": "Looking for a smarter Google Calendar alternative? GAIA adds an AI intelligence layer to your calendar: proactive briefings, automatic event creation from email, conflict detection, and the rest of your tools. Source-available, self-hostable.",
+    "metaDescription": "Looking for a smarter Google Calendar alternative? GAIA adds an AI intelligence layer to your calendar: proactive briefings, automatic event creation from email, conflict detection, and the rest of your tools. Open source, self-hostable.",
     "keywords": [
       "google calendar alternative",
-      "google calendar alternative source-available",
+      "google calendar alternative open source",
       "google calendar app alternative",
       "better google calendar app",
       "ai google calendar alternative",
@@ -3128,7 +3128,7 @@
       "Automatic event creation from Gmail confirmations and meeting invites",
       "Conflict detection across calendar + task load, not just event overlaps",
       "GAIA connects calendar context to email threads, tasks, and notes in one place",
-      "Source-available and self-hostable; Google Calendar is a closed cloud service"
+      "Open source and self-hostable; Google Calendar is a closed cloud service"
     ],
     "migrationSteps": [
       "Connect your Google Calendar to GAIA via the Google integration (GAIA reads and writes events)",
@@ -3147,7 +3147,7 @@
       },
       {
         "question": "How does GAIA's pricing compare to Google Calendar?",
-        "answer": "Google Calendar is free. Hosted GAIA is a paid Pro plan at ${{PRO_MONTHLY_PRICE}}/month per person that acts on your calendar, email, and tasks. For self-hosters, GAIA is free for non-commercial use to run on your own infrastructure via Docker (plus your own model API costs)."
+        "answer": "Google Calendar is free. Hosted GAIA is a paid Pro plan at ${{PRO_MONTHLY_PRICE}}/month per person that acts on your calendar, email, and tasks. For self-hosters, GAIA is free to run on your own infrastructure via Docker (plus your own model API costs)."
       },
       {
         "question": "What does GAIA add to Google Calendar that Google doesn't?",
@@ -3159,10 +3159,10 @@
     "name": "Linear",
     "tagline": "Engineering issue tracking built for teams — not personal productivity",
     "metaTitle": "Linear Alternative — GAIA — AI Task Manager for Individuals & Small Teams",
-    "metaDescription": "Want Linear's clean UX without the engineering-team overhead? GAIA is a source-available AI assistant that manages tasks, email, and calendar in one place.",
+    "metaDescription": "Want Linear's clean UX without the engineering-team overhead? GAIA is an open-source AI assistant that manages tasks, email, and calendar in one place.",
     "keywords": [
       "linear alternative",
-      "linear alternative source-available",
+      "linear alternative open source",
       "linear alternative self hosted",
       "linear alternative reddit",
       "linear app alternative",
@@ -3186,7 +3186,7 @@
       "GAIA handles personal tasks, email, and calendar together — Linear handles only engineering issues",
       "Tasks created automatically from emails and meeting action items without manual entry",
       "Proactive workload awareness — GAIA knows your calendar is full and adjusts task surfacing",
-      "Source-available and self-hostable; Linear is closed-source SaaS",
+      "Open source and self-hostable; Linear is closed-source SaaS",
       "Flat ${{PRO_MONTHLY_PRICE}}/month Pro pricing vs Linear's per-seat model"
     ],
     "migrationSteps": [
@@ -3206,7 +3206,7 @@
       },
       {
         "question": "Is there a free way to use GAIA instead of Linear?",
-        "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month. It is source-available, so you can self-host it free for non-commercial use (plus your own model API costs) via Docker. Linear's free plan is limited to small teams and lacks advanced features."
+        "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month. It is open source, so you can self-host it free (plus your own model API costs) via Docker. Linear's free plan is limited to small teams and lacks advanced features."
       },
       {
         "question": "Why do solo developers leave Linear?",
@@ -3218,14 +3218,14 @@
     "name": "HEY Email",
     "tagline": "Opinionated email reinvented — but manual triage rituals aren't AI automation",
     "metaTitle": "HEY Email Alternative — GAIA — AI Email Assistant That Automates What HEY Asks You to Do Manually",
-    "metaDescription": "Tired of HEY Email's manual triage? GAIA is a source-available AI assistant that sorts email, creates tasks, and connects your inbox to your calendar.",
+    "metaDescription": "Tired of HEY Email's manual triage? GAIA is an open-source AI assistant that sorts email, creates tasks, and connects your inbox to your calendar.",
     "keywords": [
       "hey email alternative",
       "hey email alternative reddit",
       "hey.com alternative",
       "hey mail alternative",
       "affordable hey email alternative",
-      "source-available hey email alternative",
+      "open-source hey email alternative",
       "hey email alternative {{CURRENT_YEAR}}"
     ],
     "painPoints": [
@@ -3246,7 +3246,7 @@
       "GAIA automatically triages email with AI — no manual Screener workflow required",
       "Tasks and calendar events created directly from email threads without copy-paste",
       "Email context connects to calendar and tasks in one unified workspace",
-      "Source-available and self-hostable; HEY is a closed SaaS product",
+      "Open source and self-hostable; HEY is a closed SaaS product",
       "GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month flat and includes task, calendar, and workflow features HEY lacks"
     ],
     "migrationSteps": [
@@ -3262,7 +3262,7 @@
       },
       {
         "question": "Is GAIA cheaper than HEY?",
-        "answer": "HEY is a paid plan for personal use. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, task tracking, calendar integration, workflow automation, and tool connections. GAIA also has a self-hosted option, free for non-commercial use (plus your own model API costs)."
+        "answer": "HEY is a paid plan for personal use. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, task tracking, calendar integration, workflow automation, and tool connections. GAIA also has a self-hosted option, free (plus your own model API costs)."
       },
       {
         "question": "Can GAIA work with my existing Gmail account?",
@@ -3278,13 +3278,13 @@
     "name": "OmniFocus",
     "tagline": "The gold standard GTD app for Apple — but Mac/iOS only, paid upfront, and no AI",
     "metaTitle": "OmniFocus Alternative — GAIA — AI Task Manager for Mac, Windows, Android & Web",
-    "metaDescription": "Looking for a cross-platform OmniFocus alternative with AI? GAIA works on web, desktop, mobile, and CLI — with automatic task capture from email and proactive prioritization. Source-available and self-hostable.",
+    "metaDescription": "Looking for a cross-platform OmniFocus alternative with AI? GAIA works on web, desktop, mobile, and CLI — with automatic task capture from email and proactive prioritization. Open source and self-hostable.",
     "keywords": [
       "omnifocus alternative",
       "omnifocus alternative android",
       "omnifocus alternative windows",
       "omnifocus alternative reddit",
-      "omnifocus alternative source-available",
+      "omnifocus alternative open source",
       "omnifocus alternative {{CURRENT_YEAR}}"
     ],
     "painPoints": [
@@ -3305,7 +3305,7 @@
       "Runs on web, desktop (Electron), mobile, and CLI — no Apple ecosystem lock-in",
       "Tasks created automatically from Gmail and calendar meeting action items",
       "Proactive surfacing of what to work on without configuring Perspectives manually",
-      "Source-available and self-hostable via Docker, free for non-commercial use (plus your own model API costs)",
+      "Open source and self-hostable via Docker, free (plus your own model API costs)",
       "${{PRO_MONTHLY_PRICE}}/month Pro — no one-time purchase required"
     ],
     "migrationSteps": [
@@ -3325,7 +3325,7 @@
       },
       {
         "question": "Is there a free way to use GAIA instead of OmniFocus?",
-        "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month. It is source-available (PolyForm Noncommercial), so self-hosters can run it free for non-commercial use via Docker (plus their own model API costs). OmniFocus has no free tier; its cheapest option is a paid one-time purchase."
+        "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month. It is open source (AGPL-3.0), so self-hosters can run it free via Docker (plus their own model API costs). OmniFocus has no free tier; its cheapest option is a paid one-time purchase."
       },
       {
         "question": "How does GAIA compare to OmniFocus for power users?",
@@ -3337,11 +3337,11 @@
     "name": "Limitless AI",
     "tagline": "Passive meeting capture is powerful — but memory without action is still a to-do list",
     "metaTitle": "Limitless AI Alternative — GAIA — AI Assistant That Remembers and Acts",
-    "metaDescription": "Want an AI that doesn't just capture your meetings but also manages your inbox, creates tasks, and updates your calendar? GAIA is a source-available Limitless AI alternative with proactive action across all your tools.",
+    "metaDescription": "Want an AI that doesn't just capture your meetings but also manages your inbox, creates tasks, and updates your calendar? GAIA is an open-source Limitless AI alternative with proactive action across all your tools.",
     "keywords": [
       "limitless ai alternative",
       "limitless ai alternative reddit",
-      "limitless ai source-available alternative",
+      "limitless ai open-source alternative",
       "rewind ai alternative",
       "rewind ai alternative windows",
       "limitless ai alternative {{CURRENT_YEAR}}"
@@ -3364,7 +3364,7 @@
       "GAIA captures meeting context and immediately creates tasks, drafts follow-ups, and updates calendar",
       "Email integration connects meeting outcomes to email threads without manual copy-paste",
       "Proactive surfacing — GAIA acts on information without waiting to be queried",
-      "Source-available and self-hostable; Limitless is a closed cloud service",
+      "Open source and self-hostable; Limitless is a closed cloud service",
       "Works across web, desktop, mobile, Discord, Slack, and Telegram — not limited to a wearable device"
     ],
     "migrationSteps": [
@@ -3379,8 +3379,8 @@
         "answer": "GAIA integrates with calendar and email to capture meeting context and action items, but it does not provide always-on audio recording or a physical wearable like Limitless's Pendant. GAIA's strength is acting on meeting outcomes rather than passive audio capture."
       },
       {
-        "question": "Is there a source-available alternative to Limitless AI?",
-        "answer": "GAIA is source-available (PolyForm Noncommercial) and self-hostable via Docker — a significant privacy advantage over Limitless, which stores recordings on its own cloud infrastructure. Self-hosted GAIA keeps all your meeting context on your own servers."
+        "question": "Is there an open-source alternative to Limitless AI?",
+        "answer": "GAIA is open source (AGPL-3.0) and self-hostable via Docker — a significant privacy advantage over Limitless, which stores recordings on its own cloud infrastructure. Self-hosted GAIA keeps all your meeting context on your own servers."
       },
       {
         "question": "What is Rewind AI called now?",
@@ -3395,11 +3395,11 @@
   "lindy-ai": {
     "name": "Lindy AI",
     "tagline": "Capable AI agent builder — but closed-source and cloud-only with usage-based pricing",
-    "metaTitle": "Lindy AI Alternative — GAIA — Source-Available AI Assistant with Email & Calendar Depth",
-    "metaDescription": "Looking for a source-available Lindy AI alternative you can self-host? GAIA is an AI assistant with deep email, calendar, and task integration at ${{PRO_MONTHLY_PRICE}}/month.",
+    "metaTitle": "Lindy AI Alternative — GAIA — Open-Source AI Assistant with Email & Calendar Depth",
+    "metaDescription": "Looking for an open-source Lindy AI alternative you can self-host? GAIA is an AI assistant with deep email, calendar, and task integration at ${{PRO_MONTHLY_PRICE}}/month.",
     "keywords": [
       "lindy ai alternative",
-      "lindy ai source-available alternative",
+      "lindy ai open-source alternative",
       "lindy ai alternative reddit",
       "lindy ai self hosted alternative",
       "lindy ai replacement",
@@ -3411,9 +3411,9 @@
       "Pricing scales with usage and agent runs, making costs unpredictable as you automate more workflows",
       "Building effective Lindies requires meaningful prompt engineering and workflow configuration — not truly zero-setup",
       "Email and calendar integrations exist but the primary use case is general-purpose agent building, not deep inbox or scheduling intelligence",
-      "No source-available community, no public roadmap transparency, and no ability to audit or extend the core platform"
+      "No open-source community, no public roadmap transparency, and no ability to audit or extend the core platform"
     ],
-    "whyPeopleLook": "Lindy AI is a polished AI agent platform, but users seeking alternatives typically cite three concerns: the closed-source nature prevents self-hosting or auditing, usage-based pricing creates budget uncertainty as automation scales, and Lindy's general-purpose agent approach means email and calendar integrations are broad rather than deeply specialized. Users who want a Lindy-style AI with source-available transparency and predictable pricing land on GAIA.",
+    "whyPeopleLook": "Lindy AI is a polished AI agent platform, but users seeking alternatives typically cite three concerns: the closed-source nature prevents self-hosting or auditing, usage-based pricing creates budget uncertainty as automation scales, and Lindy's general-purpose agent approach means email and calendar integrations are broad rather than deeply specialized. Users who want a Lindy-style AI with open-source transparency and predictable pricing land on GAIA.",
     "gaiaReplaces": [
       "Lindy agents built for email triage and response drafting",
       "Lindy workflows for task creation from emails",
@@ -3421,7 +3421,7 @@
       "General-purpose Lindy agents for personal productivity orchestration"
     ],
     "gaiaAdvantages": [
-      "Source-available (PolyForm Noncommercial) — audit the code, fork it, extend it, or contribute",
+      "Open source (AGPL-3.0) — audit the code, fork it, extend it, or contribute",
       "Self-hostable via Docker with no usage-based metering on self-hosted instances",
       "Flat ${{PRO_MONTHLY_PRICE}}/month Pro pricing vs Lindy's usage-scaled costs",
       "Deeper email and calendar specialization — GAIA is purpose-built for personal productivity, not general agent building",
@@ -3435,12 +3435,12 @@
     ],
     "faqs": [
       {
-        "question": "Is GAIA source-available unlike Lindy AI?",
-        "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) and self-hostable via Docker. Lindy AI is a proprietary closed-source product with no self-hosted option."
+        "question": "Is GAIA open source unlike Lindy AI?",
+        "answer": "Yes. GAIA is open source (AGPL-3.0) and self-hostable via Docker. Lindy AI is a proprietary closed-source product with no self-hosted option."
       },
       {
         "question": "How does GAIA's pricing compare to Lindy AI?",
-        "answer": "Lindy charges based on usage and agent runs, which scales unpredictably. GAIA Pro is a flat ${{PRO_MONTHLY_PRICE}}/month regardless of how many automations you run. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+        "answer": "Lindy charges based on usage and agent runs, which scales unpredictably. GAIA Pro is a flat ${{PRO_MONTHLY_PRICE}}/month regardless of how many automations you run. Self-hosted GAIA is free (plus your own model API costs)."
       },
       {
         "question": "Can GAIA build custom agents like Lindy?",
@@ -3448,7 +3448,7 @@
       },
       {
         "question": "Who should choose GAIA over Lindy AI?",
-        "answer": "GAIA is the better fit for individuals and small teams who want source-available transparency, self-hosting control (free for personal use; for-profit organizations self-host under an enterprise license from the GAIA team), predictable pricing, and deeper email + calendar intelligence. Lindy is better for teams needing a no-code visual builder for complex multi-system enterprise automations."
+        "answer": "GAIA is the better fit for individuals and small teams who want open-source transparency, self-hosting control (free; companies can self-host it too), predictable pricing, and deeper email + calendar intelligence. Lindy is better for teams needing a no-code visual builder for complex multi-system enterprise automations."
       }
     ]
   },
@@ -3460,7 +3460,7 @@
     "keywords": [
       "perplexity alternative",
       "perplexity alternative reddit",
-      "perplexity alternative source-available",
+      "perplexity alternative open source",
       "perplexity alternative for research",
       "perplexity ai replacement",
       "perplexity alternative {{CURRENT_YEAR}}"
@@ -3482,7 +3482,7 @@
       "Persistent graph-based memory of your email, tasks, calendar, and meetings — Perplexity has no memory of you",
       "GAIA takes action: creates tasks, drafts emails, updates calendar — Perplexity only provides answers",
       "Tool integrations connect GAIA to your actual work context vs Perplexity's web-only knowledge",
-      "Source-available and self-hostable; Perplexity is a closed cloud service",
+      "Open source and self-hostable; Perplexity is a closed cloud service",
       "GAIA Pro at ${{PRO_MONTHLY_PRICE}}/month includes full productivity management vs Perplexity Pro's search-only scope"
     ],
     "migrationSteps": [
@@ -3502,7 +3502,7 @@
       },
       {
         "question": "Is there a free way to use GAIA instead of Perplexity?",
-        "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month; it is source-available, so self-hosters can run it free for non-commercial use (plus their own model API costs). However, if you specifically want AI web search with citations, GAIA is not a direct substitute for Perplexity's core use case."
+        "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month; it is open source, so self-hosters can run it free (plus their own model API costs). However, if you specifically want AI web search with citations, GAIA is not a direct substitute for Perplexity's core use case."
       },
       {
         "question": "Can GAIA and Perplexity be used together?",
@@ -3514,11 +3514,11 @@
     "name": "Roam Research",
     "tagline": "Networked thought for PKM enthusiasts — but your knowledge graph shouldn't require daily feeding",
     "metaTitle": "Roam Research Alternative — GAIA — AI Knowledge Assistant That Builds Its Own Graph",
-    "metaDescription": "Tired of manually feeding Roam Research? GAIA is a source-available AI assistant with graph-based memory that builds itself from your email, calendar, and meetings — no daily notes ritual required.",
+    "metaDescription": "Tired of manually feeding Roam Research? GAIA is an open-source AI assistant with graph-based memory that builds itself from your email, calendar, and meetings — no daily notes ritual required.",
     "keywords": [
       "roam research alternative",
       "roam research alternative reddit",
-      "roam research alternative source-available",
+      "roam research alternative open source",
       "roam alternative",
       "obsidian vs roam research",
       "roam research replacement",
@@ -3541,7 +3541,7 @@
     "gaiaAdvantages": [
       "GAIA's graph-based memory builds itself from your email, calendar, and meeting data — no manual capture required",
       "Tasks, emails, and calendar events are linked automatically without block references or daily note discipline",
-      "Source-available and self-hostable; Roam is a closed paid SaaS",
+      "Open source and self-hostable; Roam is a closed paid SaaS",
       "GAIA adds action to knowledge: it creates tasks, drafts emails, and updates calendar from the context it captures",
       "Builds your knowledge graph automatically from email and calendar instead of manual entry"
     ],
@@ -3558,7 +3558,7 @@
       },
       {
         "question": "How does GAIA's pricing compare to Roam Research?",
-        "answer": "Roam is a paid plan with no free tier, and hosted GAIA is too: GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes task management, email integration, and calendar coordination alongside knowledge management. GAIA is source-available, so self-hosters can run it free for non-commercial use via Docker."
+        "answer": "Roam is a paid plan with no free tier, and hosted GAIA is too: GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes task management, email integration, and calendar coordination alongside knowledge management. GAIA is open source, so self-hosters can run it free via Docker."
       },
       {
         "question": "Why do people leave Roam Research for Obsidian?",

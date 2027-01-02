@@ -20,7 +20,7 @@
     "evernote too expensive",
     "ai note taking app",
     "proactive knowledge management",
-    "source-available evernote alternative",
+    "open-source evernote alternative",
     "self-hosted evernote alternative",
     "evernote alternative {{CURRENT_YEAR}}"
   ],
@@ -36,7 +36,7 @@
   "gaiaAdvantages": [
     "Knowledge is built automatically from your email and calendar: no manual clipping",
     "Proactive surfacing means relevant notes appear when you need them",
-    "Source-available and self-hostable; Evernote is closed-source SaaS",
+    "Open source and self-hostable; Evernote is closed-source SaaS",
     "One stable plan without aggressive pricing restructuring",
     "Full productivity assistant beyond note storage"
   ],
@@ -53,7 +53,7 @@
     },
     {
       "question": "Is GAIA cheaper than Evernote in 2026?",
-      "answer": "Evernote's Starter and Advanced plans are paid annual tiers. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month with email management, task automation, calendar integration, and tool connections. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Evernote's Starter and Advanced plans are paid annual tiers. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month with email management, task automation, calendar integration, and tool connections. Self-hosted GAIA is free (plus your own model API costs)."
     },
     {
       "question": "Does GAIA have notebooks and tags like Evernote?",
@@ -106,13 +106,13 @@
       "competitor": "Core strength: full-text search across typed, handwritten, and scanned content; reliable, fast search across a large note archive is a long-standing Evernote strength"
     },
     {
-      "feature": "Source-available & self-hosting",
-      "gaia": "Source-available and self-hostable: runs on your own server with the AI model you choose",
+      "feature": "Open source & self-hosting",
+      "gaia": "Open source and self-hostable: runs on your own server with the AI model you choose",
       "competitor": "Hosted service from Bending Spoons; no self-hosted option listed; data handled under Evernote's privacy policy"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Evernote has a limited Free plan (50 notes, 1 notebook, 1 device), plus Starter and Advanced paid plans"
     }
   ],

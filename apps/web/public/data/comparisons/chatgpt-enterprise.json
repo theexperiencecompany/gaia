@@ -3,24 +3,24 @@
   "name": "ChatGPT Enterprise",
   "domain": "openai.com",
   "tagline": "OpenAI's enterprise AI platform with SSO, admin controls, and agents",
-  "description": "ChatGPT Enterprise is OpenAI's managed AI platform with SSO, admin controls, agents and proactive Dots. GAIA is a proactive personal assistant for email, calendar, todos and workflows, source-available, with self-hosting for companies under an enterprise license.",
-  "metaTitle": "ChatGPT Enterprise vs GAIA: Source-Available AI That Acts",
+  "description": "ChatGPT Enterprise is OpenAI's managed AI platform with SSO, admin controls, agents and proactive Dots. GAIA is a proactive personal assistant for email, calendar, todos and workflows, open source, with self-hosting for companies.",
+  "metaTitle": "ChatGPT Enterprise vs GAIA: Open-Source AI That Acts",
   "metaDescription": "ChatGPT Enterprise now has agents and proactive Dots. See how GAIA compares on email, calendar, workflows, data control and self-hosting.",
   "keywords": [
     "ChatGPT Enterprise alternative",
     "GAIA vs ChatGPT Enterprise",
     "best ChatGPT Enterprise alternative",
-    "source-available ChatGPT Enterprise alternative",
+    "open-source ChatGPT Enterprise alternative",
     "enterprise AI assistant alternative",
     "self-hosted ChatGPT alternative",
     "ChatGPT Enterprise replacement {{CURRENT_YEAR}}",
     "ChatGPT Enterprise alternative reddit",
     "ChatGPT Enterprise vs GAIA",
     "proactive AI vs reactive AI enterprise",
-    "source-available enterprise AI platform",
+    "open-source enterprise AI platform",
     "AI workflow automation for enterprises"
   ],
-  "intro": "ChatGPT Enterprise is OpenAI's plan for organisations that need security, compliance, and team management. It offers SSO, SCIM, role-based access, a SOC 2 Type 2 audit, data residency, and no training on business data by default. It also does much more than chat: ChatGPT Work and proactive Dots carry out tasks across connected apps such as Gmail and Slack, and tasks can trigger on new Gmail messages.\n\nSo the difference is not that one waits and the other acts. ChatGPT Enterprise is a company-wide AI platform, managed centrally, with OpenAI's frontier models and Codex for engineering. GAIA is a personal assistant built around one person's day: it sorts your Gmail, creates todos from email, prepares briefings, and runs workflows that start on events in tools like Slack, GitHub, Linear and Notion, and it checks with you before anything you didn't clearly ask for.\n\nHosting is where they part. ChatGPT Enterprise runs on OpenAI's servers with strong controls. GAIA's code is public under PolyForm Noncommercial, so your security team can read it, and companies can self-host it under an enterprise license (contact the GAIA team) with the AI model they choose, including a local one. With an outside model, what a task needs is still sent to that provider.",
+  "intro": "ChatGPT Enterprise is OpenAI's plan for organisations that need security, compliance, and team management. It offers SSO, SCIM, role-based access, a SOC 2 Type 2 audit, data residency, and no training on business data by default. It also does much more than chat: ChatGPT Work and proactive Dots carry out tasks across connected apps such as Gmail and Slack, and tasks can trigger on new Gmail messages.\n\nSo the difference is not that one waits and the other acts. ChatGPT Enterprise is a company-wide AI platform, managed centrally, with OpenAI's frontier models and Codex for engineering. GAIA is a personal assistant built around one person's day: it sorts your Gmail, creates todos from email, prepares briefings, and runs workflows that start on events in tools like Slack, GitHub, Linear and Notion, and it checks with you before anything you didn't clearly ask for.\n\nHosting is where they part. ChatGPT Enterprise runs on OpenAI's servers with strong controls. GAIA's code is public under the AGPL-3.0 license, so your security team can read it, and companies can self-host it with the AI model they choose, including a local one. With an outside model, what a task needs is still sent to that provider.",
   "rows": [
     {
       "feature": "Core approach",
@@ -59,12 +59,12 @@
     },
     {
       "feature": "Data privacy",
-      "gaia": "Self-hostable on your own server with the AI model you choose; source-available (PolyForm Noncommercial) for security auditing",
+      "gaia": "Self-hostable on your own server with the AI model you choose; open source (AGPL-3.0) for security auditing",
       "competitor": "SOC 2 Type 2 audit; business data not used for training by default; data residency in ten regions; runs on OpenAI's servers"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial): inspect and modify the code; companies need an enterprise license to self-host",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0): inspect and modify the code; companies can self-host it too",
       "competitor": "Proprietary closed-source model and platform; no source code access for security auditing or customisation"
     },
     {
@@ -79,7 +79,7 @@
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Paid plans available; per-seat pricing; enterprise tiers available."
     }
   ],
@@ -87,7 +87,7 @@
     "Proactive autonomous action: continuously monitors email, calendar, and tools and acts without waiting to be prompted",
     "Real actions in your tools (send emails when you ask, create tasks, update calendar events)",
     "Self-hostable on your own server, with the AI model you choose",
-    "Source-available (PolyForm Noncommercial): complete transparency, auditability, and customisability with no proprietary black boxes",
+    "Open source (AGPL-3.0): complete transparency, auditability, and customisability with no proprietary black boxes",
     "One paid Pro plan at ${{PRO_MONTHLY_PRICE}}/month, with no sales call needed",
     "Graph-based persistent memory builds contextual understanding across your tools over time without manual prompting"
   ],
@@ -96,11 +96,11 @@
     "Enterprise security controls, SSO, admin dashboards, usage analytics, and SOC 2 compliance out of the box with no infrastructure management",
     "Broad organisational adoption with familiar chat interface and low learning curve for teams already using ChatGPT"
   ],
-  "verdict": "Choose ChatGPT Enterprise if your organisation wants a managed, company-wide AI platform with OpenAI's frontier models, agents, proactive Dots and enterprise security, with no infrastructure work. Choose GAIA if you want a personal assistant for email, calendar, todos and workflows whose code you can read, with self-hosting for companies under an enterprise license (contact the GAIA team) and your choice of AI model.",
+  "verdict": "Choose ChatGPT Enterprise if your organisation wants a managed, company-wide AI platform with OpenAI's frontier models, agents, proactive Dots and enterprise security, with no infrastructure work. Choose GAIA if you want a personal assistant for email, calendar, todos and workflows whose code you can read, with self-hosting for companies and your choice of AI model.",
   "faqs": [
     {
       "question": "How is GAIA different from ChatGPT Enterprise?",
-      "answer": "Both can now act before you ask. ChatGPT Enterprise is a company-wide platform with admin controls, frontier models, the Work agent and proactive Dots. GAIA is a personal assistant focused on one person's email, calendar, todos and workflows, reachable in chat apps, and its source-available code can be self-hosted."
+      "answer": "Both can now act before you ask. ChatGPT Enterprise is a company-wide platform with admin controls, frontier models, the Work agent and proactive Dots. GAIA is a personal assistant focused on one person's email, calendar, todos and workflows, reachable in chat apps, and its open-source code can be self-hosted."
     },
     {
       "question": "Is GAIA as capable as ChatGPT Enterprise for language tasks?",
@@ -108,15 +108,15 @@
     },
     {
       "question": "Is GAIA more private than ChatGPT Enterprise?",
-      "answer": "It depends on the setup. Companies can self-host GAIA under an enterprise license (contact the GAIA team) and choose the model, including a local one. With an outside model, what a task needs is sent to that provider. ChatGPT Enterprise runs on OpenAI's servers with a SOC 2 Type 2 audit, data residency options and no training on business data by default."
+      "answer": "It depends on the setup. Companies can self-host GAIA and choose the model, including a local one. With an outside model, what a task needs is sent to that provider. ChatGPT Enterprise runs on OpenAI's servers with a SOC 2 Type 2 audit, data residency options and no training on business data by default."
     },
     {
-      "question": "Is GAIA source-available unlike ChatGPT Enterprise?",
-      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub. You can inspect the codebase, customise it, extend it with new integrations, and, as a company, deploy it on your own infrastructure under an enterprise license (contact the GAIA team). ChatGPT Enterprise is built on proprietary OpenAI models and its platform code is not published."
+      "question": "Is GAIA open source unlike ChatGPT Enterprise?",
+      "answer": "Yes. GAIA is open source (AGPL-3.0) on GitHub. You can inspect the codebase, customise it, extend it with new integrations, and, as a company, deploy it on your own infrastructure. ChatGPT Enterprise is built on proprietary OpenAI models and its platform code is not published."
     },
     {
       "question": "How much does GAIA cost compared to ChatGPT Enterprise?",
-      "answer": "GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month per person. ChatGPT Enterprise has custom pricing through OpenAI's sales team. Self-hosting GAIA is free for noncommercial use (plus your own model API costs); for-profit organizations self-host under an enterprise license (contact the GAIA team)."
+      "answer": "GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month per person. ChatGPT Enterprise has custom pricing through OpenAI's sales team. Self-hosting GAIA is free (plus your own model API costs); companies can self-host it too."
     },
     {
       "question": "Which tools can GAIA and ChatGPT Enterprise work with?",
@@ -124,11 +124,11 @@
     },
     {
       "question": "Is GAIA suitable for enterprise use like ChatGPT Enterprise?",
-      "answer": "For some teams. Companies can self-host GAIA under an enterprise license (contact the GAIA team) on their own infrastructure, and security teams can read the code. ChatGPT Enterprise is the stronger choice if you need ready-made admin controls like SSO, SCIM, role-based access and data residency with no servers to run."
+      "answer": "For some teams. Companies can self-host GAIA on their own infrastructure, and security teams can read the code. ChatGPT Enterprise is the stronger choice if you need ready-made admin controls like SSO, SCIM, role-based access and data residency with no servers to run."
     },
     {
       "question": "How does GAIA handle team management compared to ChatGPT Enterprise?",
-      "answer": "ChatGPT Enterprise provides SSO, SCIM, role-based access, user analytics and domain verification for deploying ChatGPT across an organisation. GAIA is built as a personal assistant rather than a team admin platform. Companies that self-host it under an enterprise license (contact the GAIA team) control their own infrastructure and integrations."
+      "answer": "ChatGPT Enterprise provides SSO, SCIM, role-based access, user analytics and domain verification for deploying ChatGPT across an organisation. GAIA is built as a personal assistant rather than a team admin platform. Companies that self-host it control their own infrastructure and integrations."
     },
     {
       "question": "How does GAIA differ from ChatGPT for day-to-day workflow management?",
@@ -148,15 +148,15 @@
     },
     {
       "question": "How does GAIA handle data privacy for enterprise deployments?",
-      "answer": "Companies can self-host GAIA under an enterprise license (contact the GAIA team), so data is stored on your own infrastructure. The AI model you choose still receives what a task needs, unless it runs locally. ChatGPT Enterprise runs on OpenAI's servers, with a SOC 2 Type 2 audit and data residency options. Check either setup against your own compliance rules."
+      "answer": "Companies can self-host GAIA, so data is stored on your own infrastructure. The AI model you choose still receives what a task needs, unless it runs locally. ChatGPT Enterprise runs on OpenAI's servers, with a SOC 2 Type 2 audit and data residency options. Check either setup against your own compliance rules."
     },
     {
       "question": "Can GAIA be customised for an enterprise unlike ChatGPT Enterprise?",
-      "answer": "Yes. GAIA's source-available code lets engineering teams add MCP integrations for internal tools, change the agent's prompting and behaviour, extend memory, and build custom workflows. ChatGPT Enterprise is a managed service: you can configure it with plugins, skills and admin settings, but you cannot modify the underlying model or platform."
+      "answer": "Yes. GAIA's open-source code lets engineering teams add MCP integrations for internal tools, change the agent's prompting and behaviour, extend memory, and build custom workflows. ChatGPT Enterprise is a managed service: you can configure it with plugins, skills and admin settings, but you cannot modify the underlying model or platform."
     },
     {
       "question": "What platforms does GAIA support for enterprise deployments?",
-      "answer": "GAIA is available as a web application and a desktop app for macOS, Windows, and Linux, plus chat apps. For company self-hosted deployments under an enterprise license (contact the GAIA team), GAIA runs on your own infrastructure via Docker. ChatGPT Enterprise is available on web, desktop and mobile with no self-hosted option."
+      "answer": "GAIA is available as a web application and a desktop app for macOS, Windows, and Linux, plus chat apps. For company self-hosted deployments, GAIA runs on your own infrastructure via Docker. ChatGPT Enterprise is available on web, desktop and mobile with no self-hosted option."
     }
   ],
   "relatedPersonas": [

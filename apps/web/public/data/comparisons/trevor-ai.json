@@ -56,12 +56,12 @@
     },
     {
       "feature": "Where it runs and self-hosting",
-      "gaia": "Web app, desktop app (macOS, Windows, Linux) and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots. Self-hostable with Docker; source-available under the PolyForm Noncommercial license (WhatsApp and iMessage are hosted-only)",
+      "gaia": "Web app, desktop app (macOS, Windows, Linux) and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots. Self-hostable with Docker; open source under the AGPL-3.0 license (WhatsApp and iMessage are hosted-only)",
       "competitor": "Web in a browser on desktop or mobile; iOS and Android apps are in public beta. Self-hosting is not described on trevorai.com as of 2026-12-19; data export and account deletion are in Settings"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: one paid Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams, with no free hosted plan. Self-hosting is free for personal and other noncommercial use only (plus your own model costs); a business needs an enterprise license",
+      "gaia": "Hosted: one paid Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams, with no free hosted plan. Self-hosting is free (plus your own model costs); that includes businesses",
       "competitor": "A free Trevor AI plan with one calendar account; the Pro plan adds more accounts, a personal AI model and a scheduling queue"
     }
   ],
@@ -69,7 +69,7 @@
     "Sorts every new Gmail message each day into reply, act, FYI or junk ahead of the morning briefing, with drafted replies waiting in Gmail",
     "Reachable from a web app, a desktop app and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots",
     "Runs workflows on a schedule or when something happens in a connected app, so work moves without a prompt from you",
-    "Can be self-hosted with Docker (personal and noncommercial use) under a source-available license, with Ollama for fully local models"
+    "Can be self-hosted with Docker under an open-source license, with Ollama for fully local models"
   ],
   "competitorAdvantages": [
     "Purpose-built time blocking: drag tasks onto your calendar, and Plan My Day proposes blocks around your meetings",
@@ -84,11 +84,11 @@
     },
     {
       "question": "Can I self-host Trevor AI?",
-      "answer": "No self-hosted version of Trevor AI is described on its website as of 2026-12-19. GAIA can be self-hosted with Docker (`curl -fsSL https://heygaia.io/install.sh | sh`, then `gaia up`); that is free for personal and other noncommercial use only, and it is source-available under the PolyForm Noncommercial license. It needs Docker, 8 GB of RAM, 2 or more cores and 20 GB of disk."
+      "answer": "No self-hosted version of Trevor AI is described on its website as of 2026-12-19. GAIA can be self-hosted with Docker (`curl -fsSL https://heygaia.io/install.sh | sh`, then `gaia up`); that is free, and it is open source under the AGPL-3.0 license. It needs Docker, 8 GB of RAM, 2 or more cores and 20 GB of disk."
     },
     {
       "question": "How much does Trevor AI cost compared with GAIA?",
-      "answer": "trevorai.com lists a free Trevor AI plan with one calendar account and a Pro plan billed monthly or yearly. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan, and self-hosting is free for personal and other noncommercial use only."
+      "answer": "trevorai.com lists a free Trevor AI plan with one calendar account and a Pro plan billed monthly or yearly. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan, and self-hosting is free."
     },
     {
       "question": "Does Trevor AI read my email like GAIA does?",

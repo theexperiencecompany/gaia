@@ -13,7 +13,7 @@
     "quip vs gaia",
     "salesforce quip alternative",
     "ai alternative to quip",
-    "source-available quip alternative",
+    "open-source quip alternative",
     "quip replacement",
     "quip collaborative docs alternative"
   ],
@@ -65,8 +65,8 @@
       "competitor": "Real-time co-editing, inline comments, and embedded Slack-like messaging within documents"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: runs on your own server, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable via Docker: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary Salesforce product; no self-hosting option"
     },
     {
@@ -76,7 +76,7 @@
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Paid per-user Quip plans (Starter, Plus, Advanced); closed to new non-customers since February 2026"
     }
   ],
@@ -84,7 +84,7 @@
     "Works across your tools beyond a single CRM vendor's ecosystem",
     "Proactively reads email and calendar to surface action items and create tasks without manual input",
     "Modern AI-first design rather than a legacy acquisition being maintained within a larger platform",
-    "Source-available and self-hostable: free for non-commercial use, and for-profit organizations self-host under an enterprise license (contact the GAIA team)",
+    "Open source and self-hostable: free, and companies can self-host it too",
     "Natural language workflow automation that spans your entire tool stack",
     "Accessible flat pricing with a self-hosting option"
   ],
@@ -93,7 +93,7 @@
     "Real-time co-editing with embedded team chat threads is a genuinely useful collaboration pattern for document-centric workflows",
     "Existing customers keep a working site until their term ends, with no new tool to roll out before then"
   ],
-  "verdict": "Salesforce is retiring Quip: new accounts closed to non-customers on February 17, 2026, and subscriptions cannot be renewed after March 1, 2027. Stay on Quip only as an existing customer whose account plans need live CRM data, and plan the move before your term ends. Choose Google Docs, Microsoft 365, Notion, Confluence or Coda if you need a strong shared editor outside Salesforce, or Slack canvases if your team already works in Slack. Choose GAIA if the real cost is the work around documents (email, meetings, tasks and follow-ups across a broad set of tools), with source-available flexibility.",
+  "verdict": "Salesforce is retiring Quip: new accounts closed to non-customers on February 17, 2026, and subscriptions cannot be renewed after March 1, 2027. Stay on Quip only as an existing customer whose account plans need live CRM data, and plan the move before your term ends. Choose Google Docs, Microsoft 365, Notion, Confluence or Coda if you need a strong shared editor outside Salesforce, or Slack canvases if your team already works in Slack. Choose GAIA if the real cost is the work around documents (email, meetings, tasks and follow-ups across a broad set of tools), with open-source flexibility.",
   "faqs": [
     {
       "question": "Is Quip being discontinued?",
@@ -113,7 +113,7 @@
     },
     {
       "question": "Is GAIA cheaper than Quip?",
-      "answer": "Quip is sold as per-user plans and is closed to new non-customers. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month, and self-hosting is free for non-commercial use (plus your own model API costs)."
+      "answer": "Quip is sold as per-user plans and is closed to new non-customers. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month, and self-hosting is free (plus your own model API costs)."
     },
     {
       "question": "Can GAIA handle sales team workflows?",

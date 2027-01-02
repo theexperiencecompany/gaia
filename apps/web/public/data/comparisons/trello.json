@@ -57,13 +57,13 @@
       "competitor": "Power-ups for popular tools like Slack, GitHub, and Google Drive; deep Atlassian suite integration"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable: runs on your own server, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source platform owned by Atlassian"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Free plan and paid plans available; per-seat pricing; enterprise tiers available."
     }
   ],
@@ -72,7 +72,7 @@
     "Deep integrations orchestrated by a single AI agent vs siloed power-ups",
     "Eliminates manual card management by capturing and organizing tasks automatically",
     "Graph-based persistent memory connects tasks, projects, and context across all tools",
-    "Source-available and self-hostable for teams with data privacy requirements",
+    "Open source and self-hostable for teams with data privacy requirements",
     "Natural language workflow automation that spans tool boundaries"
   ],
   "competitorAdvantages": [
@@ -93,7 +93,7 @@
     },
     {
       "question": "Is GAIA more expensive than Trello?",
-      "answer": "GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month per user, and it can be self-hosted free for non-commercial use (plus your own model API costs), on your own server. Trello's paid plans charge per seat and cost less per person than GAIA. GAIA covers more ground — email management, calendar assistant, automation platform, and task manager — so for some people it replaces several paid tools."
+      "answer": "GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month per user, and it can be self-hosted free (plus your own model API costs), on your own server. Trello's paid plans charge per seat and cost less per person than GAIA. GAIA covers more ground — email management, calendar assistant, automation platform, and task manager — so for some people it replaces several paid tools."
     },
     {
       "question": "Can GAIA automate Trello workflows?",

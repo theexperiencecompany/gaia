@@ -6,7 +6,7 @@
   "toolBSlug": "github",
   "tagline": "Turn GitHub issues assigned to you into Todoist tasks automatically",
   "metaTitle": "Todoist + GitHub Integration with GAIA",
-  "metaDescription": "Connect Todoist and GitHub with GAIA, the source-available AI assistant. Turn GitHub issues assigned to you into Todoist tasks automatically.",
+  "metaDescription": "Connect Todoist and GitHub with GAIA, the open-source AI assistant. Turn GitHub issues assigned to you into Todoist tasks automatically.",
   "keywords": [
     "Todoist GitHub integration",
     "GitHub issues Todoist",
@@ -15,7 +15,7 @@
     "GitHub pull request Todoist",
     "developer task manager GitHub"
   ],
-  "intro": "GitHub is where software development happens: issues are filed, pull requests are reviewed, and bugs are tracked. Todoist is where many developers manage everything else — personal projects, meeting actions, and daily to-dos. The problem is that GitHub notifications are overwhelming and GitHub's own task tracking is built for collaboration, not personal GTD-style organization. Important issues and PR reviews get buried in notification noise.\n\nGAIA bridges Todoist and GitHub so your development obligations surface cleanly in your personal task manager. When a GitHub issue is assigned to you or a PR is ready for your review, GAIA creates a Todoist task with the repository name, issue number, and a direct link. When you resolve a task in Todoist, GAIA can close or comment on the linked GitHub issue. You can also capture a task in Todoist and have GAIA create a corresponding GitHub issue for visibility on the team's board.\n\nThis integration is built for developers who want GitHub accountability without living in GitHub's notification UI, and for source-available contributors who manage multiple repositories and need a consolidated personal view of their obligations.",
+  "intro": "GitHub is where software development happens: issues are filed, pull requests are reviewed, and bugs are tracked. Todoist is where many developers manage everything else — personal projects, meeting actions, and daily to-dos. The problem is that GitHub notifications are overwhelming and GitHub's own task tracking is built for collaboration, not personal GTD-style organization. Important issues and PR reviews get buried in notification noise.\n\nGAIA bridges Todoist and GitHub so your development obligations surface cleanly in your personal task manager. When a GitHub issue is assigned to you or a PR is ready for your review, GAIA creates a Todoist task with the repository name, issue number, and a direct link. When you resolve a task in Todoist, GAIA can close or comment on the linked GitHub issue. You can also capture a task in Todoist and have GAIA create a corresponding GitHub issue for visibility on the team's board.\n\nThis integration is built for developers who want GitHub accountability without living in GitHub's notification UI, and for open-source contributors who manage multiple repositories and need a consolidated personal view of their obligations.",
   "useCases": [
     {
       "title": "Auto-create Todoist tasks from GitHub issue assignments",

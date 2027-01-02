@@ -243,7 +243,7 @@ A new user-facing event gets an `Expect` in its journey in `apps/api/scripts/ana
 
 The full design system is documented in **[`DESIGN.md`](./DESIGN.md)** at the repo root. It covers:
 - Colour roles (one table, light and dark values), semantic status colours
-- Typography (Inter, PP Editorial New, Anonymous Pro) and heading scale
+- Typography (Inter, Gaia Soft, Anonymous Pro) and heading scale
 - Spacing, border radius decision table, shadows
 - Icon library usage (`@icons` — never raw SVGs)
 - Animation tokens, Framer Motion conventions, easing functions

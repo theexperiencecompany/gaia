@@ -19,7 +19,7 @@
     "google assistant replacement",
     "professional ai assistant",
     "ai productivity assistant",
-    "source-available google assistant alternative",
+    "open-source google assistant alternative",
     "self-hosted google assistant alternative",
     "google assistant alternative for individuals",
     "google assistant alternative {{CURRENT_YEAR}}",
@@ -37,7 +37,7 @@
     "One assistant on the web, the desktop and in chat apps"
   ],
   "gaiaAdvantages": [
-    "Not being deprecated: source-available and actively developed",
+    "Not being deprecated: open-source and actively developed",
     "Professional productivity focus beyond voice commands",
     "Proactive monitoring of email and calendar without asking",
     "Self-hostable, so you control where it runs",
@@ -66,7 +66,7 @@
     },
     {
       "question": "Does GAIA respect privacy better than Google Assistant?",
-      "answer": "GAIA is source-available and self-hostable, so you can run it on your own server with the AI model you choose. Unlike Google Assistant, GAIA does not require an always-on microphone."
+      "answer": "GAIA is open source and self-hostable, so you can run it on your own server with the AI model you choose. Unlike Google Assistant, GAIA does not require an always-on microphone."
     },
     {
       "question": "What replaced Google Assistant?",
@@ -114,12 +114,12 @@
     },
     {
       "feature": "Proactive behavior",
-      "gaia": "Monitors email and calendar continuously and acts unprompted, actively developed and source-available",
+      "gaia": "Monitors email and calendar continuously and acts unprompted, actively developed and open source",
       "competitor": "Proactive cards and suggestions based on location, time, and Google data"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available and self-hostable so you control where it runs",
+      "feature": "Open source",
+      "gaia": "Open source and self-hostable so you control where it runs",
       "competitor": "Proprietary Google product"
     }
   ]

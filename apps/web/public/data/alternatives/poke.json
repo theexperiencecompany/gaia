@@ -7,7 +7,7 @@
       "question": "Can I still text my assistant?"
     },
     {
-      "answer": "GAIA's hosted service is a paid subscription, with Pro at ${{PRO_MONTHLY_PRICE}}/month. Self-hosting is free for personal, noncommercial use under the PolyForm Noncommercial license.",
+      "answer": "GAIA's hosted service is a paid subscription, with Pro at ${{PRO_MONTHLY_PRICE}}/month. Self-hosting is free under the AGPL-3.0 license.",
       "question": "How much does GAIA cost?"
     },
     {
@@ -15,7 +15,7 @@
       "question": "How do I switch from Poke to GAIA?"
     },
     {
-      "answer": "Poke's closest competitors are other AI assistants you can text or talk to, such as Martin and Lindy AI, and GAIA. GAIA keeps Poke's texting habit on iMessage, WhatsApp and Telegram and adds web and desktop apps, scheduled workflows and source-available code.",
+      "answer": "Poke's closest competitors are other AI assistants you can text or talk to, such as Martin and Lindy AI, and GAIA. GAIA keeps Poke's texting habit on iMessage, WhatsApp and Telegram and adds web and desktop apps, scheduled workflows and open-source code.",
       "question": "Who are Poke AI's main competitors?"
     }
   ],
@@ -24,7 +24,7 @@
     "Workflows triggered by Gmail, Calendar, Slack, GitHub and more",
     "Memory you can see, edit and delete",
     "A desktop app that can see your screen and use your clipboard",
-    "Source-available and self-hostable via Docker"
+    "Open source and self-hostable via Docker"
   ],
   "gaiaFitScore": 4,
   "gaiaReplaces": [
@@ -41,7 +41,7 @@
     "apps like poke ai",
     "imessage ai assistant"
   ],
-  "metaDescription": "Looking for a Poke alternative? GAIA works in iMessage, WhatsApp and Telegram like Poke, then adds web and desktop apps, workflows and source-available code.",
+  "metaDescription": "Looking for a Poke alternative? GAIA works in iMessage, WhatsApp and Telegram like Poke, then adds web and desktop apps, workflows and open-source code.",
   "metaTitle": "Best Poke Alternative: An AI Assistant You Can Text",
   "migrationSteps": [
     "List the Poke routines you use most each week",
@@ -82,8 +82,8 @@
       "competitor": "Uses memory of past chats; what it stores and how you edit it is not documented publicly"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available with Docker self-hosting, so the assistant cannot be taken away",
+      "feature": "Open source",
+      "gaia": "Open source with Docker self-hosting, so the assistant cannot be taken away",
       "competitor": "Proprietary, cloud-only"
     },
     {

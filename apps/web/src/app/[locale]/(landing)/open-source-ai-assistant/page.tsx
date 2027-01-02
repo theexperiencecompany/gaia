@@ -20,7 +20,7 @@ import OpenSourceAIClient from "./OpenSourceAIClient";
 
 const PAGE_TITLE = "Open-Source AI Assistant: Self-Host GAIA With One Command";
 const PAGE_DESCRIPTION =
-  "GAIA's code is public under the PolyForm Noncommercial license, so you can self-host it for personal use. See what you need and the one-command setup.";
+  "GAIA is open source under the AGPL-3.0 license, so you can read, change and self-host it free. See what you need and the one-command setup.";
 
 export const metadata: Metadata = generatePageMetadata({
   title: PAGE_TITLE,
@@ -89,10 +89,10 @@ export default function OpenSourceAIAssistantPage() {
           Self-Hosted AI Assistant, Source Code Included
         </h1>
         <p className="mx-auto max-w-2xl text-xl text-ink-muted">
-          Looking for an open source AI assistant you can run yourself? GAIA's
-          full source is public under the PolyForm Noncommercial license, so you
-          can self-host it free for personal use. It manages your email,
-          calendar, tasks and workflows from databases on your own server.
+          Looking for an open source AI assistant you can run yourself? GAIA is
+          open source under the AGPL-3.0 license, so you can self-host it free.
+          It manages your email, calendar, tasks and workflows from databases on
+          your own server.
         </p>
       </header>
       <OpenSourceAIClient />

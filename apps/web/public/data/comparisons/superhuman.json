@@ -62,13 +62,13 @@
       "competitor": "Web, Mac, Windows, iOS and Android apps, and Go in Slack; a Linux app or CLI is not listed on its site as of December 2026"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker for personal use, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable via Docker, with the AI model you choose",
       "competitor": "Proprietary closed-source SaaS platform; no self-hosting option; data processed through Superhuman's infrastructure"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Superhuman Mail is included in the paid Business and Enterprise plans; the suite's free plan is for Go and writing help"
     }
   ],
@@ -77,7 +77,7 @@
     "Automatically converts emails into structured tasks with priorities and deadlines, eliminating manual transfer between inbox and task manager",
     "Natural-language multi-step workflow automation triggered by email events, spanning your entire tool stack beyond the inbox",
     "Graph-based memory connects emails, tasks, meetings, and people so every action is informed by the full context of your work",
-    "Source-available and self-hostable: runs on your own server with the AI model you choose, free for personal, noncommercial use (plus your own model API costs)"
+    "Open source and self-hostable: runs on your own server with the AI model you choose, free (plus your own model API costs)"
   ],
   "competitorAdvantages": [
     "Fast, keyboard-driven email experience with native Mac, Windows, iOS and Android apps, which suits people who live in their inbox",
@@ -96,7 +96,7 @@
     },
     {
       "question": "How does GAIA's pricing compare to Superhuman?",
-      "answer": "Superhuman Mail is included in its paid Business and Enterprise plans. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month. If you self-host GAIA, it is free for personal, noncommercial use (plus your own model API costs). Businesses that self-host need an enterprise license."
+      "answer": "Superhuman Mail is included in its paid Business and Enterprise plans. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month. If you self-host GAIA, it is free (plus your own model API costs). Businesses can self-host it too."
     },
     {
       "question": "Can GAIA automate email workflows?",

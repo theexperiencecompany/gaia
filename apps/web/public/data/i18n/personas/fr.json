@@ -15,7 +15,7 @@
       "automatisation IA pour Linear",
       "automatisation du workflow développeur",
       "meilleure IA pour développeurs logiciels",
-      "IA à code source disponible pour développeurs",
+      "IA open source pour développeurs",
       "outil IA auto-hébergé pour développeurs",
       "générateur IA de synthèses standup",
       "outil de gestion du contexte pour développeurs",
@@ -53,7 +53,7 @@
       },
       {
         "question": "Mes données de code sont-elles en sécurité avec GAIA ?",
-        "answer": "GAIA est source-available (PolyForm Noncommercial) et peut être auto-hébergée pour un usage non commercial ; les organisations à but lucratif peuvent auto-héberger GAIA avec une licence Enterprise (contactez l'équipe GAIA). Vous pouvez l’exécuter sur votre propre infrastructure avec un contrôle total de vos données. GAIA n’utilise jamais vos données pour s’entraîner ni ne les partage avec des tiers."
+        "answer": "GAIA est open source (AGPL-3.0) et peut être auto-hébergée ; les organisations à but lucratif peuvent auto-héberger GAIA. Vous pouvez l’exécuter sur votre propre infrastructure avec un contrôle total de vos données. GAIA n’utilise jamais vos données pour s’entraîner ni ne les partage avec des tiers."
       }
     ]
   },
@@ -73,7 +73,7 @@
       "automatisation de roadmap Notion",
       "outil de workflow pour chef de produit",
       "meilleure IA pour chefs de produit",
-      "IA à code source disponible pour PM",
+      "IA open source pour PM",
       "IA pour la planification des sprints",
       "outil IA de reporting pour parties prenantes",
       "IA de préparation de réunion pour chef de produit",
@@ -184,7 +184,7 @@
       "outil de tri d'emails pour fondateurs",
       "automatisation du recrutement pour startups",
       "meilleure IA pour fondateurs de startups",
-      "IA à code source disponible pour fondateurs",
+      "IA open source pour fondateurs",
       "IA auto-hébergée pour startups",
       "chief of staff IA pour startups",
       "IA de gestion d'agenda pour fondateur",
@@ -223,7 +223,7 @@
       },
       {
         "question": "GAIA est-elle suffisamment sécurisée pour les données sensibles d’une startup ?",
-        "answer": "GAIA est source-available (PolyForm Noncommercial). En tant qu'entreprise, vous pouvez auto-héberger GAIA avec une licence Enterprise (contactez l'équipe GAIA) et la déployer sur votre propre infrastructure, garantissant une souveraineté totale sur vos données. Aucune donnée n’est partagée avec des tiers ni utilisée pour l’entraînement des modèles."
+        "answer": "GAIA est open source (AGPL-3.0). En tant qu'entreprise, vous pouvez auto-héberger GAIA et la déployer sur votre propre infrastructure, garantissant une souveraineté totale sur vos données. Aucune donnée n’est partagée avec des tiers ni utilisée pour l’entraînement des modèles."
       },
       {
         "question": "GAIA peut-elle gérer mon agenda en tant que fondateur ?",
@@ -280,7 +280,7 @@
     "faqs": [
       {
         "question": "Existe-t-il un moyen gratuit pour les étudiants d'utiliser GAIA ?",
-        "answer": "La version hébergée de GAIA est un forfait payant à {{PRO_MONTHLY_PRICE}} $/mois. Pour utiliser GAIA gratuitement, vous pouvez l'auto-héberger pour un usage non commercial (hors coûts de vos propres API de modèles) et garder un contrôle total sur vos données."
+        "answer": "La version hébergée de GAIA est un forfait payant à {{PRO_MONTHLY_PRICE}} $/mois. Pour utiliser GAIA gratuitement, vous pouvez l'auto-héberger (hors coûts de vos propres API de modèles) et garder un contrôle total sur vos données."
       },
       {
         "question": "GAIA peut-il aider à rédiger des mémoires ou articles de recherche ?",
@@ -576,7 +576,7 @@
       "Notion IA pour projets ML",
       "outil workflow pour data scientist",
       "meilleure IA pour data scientists",
-      "IA à code source disponible pour data science",
+      "IA open source pour data science",
       "IA pour les rapports aux parties prenantes en data science",
       "Perplexity AI pour le suivi de la recherche",
       "Outil de coordination d'équipe en science des données",
@@ -692,7 +692,7 @@
       "IA d'analyse de sprints Linear",
       "outil de productivité pour responsables ingénierie",
       "meilleure IA pour responsables ingénierie",
-      "IA à code source disponible pour le leadership en ingénierie",
+      "IA open source pour le leadership en ingénierie",
       "IA pour le suivi du temps de cycle des PR",
       "IA auto-hébergée pour équipes d'ingénierie",
       "automatisation Slack pour responsables ingénierie",
@@ -1048,7 +1048,7 @@
     "faqs": [
       {
         "question": "GAIA est-elle abordable pour les indie hackers bootstrappés ?",
-        "answer": "La version hébergée de GAIA est un forfait payant à {{PRO_MONTHLY_PRICE}} $/mois. Pour un projet non commercial, vous pouvez auto-héberger GAIA gratuitement sur votre propre infrastructure : vous ne payez que l'hébergement et vos propres API de modèles, avec l'ensemble des fonctionnalités."
+        "answer": "La version hébergée de GAIA est un forfait payant à {{PRO_MONTHLY_PRICE}} $/mois. Vous pouvez auto-héberger GAIA gratuitement sur votre propre infrastructure : vous ne payez que l'hébergement et vos propres API de modèles, avec l'ensemble des fonctionnalités."
       },
       {
         "question": "Comment GAIA aide-t-il dans les workflows en transparence (« build in public ») ?",
@@ -1264,7 +1264,7 @@
     "faqs": [
       {
         "question": "Comment GAIA traite-t-elle les communications confidentielles des dirigeants ?",
-        "answer": "GAIA est source-available (PolyForm Noncommercial). Les entreprises peuvent auto-héberger GAIA avec une licence Enterprise (contactez l'équipe GAIA) : les dirigeants peuvent alors le déployer sur une infrastructure dédiée avec des contrôles de sécurité de niveau entreprise, garantissant une confidentialité totale. Aucune donnée n'est partagée avec des tiers ni utilisée pour l'entraînement des modèles."
+        "answer": "GAIA est open source (AGPL-3.0). Les entreprises peuvent auto-héberger GAIA : les dirigeants peuvent alors le déployer sur une infrastructure dédiée avec des contrôles de sécurité de niveau entreprise, garantissant une confidentialité totale. Aucune donnée n'est partagée avec des tiers ni utilisée pour l'entraînement des modèles."
       },
       {
         "question": "GAIA peut-elle s'intégrer au flux de travail d'un assistant de direction existant ?",
@@ -1378,7 +1378,7 @@
     "faqs": [
       {
         "question": "GAIA est-elle suffisamment sécurisée pour les communications avocat-client ?",
-        "answer": "GAIA est source-available (PolyForm Noncommercial). Les cabinets d'avocats peuvent auto-héberger GAIA avec une licence Enterprise (contactez l'équipe GAIA) et le déployer sur leur propre infrastructure avec une souveraineté totale sur les données, garantissant ainsi le maintien du secret professionnel. Aucune donnée n'est jamais partagée avec des tiers ni utilisée pour l'entraînement."
+        "answer": "GAIA est open source (AGPL-3.0). Les cabinets d'avocats peuvent auto-héberger GAIA et le déployer sur leur propre infrastructure avec une souveraineté totale sur les données, garantissant ainsi le maintien du secret professionnel. Aucune donnée n'est jamais partagée avec des tiers ni utilisée pour l'entraînement."
       },
       {
         "question": "Comment GAIA aide-t-elle les avocats à suivre les échéances ?",
@@ -1446,7 +1446,7 @@
       },
       {
         "question": "GAIA convient-il aux équipes data en entreprise ?",
-        "answer": "GAIA est source-available (PolyForm Noncommercial), et les entreprises peuvent auto-héberger GAIA avec une licence Enterprise (contactez l'équipe GAIA), ce qui le rend adapté aux déploiements en entreprise avec des exigences strictes de gouvernance des données. Les équipes peuvent exécuter GAIA sur leur propre infrastructure afin de garder un contrôle total sur l'accès aux données et les intégrations."
+        "answer": "GAIA est open source (AGPL-3.0), et les entreprises peuvent auto-héberger GAIA, ce qui le rend adapté aux déploiements en entreprise avec des exigences strictes de gouvernance des données. Les équipes peuvent exécuter GAIA sur leur propre infrastructure afin de garder un contrôle total sur l'accès aux données et les intégrations."
       }
     ]
   },
@@ -1503,7 +1503,7 @@
       },
       {
         "question": "Comment GAIA gère-t-elle les communications RH sensibles ?",
-        "answer": "GAIA est source-available (PolyForm Noncommercial). Les entreprises peuvent auto-héberger GAIA avec une licence Enterprise (contactez l'équipe GAIA), et les employeurs publics ou à but non lucratif sous la licence non commerciale : les équipes RH l’installent alors sur leur propre infrastructure pour garder un contrôle total sur les données, assurant que toutes les informations des employés restent au sein de l'organisation. Aucune donnée n’est partagée avec des tiers."
+        "answer": "GAIA est open source (AGPL-3.0). Les entreprises peuvent auto-héberger GAIA, et les employeurs publics ou à but non lucratif : les équipes RH l’installent alors sur leur propre infrastructure pour garder un contrôle total sur les données, assurant que toutes les informations des employés restent au sein de l'organisation. Aucune donnée n’est partagée avec des tiers."
       },
       {
         "question": "GAIA peut-elle aider à gérer le cycle des entretiens d'évaluation ?",
@@ -1628,7 +1628,7 @@
       },
       {
         "question": "GAIA convient-elle aux écoles et établissements scolaires ?",
-        "answer": "GAIA est source-available (PolyForm Noncommercial) : les écoles et établissements d'enseignement peuvent l'auto-héberger gratuitement sous la licence non commerciale (hors coûts de leurs propres API de modèles), ce qui la rend adaptée aux déploiements avec des exigences de confidentialité des données. Seules les entreprises de formation à but lucratif ont besoin d'une licence Enterprise (contactez l'équipe GAIA). Les établissements peuvent exécuter GAIA sur leurs propres infrastructures avec un contrôle total sur les données des enseignants et des élèves."
+        "answer": "GAIA est open source (AGPL-3.0) : les écoles et établissements d'enseignement peuvent l'auto-héberger gratuitement (hors coûts de leurs propres API de modèles), ce qui la rend adaptée aux déploiements avec des exigences de confidentialité des données. Les entreprises de formation peuvent aussi le faire. Les établissements peuvent exécuter GAIA sur leurs propres infrastructures avec un contrôle total sur les données des enseignants et des élèves."
       }
     ]
   },
@@ -1684,7 +1684,7 @@
     "faqs": [
       {
         "question": "Comment GAIA gère-t-il la sensibilité réglementaire des communications financières ?",
-        "answer": "GAIA rédige les communications clients sur la base des modèles et directives que vous fournissez, tout en vous impliquant dans les étapes de relecture et validation avant tout envoi. La solution est source-available (PolyForm Noncommercial), et les RIAs et sociétés de courtage peuvent auto-héberger GAIA avec une licence Enterprise (contactez l'équipe GAIA) pour l’installer sur leur propre infrastructure avec un contrôle total des données."
+        "answer": "GAIA rédige les communications clients sur la base des modèles et directives que vous fournissez, tout en vous impliquant dans les étapes de relecture et validation avant tout envoi. La solution est open source (AGPL-3.0), et les RIAs et sociétés de courtage peuvent auto-héberger GAIA pour l’installer sur leur propre infrastructure avec un contrôle total des données."
       },
       {
         "question": "GAIA peut-il s’intégrer à Salesforce ou à des outils CRM financiers ?",
@@ -1715,7 +1715,7 @@
       "Automatisation des tâches administratives en santé",
       "IA de gestion d'e-mails pour médecins"
     ],
-    "intro": "Les professionnels de santé font face à l’une des plus lourdes charges administratives de tous les secteurs. Une enquête AMA de 2024 révèle que les médecins consacrent en moyenne 15,5 heures par semaine à des tâches administratives, la communication électronique et la paperasserie monopolisant un temps qui pourrait être dédié aux patients. GAIA agit strictement sur la couche administrative et de productivité : elle n’accède jamais aux systèmes cliniques, dossiers médicaux informatisés, ou informations de santé protégées. Un cabinet ou une structure de santé à but lucratif peut auto-héberger GAIA avec une licence Enterprise (contactez l'équipe GAIA), et les organismes de santé publics ou à but non lucratif sous la licence non commerciale ; un déploiement dans leur propre infrastructure peut soutenir leurs exigences de conformité pour les processus administratifs.",
+    "intro": "Les professionnels de santé font face à l’une des plus lourdes charges administratives de tous les secteurs. Une enquête AMA de 2024 révèle que les médecins consacrent en moyenne 15,5 heures par semaine à des tâches administratives, la communication électronique et la paperasserie monopolisant un temps qui pourrait être dédié aux patients. GAIA agit strictement sur la couche administrative et de productivité : elle n’accède jamais aux systèmes cliniques, dossiers médicaux informatisés, ou informations de santé protégées. Un cabinet ou une structure de santé à but lucratif peut auto-héberger GAIA, et les organismes de santé publics ou à but non lucratif ; un déploiement dans leur propre infrastructure peut soutenir leurs exigences de conformité pour les processus administratifs.",
     "painPoints": [
       "Le volume d’e-mails administratifs — demandes de rendez-vous, orientations, communications internes — génère une surcharge quotidienne de la boîte de réception",
       "La gestion des plannings entre cabinets, hôpitaux et rendez-vous nécessite une coordination permanente",
@@ -1752,7 +1752,7 @@
       },
       {
         "question": "GAIA peut-elle être déployée dans le respect de la conformité HIPAA ?",
-        "answer": "Oui. GAIA est source-available (PolyForm Noncommercial). Un cabinet à but lucratif peut auto-héberger GAIA avec une licence Enterprise (contactez l'équipe GAIA), et les établissements de santé publics ou à but non lucratif sous la licence non commerciale ; dans les deux cas, GAIA est déployé au sein même de leur infrastructure, ce qui leur assure un contrôle total des flux de données et peut les aider à respecter les exigences réglementaires et internes pour les systèmes administratifs."
+        "answer": "Oui. GAIA est open source (AGPL-3.0). Un cabinet à but lucratif peut auto-héberger GAIA, et les établissements de santé publics ou à but non lucratif ; dans les deux cas, GAIA est déployé au sein même de leur infrastructure, ce qui leur assure un contrôle total des flux de données et peut les aider à respecter les exigences réglementaires et internes pour les systèmes administratifs."
       },
       {
         "question": "Comment GAIA aide-t-elle les médecins à gérer leur charge d'e-mails administratifs ?",
@@ -1884,8 +1884,8 @@
         "description": "Avec de nombreuses intégrations via MCP, GAIA connecte Gmail, Google Agenda, Slack, Notion et Todoist dans une couche opérationnelle unifiée — le Chief of Staff peut ainsi suivre livrables, échéances et décisions dans tous les outils depuis une seule interface."
       },
       {
-        "title": "Source-available et auto-hébergeable",
-        "description": "GAIA est source-available (PolyForm Noncommercial) et auto-hébergeable pour un usage non commercial ; les entreprises peuvent l'auto-héberger avec une licence Enterprise (contactez l'équipe GAIA). La formule Pro gérée coûte {{PRO_MONTHLY_PRICE}} $/mois par personne."
+        "title": "Open source et auto-hébergeable",
+        "description": "GAIA est open source (AGPL-3.0) et auto-hébergeable ; les entreprises peuvent l'auto-héberger. La formule Pro gérée coûte {{PRO_MONTHLY_PRICE}} $/mois par personne."
       }
     ],
     "faqs": [
@@ -1899,7 +1899,7 @@
       },
       {
         "question": "GAIA est-il adapté à la gestion de communications sensibles d'un cadre dirigeant ?",
-        "answer": "GAIA est source-available (PolyForm Noncommercial), et votre entreprise peut auto-héberger GAIA avec une licence Enterprise (contactez l'équipe GAIA) pour le déployer entièrement sur sa propre infrastructure, sans accès aux données par un tiers. Pour les structures ayant besoin d’un contrôle total sur les communications de direction, cet auto-hébergement garantit la souveraineté complète des données. L’abonnement Pro géré à {{PRO_MONTHLY_PRICE}} $/mois est également disponible pour les équipes à l’aise avec une solution hébergée."
+        "answer": "GAIA est open source (AGPL-3.0), et votre entreprise peut auto-héberger GAIA pour le déployer entièrement sur sa propre infrastructure, sans accès aux données par un tiers. Pour les structures ayant besoin d’un contrôle total sur les communications de direction, cet auto-hébergement garantit la souveraineté complète des données. L’abonnement Pro géré à {{PRO_MONTHLY_PRICE}} $/mois est également disponible pour les équipes à l’aise avec une solution hébergée."
       }
     ]
   },
@@ -1950,8 +1950,8 @@
         "description": "Grâce à de nombreuses intégrations via MCP, GAIA se connecte aux outils déjà utilisés par chaque client — Notion, Slack, Todoist, Google Workspace — permettant à l’assistant virtuel de travailler dans l’environnement existant du client, sans devoir lui faire adopter une nouvelle solution."
       },
       {
-        "title": "Source-available et auto-hébergeable",
-        "description": "GAIA est source-available (PolyForm Noncommercial) et auto-hébergeable gratuitement pour un usage non commercial. La version hébergée coûte {{PRO_MONTHLY_PRICE}} $/mois par personne, sans tarification par client, afin de préserver les marges même lorsque le portefeuille de clients s’agrandit."
+        "title": "Open source et auto-hébergeable",
+        "description": "GAIA est open source (AGPL-3.0) et auto-hébergeable gratuitement. La version hébergée coûte {{PRO_MONTHLY_PRICE}} $/mois par personne, sans tarification par client, afin de préserver les marges même lorsque le portefeuille de clients s’agrandit."
       }
     ],
     "faqs": [
@@ -1965,7 +1965,7 @@
       },
       {
         "question": "Comment GAIA gère-t-elle la confidentialité des clients ?",
-        "answer": "GAIA est source-available (PolyForm Noncommercial). Pour un usage commercial, vous pouvez auto-héberger GAIA avec une licence Enterprise (contactez l'équipe GAIA) et la déployer sur votre propre infrastructure, sans accès de tiers aux données clients. Pour les assistants virtuels gérant des communications sensibles, l’auto-hébergement garantit un contrôle total des données. Un forfait Pro hébergé à {{PRO_MONTHLY_PRICE}} $/mois est également disponible pour ceux qui préfèrent le mode hébergé."
+        "answer": "GAIA est open source (AGPL-3.0). Pour votre activité aussi, vous pouvez auto-héberger GAIA et la déployer sur votre propre infrastructure, sans accès de tiers aux données clients. Pour les assistants virtuels gérant des communications sensibles, l’auto-hébergement garantit un contrôle total des données. Un forfait Pro hébergé à {{PRO_MONTHLY_PRICE}} $/mois est également disponible pour ceux qui préfèrent le mode hébergé."
       }
     ]
   },

@@ -3,7 +3,7 @@
   "name": "Open Assistant",
   "domain": "open-assistant.io",
   "tagline": "LAION's community chat assistant project, completed and shut down in October 2023",
-  "description": "Open Assistant was LAION's community project to build a free chat-based language model. It was declared completed on October 25, 2023 and its hosted demo is gone. GAIA is a maintained assistant that works in your email, calendar and todos, with workflows, editable memory and noncommercial self-hosting.",
+  "description": "Open Assistant was LAION's community project to build a free chat-based language model. It was declared completed on October 25, 2023 and its hosted demo is gone. GAIA is a maintained assistant that works in your email, calendar and todos, with workflows, editable memory and free self-hosting.",
   "metaTitle": "Open Assistant Alternative: A Maintained AI Assistant",
   "metaDescription": "Open Assistant ended in October 2023 and its demo is gone. GAIA is an active assistant for your Gmail, calendar and todos. See what replaces it.",
   "keywords": [
@@ -16,7 +16,7 @@
     "self-hosted AI assistant",
     "open source chat assistant alternative"
   ],
-  "intro": "Open Assistant was a LAION project that set out to give everyone access to a great chat-based language model, built with crowd-sourced data collection. It was released publicly in April 2023, and on October 25, 2023 its co-founder announced \"OpenAssistant is Completed!\" The repository README now says the project is finished, the online demonstration is no longer available, and the final oasst2 dataset and models remain downloadable from Hugging Face. So if you are looking for Open Assistant today, the hosted chat is gone and there is no active development to follow. GAIA is a different kind of product, and it is worth being clear about what it does and does not replace. It is not a downloadable open model. It is a maintained assistant that works inside your Gmail or Outlook, calendar, todos and other tools, runs workflows on a schedule or when something happens in a connected app, keeps a memory you can view, edit and delete, and can be self-hosted with your choice of model, including a local Ollama model, for noncommercial use.",
+  "intro": "Open Assistant was a LAION project that set out to give everyone access to a great chat-based language model, built with crowd-sourced data collection. It was released publicly in April 2023, and on October 25, 2023 its co-founder announced \"OpenAssistant is Completed!\" The repository README now says the project is finished, the online demonstration is no longer available, and the final oasst2 dataset and models remain downloadable from Hugging Face. So if you are looking for Open Assistant today, the hosted chat is gone and there is no active development to follow. GAIA is a different kind of product, and it is worth being clear about what it does and does not replace. It is not a downloadable open model. It is a maintained assistant that works inside your Gmail or Outlook, calendar, todos and other tools, runs workflows on a schedule or when something happens in a connected app, keeps a memory you can view, edit and delete, and can be self-hosted with your choice of model, including a local Ollama model.",
   "rows": [
     {
       "feature": "Status",
@@ -60,7 +60,7 @@
     },
     {
       "feature": "Self-hosting",
-      "gaia": "Source-available under the PolyForm Noncommercial license. Self-hosting is free for personal and other noncommercial use only; a business needs an enterprise license. Needs Docker, 8 GB RAM, 2+ cores and 20 GB disk",
+      "gaia": "Open source under the AGPL-3.0 license. Self-hosting is free; that includes businesses. Needs Docker, 8 GB RAM, 2+ cores and 20 GB disk",
       "competitor": "The repository can be run locally with Docker for development, but the project is no longer maintained"
     },
     {
@@ -74,14 +74,14 @@
     "Works inside your Gmail, Outlook, calendar and todos instead of only chatting",
     "Runs workflows on its own, on a schedule or when something happens in a connected app",
     "Memory you can view, edit and delete one item at a time",
-    "Source-available and self-hostable for personal and other noncommercial use, with a local model option through Ollama"
+    "Open source and self-hostable, with a local model option through Ollama"
   ],
   "competitorAdvantages": [
     "A community-built open dataset and downloadable models, with no vendor or subscription involved",
     "A research project whose data collection approach and oasst2 dataset remain useful to model builders",
     "Nothing to pay for if you only want the downloadable models, though they will not be updated"
   ],
-  "verdict": "Open Assistant is finished, so there is nothing to sign up for and no one maintaining it. If you want its downloadable models or the oasst2 dataset for research or your own experiments, they are still on Hugging Face. If you want a working assistant that handles your email, calendar and todos, GAIA is a maintained option, with a paid hosted plan and a noncommercial self-host path.",
+  "verdict": "Open Assistant is finished, so there is nothing to sign up for and no one maintaining it. If you want its downloadable models or the oasst2 dataset for research or your own experiments, they are still on Hugging Face. If you want a working assistant that handles your email, calendar and todos, GAIA is a maintained option, with a paid hosted plan and a free self-host path.",
   "faqs": [
     {
       "question": "What happened to Open Assistant?",
@@ -97,7 +97,7 @@
     },
     {
       "question": "Is GAIA as open as Open Assistant was?",
-      "answer": "GAIA is source-available under the PolyForm Noncommercial license, which is not an OSI open source license. Self-hosting is free only for personal and other noncommercial use, plus your own model costs. A business running it needs an enterprise license."
+      "answer": "GAIA is open source under the AGPL-3.0 license. Self-hosting is free, plus your own model costs. Businesses can self-host it too."
     },
     {
       "question": "Can GAIA run on a local model?",

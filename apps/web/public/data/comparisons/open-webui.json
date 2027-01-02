@@ -16,7 +16,7 @@
     "Open WebUI automations",
     "self-hosted AI workflows",
     "Ollama chat interface alternative",
-    "source-available AI assistant"
+    "open-source AI assistant"
   ],
   "intro": "Open WebUI is one of the most widely used self-hosted AI interfaces. It runs on your own machine, connects to Ollama and any OpenAI-compatible API, and adds knowledge bases, tools, MCP and OpenAPI servers, memory, a calendar for models and reminders, and automations that run a prompt on a schedule or from a webhook. If you want a polished front end for the models you choose, with a very large community behind it, it is a strong pick. GAIA starts from a different question: what should an assistant do for you without being asked? Once Gmail is connected, GAIA goes through each new email every day, turns the ones that need you into todos with drafted replies, puts the rest in your morning briefing, and creates and moves events in Google Calendar and Outlook. Open WebUI is the interface for your models. GAIA is the assistant that works inside your inbox, calendar and todos.",
   "rows": [
@@ -62,7 +62,7 @@
     },
     {
       "feature": "Licence",
-      "gaia": "Source-available under the PolyForm Noncommercial license; self-hosting is free for personal and other noncommercial use only, and a business needs an enterprise license",
+      "gaia": "Open source under the AGPL-3.0 license; self-hosting is free, for businesses too",
       "competitor": "Custom Open WebUI License, a BSD-3-style licence that requires keeping the Open WebUI branding; the requirement does not apply to deployments with 50 or fewer users in 30 days or to Open WebUI enterprise planes"
     },
     {
@@ -72,7 +72,7 @@
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams; no free hosted plan; self-hosting is free for noncommercial use, plus your own model costs",
+      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams; no free hosted plan; self-hosting is free, plus your own model costs",
       "competitor": "No prices listed on openwebui.com as of 2026-12-19; an Enterprise offering with SSO, audit logs and air-gapped deployment is sold through sales contact"
     }
   ],
@@ -89,7 +89,7 @@
     "A BSD-style licence with only a branding condition, plus enterprise options such as SSO, audit logs and air-gapped deployment",
     "Mature self-hosted features: knowledge bases, channels, notes, roles and groups"
   ],
-  "verdict": "Pick Open WebUI if you want a polished, extensible front end for local or cloud models, with a huge community and the freedom to wire in your own tools. Pick GAIA if the job is to triage your Gmail, manage your calendar and run workflows across your apps without being prompted. GAIA can be self-hosted too, but only free for noncommercial use.",
+  "verdict": "Pick Open WebUI if you want a polished, extensible front end for local or cloud models, with a huge community and the freedom to wire in your own tools. Pick GAIA if the job is to triage your Gmail, manage your calendar and run workflows across your apps without being prompted. GAIA can be self-hosted too, free.",
   "faqs": [
     {
       "question": "Can Open WebUI triage my inbox?",
@@ -101,7 +101,7 @@
     },
     {
       "question": "Is Open WebUI open source?",
-      "answer": "It uses its own Open WebUI License, which resembles BSD 3-Clause but adds a rule that you must keep the Open WebUI branding. That rule does not apply if 50 or fewer people have access in any 30 days, or if you hold an Open WebUI enterprise plan. GAIA is source-available under the PolyForm Noncommercial license, so self-hosting is free only for personal and other noncommercial use."
+      "answer": "It uses its own Open WebUI License, which resembles BSD 3-Clause but adds a rule that you must keep the Open WebUI branding. That rule does not apply if 50 or fewer people have access in any 30 days, or if you hold an Open WebUI enterprise plan. GAIA is open source under the AGPL-3.0 license, so self-hosting is free."
     },
     {
       "question": "Does Open WebUI have scheduled automations like GAIA?",

@@ -59,7 +59,7 @@ export const CONFIG: BestHubConfig = {
   gaiaTake:
     "Triages urgency, drafts replies, and creates tasks across your tools before you ask.",
   pickBody:
-    "GAIA is a proactive productivity OS that manages your inbox autonomously. It triages messages by urgency, drafts context-aware replies, converts threads into tasks and calendar events, and chains those actions into cross-tool workflows spanning Gmail, Slack, Notion, and the rest of your tools. Its code is source-available under the PolyForm Noncommercial license, so you can inspect exactly how your data is handled.",
+    "GAIA is a proactive productivity OS that manages your inbox autonomously. It triages messages by urgency, drafts context-aware replies, converts threads into tasks and calendar events, and chains those actions into cross-tool workflows spanning Gmail, Slack, Notion, and the rest of your tools. Its code is open source under the AGPL-3.0 license, so you can inspect exactly how your data is handled.",
   pickLinks: [
     {
       href: "/compare/superhuman",
@@ -113,7 +113,7 @@ export const CONFIG: BestHubConfig = {
     {
       question: "Is GAIA open source?",
       answer:
-        "GAIA is source-available, not open source: the full code is public under the PolyForm Noncommercial license, which lets you read it and self-host it for personal, noncommercial use. The hosted service at heygaia.io is a paid subscription.",
+        "Yes. GAIA is open source: the full code is public under the AGPL-3.0 license, so you can read it, change it and self-host it free. The hosted service at heygaia.io is a paid subscription.",
     },
   ],
   comparisonsTitle: "Every email comparison",

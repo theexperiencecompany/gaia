@@ -2,7 +2,7 @@
   "slug": "knowledge-graph",
   "term": "Knowledge Graph",
   "metaTitle": "What Is a Knowledge Graph? How It Differs from a Database",
-  "metaDescription": "A knowledge graph links facts as entities and ties. See how GAIA's source-available graph links your whole work life together.",
+  "metaDescription": "A knowledge graph links facts as entities and ties. See how GAIA's open-source graph links your whole work life together.",
   "definition": "A knowledge graph is a structured representation of information that organizes data as entities, their attributes, and the relationships between them, enabling machines to understand and reason about connected information.",
   "extendedDescription": "Knowledge graphs transform isolated pieces of information into a connected network. Instead of storing data in separate tables or documents, a knowledge graph represents facts as triples: subject, predicate, object. For example, 'Alice manages Project X,' 'Project X has deadline March 15,' and 'Alice emailed Bob about Project X.' These triples form a web of interconnected facts that AI systems can traverse to answer complex questions, discover hidden patterns, and understand context. Google, Amazon, and LinkedIn all use knowledge graphs to power their services.",
   "keywords": [
@@ -27,7 +27,7 @@
     },
     {
       "question": "Is my data safe in GAIA's knowledge graph?",
-      "answer": "Yes. GAIA is source-available and self-hostable, meaning you can run it on your own infrastructure with complete data control. Your knowledge graph is private to you and never used for training AI models when self-hosted."
+      "answer": "Yes. GAIA is open source and self-hostable, meaning you can run it on your own infrastructure with complete data control. Your knowledge graph is private to you and never used for training AI models when self-hosted."
     }
   ],
   "relatedComparisons": [

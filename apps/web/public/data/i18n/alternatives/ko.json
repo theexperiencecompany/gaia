@@ -11,7 +11,7 @@
       "notion vs gaia",
       "AI 생산성 도구",
       "능동형 AI 어시스턴트",
-      "소스 공개형 notion 대안",
+      "오픈소스 notion 대안",
       "셀프호스팅 notion 대안",
       "개인을 위한 notion 대안",
       "{{CURRENT_YEAR}} notion 대안",
@@ -19,7 +19,7 @@
       "AI 기반 프로젝트 관리",
       "이메일에서 작업 추출 AI",
       "AI 세컨드 브레인",
-      "소스 공개형 PKM",
+      "오픈소스 PKM",
       "셀프호스팅 메모"
     ],
     "painPoints": [
@@ -40,7 +40,7 @@
     "gaiaAdvantages": [
       "능동적 알림 — 내가 요청하지 않아도 GAIA가 중요한 일을 먼저 제안합니다",
       "별도의 설정 없이 Gmail, Google 캘린더 등 다양한 도구에 즉시 연결 가능",
-      "소스 공개, 셀프 호스팅 가능: 원하는 AI 모델로 내 서버에서 실행",
+      "오픈소스, 셀프 호스팅 가능: 원하는 AI 모델로 내 서버에서 실행",
       "호스팅 GAIA는 월 ${{PRO_MONTHLY_PRICE}}의 개인 요금제 하나",
       "데스크톱, 웹, iMessage, WhatsApp, Telegram, Slack, Discord에서 작동"
     ],
@@ -57,7 +57,7 @@
       },
       {
         "question": "GAIA의 요금은 Notion의 무료 플랜과 비교해 어떤가요?",
-        "answer": "Notion에는 Free 요금제가 있지만 호스팅 GAIA에는 없습니다. 유료 요금제이며 Pro 요금제는 월 ${{PRO_MONTHLY_PRICE}}부터입니다. 이메일, 캘린더, 작업을 관리합니다. 셀프 호스팅하면 비상업적 용도의 GAIA는 무료이며(모델 API 비용은 별도 부담), Notion은 셀프 호스팅 버전을 제공하지 않습니다."
+        "answer": "Notion에는 Free 요금제가 있지만 호스팅 GAIA에는 없습니다. 유료 요금제이며 Pro 요금제는 월 ${{PRO_MONTHLY_PRICE}}부터입니다. 이메일, 캘린더, 작업을 관리합니다. 셀프 호스팅하면 의 GAIA는 무료이며(모델 API 비용은 별도 부담), Notion은 셀프 호스팅 버전을 제공하지 않습니다."
       },
       {
         "question": "GAIA에 데이터베이스나 위키 기능이 있나요?",
@@ -96,7 +96,7 @@
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "Notion에는 Free 요금제가 있으며, 유료 요금제는 좌석당 과금이고 Custom Agents는 Business 또는 Enterprise 필요."
       }
     ]
@@ -105,7 +105,7 @@
     "name": "Monday.com",
     "tagline": "팀을 위한 비주얼 프로젝트 관리 플랫폼",
     "metaTitle": "{{CURRENT_YEAR}}년 최고의 Monday.com 대안",
-    "metaDescription": "Monday.com의 인당 과금과 수동 설정이 지겹나요? GAIA는 작업, 이메일, 일정을 자동화하는 AI 비서입니다. 비상업적 셀프 호스팅은 무료입니다.",
+    "metaDescription": "Monday.com의 인당 과금과 수동 설정이 지겹나요? GAIA는 작업, 이메일, 일정을 자동화하는 AI 비서입니다. 셀프 호스팅은 무료입니다.",
     "keywords": [
       "monday.com 대안",
       "최고의 monday 대안",
@@ -113,7 +113,7 @@
       "프로젝트 관리 ai",
       "monday vs gaia",
       "ai 작업 관리자",
-      "소스 공개형 monday.com 대안",
+      "오픈소스 monday.com 대안",
       "셀프 호스팅 monday.com 대안",
       "개인용 monday.com 대안",
       "monday.com 대안 {{CURRENT_YEAR}}",
@@ -154,7 +154,7 @@
       },
       {
         "question": "GAIA의 가격 정책은 Monday.com과 어떻게 다른가요?",
-        "answer": "Monday.com은 좌석당 과금되며 연간 약정이 필요합니다. GAIA Pro 요금제는 연동 수와 관계없이 1인당 월 ${{PRO_MONTHLY_PRICE}}이며, 비상업적 용도라면 셀프 호스팅은 무료입니다(모델 API 비용은 별도 부담)."
+        "answer": "Monday.com은 좌석당 과금되며 연간 약정이 필요합니다. GAIA Pro 요금제는 연동 수와 관계없이 1인당 월 ${{PRO_MONTHLY_PRICE}}이며, 셀프 호스팅은 무료입니다(모델 API 비용은 별도 부담)."
       },
       {
         "question": "GAIA가 Monday.com 보드와 연동할 수 있나요?",
@@ -197,8 +197,8 @@
         "competitor": "항목은 직접, 자동화, 연결된 이메일, 또는 monday sidekick, 에이전트, MCP 도구로 생성"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "소스 공개형. 자체 서버에서 운영하려는 기업은 엔터프라이즈 라이선스(GAIA 팀에 문의)로 GAIA를 셀프 호스팅 가능",
+        "feature": "오픈소스",
+        "gaia": "오픈소스. 자체 서버에서 운영하려는 기업은 GAIA를 셀프 호스팅 가능",
         "competitor": "비공개 소스의 독점 SaaS 플랫폼. 셀프 호스팅 옵션 없음"
       },
       {
@@ -213,7 +213,7 @@
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "최대 2좌석까지 무료인 monday.com 요금제. 좌석당 유료 요금제, Basic부터 AI 크레딧"
       }
     ]
@@ -222,7 +222,7 @@
     "name": "Asana",
     "tagline": "팀 과제 및 프로젝트 관리 플랫폼",
     "metaTitle": "Asana 대안 {{CURRENT_YEAR}}: 프로젝트 관리를 먼저 챙기는 AI",
-    "metaDescription": "정말로 일 처리가 잘되는 Asana 대안을 찾고 계신가요? GAIA는 AI로 업무, 이메일, 캘린더까지 적극적으로 관리합니다. 비상업적 용도라면 셀프 호스팅은 무료입니다.",
+    "metaDescription": "정말로 일 처리가 잘되는 Asana 대안을 찾고 계신가요? GAIA는 AI로 업무, 이메일, 캘린더까지 적극적으로 관리합니다. 셀프 호스팅은 무료입니다.",
     "keywords": [
       "asana 대안",
       "최고의 asana 대안",
@@ -230,7 +230,7 @@
       "ai 태스크 매니저",
       "asana vs gaia",
       "프로액티브 생산성 ai",
-      "소스 공개형 asana 대안",
+      "오픈소스 asana 대안",
       "셀프호스팅 asana 대안",
       "개인을 위한 asana 대안",
       "asana 대안 {{CURRENT_YEAR}}",
@@ -277,7 +277,7 @@
       },
       {
         "question": "GAIA가 Asana보다 저렴한가요?",
-        "answer": "Asana의 Starter 플랜은 연간 청구되는 사용자당 유료 플랜입니다. GAIA Pro는 한 사람 기준 월 ${{PRO_MONTHLY_PRICE}}이며 월간 사용 한도가 있습니다. GAIA를 셀프 호스팅하면 비상업적 용도는 무료입니다(모델 API 비용은 별도 부담)."
+        "answer": "Asana의 Starter 플랜은 연간 청구되는 사용자당 유료 플랜입니다. GAIA Pro는 한 사람 기준 월 ${{PRO_MONTHLY_PRICE}}이며 월간 사용 한도가 있습니다. GAIA를 셀프 호스팅하면 는 무료입니다(모델 API 비용은 별도 부담)."
       },
       {
         "question": "GAIA는 반복 작업을 Asana와 어떻게 다르게 처리하나요?",
@@ -326,13 +326,13 @@
         "competitor": "Gmail을 포함한 100개 이상의 무료 통합과, ChatGPT 및 Claude 같은 도구용 AI 커넥터와 MCP"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "소스 공개형(PolyForm Noncommercial): 개인 용도의 셀프 호스팅은 무료이며, 영리 조직은 엔터프라이즈 라이선스(GAIA 팀에 문의)로 GAIA를 셀프 호스팅 가능",
+        "feature": "오픈소스",
+        "gaia": "오픈소스(AGPL-3.0): 셀프 호스팅은 무료이며, 영리 조직은 GAIA를 셀프 호스팅 가능",
         "competitor": "독점 비공개 소스 SaaS 플랫폼, 셀프 호스팅 옵션 없음"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "최대 2명까지 무료인 Asana Personal 플랜. 그 이상은 사용자당 유료 플랜"
       }
     ]
@@ -349,7 +349,7 @@
       "더 간편한 프로젝트 관리",
       "clickup vs gaia",
       "AI 비서 생산성",
-      "소스 공개형 클릭업 대안",
+      "오픈소스 클릭업 대안",
       "자체 호스팅 클릭업 대안",
       "개인을 위한 클릭업 대안",
       "{{CURRENT_YEAR}} 클릭업 대안",
@@ -375,7 +375,7 @@
       "설정 필요 없음 — GAIA는 기존 툴과 바로 연동됨",
       "하나의 워크스페이스가 아니라 내 이메일과 캘린더 전반에서 먼저 도움",
       "웹, 휴대폰 브라우저, 데스크톱, 채팅 앱에서 작동",
-      "소스 공개형 코드 — 직접 감사를 하거나 원하는 대로 기능을 확장 가능",
+      "오픈소스 코드 — 직접 감사를 하거나 원하는 대로 기능을 확장 가능",
       "여러 등급의 요금제 대신 하나의 유료 호스팅 플랜"
     ],
     "migrationSteps": [
@@ -439,8 +439,8 @@
         "competitor": "작업량 보기, 목표, 시간 추적, 리소스 관리를 포함한 전체 팀 관리"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "직접 감사하고 확장할 수 있는 공개 코드베이스. 비상업적 용도의 셀프 호스팅은 무료",
+        "feature": "오픈소스",
+        "gaia": "직접 감사하고 확장할 수 있는 공개 코드베이스. 의 셀프 호스팅은 무료",
         "competitor": "독점 클라우드 플랫폼"
       }
     ]
@@ -457,7 +457,7 @@
       "칸반 ai 도구",
       "trello vs gaia",
       "스마트 작업 관리",
-      "소스 공개형 trello 대안",
+      "오픈소스 trello 대안",
       "셀프호스팅 trello 대안",
       "개인용 trello 대안",
       "2026년 trello 대안",
@@ -498,7 +498,7 @@
       },
       {
         "question": "GAIA도 Trello의 무료 플랜처럼 무료로 쓸 수 있나요?",
-        "answer": "Trello의 무료 요금제는 Workspace당 보드 10개까지 허용합니다. 호스팅형 GAIA는 보드 제한이 없는 월 ${{PRO_MONTHLY_PRICE}} 유료 요금제이며, 작업을 만들고 우선순위를 대신 정합니다. 셀프 호스터라면 비상업적 용도에 한해 GAIA를 무료로 쓸 수 있습니다(모델 API 비용은 별도 부담)."
+        "answer": "Trello의 무료 요금제는 Workspace당 보드 10개까지 허용합니다. 호스팅형 GAIA는 보드 제한이 없는 월 ${{PRO_MONTHLY_PRICE}} 유료 요금제이며, 작업을 만들고 우선순위를 대신 정합니다. 셀프 호스터라면 GAIA를 무료로 쓸 수 있습니다(모델 API 비용은 별도 부담)."
       },
       {
         "question": "GAIA가 Trello에 연결될 수 있나요?",
@@ -551,13 +551,13 @@
         "competitor": "Slack, GitHub, Google Drive 같은 인기 도구용 Power-Up. Atlassian 제품군과의 깊은 연동"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "Atlassian 독점 플랫폼과 달리 소스 공개형이며 셀프 호스팅 가능",
+        "feature": "오픈소스",
+        "gaia": "Atlassian 독점 플랫폼과 달리 오픈소스이며 셀프 호스팅 가능",
         "competitor": "Atlassian이 소유한 비공개 소스의 독점 플랫폼"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "Trello는 무료 요금제와 유료 요금제를 제공, 사용자당 과금, 엔터프라이즈 등급 제공."
       }
     ]
@@ -574,7 +574,7 @@
       "더 간단한 이슈 추적",
       "jira vs gaia",
       "개인용 AI 작업 관리자",
-      "소스 공개형 jira 대안",
+      "오픈소스 jira 대안",
       "셀프호스팅 jira 대안",
       "개인용 jira 대안",
       "{{CURRENT_YEAR}} jira 대안",
@@ -598,8 +598,8 @@
     "gaiaAdvantages": [
       "설정이 거의 필요 없음: Gmail과 Calendar를 연결하고 바로 요청하면 됨",
       "이메일, 업무, 일정을 통합해 사전 안내하는 능동적 데일리 브리핑",
-      "Atlassian 종속 없음; 소스 공개형 코드베이스 및 자체 호스팅 지원",
-      "1인당 유료 요금제 하나, 또는 개인 용도는 무료 셀프 호스팅",
+      "Atlassian 종속 없음; 오픈소스 코드베이스 및 자체 호스팅 지원",
+      "1인당 유료 요금제 하나, 또는 무료 셀프 호스팅",
       "DevOps 지식 없이도 비기술 직군에서 사용 가능"
     ],
     "migrationSteps": [
@@ -623,7 +623,7 @@
       },
       {
         "question": "GAIA의 가격은 Jira와 어떻게 비교되나요?",
-        "answer": "Jira는 최대 10명까지 무료이며 그 이상은 사용자당 과금합니다. GAIA는 연동 수와 상관없이 1인당 월 ${{PRO_MONTHLY_PRICE}}이며, 비상업적 용도로 셀프 호스팅하면 무료입니다(모델 API 비용은 별도 부담). 소규모 팀이라면 Jira의 Free 요금제가 비용이 덜 듭니다."
+        "answer": "Jira는 최대 10명까지 무료이며 그 이상은 사용자당 과금합니다. GAIA는 연동 수와 상관없이 1인당 월 ${{PRO_MONTHLY_PRICE}}이며, 셀프 호스팅하면 무료입니다(모델 API 비용은 별도 부담). 소규모 팀이라면 Jira의 Free 요금제가 비용이 덜 듭니다."
       }
     ],
     "comparisonRows": [
@@ -663,13 +663,13 @@
         "competitor": "수천 개의 Atlassian Marketplace 통합, 기업 개발자 도구 체인에 깊이 자리 잡음"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "셀프 호스팅이 가능한 소스 공개형. Jira의 셀프 호스팅 Data Center 에디션은 단계적으로 종료 중",
+        "feature": "오픈소스",
+        "gaia": "셀프 호스팅이 가능한 오픈소스. Jira의 셀프 호스팅 Data Center 에디션은 단계적으로 종료 중",
         "competitor": "독점 소프트웨어. 셀프 호스팅 Data Center는 2026년 3월부터 신규 고객 판매가 중단되었고 2029년 3월에 종료"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "최대 10명까지 무료인 Jira 요금제, 유료 사용자당 요금제, 엔터프라이즈 등급"
       }
     ]
@@ -678,7 +678,7 @@
     "name": "Basecamp",
     "tagline": "메시지와 할 일 기능이 있는 간편한 팀 프로젝트 관리",
     "metaTitle": "Basecamp 대안 {{CURRENT_YEAR}}: 메일과 작업을 자동으로 정리하는 AI",
-    "metaDescription": "더 똑똑한 Basecamp 대안을 찾고 계신가요? GAIA는 이메일, 캘린더, 업무 관리 기능이 포함된 능동형 AI 어시스턴트입니다. 비상업적 용도의 자체 호스팅은 무료입니다.",
+    "metaDescription": "더 똑똑한 Basecamp 대안을 찾고 계신가요? GAIA는 이메일, 캘린더, 업무 관리 기능이 포함된 능동형 AI 어시스턴트입니다. 의 자체 호스팅은 무료입니다.",
     "keywords": [
       "basecamp 대안",
       "최고의 basecamp 대안",
@@ -686,7 +686,7 @@
       "ai 팀 생산성",
       "basecamp vs gaia",
       "능동적 프로젝트 관리",
-      "소스 공개형 basecamp 대안",
+      "오픈소스 basecamp 대안",
       "자체 호스팅 basecamp 대안",
       "개인 사용자용 basecamp 대안",
       "{{CURRENT_YEAR}} basecamp 대안",
@@ -710,7 +710,7 @@
     "gaiaAdvantages": [
       "Basecamp에서는 제공되지 않는 능동적 이메일 및 캘린더 연동",
       "수동 목록 정렬 대신 AI 기반 업무 우선순위 지정",
-      "월 정액 요금제와 비상업적 용도의 무료 셀프 호스팅으로 비용을 중시하는 개인에게 적합",
+      "월 정액 요금제와 의 무료 셀프 호스팅으로 비용을 중시하는 개인에게 적합",
       "웹, 휴대폰 브라우저, 데스크톱, 채팅 앱에서 쓰는 대화형 인터페이스",
       "MCP 통합으로 이메일, 캘린더, 업무 도구를 하나의 어시스턴트에 연결"
     ],
@@ -727,7 +727,7 @@
       },
       {
         "question": "GAIA가 Basecamp보다 저렴한가요?",
-        "answer": "GAIA Pro는 사용자 1명당 월 ${{PRO_MONTHLY_PRICE}}입니다. Basecamp에는 사용자당 요금이 없는 정액 플랜과 프로젝트 1개용 무료 플랜이 있습니다. 셀프 호스팅 GAIA는 비상업적 용도라면 무료입니다(모델 API 비용은 별도 부담)."
+        "answer": "GAIA Pro는 사용자 1명당 월 ${{PRO_MONTHLY_PRICE}}입니다. Basecamp에는 사용자당 요금이 없는 정액 플랜과 프로젝트 1개용 무료 플랜이 있습니다. 셀프 호스팅 GAIA는 무료입니다(모델 API 비용은 별도 부담)."
       },
       {
         "question": "GAIA와 Basecamp를 함께 사용할 수 있나요?",
@@ -775,8 +775,8 @@
         "competitor": "자동 체크인과 알림. 받은편지함이나 외부 도구의 능동적 모니터링은 공식 사이트에 안내되어 있지 않음"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "소스 공개형(PolyForm Noncommercial)이며 비상업적 용도로 셀프 호스팅 가능",
+        "feature": "오픈소스",
+        "gaia": "오픈소스(AGPL-3.0)이며 셀프 호스팅 가능",
         "competitor": "비공개 소스의 독점 SaaS 플랫폼. 셀프 호스팅 옵션 없음"
       },
       {
@@ -786,7 +786,7 @@
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "사용자당 요금이 없는 월 정액 플랜. Basecamp의 무료 플랜은 최대 3명, 프로젝트 1개"
       }
     ]
@@ -803,7 +803,7 @@
       "메모리 기능이 있는 ai 비서",
       "chatgpt vs gaia",
       "능동형 ai 비서",
-      "소스 공개형 chatgpt 대안",
+      "오픈소스 chatgpt 대안",
       "셀프 호스팅 chatgpt 대안",
       "개인을 위한 chatgpt 대안",
       "chatgpt 대안 {{CURRENT_YEAR}}",
@@ -831,7 +831,7 @@
       "Gmail, Google 캘린더, Todoist 등 다양한 도구와 직접 연결",
       "실제 행동 실행: 회의 예약, 요청 시 이메일 발송, 작업 생성",
       "적극적으로 중요한 정보 선제 제공",
-      "소스 공개형이며 셀프 호스팅 가능, AI 모델도 직접 선택"
+      "오픈소스이며 셀프 호스팅 가능, AI 모델도 직접 선택"
     ],
     "migrationSteps": [
       "GAIA 계정을 만들고 Gmail을 OAuth로 연결하세요 (2분 소요)",
@@ -850,7 +850,7 @@
       },
       {
         "question": "GAIA가 ChatGPT Plus보다 저렴한가요?",
-        "answer": "ChatGPT Plus는 Dots와 앱 연결이 포함된 유료 플랜입니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 이메일, 캘린더, 할 일, 워크플로에 집중합니다. GAIA를 셀프 호스팅하면 비상업적 용도라면 무료입니다(모델 API 비용은 별도 부담)."
+        "answer": "ChatGPT Plus는 Dots와 앱 연결이 포함된 유료 플랜입니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 이메일, 캘린더, 할 일, 워크플로에 집중합니다. GAIA를 셀프 호스팅하면 무료입니다(모델 API 비용은 별도 부담)."
       },
       {
         "question": "GAIA에도 ChatGPT의 메모리 기능처럼 기억 기능이 있나요?",
@@ -889,7 +889,7 @@
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "ChatGPT의 Free 플랜과 유료 Go, Plus, Pro, Business, Enterprise 플랜"
       }
     ]
@@ -898,7 +898,7 @@
     "name": "Microsoft Copilot",
     "tagline": "Microsoft 365 제품군에 통합된 마이크로소프트 AI 어시스턴트",
     "metaTitle": "Microsoft Copilot 대안: Google Workspace용",
-    "metaDescription": "Copilot은 Microsoft 365를 중심으로 만들어졌습니다. GAIA는 Gmail, Google Calendar와 함께 쓰는 소스 공개형입니다. 요금과 도구를 비교하세요.",
+    "metaDescription": "Copilot은 Microsoft 365를 중심으로 만들어졌습니다. GAIA는 Gmail, Google Calendar와 함께 쓰는 오픈소스입니다. 요금과 도구를 비교하세요.",
     "keywords": [
       "microsoft copilot 대안",
       "copilot 대안",
@@ -906,7 +906,7 @@
       "마이크로소프트 없이 AI 어시스턴트",
       "copilot vs gaia",
       "google workspace ai 어시스턴트",
-      "소스 공개형 microsoft copilot 대안",
+      "오픈소스 microsoft copilot 대안",
       "자가 호스팅 microsoft copilot 대안",
       "개인을 위한 마이크로소프트 Copilot 대안",
       "마이크로소프트 Copilot 대안 {{CURRENT_YEAR}}",
@@ -932,7 +932,7 @@
     "gaiaAdvantages": [
       "Microsoft 365뿐만 아니라 Google Workspace와도 호환",
       "기업 계약 불필요: 개인용 요금제 하나",
-      "소스 공개형 기반으로 공급업체 종속 없음",
+      "오픈소스 기반으로 공급업체 종속 없음",
       "데이터 준수 기준을 갖춘 기관도 자체 서버에서 사용 가능",
       "마이크로소프트 생태계를 넘어서는 다양한 도구와 연동"
     ],
@@ -949,15 +949,15 @@
       },
       {
         "question": "GAIA가 Microsoft Copilot보다 저렴한가요?",
-        "answer": "이미 어떤 요금을 내고 있느냐에 따라 다릅니다. Copilot은 일부 Microsoft 365 플랜에 포함되며 일부 고급 기능은 사용량에 따라 과금됩니다. GAIA Pro는 개인 기준 월 ${{PRO_MONTHLY_PRICE}}이며, 비상업적 용도라면 셀프 호스팅은 무료입니다(모델 API 비용은 별도 부담)."
+        "answer": "이미 어떤 요금을 내고 있느냐에 따라 다릅니다. Copilot은 일부 Microsoft 365 플랜에 포함되며 일부 고급 기능은 사용량에 따라 과금됩니다. GAIA Pro는 개인 기준 월 ${{PRO_MONTHLY_PRICE}}이며, 셀프 호스팅은 무료입니다(모델 API 비용은 별도 부담)."
       },
       {
         "question": "둘 다 사용하는 경우 GAIA를 Microsoft 도구와 연동할 수 있나요?",
         "answer": "GAIA에는 Outlook과 Microsoft Teams 연결이 내장되어 있습니다. Google Workspace와 Microsoft 도구를 모두 쓰는 조직에서는 개인 생산성 작업의 연결 고리 역할을 할 수 있습니다."
       },
       {
-        "question": "GAIA는 Microsoft Copilot과 달리 소스 공개형인가요?",
-        "answer": "네. GAIA는 GitHub에서 소스 공개형(PolyForm Noncommercial)으로 제공됩니다. 코드를 직접 확인하고, 기여하고, 자신의 인프라와 API 키로 셀프 호스팅할 수 있습니다."
+        "question": "GAIA는 Microsoft Copilot과 달리 오픈소스인가요?",
+        "answer": "네. GAIA는 GitHub에서 오픈소스(AGPL-3.0)으로 제공됩니다. 코드를 직접 확인하고, 기여하고, 자신의 인프라와 API 키로 셀프 호스팅할 수 있습니다."
       }
     ],
     "comparisonRows": [
@@ -997,7 +997,7 @@
         "competitor": "깊은 Microsoft 365 통합과 커넥터, 플러그인. 일부 고급 기능은 사용량에 따라 과금"
       },
       {
-        "feature": "소스 공개형",
+        "feature": "오픈소스",
         "gaia": "업체 종속 없는 공개 코드베이스. 폐쇄형 플랫폼과 달리 감사 가능",
         "competitor": "독점 비공개 소스 플랫폼, 코드 확인, 수정, 셀프 호스팅 불가"
       },
@@ -1008,7 +1008,7 @@
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "일부 Microsoft 365 플랜에 포함. Microsoft Copilot은 사용자당 판매도 하며, 일부 고급 AI는 사용량에 따라 과금"
       }
     ]
@@ -1025,7 +1025,7 @@
       "google ai 어시스턴트 대안",
       "gemini vs gaia",
       "적극적인 google workspace ai",
-      "소스 공개형 google gemini 대안",
+      "오픈소스 google gemini 대안",
       "셀프호스팅 google gemini 대안",
       "개인용 google gemini 대안",
       "{{CURRENT_YEAR}} google gemini 대안",
@@ -1051,7 +1051,7 @@
     "gaiaAdvantages": [
       "기본적으로 능동적 — 따로 요청하지 않아도 중요한 정보를 제공",
       "그래프 기반 메모리로 몇 개월간 맥락 유지",
-      "소스 공개, 셀프 호스팅 설치에서는 원하는 AI 모델 사용",
+      "오픈소스, 셀프 호스팅 설치에서는 원하는 AI 모델 사용",
       "MCP를 통한 다양한 써드파티 연동 지원",
       "내 서버에서 셀프 호스팅 가능"
     ],
@@ -1071,12 +1071,12 @@
         "answer": "네. GAIA는 Gmail, Google Calendar와 연동되며 Slack, Notion, GitHub, Linear 같은 다른 도구와도 연결됩니다. Gemini도 50개 이상의 서드파티 앱을 연결하므로 사용하는 앱을 확인하세요."
       },
       {
-        "question": "Gemini는 소스 공개형이 아니지만 GAIA는 소스 공개형인가요?",
-        "answer": "맞습니다. GAIA는 소스 공개형(PolyForm Noncommercial)입니다. Gemini는 Google의 독점 제품입니다. GAIA는 코드를 확인하고, 자체 서버에 셀프 호스팅하고, 본인의 API 키를 사용할 수 있습니다."
+        "question": "Gemini는 오픈소스가 아니지만 GAIA는 오픈소스인가요?",
+        "answer": "맞습니다. GAIA는 오픈소스(AGPL-3.0)입니다. Gemini는 Google의 독점 제품입니다. GAIA는 코드를 확인하고, 자체 서버에 셀프 호스팅하고, 본인의 API 키를 사용할 수 있습니다."
       },
       {
         "question": "GAIA는 Google One AI Premium보다 더 비싼가요?",
-        "answer": "Gemini에는 유료 Google AI Plus, Pro, Ultra 요금제가 있고, Tasks는 제공되는 곳에서 무료입니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}입니다. 셀프 호스팅하는 경우 GAIA는 비상업적 용도라면 무료입니다(모델 API 비용은 별도 부담)."
+        "answer": "Gemini에는 유료 Google AI Plus, Pro, Ultra 요금제가 있고, Tasks는 제공되는 곳에서 무료입니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}입니다. 셀프 호스팅하는 경우 GAIA는 무료입니다(모델 API 비용은 별도 부담)."
       }
     ],
     "comparisonRows": [
@@ -1116,8 +1116,8 @@
         "competitor": "OpenTable, Instacart 같은 50개 이상의 서드파티 앱. 제공 여부는 지역마다 다릅니다"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "소스 공개형이며 원하는 AI 모델로 내 서버에서 셀프 호스팅 가능",
+        "feature": "오픈소스",
+        "gaia": "오픈소스이며 원하는 AI 모델로 내 서버에서 셀프 호스팅 가능",
         "competitor": "독점 Google 제품"
       }
     ]
@@ -1134,7 +1134,7 @@
       "전문가용 ai 어시스턴트",
       "google 어시스턴트 vs gaia",
       "ai 생산성 어시스턴트",
-      "소스 공개형 google 어시스턴트 대안",
+      "오픈소스 google 어시스턴트 대안",
       "셀프호스팅 google 어시스턴트 대안",
       "개인 사용자용 google 어시스턴트 대안",
       "2026년 google 어시스턴트 대안",
@@ -1158,7 +1158,7 @@
       "웹, 데스크톱, 채팅 앱에서 쓰는 하나의 어시스턴트"
     ],
     "gaiaAdvantages": [
-      "서비스 중단 없음: 소스 공개(source-available)이며 활발히 개발 중",
+      "서비스 중단 없음: 오픈소스이며 활발히 개발 중",
       "음성 명령을 넘어선 전문 생산성에 초점",
       "요청하지 않아도 이메일 및 캘린더를 능동적으로 모니터링",
       "셀프 호스팅이 가능해 실행 위치를 직접 관리",
@@ -1187,7 +1187,7 @@
       },
       {
         "question": "GAIA는 Google 어시스턴트보다 개인정보 보호를 더 잘 지키나요?",
-        "answer": "GAIA는 소스 공개(source-available)이며 셀프 호스팅이 가능해, 원하는 AI 모델로 내 서버에서 실행할 수 있습니다. Google 어시스턴트와 달리 GAIA는 항상 켜진 마이크가 필요하지 않습니다."
+        "answer": "GAIA는 오픈소스이며 셀프 호스팅이 가능해, 원하는 AI 모델로 내 서버에서 실행할 수 있습니다. Google 어시스턴트와 달리 GAIA는 항상 켜진 마이크가 필요하지 않습니다."
       },
       {
         "question": "Google 어시스턴트는 무엇으로 대체되었나요?",
@@ -1235,12 +1235,12 @@
       },
       {
         "feature": "능동적 행동",
-        "gaia": "이메일과 캘린더를 계속 모니터링하고 요청 없이도 행동. 활발히 개발 중인 소스 공개형",
+        "gaia": "이메일과 캘린더를 계속 모니터링하고 요청 없이도 행동. 활발히 개발 중인 오픈소스",
         "competitor": "위치, 시간, Google 데이터를 바탕으로 한 능동형 카드와 제안"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "소스 공개형이며 셀프 호스팅할 수 있어 실행 위치를 직접 통제",
+        "feature": "오픈소스",
+        "gaia": "오픈소스이며 셀프 호스팅할 수 있어 실행 위치를 직접 통제",
         "competitor": "독점 Google 제품"
       }
     ]
@@ -1257,7 +1257,7 @@
       "AI 캘린더 스케줄링",
       "motion vs gaia",
       "AI 시간 관리",
-      "소스 공개형 motion 대안",
+      "오픈소스 motion 대안",
       "자가호스팅 motion 대안",
       "개인을 위한 motion 대안",
       "2026년 motion 대안",
@@ -1271,7 +1271,7 @@
       "받은편지함 분류보다는 일정 배치와 프로젝트 중심",
       "일정 배치는 모든 작업에 소요 시간과 마감일이 있을 때 가장 잘 작동"
     ],
-    "whyPeopleLook": "사람들이 Motion 대안을 찾는 건 자동 일정 기능이 자신의 일하는 방식과 맞지 않게 될 때입니다. Motion(usemotion.com)은 AI 캘린더이자 프로젝트 플래너로, 작업마다 소요 시간, 우선순위, 마감일을 정하면 캘린더의 빈 시간에 넣고, 그 위에 회의가 잡히면 옮깁니다. 떠나는 흔한 이유는 개인이 쓰기에 유료 요금제뿐인 도구의 비용, 생각보다 자주 다시 짜이는 캘린더, 그리고 관리 부담입니다. 스케줄러는 모든 작업에 예상 시간과 마감일이 있을 때 가장 잘 동작하기 때문입니다. 또 Motion은 캘린더, 프로젝트, 문서, 회의를 중심으로 하며, 받은편지함 분류는 2026년 12월 기준 사이트에 표기되어 있지 않습니다.\n\n대안은 무엇을 남기고 싶은지로 고르세요. Google 캘린더나 Outlook 위에서 습관과 집중 시간을 지키며 자동으로 일정을 잡고 싶다면 Reclaim.ai가 가장 가깝습니다. 매일 계획 루틴을 거치며 직접 타임박싱하고 싶다면 Sunsama나 Akiflow를 보세요. 자동 일정 없이 캘린더 보기가 있는 작업 관리라면 Todoist나 TickTick으로 충분합니다. 이메일과 캘린더를 함께 맡길 비서가 필요하다면 GAIA가 Gmail과 Google 캘린더를 읽고, 무언가를 요청하는 메일을 할 일로 바꾸고, 일정 충돌을 알려 주고, 요청하면 일정을 만들고, 워크플로를 백그라운드에서 실행합니다. GAIA는 Motion처럼 작업을 계속 다시 배치하지 않으므로, 손대지 않아도 되는 자동 일정이 가장 좋다면 Motion을 계속 쓰거나 Reclaim을 써 보세요.\n\n무료 Motion 대안을 찾고 있었다면: 호스팅형 GAIA는 유료 플랜이지만, 코드는 PolyForm Noncommercial 라이선스로 공개된 source-available 방식이라 비상업적 용도라면 무료로 셀프 호스팅할 수 있습니다. Docker와 OpenAI 또는 Gemini API 키가 있으면 비상업적 용도로 직접 호스팅할 수 있습니다. open source(OSI 기준)는 아닙니다.",
+    "whyPeopleLook": "사람들이 Motion 대안을 찾는 건 자동 일정 기능이 자신의 일하는 방식과 맞지 않게 될 때입니다. Motion(usemotion.com)은 AI 캘린더이자 프로젝트 플래너로, 작업마다 소요 시간, 우선순위, 마감일을 정하면 캘린더의 빈 시간에 넣고, 그 위에 회의가 잡히면 옮깁니다. 떠나는 흔한 이유는 개인이 쓰기에 유료 요금제뿐인 도구의 비용, 생각보다 자주 다시 짜이는 캘린더, 그리고 관리 부담입니다. 스케줄러는 모든 작업에 예상 시간과 마감일이 있을 때 가장 잘 동작하기 때문입니다. 또 Motion은 캘린더, 프로젝트, 문서, 회의를 중심으로 하며, 받은편지함 분류는 2026년 12월 기준 사이트에 표기되어 있지 않습니다.\n\n대안은 무엇을 남기고 싶은지로 고르세요. Google 캘린더나 Outlook 위에서 습관과 집중 시간을 지키며 자동으로 일정을 잡고 싶다면 Reclaim.ai가 가장 가깝습니다. 매일 계획 루틴을 거치며 직접 타임박싱하고 싶다면 Sunsama나 Akiflow를 보세요. 자동 일정 없이 캘린더 보기가 있는 작업 관리라면 Todoist나 TickTick으로 충분합니다. 이메일과 캘린더를 함께 맡길 비서가 필요하다면 GAIA가 Gmail과 Google 캘린더를 읽고, 무언가를 요청하는 메일을 할 일로 바꾸고, 일정 충돌을 알려 주고, 요청하면 일정을 만들고, 워크플로를 백그라운드에서 실행합니다. GAIA는 Motion처럼 작업을 계속 다시 배치하지 않으므로, 손대지 않아도 되는 자동 일정이 가장 좋다면 Motion을 계속 쓰거나 Reclaim을 써 보세요.\n\n무료 Motion 대안을 찾고 있었다면: 호스팅형 GAIA는 유료 플랜이지만, 코드는 AGPL-3.0 라이선스로 공개된 오픈소스 방식이라 무료로 셀프 호스팅할 수 있습니다. Docker와 OpenAI 또는 Gemini API 키가 있으면 직접 호스팅할 수 있습니다.",
     "gaiaReplaces": [
       "이메일에서 자동으로 작업 생성—수동 입력 불필요",
       "미팅 일정을 반영한 캘린더 중심 작업 우선순위 지정",
@@ -1281,9 +1281,9 @@
     "gaiaAdvantages": [
       "이메일 중심: Gmail의 메일 내용에서 작업이 자동 생성됨",
       "일정 충돌 및 다가오는 마감에 대한 사전 알림 제공",
-      "월 정액 요금제, 비상업적 용도의 셀프 호스팅은 무료",
+      "월 정액 요금제, 의 셀프 호스팅은 무료",
       "캘린더 외 다양한 통합—전체 디지털 워크플로우 관리",
-      "Motion은 폐쇄형, GAIA는 소스 공개형 코드베이스"
+      "Motion은 폐쇄형, GAIA는 오픈소스 코드베이스"
     ],
     "migrationSteps": [
       "Motion에서 작업을 복사해 GAIA에 추가해 달라고 요청하거나 연결한 Todoist 사용",
@@ -1298,7 +1298,7 @@
       },
       {
         "question": "GAIA가 Motion보다 저렴한가요?",
-        "answer": "Motion은 유료 요금제입니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 이메일 관리, 깊은 연동, 워크플로 자동화를 포함해 훨씬 폭넓은 기능을 제공합니다. 셀프 호스팅 GAIA는 비상업적 용도라면 무료입니다(모델 API 비용은 별도 부담)."
+        "answer": "Motion은 유료 요금제입니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 이메일 관리, 깊은 연동, 워크플로 자동화를 포함해 훨씬 폭넓은 기능을 제공합니다. 셀프 호스팅 GAIA는 무료입니다(모델 API 비용은 별도 부담)."
       },
       {
         "question": "GAIA는 이메일에서 작업을 만들 수 있나요?",
@@ -1314,7 +1314,7 @@
       },
       {
         "question": "무료로 쓸 수 있는 Motion 대안이 있나요?",
-        "answer": "Todoist와 TickTick은 날짜가 있는 할 일 목록을 무료로 제공하지만, 진짜 자동 일정 기능은 거의 없습니다. 호스팅형 GAIA는 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜이고, 비상업적 용도라면 셀프 호스팅은 무료입니다. 자동 일정 기능이 꼭 필요하다면 Reclaim.ai와 Motion의 요금제도 비교해 보세요."
+        "answer": "Todoist와 TickTick은 날짜가 있는 할 일 목록을 무료로 제공하지만, 진짜 자동 일정 기능은 거의 없습니다. 호스팅형 GAIA는 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜이고, 셀프 호스팅은 무료입니다. 자동 일정 기능이 꼭 필요하다면 Reclaim.ai와 Motion의 요금제도 비교해 보세요."
       },
       {
         "question": "작업을 캘린더에 자동으로 배치해 주는 Motion 대안은?",
@@ -1371,13 +1371,13 @@
         "competitor": "하루 일정을 다시 짜고 위험한 작업을 일찍 경고"
       },
       {
-        "feature": "소스 공개형",
+        "feature": "오픈소스",
         "gaia": "폐쇄형 독점 시스템이 아닌 공개 코드베이스",
         "competitor": "독점 비공개 소스 플랫폼"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "무료 체험 후 유료 요금제. 무료 요금제는 표기되어 있지 않음"
       }
     ]
@@ -1394,7 +1394,7 @@
       "스마트 캘린더 AI",
       "reclaim vs gaia",
       "AI 일정 비서",
-      "소스 공개형 reclaim.ai 대안",
+      "오픈소스 reclaim.ai 대안",
       "셀프호스팅 reclaim.ai 대안",
       "개인을 위한 reclaim.ai 대안",
       "{{CURRENT_YEAR}} reclaim.ai 대안",
@@ -1419,8 +1419,8 @@
       "이메일 연동으로 받은 편지함부터 캘린더, 할 일까지 전체 과정을 연결",
       "사전 인텔리전스로 충돌 문제를 미리 파악",
       "캘린더 관리 외에 다양한 툴 연동",
-      "소스 공개형 및 자체 호스팅 옵션 제공",
-      "하나의 호스팅 요금제, 또는 비상업적 용도라면 무료 셀프 호스팅"
+      "오픈소스 및 자체 호스팅 옵션 제공",
+      "하나의 호스팅 요금제, 또는 무료 셀프 호스팅"
     ],
     "migrationSteps": [
       "Google Calendar에서 Reclaim 연결 해제",
@@ -1443,7 +1443,7 @@
       },
       {
         "question": "GAIA의 가격은 Reclaim과 어떻게 비교되나요?",
-        "answer": "Reclaim에는 무료 Lite 요금제와 Starter, Business 같은 사용자당 유료 요금제가 있습니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 이메일 관리, 깊은 통합, 메모리, 워크플로우 자동화를 포함합니다. 셀프 호스팅 GAIA는 비상업적 용도라면 무료입니다(모델 API 비용은 별도 부담)."
+        "answer": "Reclaim에는 무료 Lite 요금제와 Starter, Business 같은 사용자당 유료 요금제가 있습니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 이메일 관리, 깊은 통합, 메모리, 워크플로우 자동화를 포함합니다. 셀프 호스팅 GAIA는 무료입니다(모델 API 비용은 별도 부담)."
       },
       {
         "question": "Reclaim AI의 주요 경쟁사는 어디인가요?",
@@ -1482,13 +1482,13 @@
         "competitor": "작업 일정을 자동으로 다시 잡고 시간 블록을 보호"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "원하는 AI 모델로 내 서버에서 셀프 호스팅할 수 있는 소스 공개형",
+        "feature": "오픈소스",
+        "gaia": "원하는 AI 모델로 내 서버에서 셀프 호스팅할 수 있는 오픈소스",
         "competitor": "독점 비공개 소스 플랫폼"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "Reclaim에는 무료 Lite 요금제와 유료 요금제가 있습니다."
       }
     ]
@@ -1505,7 +1505,7 @@
       "ai 캘린더 최적화",
       "clockwise vs gaia",
       "집중 시간 ai",
-      "소스 공개형 clockwise 대안",
+      "오픈소스 clockwise 대안",
       "셀프호스팅 clockwise 대안",
       "개인을 위한 clockwise 대안",
       "{{CURRENT_YEAR}} clockwise 대안",
@@ -1529,7 +1529,7 @@
     "gaiaAdvantages": [
       "캘린더와 더불어 이메일·작업까지 함께 관리해 전체적인 생산성 향상",
       "팀 전체 도입 없이 개인 단위로도 사용 가능",
-      "소스 공개형 및 셀프 호스팅 지원",
+      "오픈소스 및 셀프 호스팅 지원",
       "캘린더뿐만 아니라 모든 도구를 아우르는 능동적인 일일 브리핑 제공",
       "팀 전체가 쓰지 않아도 혼자서 바로 효과"
     ],
@@ -1554,7 +1554,7 @@
       },
       {
         "question": "GAIA의 가격 정책은 Clockwise와 어떻게 비교되나요?",
-        "answer": "Clockwise는 2026년 3월 27일에 종료되어 더 이상 판매하지 않습니다. GAIA Pro는 이메일, 할 일, 워크플로 관리를 포함해 1인 기준 월 ${{PRO_MONTHLY_PRICE}}입니다. 셀프 호스팅 GAIA는 개인 및 비상업적 용도라면 무료입니다(모델 API 비용은 별도 부담)."
+        "answer": "Clockwise는 2026년 3월 27일에 종료되어 더 이상 판매하지 않습니다. GAIA Pro는 이메일, 할 일, 워크플로 관리를 포함해 1인 기준 월 ${{PRO_MONTHLY_PRICE}}입니다. 셀프 호스팅 GAIA는 무료입니다(모델 API 비용은 별도 부담)."
       }
     ],
     "comparisonRows": [
@@ -1594,13 +1594,13 @@
         "competitor": "2026년 3월 27일 종료 이후 어떤 기기에서도 사용 불가"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "소스 공개형이며 원하는 AI 모델로 내 서버에서 셀프 호스팅 가능",
+        "feature": "오픈소스",
+        "gaia": "오픈소스이며 원하는 AI 모델로 내 서버에서 셀프 호스팅 가능",
         "competitor": "폐쇄형 호스팅 서비스였으며 현재 종료. 사용자 데이터는 삭제될 예정이었음"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "더 이상 판매하지 않음. 2026년 3월 27일 이후분 선결제 구독은 일할 계산해 환불"
       }
     ]
@@ -1617,7 +1617,7 @@
       "크로스플랫폼 캘린더 ai",
       "fantastical vs gaia",
       "ai 캘린더 관리자",
-      "소스 공개형 fantastical 대안",
+      "오픈소스 fantastical 대안",
       "자가 호스팅 fantastical 대안",
       "개인을 위한 fantastical 대안",
       "fantastical 대안 {{CURRENT_YEAR}}",
@@ -1642,7 +1642,7 @@
       "크로스 플랫폼: 웹, 데스크톱, 휴대폰 브라우저, 채팅 앱",
       "단순한 일정 확인을 넘어서는 능동적인 캘린더 관리",
       "이메일 연동으로 받은편지함과 캘린더가 자동으로 연결됨",
-      "Fantastical과 달리 소스 공개형이고 직접 서버에 설치 가능",
+      "Fantastical과 달리 오픈소스이고 직접 서버에 설치 가능",
       "캘린더 기능을 별도 프리미엄 결제 없이 하나의 요금제로 제공"
     ],
     "migrationSteps": [
@@ -1666,7 +1666,7 @@
       },
       {
         "question": "GAIA가 Fantastical Premium보다 저렴한가요?",
-        "answer": "Fantastical에는 무료 플랜이 있고, Premium은 일정 조율 및 연락처 부가 기능을 추가합니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 이메일, 할 일, 연동, 워크플로를 다룹니다. 셀프 호스팅 GAIA는 개인 및 비상업적 용도라면 무료입니다(모델 API 비용은 별도 부담)."
+        "answer": "Fantastical에는 무료 플랜이 있고, Premium은 일정 조율 및 연락처 부가 기능을 추가합니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 이메일, 할 일, 연동, 워크플로를 다룹니다. 셀프 호스팅 GAIA는 무료입니다(모델 API 비용은 별도 부담)."
       }
     ],
     "comparisonRows": [
@@ -1711,13 +1711,13 @@
         "competitor": "Google, iCloud, Exchange, CalDAV, Todoist, Google Tasks, Zoom, Teams, Zapier, 그리고 AI 앱용 MCP 서버"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "폐쇄형 프리미엄 앱과 달리 소스 공개형이며 셀프 호스팅 가능",
+        "feature": "오픈소스",
+        "gaia": "폐쇄형 프리미엄 앱과 달리 오픈소스이며 셀프 호스팅 가능",
         "competitor": "독점 비공개 소스 애플리케이션"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "Fantastical에는 무료 플랜이 있고, Individual, Family, Team Premium 플랜에서 더 많은 기능을 쓸 수 있으며 14일 체험 제공"
       }
     ]
@@ -1734,7 +1734,7 @@
       "AI 일정 관리 도구",
       "calendly vs gaia",
       "능동형 캘린더 관리자",
-      "소스 공개형 calendly 대안",
+      "오픈소스 calendly 대안",
       "셀프호스팅 calendly 대안",
       "개인용 calendly 대안",
       "2026년 calendly 대안",
@@ -1759,7 +1759,7 @@
       "여러분의 일정을 수동적으로 관리하는 것이 아니라 전체 캘린더를 능동적으로 관리합니다.",
       "이메일 통합으로 일정관리와 받은편지함이 연결됩니다.",
       "회의 및 후속 조치에서 자동으로 할 일을 생성합니다.",
-      "개인정보보호에 민감한 사용자를 위해 소스 공개형 및 자체 호스팅이 가능합니다.",
+      "개인정보보호에 민감한 사용자를 위해 오픈소스 및 자체 호스팅이 가능합니다.",
       "브랜딩 제약이 없습니다."
     ],
     "migrationSteps": [
@@ -1779,7 +1779,7 @@
       },
       {
         "question": "GAIA와 Calendly Teams의 요금은 어떻게 다른가요?",
-        "answer": "Calendly Teams는 좌석당 과금되는 유료 플랜입니다. GAIA Pro는 1인당 월 ${{PRO_MONTHLY_PRICE}}이므로 팀원마다 각자 플랜이 필요하며, 예약 링크만이 아니라 이메일, 캘린더, 작업까지 다룹니다. GAIA 자체 호스팅은 비상업적 용도라면 무료입니다(모델 API 비용은 별도 부담)."
+        "answer": "Calendly Teams는 좌석당 과금되는 유료 플랜입니다. GAIA Pro는 1인당 월 ${{PRO_MONTHLY_PRICE}}이므로 팀원마다 각자 플랜이 필요하며, 예약 링크만이 아니라 이메일, 캘린더, 작업까지 다룹니다. GAIA 자체 호스팅은 무료입니다(모델 API 비용은 별도 부담)."
       },
       {
         "question": "GAIA가 회의로부터 자동으로 할 일을 생성하나요?",
@@ -1828,13 +1828,13 @@
         "competitor": "Google Calendar, Outlook, Zoom, Teams, HubSpot, Salesforce, Stripe 등 150개 이상의 도구와 Zapier, AI 어시스턴트용 MCP 서버"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "소스 공개(source-available) — 개인정보 보호를 중시하는 기업 팀은 엔터프라이즈 라이선스(GAIA 팀에 문의)로 자체 호스팅 가능",
+        "feature": "오픈소스",
+        "gaia": "오픈소스 — 개인정보 보호를 중시하는 기업 팀은 자체 호스팅 가능",
         "competitor": "독점 비공개 소스 SaaS, 셀프 호스팅 옵션 없음"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "Calendly에는 무료 플랜이 있음. 유료 Standard, Teams, Enterprise 플랜이 있으며 AI 기능은 Plus 플랜 또는 애드온"
       }
     ]
@@ -1843,7 +1843,7 @@
     "name": "Superhuman",
     "tagline": "키보드 단축키와 AI 기능이 강화된 초고속 이메일 클라이언트",
     "metaTitle": "2026년 최고의 Superhuman 대안",
-    "metaDescription": "Superhuman은 월 $30로 이메일만 지원합니다. GAIA는 이메일, 캘린더, 할 일을 모두 관리하는 능동형 AI 비서입니다. 비상업적 자체 호스팅은 무료.",
+    "metaDescription": "Superhuman은 월 $30로 이메일만 지원합니다. GAIA는 이메일, 캘린더, 할 일을 모두 관리하는 능동형 AI 비서입니다. 자체 호스팅은 무료.",
     "keywords": [
       "Superhuman 대안",
       "최고의 Superhuman 대안",
@@ -1851,7 +1851,7 @@
       "AI 이메일 비서",
       "Superhuman vs GAIA",
       "합리적인 이메일 AI",
-      "소스 공개형 Superhuman 대안",
+      "오픈소스 Superhuman 대안",
       "자가 호스팅 Superhuman 대안",
       "개인을 위한 Superhuman 대안",
       "2026년 Superhuman 대안",
@@ -1878,7 +1878,7 @@
       "이메일뿐만 아니라 캘린더, 작업, 워크플로우까지 관리합니다.",
       "능동적으로 받은편지함을 감시하고, 요청하지 않아도 중요한 이메일을 알려줍니다.",
       "월 ${{PRO_MONTHLY_PRICE}}로 Superhuman의 월 $30보다 저렴하면서 훨씬 더 많은 기능을 제공합니다.",
-      "소스 공개형 및 자체 호스팅 가능; Superhuman은 폐쇄형 SaaS입니다.",
+      "오픈소스 및 자체 호스팅 가능; Superhuman은 폐쇄형 SaaS입니다.",
       "초대나 온보딩 콜 없이 바로 시작할 수 있습니다."
     ],
     "migrationSteps": [
@@ -1902,7 +1902,7 @@
       },
       {
         "question": "GAIA의 가격 정책은 Superhuman과 비교해 어떤가요?",
-        "answer": "Superhuman은 월 $30이며 무료 버전이 없습니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜입니다. 자체 호스팅 GAIA는 비상업적 용도라면 무료입니다(모델 API 비용은 별도 부담). GAIA는 이메일, 캘린더, 작업, 다양한 연동을 제공합니다."
+        "answer": "Superhuman은 월 $30이며 무료 버전이 없습니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜입니다. 자체 호스팅 GAIA는 무료입니다(모델 API 비용은 별도 부담). GAIA는 이메일, 캘린더, 작업, 다양한 연동을 제공합니다."
       }
     ],
     "comparisonRows": [
@@ -1928,7 +1928,7 @@
       },
       {
         "feature": "가격 정책",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "월 $30, 무료 플랜 없음; 초대 및 온보딩 콜 필요"
       }
     ]
@@ -1945,7 +1945,7 @@
       "ai 받은편지함 필터",
       "sanebox와 gaia 비교",
       "스마트 이메일 관리",
-      "소스 공개형 sanebox 대안",
+      "오픈소스 sanebox 대안",
       "자체 호스팅 sanebox 대안",
       "개인 사용자를 위한 sanebox 대안",
       "2026년 sanebox 대안",
@@ -1972,7 +1972,7 @@
       "이메일을 정리하는 것 이상으로 직접 실행",
       "이메일 필터링을 넘는 전체 캘린더 및 할 일 연동",
       "선제적 동작: 요청 전 긴급 이메일 우선 표시",
-      "소스 공개이며 원하는 AI 모델로 셀프 호스팅 가능",
+      "오픈소스이며 원하는 AI 모델로 셀프 호스팅 가능",
       "필터링을 넘어 답장 초안까지 만드는 이메일 AI"
     ],
     "migrationSteps": [
@@ -1989,7 +1989,7 @@
       },
       {
         "question": "GAIA가 SaneBox보다 더 비싼가요?",
-        "answer": "SaneBox는 유료 이메일 서비스이며, AI 초안 작성은 Dinner 요금제 또는 추가 옵션으로 제공됩니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 능동적인 이메일 관리, 캘린더, 작업, 메모리, 그 밖의 도구를 포함합니다. 셀프 호스팅 GAIA는 비상업적 용도라면 무료입니다(모델 API 비용은 별도 부담)."
+        "answer": "SaneBox는 유료 이메일 서비스이며, AI 초안 작성은 Dinner 요금제 또는 추가 옵션으로 제공됩니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 능동적인 이메일 관리, 캘린더, 작업, 메모리, 그 밖의 도구를 포함합니다. 셀프 호스팅 GAIA는 무료입니다(모델 API 비용은 별도 부담)."
       },
       {
         "question": "GAIA가 SaneBox처럼 내 이메일 패턴을 학습할 수 있나요?",
@@ -2001,7 +2001,7 @@
       },
       {
         "question": "무료로 쓸 수 있는 SaneBox 대안은 무엇인가요?",
-        "answer": "분류만 필요하다면 메일함에 기본으로 들어 있는 기능이 무료 대안입니다. Gmail의 카테고리와 필터, 또는 Outlook의 중요 받은 편지함을 쓰세요. 중요한 메일 처리(답장 초안, 할 일 생성, 회의 일정)까지 맡기고 싶다면 Gmail이나 Outlook에 연결되는 GAIA가 있습니다. 호스팅형은 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜이고, 비상업적 용도라면 셀프 호스팅은 무료입니다."
+        "answer": "분류만 필요하다면 메일함에 기본으로 들어 있는 기능이 무료 대안입니다. Gmail의 카테고리와 필터, 또는 Outlook의 중요 받은 편지함을 쓰세요. 중요한 메일 처리(답장 초안, 할 일 생성, 회의 일정)까지 맡기고 싶다면 Gmail이나 Outlook에 연결되는 GAIA가 있습니다. 호스팅형은 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜이고, 셀프 호스팅은 무료입니다."
       },
       {
         "question": "SaneBox의 주요 경쟁 서비스는 무엇인가요?",
@@ -2044,13 +2044,13 @@
         "competitor": "리마인더, 다시 알림, 발신자 학습이 이메일 안에서 작동하며, 다른 앱과의 자동화는 사이트에 안내되어 있지 않음"
       },
       {
-        "feature": "소스 공개형",
+        "feature": "오픈소스",
         "gaia": "원하는 AI 모델로 내 서버에서 Docker로 셀프 호스팅",
         "competitor": "비공개 소스 독점 SaaS. 필터링은 헤더를 읽고, 동의한 경우 AI Bundle이 본문을 처리하며, 안내된 셀프 호스팅 없음"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "SaneBox는 유료 요금제만 있고 무료 등급은 없으며, 체험판 제공."
       }
     ]
@@ -2059,7 +2059,7 @@
     "name": "Shortwave",
     "tagline": "Gmail용 검색 및 요약 기능이 탑재된 AI 이메일 클라이언트",
     "metaTitle": "2026년 최고의 Shortwave 대안",
-    "metaDescription": "Shortwave는 이메일 안에서만 동작합니다. GAIA는 이메일, 캘린더, 할 일을 모든 도구와 연결해주는 능동적 AI 비서입니다. 비상업적 셀프 호스팅은 무료.",
+    "metaDescription": "Shortwave는 이메일 안에서만 동작합니다. GAIA는 이메일, 캘린더, 할 일을 모든 도구와 연결해주는 능동적 AI 비서입니다. 셀프 호스팅은 무료.",
     "keywords": [
       "shortwave 대안",
       "최고의 shortwave 대안",
@@ -2067,7 +2067,7 @@
       "ai gmail 비서",
       "shortwave vs gaia",
       "능동적 이메일 ai",
-      "소스 공개형 shortwave 대안",
+      "오픈소스 shortwave 대안",
       "자체 호스팅 shortwave 대안",
       "개인을 위한 shortwave 대안",
       "{{CURRENT_YEAR}} shortwave 대안",
@@ -2094,7 +2094,7 @@
       "이메일 클라이언트 이상의 도구 연동 및 사전 대응 AI 인텔리전스",
       "이메일, 작업, 캘린더가 자연스럽게 통합된 환경 제공",
       "웹, 데스크톱, 모바일, CLI, 봇 등 모든 환경 지원",
-      "프라이버시를 중시하는 사용자를 위한 소스 공개형 및 자체 호스팅 가능",
+      "프라이버시를 중시하는 사용자를 위한 오픈소스 및 자체 호스팅 가능",
       "특정 메일 앱 인터페이스에 묶이지 않음"
     ],
     "migrationSteps": [
@@ -2134,7 +2134,7 @@
       "ai 작업 관리자",
       "todoist vs gaia",
       "자동 작업 생성",
-      "소스 공개형 todoist 대안",
+      "오픈소스 todoist 대안",
       "셀프호스팅 todoist 대안",
       "개인용 todoist 대안",
       "{{CURRENT_YEAR}} todoist 대안",
@@ -2211,11 +2211,11 @@
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "Todoist에는 무료 Beginner 요금제가 있으며, Pro와 사용자당 Business는 유료 요금제"
       },
       {
-        "feature": "소스 공개",
+        "feature": "오픈소스",
         "gaia": "소스가 공개되어 있고 셀프 호스팅이 가능하며, Todoist는 깊은 연동 중 하나로 연결되므로 GAIA는 대체하지 않고 보완합니다",
         "competitor": "독점 비공개 소스 플랫폼"
       }
@@ -2225,7 +2225,7 @@
     "name": "TickTick",
     "tagline": "포모도로 타이머와 습관 추적 기능이 내장된 작업 관리 앱",
     "metaTitle": "TickTick 대안: 메일에서 작업을 만드는 AI",
-    "metaDescription": "TickTick은 입력, 음성, 전달한 메일을 작업으로 바꿉니다. 소스 공개 GAIA는 받은편지함을 읽고 캘린더에 맞춰 마감일을 정합니다. 둘을 비교하세요.",
+    "metaDescription": "TickTick은 입력, 음성, 전달한 메일을 작업으로 바꿉니다. 오픈소스 GAIA는 받은편지함을 읽고 캘린더에 맞춰 마감일을 정합니다. 둘을 비교하세요.",
     "keywords": [
       "ticktick 대안",
       "최고의 ticktick 대안",
@@ -2233,7 +2233,7 @@
       "AI 작업 관리자",
       "ticktick vs gaia",
       "프로액티브 할 일 앱",
-      "소스 공개형 ticktick 대안",
+      "오픈소스 ticktick 대안",
       "셀프호스팅 ticktick 대안",
       "개인을 위한 ticktick 대안",
       "ticktick 대안 {{CURRENT_YEAR}}",
@@ -2260,7 +2260,7 @@
       "일정 연동을 통해 실현 가능한 마감일 자동 설정",
       "알아서 중요한 일을 알려주므로 따로 작업 목록을 검토하지 않아도 됨",
       "이메일, 일정, 다양한 도구 연동으로 생산성 확장",
-      "소스 공개형으로 자가 호스팅 가능"
+      "오픈소스로 자가 호스팅 가능"
     ],
     "migrationSteps": [
       "TickTick의 내보내기 메뉴로 작업을 내보내세요",
@@ -2283,7 +2283,7 @@
       },
       {
         "question": "GAIA가 TickTick 프리미엄보다 저렴한가요?",
-        "answer": "TickTick Premium은 유료 요금제입니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이지만 이메일 관리, 캘린더 연동, 도구 연결, AI 워크플로 자동화를 포함합니다. 셀프 호스팅 GAIA는 비상업적 용도라면 무료입니다(모델 API 비용은 별도 부담)."
+        "answer": "TickTick Premium은 유료 요금제입니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이지만 이메일 관리, 캘린더 연동, 도구 연결, AI 워크플로 자동화를 포함합니다. 셀프 호스팅 GAIA는 무료입니다(모델 API 비용은 별도 부담)."
       }
     ],
     "comparisonRows": [
@@ -2328,13 +2328,13 @@
         "competitor": "연속 기록이 있는 내장 습관 추적기, 뽀모도로 집중 타이머, 생산성 통계"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "완전한 통제를 위해 셀프 호스팅을 선택할 수 있는 소스 공개형",
+        "feature": "오픈소스",
+        "gaia": "완전한 통제를 위해 셀프 호스팅을 선택할 수 있는 오픈소스",
         "competitor": "독점 비공개 소스 애플리케이션"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "무료 플랜과 유료 플랜을 제공합니다."
       }
     ]
@@ -2351,7 +2351,7 @@
       "크로스 플랫폼 작업 관리자 AI",
       "things 3 vs gaia",
       "AI GTD 도구",
-      "소스 공개형 things 3 대안",
+      "오픈소스 things 3 대안",
       "셀프호스팅 things 3 대안",
       "개인 사용자용 things 3 대안",
       "2026년 things 3 대안",
@@ -2377,7 +2377,7 @@
       "Windows, Linux, 웹, 채팅 앱에서 작동: Apple 전용이 아님",
       "능동형 AI로 수동 작업 분류와 입력이 필요 없음",
       "이메일 연동으로 인박스와 작업 목록이 자동 연결",
-      "소스 공개형 및 셀프 호스팅 가능 — 데이터 프라이버시 보장",
+      "오픈소스 및 셀프 호스팅 가능 — 데이터 프라이버시 보장",
       "애플 기기별 일회성 구매 필요 없음"
     ],
     "migrationSteps": [
@@ -2401,7 +2401,7 @@
       },
       {
         "question": "GAIA는 Things 3 같은 일회성 구매와 비교해 요금이 어떤가요?",
-        "answer": "Things 3는 Apple 플랫폼별로 한 번 결제하는 유료 앱입니다. 호스팅형 GAIA는 구독제이며, 셀프 호스팅은 비상업적 용도라면 무료입니다(모델 API 비용은 별도 부담). 월 ${{PRO_MONTHLY_PRICE}}의 Pro 요금제는 계속 결제되지만 AI와 모든 연동이 포함됩니다."
+        "answer": "Things 3는 Apple 플랫폼별로 한 번 결제하는 유료 앱입니다. 호스팅형 GAIA는 구독제이며, 셀프 호스팅은 무료입니다(모델 API 비용은 별도 부담). 월 ${{PRO_MONTHLY_PRICE}}의 Pro 요금제는 계속 결제되지만 AI와 모든 연동이 포함됩니다."
       }
     ],
     "comparisonRows": [
@@ -2441,13 +2441,13 @@
         "competitor": "Today와 Upcoming에 할 일과 함께 캘린더 일정을 표시. 양방향 캘린더 편집은 사이트에 안내되어 있지 않음"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "소스 공개, 원하는 AI 모델로 내 서버에서 셀프 호스팅 가능",
+        "feature": "오픈소스",
+        "gaia": "오픈소스, 원하는 AI 모델로 내 서버에서 셀프 호스팅 가능",
         "competitor": "독점 비공개 소스 애플리케이션"
       },
       {
         "feature": "요금 체계",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "플랫폼별 일회성 구매이며 구독이 없음. Things는 15일 무료 체험을 제공"
       }
     ]
@@ -2456,7 +2456,7 @@
     "name": "Any.do",
     "tagline": "AI 일일 플래너 비서가 함께하는 작업 및 캘린더 플래너",
     "metaTitle": "Any.do 대안 {{CURRENT_YEAR}}: 메일과 일정에서 할 일을 만드는 AI",
-    "metaDescription": "Any.do의 AI는 표면적 수준에 그칩니다. GAIA는 작업, 이메일, 캘린더를 깊이 있게 통합 관리하는 완전한 프로액티브 AI 비서입니다. 비상업적 자가 호스팅은 무료입니다.",
+    "metaDescription": "Any.do의 AI는 표면적 수준에 그칩니다. GAIA는 작업, 이메일, 캘린더를 깊이 있게 통합 관리하는 완전한 프로액티브 AI 비서입니다. 자가 호스팅은 무료입니다.",
     "keywords": [
       "any.do 대안",
       "최고의 any do 대안",
@@ -2464,7 +2464,7 @@
       "AI 일일 플래너",
       "anydo vs gaia",
       "프로액티브 AI 플래너",
-      "소스 공개형 any.do 대안",
+      "오픈소스 any.do 대안",
       "자가 호스팅 any.do 대안",
       "개인용 any.do 대안",
       "any.do 대안 {{CURRENT_YEAR}}",
@@ -2490,7 +2490,7 @@
       "설계 단계부터 능동적으로 — 매일 알림 없이도 작업과 알림 자동 표시",
       "이메일 기반의 작업 생성으로 수동 입력이 전혀 필요 없음",
       "지속적인 메모리로 세션과 도구 전반에 걸쳐 문맥을 연결",
-      "소스 공개형 및 셀프-호스팅 지원으로 데이터 프라이버시 보장",
+      "오픈소스 및 셀프-호스팅 지원으로 데이터 프라이버시 보장",
       "작업과 캘린더 연동을 넘어 Gmail과 업무 도구에 직접 연결"
     ],
     "migrationSteps": [
@@ -2514,7 +2514,7 @@
       },
       {
         "question": "GAIA가 Any.do Premium보다 저렴한가요?",
-        "answer": "Any.do Premium은 유료 플랜입니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이지만 이메일 관리, 캘린더 연동, 메모리, 깊이 있는 통합, 워크플로 자동화가 포함되어 있습니다. 자체 호스팅 GAIA는 비상업적 용도라면 무료입니다(모델 API 비용은 별도 부담)."
+        "answer": "Any.do Premium은 유료 플랜입니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이지만 이메일 관리, 캘린더 연동, 메모리, 깊이 있는 통합, 워크플로 자동화가 포함되어 있습니다. 자체 호스팅 GAIA는 무료입니다(모델 API 비용은 별도 부담)."
       }
     ],
     "comparisonRows": [
@@ -2559,13 +2559,13 @@
         "competitor": "Google Calendar, Outlook, Gmail 애드온, Slack, WhatsApp, Zapier, Make, 공식 MCP 커넥터"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "소스 공개형이며 셀프 호스팅할 수 있어 작업과 기록을 직접 통제",
+        "feature": "오픈소스",
+        "gaia": "오픈소스이며 셀프 호스팅할 수 있어 작업과 기록을 직접 통제",
         "competitor": "독점 비공개 소스 플랫폼"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "무료 플랜과 유료 플랜을 제공합니다."
       }
     ]
@@ -2582,7 +2582,7 @@
       "AI 워크플로 자동화",
       "zapier vs gaia",
       "노코드 자동화 AI",
-      "소스 공개형 zapier 대안",
+      "오픈소스 zapier 대안",
       "자가 호스팅 zapier 대안",
       "개인을 위한 zapier 대안",
       "2026년 zapier 대안",
@@ -2608,7 +2608,7 @@
     "gaiaAdvantages": [
       "AI 본연의 워크플로: 트리거-액션 페어가 아닌 추론 기반",
       "대화형 워크플로 생성 — GUI 드래그앤드롭 불필요",
-      "소스 공개형·셀프호스팅 지원 (Zapier는 폐쇄형 SaaS)",
+      "오픈소스·셀프호스팅 지원 (Zapier는 폐쇄형 SaaS)",
       "작업당 과금이 아닌, 월 사용 한도가 있는 단일 정액 호스팅 요금제",
       "자동화 전반에 걸친 영구 메모리로 컨텍스트 지속 유지"
     ],
@@ -2625,7 +2625,7 @@
       },
       {
         "question": "GAIA가 자동화에 있어 Zapier보다 저렴한가요?",
-        "answer": "Zapier의 Professional 요금제는 작업 할당량이 있는 유료 요금제이며, 대량 자동화는 빠르게 비싸집니다. GAIA Pro는 월 사용 한도가 있는 월 ${{PRO_MONTHLY_PRICE}}이며 작업당 요금이 없습니다. 셀프 호스팅 GAIA는 비상업적 용도라면 무료입니다(모델 API 비용은 별도 부담)."
+        "answer": "Zapier의 Professional 요금제는 작업 할당량이 있는 유료 요금제이며, 대량 자동화는 빠르게 비싸집니다. GAIA Pro는 월 사용 한도가 있는 월 ${{PRO_MONTHLY_PRICE}}이며 작업당 요금이 없습니다. 셀프 호스팅 GAIA는 무료입니다(모델 API 비용은 별도 부담)."
       },
       {
         "question": "GAIA는 코딩을 몰라도 워크플로우 자동화가 가능한가요?",
@@ -2663,11 +2663,11 @@
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "Zapier에는 작업 수로 계산하는 무료 요금제와 유료 요금제가 있음"
       },
       {
-        "feature": "소스 공개",
+        "feature": "오픈소스",
         "gaia": "직접 살펴보고 셀프 호스팅할 수 있는 공개 코드베이스. 자동화 전반에 걸쳐 유지되는 영구 메모리가 있으며, 작업 수 기반 요금제로는 얻을 수 없음",
         "competitor": "독점 클라우드 전용 플랫폼"
       }
@@ -2685,7 +2685,7 @@
       "비주얼 자동화 AI",
       "make vs gaia",
       "AI 워크플로 빌더",
-      "소스 공개형 make.com 대안",
+      "오픈소스 make.com 대안",
       "셀프호스팅 make.com 대안",
       "개인을 위한 make.com 대안",
       "{{CURRENT_YEAR}} make.com 대안",
@@ -2710,7 +2710,7 @@
     "gaiaAdvantages": [
       "Make의 시각적 모듈 에디터 대신 대화식 설정",
       "정적인 데이터 라우팅 대신 워크플로우 단계 간 AI 추론",
-      "소스 공개형으로 GAIA의 워크플로우 기능을 확장할 수 있음",
+      "오픈소스로 GAIA의 워크플로우 기능을 확장할 수 있음",
       "크레딧 과금이 아닌, 월 사용량이 포함된 단일 정액 호스팅 요금제",
       "자동화 기능과 함께 선제적으로 도와주는 개인 비서"
     ],
@@ -2731,7 +2731,7 @@
       },
       {
         "question": "개인용 자동화에서 GAIA가 Make보다 저렴한가요?",
-        "answer": "Make의 Core 요금제는 크레딧 할당량이 있는 유료 요금제입니다. GAIA Pro는 월 사용량이 포함된 월 ${{PRO_MONTHLY_PRICE}}이며 단계별 과금이 없습니다. 셀프 호스팅 GAIA는 비상업적 용도라면 무료입니다(모델 API 비용은 별도 부담)."
+        "answer": "Make의 Core 요금제는 크레딧 할당량이 있는 유료 요금제입니다. GAIA Pro는 월 사용량이 포함된 월 ${{PRO_MONTHLY_PRICE}}이며 단계별 과금이 없습니다. 셀프 호스팅 GAIA는 무료입니다(모델 API 비용은 별도 부담)."
       },
       {
         "question": "GAIA도 Make처럼 웹훅 및 API 연동이 가능한가요?",
@@ -2780,13 +2780,13 @@
         "competitor": "시나리오와 에이전트는 설정한 일정과 트리거에 따라 실행"
       },
       {
-        "feature": "소스 공개 및 셀프 호스팅",
-        "gaia": "소스 공개형이라 워크플로 기능을 직접 확장 가능",
+        "feature": "오픈소스 및 셀프 호스팅",
+        "gaia": "오픈소스라 워크플로 기능을 직접 확장 가능",
         "competitor": "비공개 소스 클라우드 서비스. 셀프 호스팅 버전은 표기되어 있지 않으며 데이터는 Make의 개인정보 처리방침을 따름"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "Make는 크레딧으로 계산하는 무료 요금제와 유료 요금제를 제공."
       }
     ]
@@ -2795,15 +2795,15 @@
     "name": "n8n",
     "tagline": "500개 이상의 연동을 갖춘 소스 공개 AI 에이전트 및 워크플로 플랫폼",
     "metaTitle": "n8n 대안 {{CURRENT_YEAR}}: 노드 없이 대화로 만드는 AI 자동화",
-    "metaDescription": "n8n은 강력하지만 기술적입니다. GAIA는 비개발자도 쉽게 사용할 수 있는 자동화 기능 내장 소스 공개형 AI 비서입니다. 비상업적 셀프 호스팅은 무료입니다.",
+    "metaDescription": "n8n은 강력하지만 기술적입니다. GAIA는 비개발자도 쉽게 사용할 수 있는 자동화 기능 내장 오픈소스 AI 비서입니다. 셀프 호스팅은 무료입니다.",
     "keywords": [
       "n8n 대안",
       "최고의 n8n 대안",
       "n8n 대체",
-      "소스 공개형 자동화 ai",
+      "오픈소스 자동화 ai",
       "n8n vs gaia",
       "셀프호스팅 AI 비서",
-      "소스 공개형 n8n 대안",
+      "오픈소스 n8n 대안",
       "셀프호스팅 n8n 대안",
       "개인을 위한 n8n 대안",
       "2026년 n8n 대안",
@@ -2830,7 +2830,7 @@
       "단순 자동화 실행을 넘어선 능동적인 개인 비서 역할",
       "그래프 기반 메모리로 자동화 실행 간에도 맥락 유지",
       "이메일, 캘린더, 할 일, 자동화까지 모두 갖춘 개인 생산성 통합 스택",
-      "공개 GitHub 저장소와 활발한 소스 공개형 커뮤니티"
+      "공개 GitHub 저장소와 활발한 오픈소스 커뮤니티"
     ],
     "migrationSteps": [
       "개인 이메일, 캘린더, 할 일 자동화를 처리하는 n8n 워크플로 파악",
@@ -2844,8 +2844,8 @@
         "answer": "n8n의 자바스크립트 코드 노드는 개발자에게 사실상 무제한의 유연성을 제공합니다. GAIA의 워크플로 시스템은 제약이 더 있지만 훨씬 접근하기 쉽습니다. 완전한 기술적 유연성이 필요하다면 n8n이 더 적합합니다. 대부분의 개인 자동화 용도에는 GAIA로 충분합니다."
       },
       {
-        "question": "GAIA도 n8n처럼 소스 공개형인가요?",
-        "answer": "네. GAIA는 GitHub에서 소스 공개형(PolyForm Noncommercial)으로 제공됩니다. n8n처럼 GAIA도 자체 인프라에 셀프 호스팅할 수 있습니다."
+        "question": "GAIA도 n8n처럼 오픈소스인가요?",
+        "answer": "네. GAIA는 GitHub에서 오픈소스(AGPL-3.0)으로 제공됩니다. n8n처럼 GAIA도 자체 인프라에 셀프 호스팅할 수 있습니다."
       },
       {
         "question": "GAIA와 n8n을 함께 사용할 수 있나요?",
@@ -2888,8 +2888,8 @@
         "competitor": "500개 이상의 네이티브 연동, HTTP를 통한 모든 API, MCP"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "활발한 공개 커뮤니티가 있는 소스 공개형으로, n8n 사용자가 중시하는 코드 확인 가능성 충족",
+        "feature": "오픈소스",
+        "gaia": "활발한 공개 커뮤니티가 있는 오픈소스로, n8n 사용자가 중시하는 코드 확인 가능성 충족",
         "competitor": "n8n의 fair-code Sustainable Use License에 따른 소스 공개"
       },
       {
@@ -2903,7 +2903,7 @@
     "name": "Bardeen",
     "tagline": "영업 및 GTM 팀을 위한 AI 웹 스크래핑 및 리드 워크플로",
     "metaTitle": "Bardeen 대안 {{CURRENT_YEAR}}: 대화로 만드는 AI 워크플로 자동화",
-    "metaDescription": "Bardeen은 브라우저 전용입니다. GAIA는 이메일, 캘린더, 작업, 워크플로우를 여러분의 모든 디지털 생활에서 관리하는 능동형 AI 어시스턴트입니다. 소스 공개형입니다.",
+    "metaDescription": "Bardeen은 브라우저 전용입니다. GAIA는 이메일, 캘린더, 작업, 워크플로우를 여러분의 모든 디지털 생활에서 관리하는 능동형 AI 어시스턴트입니다. 오픈소스입니다.",
     "keywords": [
       "bardeen 대안",
       "최고의 bardeen 대안",
@@ -2911,7 +2911,7 @@
       "AI 브라우저 자동화",
       "bardeen vs gaia",
       "능동형 AI 워크플로우",
-      "소스 공개형 bardeen 대안",
+      "오픈소스 bardeen 대안",
       "셀프호스팅 bardeen 대안",
       "개인 사용자용 bardeen 대안",
       "2026년 bardeen 대안",
@@ -2936,7 +2936,7 @@
       "브라우저 확장 프로그램이 접근할 수 없는 시스템 수준의 통합",
       "설계부터 능동적: 매번 직접 실행하지 않아도 백그라운드에서 작동",
       "이메일, 캘린더, 할 일, 메모리를 포함한 개인 생산성 통합 패키지",
-      "소스 공개형 및 직접 호스팅 가능",
+      "오픈소스 및 직접 호스팅 가능",
       "월간 사용 한도가 있는 정액 호스팅 플랜 하나"
     ],
     "migrationSteps": [
@@ -2960,7 +2960,7 @@
       },
       {
         "question": "GAIA의 요금은 Bardeen과 비교해 어떤가요?",
-        "answer": "Bardeen에는 무료 플랜이 있지만 호스팅 GAIA에는 없습니다. GAIA는 월간 사용 한도가 있는 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜입니다. 셀프 호스팅 GAIA는 비상업적 용도라면 무료입니다(모델 API 비용은 별도 부담)."
+        "answer": "Bardeen에는 무료 플랜이 있지만 호스팅 GAIA에는 없습니다. GAIA는 월간 사용 한도가 있는 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜입니다. 셀프 호스팅 GAIA는 무료입니다(모델 API 비용은 별도 부담)."
       }
     ],
     "comparisonRows": [
@@ -3010,13 +3010,13 @@
         "competitor": "Chrome 확장 프로그램이며, 컴퓨터가 꺼져 있을 때 워크플로를 클라우드에서 실행하는 옵션 제공"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "소스 공개형이며 Docker로 셀프 호스팅 가능: 폐쇄형 확장 프로그램에 탭을 맡기는 대신 코드를 직접 확인",
+        "feature": "오픈소스",
+        "gaia": "오픈소스이며 Docker로 셀프 호스팅 가능: 폐쇄형 확장 프로그램에 탭을 맡기는 대신 코드를 직접 확인",
         "competitor": "독점 호스팅 제품. 셀프 호스팅 옵션은 안내되어 있지 않음"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "Bardeen에는 월간 크레딧이 제공되는 무료 플랜과 크레딧이 더 많은 유료 플랜이 있습니다."
       }
     ]
@@ -3025,7 +3025,7 @@
     "name": "Obsidian",
     "tagline": "로컬 우선의 마크다운 노트, 그래프 뷰와 플러그인 지원",
     "metaTitle": "Obsidian 대안: 플러그인 없이 기억하는 AI",
-    "metaDescription": "Obsidian은 플러그인과 수동 링크가 필요합니다. GAIA는 메일과 일정으로 기억을 쌓고 연결도 자동으로 합니다. 소스 공개, 셀프 호스팅 가능.",
+    "metaDescription": "Obsidian은 플러그인과 수동 링크가 필요합니다. GAIA는 메일과 일정으로 기억을 쌓고 연결도 자동으로 합니다. 오픈소스, 셀프 호스팅 가능.",
     "keywords": [
       "Obsidian 대안",
       "최고의 Obsidian 대안",
@@ -3033,12 +3033,12 @@
       "AI 지식 관리",
       "Obsidian vs Gaia",
       "그래프 메모리 AI",
-      "소스 공개형 Obsidian 대안",
+      "오픈소스 Obsidian 대안",
       "셀프 호스팅 Obsidian 대안",
       "개인을 위한 Obsidian 대안",
       "2026년 Obsidian 대안",
       "AI 세컨드 브레인",
-      "소스 공개형 PKM",
+      "오픈소스 PKM",
       "셀프 호스팅 노트 필기"
     ],
     "painPoints": [
@@ -3060,7 +3060,7 @@
       "그래프 관계가 수동으로 연결되지 않고 AI에 의해 추론됩니다",
       "이메일 및 캘린더와 통합되어 항상 완전한 맥락을 제공합니다",
       "직접 검색하지 않아도 중요 정보를 자동으로 찾아줍니다",
-      "소스 공개이며 내 서버에 셀프 호스팅 가능"
+      "오픈소스이며 내 서버에 셀프 호스팅 가능"
     ],
     "migrationSteps": [
       "Obsidian 볼트를 마크다운 파일로 내보내세요",
@@ -3078,8 +3078,8 @@
         "answer": "Obsidian은 장문 작성, 마크다운 포매팅, PKM 볼트 구축에 더 뛰어납니다. GAIA는 자동 지식 수집, 도구 간 맥락 연결, 능동적 도움에 더 적합합니다."
       },
       {
-        "question": "GAIA도 Obsidian처럼 소스 공개형인가요?",
-        "answer": "네, GAIA는 소스 공개형입니다. 커뮤니티 플러그인은 있지만 핵심이 비공개인 Obsidian과 달리 GAIA의 모든 소스코드는 GitHub에서 공개되어 있습니다."
+        "question": "GAIA도 Obsidian처럼 오픈소스인가요?",
+        "answer": "네, GAIA는 오픈소스입니다. 커뮤니티 플러그인은 있지만 핵심이 비공개인 Obsidian과 달리 GAIA의 모든 소스코드는 GitHub에서 공개되어 있습니다."
       },
       {
         "question": "GAIA도 Obsidian처럼 로컬에 노트를 저장하나요?",
@@ -3123,13 +3123,13 @@
         "competitor": "Obsidian Sync는 종단 간 암호화 동기화를 위한 유료 애드온. 또는 iCloud, Dropbox, Git으로 직접 동기화 관리"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "소스 공개형이며 셀프 호스팅 가능, GitHub에서 코드 확인 가능",
+        "feature": "오픈소스",
+        "gaia": "오픈소스이며 셀프 호스팅 가능, GitHub에서 코드 확인 가능",
         "competitor": "핵심 앱은 무료지만 비공개 소스이며, 노트는 내가 소유한 로컬 파일이고 보안 감사 결과가 공개되어 있습니다"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "Obsidian은 제한 없이 무료로 사용할 수 있으며, Sync와 Publish는 유료 부가 서비스입니다"
       }
     ]
@@ -3138,20 +3138,20 @@
     "name": "Logseq",
     "tagline": "양방향 링크를 갖춘 오픈 소스 로컬 우선 아웃라이너",
     "metaTitle": "Logseq 대안 {{CURRENT_YEAR}}: 메모를 작업과 일정으로 잇는 AI",
-    "metaDescription": "Logseq는 노트 관리를 수동으로 해야 하고 능동적인 AI가 없습니다. GAIA는 내장 그래프 메모리를 갖춘 능동형 AI 어시스턴트입니다. 소스 공개, 비상업적 자체 호스팅은 무료.",
+    "metaDescription": "Logseq는 노트 관리를 수동으로 해야 하고 능동적인 AI가 없습니다. GAIA는 내장 그래프 메모리를 갖춘 능동형 AI 어시스턴트입니다. 오픈소스, 자체 호스팅은 무료.",
     "keywords": [
       "logseq 대안",
       "최고의 logseq 대안",
       "logseq 대체",
-      "소스 공개형 지식 AI",
+      "오픈소스 지식 AI",
       "Logseq vs Gaia",
       "AI 개인 지식 베이스",
-      "소스 공개형 Logseq 대안",
+      "오픈소스 Logseq 대안",
       "셀프호스팅 Logseq 대안",
       "개인을 위한 Logseq 대안",
       "2026년 Logseq 대안",
       "AI 세컨드 브레인",
-      "소스 공개형 PKM",
+      "오픈소스 PKM",
       "셀프호스팅 노트 필기"
     ],
     "painPoints": [
@@ -3173,7 +3173,7 @@
       "동기화를 설정할 필요 없이 휴대폰 브라우저와 채팅 앱에서 작동",
       "검색 없이 관련 지식을 선제적으로 제시하는 인텔리전스",
       "이메일 및 캘린더 맥락이 지식 그래프를 자동으로 풍부하게 합니다.",
-      "소스 공개, 셀프 호스팅 가능"
+      "오픈소스, 셀프 호스팅 가능"
     ],
     "migrationSteps": [
       "Logseq 데이터베이스를 Markdown 또는 JSON 형식으로 내보내세요",
@@ -3188,7 +3188,7 @@
       },
       {
         "question": "GAIA도 Logseq처럼 오픈 소스인가요?",
-        "answer": "같은 의미는 아닙니다. Logseq는 AGPL-3.0의 오픈 소스이고 GAIA는 PolyForm Noncommercial의 소스 공개형입니다. GAIA의 GitHub 저장소는 공개되어 있으며 커뮤니티의 기여를 받습니다."
+        "answer": "네. 둘 다 AGPL-3.0 라이선스의 오픈소스입니다. GAIA의 GitHub 저장소는 공개되어 있으며 커뮤니티의 기여를 받습니다."
       },
       {
         "question": "GAIA가 Logseq보다 모바일 지원이 더 좋은가요?",
@@ -3241,13 +3241,13 @@
         "competitor": "플러그인, HTTP API, DB 베타의 CLI와 MCP 서버. 내장 이메일 또는 캘린더 연결은 표기되어 있지 않음"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "소스 공개형이며 셀프 호스팅 가능, AI 모델도 직접 선택",
+        "feature": "오픈소스",
+        "gaia": "오픈소스이며 셀프 호스팅 가능, AI 모델도 직접 선택",
         "competitor": "로컬 저장소를 쓰는 오픈 소스(AGPL). DB 버전(베타)은 셀프 호스팅도 가능한 유료 동기화를 추가"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "무료 오픈 소스이며, Logseq Sync는 프로젝트 후원자를 위한 유료 기능."
       }
     ]
@@ -3256,7 +3256,7 @@
     "name": "Mem",
     "tagline": "2027년 1월 15일 서비스를 종료하는 AI 노트 앱",
     "metaTitle": "Mem 대안 {{CURRENT_YEAR}}: 기억한 내용으로 직접 행동하는 AI 비서",
-    "metaDescription": "Mem은 2027년 1월 15일 종료됩니다. GAIA는 이메일, 작업, 워크플로를 위한 소스 공개 어시스턴트입니다. 노트를 내보내고 옮기는 방법을 확인하세요.",
+    "metaDescription": "Mem은 2027년 1월 15일 종료됩니다. GAIA는 이메일, 작업, 워크플로를 위한 오픈소스 어시스턴트입니다. 노트를 내보내고 옮기는 방법을 확인하세요.",
     "keywords": [
       "mem ai 대안",
       "최고의 mem 대안",
@@ -3264,12 +3264,12 @@
       "ai 노트 테이커",
       "mem vs gaia",
       "자동 지식 수집",
-      "소스 공개형 mem.ai 대안",
+      "오픈소스 mem.ai 대안",
       "self-hosted mem.ai 대안",
       "개인을 위한 mem.ai 대안",
       "2026년 mem.ai 대안",
       "AI 세컨드 브레인",
-      "소스 공개형 PKM",
+      "오픈소스 PKM",
       "자가 호스팅 노트 필기"
     ],
     "painPoints": [
@@ -3290,7 +3290,7 @@
       "기존 도구에서 자동으로 지식 구축 — 수동 노트 입력 불필요",
       "이메일과 캘린더 맥락이 추가 노력 없이 기억을 풍부하게 함",
       "요청하기 전에 이메일, 캘린더, 작업에서 중요한 것을 알려 줌",
-      "소스 공개, 셀프 호스팅 가능해 하나의 호스팅 서비스에 의존하지 않음",
+      "오픈소스, 셀프 호스팅 가능해 하나의 호스팅 서비스에 의존하지 않음",
       "지식 관리 외에도 더 폭넓은 생산성 지원"
     ],
     "migrationSteps": [
@@ -3306,7 +3306,7 @@
       },
       {
         "question": "GAIA가 Mem.ai보다 저렴한가요?",
-        "answer": "Mem은 더 이상 유료 요금제를 판매하지 않으며 2027년 1월 15일 종료됩니다. GAIA Pro는 이메일, 캘린더, 작업, 연동, 워크플로를 위한 월 ${{PRO_MONTHLY_PRICE}}입니다. 셀프 호스팅 GAIA는 비상업적 용도라면 무료이며 모델 API 비용은 직접 부담합니다."
+        "answer": "Mem은 더 이상 유료 요금제를 판매하지 않으며 2027년 1월 15일 종료됩니다. GAIA Pro는 이메일, 캘린더, 작업, 연동, 워크플로를 위한 월 ${{PRO_MONTHLY_PRICE}}입니다. 셀프 호스팅 GAIA는 무료이며 모델 API 비용은 직접 부담합니다."
       },
       {
         "question": "GAIA에도 Mem처럼 시맨틱 검색 기능이 있나요?",
@@ -3364,13 +3364,13 @@
         "competitor": "Google 및 Outlook 캘린더, Chrome 웹 클리퍼, Claude와 ChatGPT용 MCP 접근"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "폐쇄형 독점 플랫폼과 달리 소스 공개형이며 셀프 호스팅 가능",
+        "feature": "오픈소스",
+        "gaia": "폐쇄형 독점 플랫폼과 달리 오픈소스이며 셀프 호스팅 가능",
         "competitor": "비공개 소스 독점 SaaS 플랫폼, 셀프 호스팅 옵션 없음, 데이터는 Mem 개인정보처리방침의 적용을 받음"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "Mem은 더 이상 유료 요금제를 판매하지 않으며 2027년 1월 15일 중단"
       }
     ]
@@ -3379,7 +3379,7 @@
     "name": "Reflect",
     "tagline": "네트워크형 사고와 백링크를 갖춘 오픈소스 마크다운 노트",
     "metaTitle": "Reflect 대안 {{CURRENT_YEAR}}: 메모에서 메일과 작업까지 처리하는 AI",
-    "metaDescription": "Reflect는 단순히 노트만 작성합니다. GAIA는 이메일, 작업, 캘린더를 관리하고 지식을 자동으로 구축하는 능동형 AI 어시스턴트입니다. 비상업적 셀프 호스팅은 무료.",
+    "metaDescription": "Reflect는 단순히 노트만 작성합니다. GAIA는 이메일, 작업, 캘린더를 관리하고 지식을 자동으로 구축하는 능동형 AI 어시스턴트입니다. 셀프 호스팅은 무료.",
     "keywords": [
       "reflect 앱 대안",
       "최고의 reflect 대안",
@@ -3387,12 +3387,12 @@
       "AI 네트워크 노트",
       "reflect vs gaia",
       "능동형 AI 노트",
-      "소스 공개형 reflect 대안",
+      "오픈소스 reflect 대안",
       "셀프호스팅 reflect 대안",
       "개인 사용자용 reflect 대안",
       "{{CURRENT_YEAR}} reflect 대안",
       "AI 세컨드 브레인",
-      "소스 공개형 PKM",
+      "오픈소스 PKM",
       "자가 호스팅 노트 필기"
     ],
     "painPoints": [
@@ -3413,7 +3413,7 @@
       "사용자가 직접 노트 쓸 필요 없이 지식이 자동으로 수집됨",
       "이메일과 캘린더가 자동으로 맥락을 파악해 연동",
       "지금 하고 있는 일 기반으로 과거의 관련 지식을 알아서 보여줌",
-      "이메일에서 직접 일하는 어시스턴트까지 포함해 소스 공개이며 셀프 호스팅 가능",
+      "이메일에서 직접 일하는 어시스턴트까지 포함해 오픈소스이며 셀프 호스팅 가능",
       "단순 노트 앱을 넘어서는 생산성 어시스턴트"
     ],
     "migrationSteps": [
@@ -3429,7 +3429,7 @@
       },
       {
         "question": "GAIA가 Reflect보다 저렴한가요?",
-        "answer": "Reflect의 Mac 앱은 무료이며, iPhone 앱은 유료이고 직접 연결한 AI 키는 별도로 과금됩니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 이메일, 캘린더, 작업, 메모리, 그 밖의 도구를 다룹니다. 셀프 호스팅 GAIA는 비상업적 용도라면 무료입니다(모델 API 비용은 별도 부담)."
+        "answer": "Reflect의 Mac 앱은 무료이며, iPhone 앱은 유료이고 직접 연결한 AI 키는 별도로 과금됩니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 이메일, 캘린더, 작업, 메모리, 그 밖의 도구를 다룹니다. 셀프 호스팅 GAIA는 무료입니다(모델 API 비용은 별도 부담)."
       },
       {
         "question": "GAIA가 Reflect를 대체해 네트워크형 노트 필기를 할 수 있나요?",
@@ -3437,7 +3437,7 @@
       },
       {
         "question": "GAIA와 Reflect는 오픈소스 측면에서 어떻게 다른가요?",
-        "answer": "둘 다 코드를 공개합니다. Reflect Open은 더 자유로운 MIT 라이선스를 사용합니다. GAIA는 PolyForm Noncommercial 라이선스를 사용해 비상업적 용도라면 셀프 호스팅이 무료이며, 노트뿐 아니라 이메일과 워크플로우까지 다룹니다."
+        "answer": "둘 다 코드를 공개합니다. Reflect Open은 더 자유로운 MIT 라이선스를 사용합니다. GAIA는 AGPL-3.0 라이선스를 사용해 셀프 호스팅이 무료이며, 노트뿐 아니라 이메일과 워크플로우까지 다룹니다."
       }
     ],
     "comparisonRows": [
@@ -3477,13 +3477,13 @@
         "competitor": "안내된 워크플로우 빌더는 없으며, 명령줄 도구로 스크립트와 AI 에이전트가 노트를 읽을 수 있음"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "소스 공개형이며 셀프 호스팅 가능: 어시스턴트 전체가 원하는 AI 모델로 내 서버에서 실행",
+        "feature": "오픈소스",
+        "gaia": "오픈소스이며 셀프 호스팅 가능: 어시스턴트 전체가 원하는 AI 모델로 내 서버에서 실행",
         "competitor": "Reflect Open은 MIT 라이선스 오픈소스로 노트를 로컬 파일로 보관하며, 이전의 Reflect Classic도 계속 유지 관리됨"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "Mac 앱은 무료, iPhone 및 iPad 앱은 유료 구독 필요, AI는 직접 연결한 제공업체가 과금"
       }
     ]
@@ -3501,7 +3501,7 @@
       "notion ai vs gaia",
       "능동형 ai 작업 공간",
       "notion ai 이메일 연동",
-      "소스 공개형 notion ai 대안",
+      "오픈소스 notion ai 대안",
       "자체 호스팅 notion ai 대안",
       "notion ai 대안 {{CURRENT_YEAR}}"
     ],
@@ -3523,7 +3523,7 @@
     "gaiaAdvantages": [
       "Gmail, 구글 캘린더, Todoist 등 다양한 툴을 연결해 사용 가능 — 특정 앱에만 한정되지 않음",
       "디자인부터 능동적: 따로 명령하지 않아도 바로 필요한 것을 알려줌",
-      "소스 공개형 및 자체 호스팅 가능; Notion AI는 닫힌 독점 기능임",
+      "오픈소스 및 자체 호스팅 가능; Notion AI는 닫힌 독점 기능임",
       "비즈니스 플랜 없이 1인당 월 요금제",
       "그래프 기반 메모리로 모든 툴의 컨텍스트를 자동으로 연결"
     ],
@@ -3540,7 +3540,7 @@
       },
       {
         "question": "GAIA가 Notion의 비즈니스 플랜으로 Notion AI를 이용하는 것보다 더 저렴한가요?",
-        "answer": "월 크레딧이 있는 Notion AI를 포함한 Notion의 Business 요금제는 좌석당 유료 요금제입니다. GAIA Pro는 개인용 월 ${{PRO_MONTHLY_PRICE}}이며 월 사용량이 포함되고 이메일, 캘린더, 도구 연결, 워크플로를 다룹니다. 셀프 호스팅 GAIA는 비상업적 용도라면 무료입니다(모델 API 비용은 별도 부담)."
+        "answer": "월 크레딧이 있는 Notion AI를 포함한 Notion의 Business 요금제는 좌석당 유료 요금제입니다. GAIA Pro는 개인용 월 ${{PRO_MONTHLY_PRICE}}이며 월 사용량이 포함되고 이메일, 캘린더, 도구 연결, 워크플로를 다룹니다. 셀프 호스팅 GAIA는 무료입니다(모델 API 비용은 별도 부담)."
       },
       {
         "question": "GAIA도 Notion AI처럼 콘텐츠를 작성하고 문서를 요약해 주나요?",
@@ -3588,13 +3588,13 @@
         "competitor": "Notion 데이터베이스가 작업 시스템 역할. 에이전트가 이메일을 데이터베이스 항목으로 바꾸고 들어오는 작업을 배정 가능"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "폐쇄형 독점 기능과 달리 소스 공개형이며 셀프 호스팅 가능",
+        "feature": "오픈소스",
+        "gaia": "폐쇄형 독점 기능과 달리 오픈소스이며 셀프 호스팅 가능",
         "competitor": "Notion 상용 SaaS 플랫폼의 독점 비공개 소스 기능: 셀프 호스팅 불가"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "전체 AI는 월 사용 크레딧이 있는 Business 및 Enterprise 요금제에 포함. Free와 Plus는 제한된 체험."
       },
       {
@@ -3617,7 +3617,7 @@
       "에버노트 vs 가이아",
       "AI 노트앱",
       "능동적 지식 관리",
-      "소스 공개형 에버노트 대안",
+      "오픈소스 에버노트 대안",
       "자가호스팅 에버노트 대안",
       "2026년 에버노트 대안"
     ],
@@ -3639,7 +3639,7 @@
     "gaiaAdvantages": [
       "이메일과 캘린더에서 지식이 자동으로 쌓입니다 — 따로 클리핑할 필요 없음",
       "적절한 시기에 관련 노트를 선제적으로 보여줍니다",
-      "소스 공개형 및 자체 호스팅 가능; Evernote는 클로즈드 소스 SaaS입니다",
+      "오픈소스 및 자체 호스팅 가능; Evernote는 클로즈드 소스 SaaS입니다",
       "과격한 요금 개편이 없는 안정적인 단일 플랜",
       "단순 노트 저장을 넘어서는 생산성 도우미 기능 제공"
     ],
@@ -3656,7 +3656,7 @@
       },
       {
         "question": "2026년에 GAIA가 에버노트보다 저렴한가요?",
-        "answer": "Evernote의 Starter와 Advanced 플랜은 연간 유료 등급입니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 이메일 관리, 작업 자동화, 캘린더 연동, 도구 연결을 제공합니다. 자체 호스팅 GAIA는 비상업적 용도라면 무료입니다(모델 API 비용은 별도 부담)."
+        "answer": "Evernote의 Starter와 Advanced 플랜은 연간 유료 등급입니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 이메일 관리, 작업 자동화, 캘린더 연동, 도구 연결을 제공합니다. 자체 호스팅 GAIA는 무료입니다(모델 API 비용은 별도 부담)."
       },
       {
         "question": "GAIA도 에버노트처럼 노트북과 태그 기능이 있나요?",
@@ -3709,13 +3709,13 @@
         "competitor": "핵심 강점: 입력, 손글씨, 스캔 콘텐츠 전반의 전문 검색. 방대한 노트 보관함에서의 안정적이고 빠른 검색은 Evernote의 오랜 강점"
       },
       {
-        "feature": "소스 공개 및 셀프 호스팅",
-        "gaia": "소스 공개형이며 셀프 호스팅 가능: 원하는 AI 모델로 내 서버에서 실행",
+        "feature": "오픈소스 및 셀프 호스팅",
+        "gaia": "오픈소스이며 셀프 호스팅 가능: 원하는 AI 모델로 내 서버에서 실행",
         "competitor": "Bending Spoons의 호스팅 서비스. 셀프 호스팅 옵션은 안내되어 있지 않으며 데이터는 Evernote 개인정보처리방침에 따라 처리"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "Evernote에는 제한된 Free 플랜(노트 50개, 노트북 1개, 기기 1대)과 Starter, Advanced 유료 플랜이 있음"
       }
     ]
@@ -3734,7 +3734,7 @@
       "크로스플랫폼 마크다운 노트 ai",
       "bear notes 윈도우",
       "프로나운드 ai 노트 mac",
-      "소스 공개형 bear 대안",
+      "오픈소스 bear 대안",
       "셀프호스팅 bear 대안",
       "{{CURRENT_YEAR}} bear 대안"
     ],
@@ -3756,7 +3756,7 @@
       "웹, Windows, macOS, Linux, 채팅 앱에서 작동",
       "디지털 활동을 기반으로 지식을 자동으로 수집",
       "동기화 추가 요금 없음: 하나의 플랜에 웹, 데스크톱, 채팅 앱 포함",
-      "Bear의 폐쇄형 앱과 달리 소스 공개형 및 자체 서버 운영 가능",
+      "Bear의 폐쇄형 앱과 달리 오픈소스 및 자체 서버 운영 가능",
       "이메일, 작업, 캘린더와 메모를 연결해주는 능동형 어시스턴트"
     ],
     "migrationSteps": [
@@ -3776,7 +3776,7 @@
       },
       {
         "question": "Bear는 동기화에 구독이 필요한데, GAIA의 요금은 어떤가요?",
-        "answer": "Bear Pro는 기기 간 동기화가 포함된 유료 플랜입니다. 호스팅형 GAIA는 월 ${{PRO_MONTHLY_PRICE}}의 유료 플랜이며 별도 설정 없이 기기 간에 동기화됩니다. 자체 호스팅 GAIA는 비상업적 용도라면 무료이며(모델 API 비용은 별도 부담), 동기화와 관련된 기능 제한이 없습니다."
+        "answer": "Bear Pro는 기기 간 동기화가 포함된 유료 플랜입니다. 호스팅형 GAIA는 월 ${{PRO_MONTHLY_PRICE}}의 유료 플랜이며 별도 설정 없이 기기 간에 동기화됩니다. 자체 호스팅 GAIA는 무료이며(모델 API 비용은 별도 부담), 동기화와 관련된 기능 제한이 없습니다."
       },
       {
         "question": "GAIA에 기존 Bear 노트를 가져올 수 있나요?",
@@ -3830,13 +3830,13 @@
         "competitor": "유연한 폴더 없는 노트 구성을 위한 중첩 해시태그 시스템; 강력한 검색"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "폐쇄형 앱인 Bear와 달리 소스 공개형이며 셀프 호스팅 가능",
+        "feature": "오픈소스",
+        "gaia": "폐쇄형 앱인 Bear와 달리 오픈소스이며 셀프 호스팅 가능",
         "competitor": "독점 폐쇄 소스 앱; 자체 호스팅 없음; iCloud 또는 로컬에 노트 저장"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "Bear에는 Free 플랜이 있고, Bear Pro는 동기화, Bear Web 등을 추가합니다."
       },
       {
@@ -3860,7 +3860,7 @@
       "능동형 문서 AI",
       "크래프트 노트앱 대안",
       "AI 문서 관리 툴",
-      "소스 공개형 크래프트 대안",
+      "오픈소스 크래프트 대안",
       "자체 호스팅 크래프트 대안",
       "{{CURRENT_YEAR}} 크래프트 대안"
     ],
@@ -3881,7 +3881,7 @@
     "gaiaAdvantages": [
       "이메일과 캘린더에서 자동으로 지식을 축적 — 수동 문서 작성 불필요",
       "현재 업무 맥락에 따라 관련 지식을 선제적으로 제공",
-      "소스 공개형 및 자체 호스팅 가능; Craft는 폐쇄형 SaaS",
+      "오픈소스 및 자체 호스팅 가능; Craft는 폐쇄형 SaaS",
       "이메일, 할 일, 캘린더까지 포함한 종합 생산성 비서 역할",
       "채팅 앱에서 이메일, 작업, 캘린더를 처리하는 하나의 어시스턴트"
     ],
@@ -3902,7 +3902,7 @@
       },
       {
         "question": "GAIA가 Craft보다 저렴한가요?",
-        "answer": "Craft의 Plus 플랜은 유료입니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이지만 이메일 관리, 캘린더 연동, 작업, 도구 연결이 포함되어 있습니다. 자체 호스팅 GAIA는 비상업적 용도라면 무료입니다(모델 API 비용은 별도 부담)."
+        "answer": "Craft의 Plus 플랜은 유료입니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이지만 이메일 관리, 캘린더 연동, 작업, 도구 연결이 포함되어 있습니다. 자체 호스팅 GAIA는 무료입니다(모델 API 비용은 별도 부담)."
       },
       {
         "question": "GAIA와 Craft를 함께 사용할 수 있나요?",
@@ -3941,8 +3941,8 @@
         "competitor": "일정, 마감일, 리마인더, 반복이 있는 작업. 전달한 이메일은 작업이 될 수 있음"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "소스 공개형이며 셀프 호스팅 가능. Craft는 비공개 소스 SaaS",
+        "feature": "오픈소스",
+        "gaia": "오픈소스이며 셀프 호스팅 가능. Craft는 비공개 소스 SaaS",
         "competitor": "독점 비공개 소스 애플리케이션, 셀프 호스팅 옵션 없음, 데이터는 Craft 서버에 저장"
       },
       {
@@ -3957,7 +3957,7 @@
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "Craft에는 1,500블록으로 제한되는 Free 플랜과 Plus, Family, Team, Enterprise 플랜이 있습니다."
       }
     ]
@@ -3976,7 +3976,7 @@
       "설정 필요 없는 생산성 ai",
       "더 쉬운 coda io 대안",
       "ai 문서 자동화 도구",
-      "소스 공개형 coda 대안",
+      "오픈소스 coda 대안",
       "셀프호스팅 coda 대안",
       "2026년 coda 대안"
     ],
@@ -3998,7 +3998,7 @@
       "별도 설정 필요 없이, 기존 도구와 즉시 작동하는 GAIA",
       "시스템을 직접 만들지 않아도 중요한 정보를 알아서 제시하는 AI",
       "유지 관리가 필요한 팩이 아니라, 이메일과 캘린더가 네이티브로 통합됨",
-      "코다의 폐쇄형 SaaS와 달리 소스 공개형 및 자체 호스팅 지원",
+      "코다의 폐쇄형 SaaS와 달리 오픈소스 및 자체 호스팅 지원",
       "관리할 문서 제작자 역할 없이 1인당 하나의 가격"
     ],
     "migrationSteps": [
@@ -4022,7 +4022,7 @@
       },
       {
         "question": "GAIA가 Coda Pro보다 저렴한가요?",
-        "answer": "Coda는 이제 Superhuman Docs이며 Pro 플랜은 유료 플랜입니다. GAIA Pro는 이메일, 작업, 캘린더, 메모리, 자동화 기능을 모두 갖추고 개인 기준 월 ${{PRO_MONTHLY_PRICE}}입니다. 셀프 호스팅 GAIA는 비상업적 용도라면 무료입니다(모델 API 비용은 별도 부담)."
+        "answer": "Coda는 이제 Superhuman Docs이며 Pro 플랜은 유료 플랜입니다. GAIA Pro는 이메일, 작업, 캘린더, 메모리, 자동화 기능을 모두 갖추고 개인 기준 월 ${{PRO_MONTHLY_PRICE}}입니다. 셀프 호스팅 GAIA는 무료입니다(모델 API 비용은 별도 부담)."
       }
     ],
     "comparisonRows": [
@@ -4072,13 +4072,13 @@
         "competitor": "수식, 테이블, Packs를 익히는 데 시간이 걸리지만, 이제 Docs AI가 설명만으로 상당 부분을 만들 수 있음"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "폐쇄형 SaaS 문서 플랫폼과 달리 소스 공개형이며 셀프 호스팅 가능",
+        "feature": "오픈소스",
+        "gaia": "폐쇄형 SaaS 문서 플랫폼과 달리 오픈소스이며 셀프 호스팅 가능",
         "competitor": "독점 비공개 소스 SaaS 플랫폼, 셀프 호스팅 옵션 없음"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "Superhuman Docs에는 Free 플랜이 있음. 유료 플랜, 사용자당 과금, 엔터프라이즈 등급 제공"
       },
       {
@@ -4092,7 +4092,7 @@
     "name": "Airtable",
     "tagline": "팀과 개인을 위한 유연한 데이터베이스-스프레드시트 하이브리드",
     "metaTitle": "Airtable 대안 {{CURRENT_YEAR}}: 표 대신 대화로 업무를 자동화하는 AI",
-    "metaDescription": "Airtable의 인당 과금은 빠르게 누적되고, 선제적 AI 기능이 없습니다. GAIA는 AI로 자동으로 작업, 이메일, 캘린더를 관리합니다. 비상업적 용도라면 자가 호스팅은 무료입니다.",
+    "metaDescription": "Airtable의 인당 과금은 빠르게 누적되고, 선제적 AI 기능이 없습니다. GAIA는 AI로 자동으로 작업, 이메일, 캘린더를 관리합니다. 자가 호스팅은 무료입니다.",
     "keywords": [
       "airtable 대안",
       "최고의 airtable 대안",
@@ -4101,7 +4101,7 @@
       "데이터베이스 스프레드시트 ai",
       "더 저렴한 airtable 대안",
       "ai 작업 데이터베이스 툴",
-      "소스 공개형 airtable 대안",
+      "오픈소스 airtable 대안",
       "자가 호스팅 airtable 대안",
       "airtable 대안 {{CURRENT_YEAR}}"
     ],
@@ -4123,7 +4123,7 @@
       "베이스 구축 필요 없음 — GAIA는 기존 도구와 즉시 연동됨",
       "먼저 베이스를 만들 필요 없이 한 사람을 위한 능동적인 작업 및 워크플로 관리",
       "이메일 및 캘린더가 별도의 써드파티 자동화 없이 직접 통합됨",
-      "소스 공개형이며 셀프 호스팅이 가능해 자체 서버에서 실행할 수 있음",
+      "오픈소스이며 셀프 호스팅이 가능해 자체 서버에서 실행할 수 있음",
       "수동 그리드·갤러리 탐색 대신 대화형 인터페이스 제공"
     ],
     "migrationSteps": [
@@ -4139,7 +4139,7 @@
       },
       {
         "question": "GAIA와 Airtable의 요금은 어떻게 다른가요?",
-        "answer": "Airtable의 Team 플랜은 좌석당 과금되는 유료 플랜입니다. GAIA Pro는 1인당 월 ${{PRO_MONTHLY_PRICE}}이며 이메일 관리, 작업 자동화와 나머지 도구를 함께 다룹니다. 팀원은 각자 GAIA 플랜이 필요합니다. 자체 호스팅 GAIA는 비상업적 용도라면 무료입니다(모델 API 비용은 별도 부담)."
+        "answer": "Airtable의 Team 플랜은 좌석당 과금되는 유료 플랜입니다. GAIA Pro는 1인당 월 ${{PRO_MONTHLY_PRICE}}이며 이메일 관리, 작업 자동화와 나머지 도구를 함께 다룹니다. 팀원은 각자 GAIA 플랜이 필요합니다. 자체 호스팅 GAIA는 무료입니다(모델 API 비용은 별도 부담)."
       },
       {
         "question": "GAIA에 Airtable의 갤러리 및 간트(Gantt) 뷰가 있나요?",
@@ -4197,8 +4197,8 @@
         "competitor": "Slack, Google Drive, Salesforce, Jira 등의 연동, API, 그리고 Claude, ChatGPT 등 AI 도구용 MCP 서버"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "소스 공개형(PolyForm Noncommercial)이며 Docker로 셀프 호스팅할 수 있어 내 서버에서 실행 가능",
+        "feature": "오픈소스",
+        "gaia": "오픈소스(AGPL-3.0)이며 Docker로 셀프 호스팅할 수 있어 내 서버에서 실행 가능",
         "competitor": "독점 비공개 소스 SaaS 플랫폼, 셀프 호스팅 옵션 없음"
       },
       {
@@ -4208,7 +4208,7 @@
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "Airtable에는 Free 플랜이 있고, 유료 플랜은 사용자당 과금이며 엔터프라이즈 등급도 제공합니다."
       }
     ]
@@ -4226,7 +4226,7 @@
       "AI 플래너 대안",
       "마인드풀 생산성 AI",
       "AI 일일 플래닝 어시스턴트",
-      "소스 공개형 sunsama 대안",
+      "오픈소스 sunsama 대안",
       "자가호스팅 sunsama 대안",
       "{{CURRENT_YEAR}} sunsama 대안"
     ],
@@ -4237,7 +4237,7 @@
       "이메일은 작업 안에서 직접 답장해야 하며, 내장 AI는 Gmail을 읽기만 함",
       "적극적인 백그라운드 인텔리전스보다는 계획 수립 의례에 집중합니다."
     ],
-    "whyPeopleLook": "사람들이 Sunsama 대안을 찾는 이유는 세 가지입니다. 무료 요금제가 없고(체험판만 있음), 안내에 따라 진행하는 계획 루틴이 매일 아침 시간을 잡아먹으며, AI가 받은편지함 처리가 아니라 하루 계획에 집중하기 때문입니다. Sunsama는 이 루틴을 중심으로 만든 일일 플래너입니다. 매일 아침 Asana, Trello, Jira, Notion, Gmail 같은 도구에서 오늘 할 작업을 가져와(또는 AI Autoplan이 초안을 만들게 해) 걸리는 시간을 어림하고 타임박스를 잡으며, 저녁에는 마감 루틴으로 하루를 정리합니다. 이 루틴 덕분에 집중이 된다면 Sunsama는 훌륭한 도구입니다. 매일의 루틴 부담을 줄이고 싶다면 다른 도구가 더 맞습니다.\n\n어떤 대안이 맞는지는 무엇을 남기고 싶은지에 달려 있습니다. 빈 시간에 작업을 자동으로 넣고 회의가 바뀌면 다시 배치해 주는 소프트웨어를 원하면 Motion이나 Reclaim.ai를 보세요. 여러 앱의 작업을 한곳에 모으는 비슷한 루틴을 원하면 Akiflow가 가장 가깝습니다. 무료 일일 플래너라면 Todoist의 오늘 보기와 Google 캘린더를 함께 쓰는 것으로 기본은 충분합니다. 계획을 대신 해 주는 비서를 원하면 GAIA가 Gmail과 Google 캘린더를 읽고, 무언가를 요청하는 메일을 할 일로 바꾸고, 오늘 중요한 일을 정리한 브리핑을 보내고, 워크플로를 백그라운드에서 실행합니다. GAIA는 Motion처럼 작업을 스스로 캘린더에 끌어다 놓지는 않지만, 시간을 비워 달라고 하면 일정을 만듭니다.\n\n무료 또는 오픈소스 Sunsama 대안을 찾고 있었다면: 호스팅형 GAIA는 유료 플랜이지만, 코드는 PolyForm Noncommercial 라이선스로 공개된 source-available 방식이라 비상업적 용도라면 무료로 셀프 호스팅할 수 있습니다. Docker와 OpenAI 또는 Gemini API 키만 있으면 비상업적 용도로 직접 호스팅할 수 있습니다. open source 라이선스(OSI 기준)는 아니지만 코드를 읽고 실행할 수 있습니다.",
+    "whyPeopleLook": "사람들이 Sunsama 대안을 찾는 이유는 세 가지입니다. 무료 요금제가 없고(체험판만 있음), 안내에 따라 진행하는 계획 루틴이 매일 아침 시간을 잡아먹으며, AI가 받은편지함 처리가 아니라 하루 계획에 집중하기 때문입니다. Sunsama는 이 루틴을 중심으로 만든 일일 플래너입니다. 매일 아침 Asana, Trello, Jira, Notion, Gmail 같은 도구에서 오늘 할 작업을 가져와(또는 AI Autoplan이 초안을 만들게 해) 걸리는 시간을 어림하고 타임박스를 잡으며, 저녁에는 마감 루틴으로 하루를 정리합니다. 이 루틴 덕분에 집중이 된다면 Sunsama는 훌륭한 도구입니다. 매일의 루틴 부담을 줄이고 싶다면 다른 도구가 더 맞습니다.\n\n어떤 대안이 맞는지는 무엇을 남기고 싶은지에 달려 있습니다. 빈 시간에 작업을 자동으로 넣고 회의가 바뀌면 다시 배치해 주는 소프트웨어를 원하면 Motion이나 Reclaim.ai를 보세요. 여러 앱의 작업을 한곳에 모으는 비슷한 루틴을 원하면 Akiflow가 가장 가깝습니다. 무료 일일 플래너라면 Todoist의 오늘 보기와 Google 캘린더를 함께 쓰는 것으로 기본은 충분합니다. 계획을 대신 해 주는 비서를 원하면 GAIA가 Gmail과 Google 캘린더를 읽고, 무언가를 요청하는 메일을 할 일로 바꾸고, 오늘 중요한 일을 정리한 브리핑을 보내고, 워크플로를 백그라운드에서 실행합니다. GAIA는 Motion처럼 작업을 스스로 캘린더에 끌어다 놓지는 않지만, 시간을 비워 달라고 하면 일정을 만듭니다.\n\n무료 또는 오픈소스 Sunsama 대안을 찾고 있었다면: 호스팅형 GAIA는 유료 플랜이지만, 코드는 AGPL-3.0 라이선스로 공개된 오픈소스 방식이라 무료로 셀프 호스팅할 수 있습니다. Docker와 OpenAI 또는 Gemini API 키만 있으면 직접 호스팅할 수 있습니다.",
     "gaiaReplaces": [
       "이메일, 캘린더 및 작업 우선 순위를 다루는 자동 일일 브리핑",
       "수동으로 '오늘'로 가져오기 작업 없이 이메일에서 작업 생성",
@@ -4248,8 +4248,8 @@
     "gaiaAdvantages": [
       "수동 아침 계획 수립 의례 없이 적극적인 일일 브리핑",
       "기본적으로 연결된 이메일 및 캘린더 — 가져오기가 필요하지 않음",
-      "비상업적 용도라면 셀프 호스팅은 무료; Sunsama는 무료 플랜이 없음",
-      "소스 공개형 및 자체 호스팅 가능; Sunsama는 폐쇄형 소스 SaaS입니다.",
+      "셀프 호스팅은 무료; Sunsama는 무료 플랜이 없음",
+      "오픈소스 및 자체 호스팅 가능; Sunsama는 폐쇄형 소스 SaaS입니다.",
       "아침 세션 동안에만 작동하는 것이 아니라 백그라운드에서 지속적으로 작동합니다."
     ],
     "migrationSteps": [
@@ -4269,7 +4269,7 @@
       },
       {
         "question": "GAIA 비용이 Sunsama와 동일합니까?",
-        "answer": "Sunsama는 유료 요금제만 있고 무료 등급이 없습니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 이메일 관리, 워크플로 자동화, 메모리와 나머지 도구 연동이 포함됩니다. 자체 호스팅 GAIA는 비상업적 용도라면 무료입니다(모델 API 비용은 별도)."
+        "answer": "Sunsama는 유료 요금제만 있고 무료 등급이 없습니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 이메일 관리, 워크플로 자동화, 메모리와 나머지 도구 연동이 포함됩니다. 자체 호스팅 GAIA는 무료입니다(모델 API 비용은 별도)."
       },
       {
         "question": "GAIA가 Sunsama와 같은 하루 마감 검토에 도움이 될 수 있습니까?",
@@ -4277,11 +4277,11 @@
       },
       {
         "question": "Sunsama의 가장 좋은 무료 대안은 무엇인가요?",
-        "answer": "무료 플래너라면 Todoist 무료 요금제의 오늘 보기와 Google 캘린더를 나란히 쓰면 하루 작업 목록과 일정을 함께 볼 수 있습니다. 메일과 캘린더를 바탕으로 계획을 세우는 비서가 필요하다면 GAIA가 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜으로 제공되며, 비상업적 용도라면 셀프 호스팅은 무료입니다. Sunsama 자체는 체험판만 제공합니다."
+        "answer": "무료 플래너라면 Todoist 무료 요금제의 오늘 보기와 Google 캘린더를 나란히 쓰면 하루 작업 목록과 일정을 함께 볼 수 있습니다. 메일과 캘린더를 바탕으로 계획을 세우는 비서가 필요하다면 GAIA가 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜으로 제공되며, 셀프 호스팅은 무료입니다. Sunsama 자체는 체험판만 제공합니다."
       },
       {
         "question": "코드가 공개되어 직접 호스팅할 수 있는 Sunsama 대안이 있나요?",
-        "answer": "GAIA의 코드는 PolyForm Noncommercial 라이선스로 공개되어 있어 open source(OSI 정의)가 아니라 source-available에 해당합니다. 코드를 읽고 비상업적 용도로 직접 호스팅할 수 있지만 재판매는 할 수 없습니다. 자체 호스팅은 Docker로 실행되며 OpenAI 또는 Google Gemini API 키가 필요합니다."
+        "answer": "GAIA의 코드는 AGPL-3.0 라이선스로 공개되어 있는 오픈소스입니다. 코드를 읽고 수정하고 직접 호스팅할 수 있습니다. 자체 호스팅은 Docker로 실행되며 OpenAI 또는 Google Gemini API 키가 필요합니다."
       },
       {
         "question": "GAIA도 Sunsama처럼 하루를 시간 블록으로 나눌 수 있나요?",
@@ -4330,13 +4330,13 @@
         "competitor": "작업 시간이 겹치면 일정을 다시 잡음. AI 계획은 일일 계획이 중심"
       },
       {
-        "feature": "소스 공개 및 셀프 호스팅",
-        "gaia": "소스 공개형이며 셀프 호스팅 가능. Sunsama는 비공개 소스 SaaS",
+        "feature": "오픈소스 및 셀프 호스팅",
+        "gaia": "오픈소스이며 셀프 호스팅 가능. Sunsama는 비공개 소스 SaaS",
         "competitor": "비공개 소스 SaaS. 셀프 호스팅 불가, 14일 무료 체험, 영구 무료 플랜 없음"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "유료 플랜만 제공하며 무료 티어 없음. 체험판 이용 가능. 모든 기능이 포함된 단일 티어."
       }
     ]
@@ -4354,7 +4354,7 @@
       "통합 작업 받은 편지함 ai",
       "시간 차단 ai 대안",
       "ai 시간 관리 플래너",
-      "소스 공개형 akiflow 대안",
+      "오픈소스 akiflow 대안",
       "자체 호스팅 akiflow 대안",
       "akiflow 대안 {{CURRENT_YEAR}}"
     ],
@@ -4376,8 +4376,8 @@
     "gaiaAdvantages": [
       "이메일에서 자동으로 생성된 작업 — 수동 받은 편지함 검토가 필요하지 않음",
       "캘린더 가용성에 따른 적극적인 예약 제안",
-      "비상업적 용도라면 셀프 호스팅은 무료입니다. Akiflow에는 무료 플랜이 없습니다.",
-      "소스 공개형이며 원하는 AI 모델로 자체 서버에 셀프 호스팅 가능",
+      "셀프 호스팅은 무료입니다. Akiflow에는 무료 플랜이 없습니다.",
+      "오픈소스이며 원하는 AI 모델로 자체 서버에 셀프 호스팅 가능",
       "기본 이메일 및 캘린더 관리와 함께 MCP를 통한 다양한 통합"
     ],
     "migrationSteps": [
@@ -4397,7 +4397,7 @@
       },
       {
         "question": "GAIA가 Akiflow보다 저렴합니까?",
-        "answer": "Akiflow는 무료 플랜 없이 체험만 있는 유료 플랜입니다. 호스팅형 GAIA도 월 ${{PRO_MONTHLY_PRICE}}의 유료 플랜이며, 이메일을 분류하고 이메일에서 할 일을 만듭니다. 셀프 호스팅 GAIA는 개인 및 비상업적 용도라면 무료입니다(모델 API 비용은 별도 부담)."
+        "answer": "Akiflow는 무료 플랜 없이 체험만 있는 유료 플랜입니다. 호스팅형 GAIA도 월 ${{PRO_MONTHLY_PRICE}}의 유료 플랜이며, 이메일을 분류하고 이메일에서 할 일을 만듭니다. 셀프 호스팅 GAIA는 무료입니다(모델 API 비용은 별도 부담)."
       },
       {
         "question": "GAIA가 Akiflow와 같이 Asana 및 Jira와 같은 도구에서 작업을 집계합니까?",
@@ -4446,13 +4446,13 @@
         "competitor": "Aki는 자동 일정 배치 및 일일 계획 의식과 함께, 능동적인 지원과 아침 개요 같은 예약 루틴을 제공"
       },
       {
-        "feature": "소스 공개 및 셀프 호스팅",
-        "gaia": "소스 공개형(PolyForm Noncommercial)이며 비상업적 용도로 Docker를 통해 셀프 호스팅 가능. Akiflow는 비공개 소스",
+        "feature": "오픈소스 및 셀프 호스팅",
+        "gaia": "오픈소스(AGPL-3.0)이며 Docker를 통해 셀프 호스팅 가능. Akiflow는 비공개 소스",
         "competitor": "폐쇄 소스 SaaS; 자체 호스팅 없음 — 7일 체험만 가능, 팀 요금제 없음, 프리미엄 티어 없음"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "월간 또는 연간 결제의 단일 유료 요금제; 체험 외 무료 티어 없음; 팀은 영업팀을 통해 설정"
       }
     ]
@@ -4470,7 +4470,7 @@
       "ai 이메일 클라이언트 대안",
       "적극적인 이메일 관리",
       "ai gmail 관리 도구",
-      "소스 공개형 스파크 이메일 대안",
+      "오픈소스 스파크 이메일 대안",
       "자체 호스팅 스파크 이메일 대안",
       "스파크 이메일 대안 {{CURRENT_YEAR}}"
     ],
@@ -4492,7 +4492,7 @@
     "gaiaAdvantages": [
       "받은 편지함 보기뿐만 아니라 이메일과 캘린더, 작업 및 다양한 도구를 관리합니다.",
       "적극적: 요청하지 않고도 이메일을 모니터링하고 주의가 필요한 내용을 표시합니다.",
-      "소스 공개형 및 자체 호스팅 가능; Spark는 폐쇄형 소스 SaaS입니다.",
+      "오픈소스 및 자체 호스팅 가능; Spark는 폐쇄형 소스 SaaS입니다.",
       "이메일, 캘린더, 작업, 워크플로우를 모두 아우르는 하나의 월 AI 사용 한도",
       "웹, 데스크톱, 휴대폰 브라우저, WhatsApp과 Telegram 같은 채팅 앱에서 작동"
     ],
@@ -4513,7 +4513,7 @@
       },
       {
         "question": "GAIA가 Spark Premium보다 저렴합니까?",
-        "answer": "Spark에는 무료 요금제가 있고, 유료 요금제는 Plus, Pro, Enterprise입니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 이메일, 캘린더, 작업, 메모리, 다른 도구를 다룹니다. 이메일만 필요하다면 Spark가 더 저렴할 수 있습니다. 셀프 호스팅 GAIA는 개인의 비상업적 용도라면 무료이며, 모델 비용은 별도입니다."
+        "answer": "Spark에는 무료 요금제가 있고, 유료 요금제는 Plus, Pro, Enterprise입니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 이메일, 캘린더, 작업, 메모리, 다른 도구를 다룹니다. 이메일만 필요하다면 Spark가 더 저렴할 수 있습니다. 셀프 호스팅 GAIA는 개인의 무료이며, 모델 비용은 별도입니다."
       },
       {
         "question": "GAIA는 이메일에서 작업을 만들 수 있나요?",
@@ -4562,13 +4562,13 @@
         "competitor": "받은편지함 안에서 능동적: Pro 요금제에서 Auto-Drafts가 답장을 준비하고 Autopilot 규칙이 새 메일에 대응"
       },
       {
-        "feature": "소스 공개 및 셀프 호스팅",
-        "gaia": "폐쇄형 SaaS 클라이언트와 달리 소스 공개형이며 셀프 호스팅 가능",
+        "feature": "오픈소스 및 셀프 호스팅",
+        "gaia": "폐쇄형 SaaS 클라이언트와 달리 오픈소스이며 셀프 호스팅 가능",
         "competitor": "비공개 소스 독점 SaaS. iOS, Android, macOS, Windows 앱과 Spark CLI 제공. 안내된 셀프 호스팅 없음"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "Spark에는 무료 요금제가 있으며, 유료 Plus, Pro, Enterprise 요금제는 사용자당 과금"
       }
     ]
@@ -4577,7 +4577,7 @@
     "name": "Missive",
     "tagline": "내부 댓글 및 할당이 있는 팀을 위한 협업 공유 받은 편지함",
     "metaTitle": "Missive 대안 {{CURRENT_YEAR}}: AI가 분류하고 초안을 쓰는 이메일 관리",
-    "metaDescription": "Missive는 비용이 많이 들고 팀 중심적입니다. GAIA는 개인 이메일, 캘린더 및 작업 관리를 위한 적극적인 AI 비서입니다. 소스 공개, 비상업적 자체 호스팅 무료.",
+    "metaDescription": "Missive는 비용이 많이 들고 팀 중심적입니다. GAIA는 개인 이메일, 캘린더 및 작업 관리를 위한 적극적인 AI 비서입니다. 오픈소스, 자체 호스팅 무료.",
     "keywords": [
       "미시브 대안",
       "최고의 미시브 대안",
@@ -4587,7 +4587,7 @@
       "협업 이메일 ai",
       "미시브 개인 대안",
       "적극적인 이메일 작업 관리",
-      "소스 공개형 미시브 대안",
+      "오픈소스 미시브 대안",
       "자체 호스팅 미시브 대안",
       "미시브 대안 {{CURRENT_YEAR}}"
     ],
@@ -4607,9 +4607,9 @@
       "전체 대화 및 연락처 컨텍스트를 사용하여 AI 응답 초안 작성"
     ],
     "gaiaAdvantages": [
-      "비상업적 용도의 셀프 호스팅은 무료; Missive에는 전체 기능에 대한 영구 무료 플랜이 없습니다.",
+      "의 셀프 호스팅은 무료; Missive에는 전체 기능에 대한 영구 무료 플랜이 없습니다.",
       "협업 받은편지함이 아닌 여러 도구를 아우르는 개인 어시스턴트",
-      "Missive의 폐쇄형 SaaS와 달리 소스 공개형 및 자체 호스팅 가능",
+      "Missive의 폐쇄형 SaaS와 달리 오픈소스 및 자체 호스팅 가능",
       "받은 편지함을 넘어 캘린더, 작업 및 다양한 도구에 이메일을 연결합니다.",
       "팀뿐만 아니라 개인 파워 사용자를 위해 설계됨"
     ],
@@ -4626,7 +4626,7 @@
       },
       {
         "question": "GAIA가 Missive보다 저렴합니까?",
-        "answer": "Missive의 Starter 요금제는 월간 또는 연간 결제의 좌석당 유료 요금제이며, AI는 Productive부터 제공됩니다. GAIA Pro는 이메일 관리, 캘린더, 작업, 나머지 도구를 갖춘 1인당 월 ${{PRO_MONTHLY_PRICE}}입니다. 셀프 호스팅 GAIA는 비상업적 용도라면 무료입니다(모델 API 비용은 별도 부담)."
+        "answer": "Missive의 Starter 요금제는 월간 또는 연간 결제의 좌석당 유료 요금제이며, AI는 Productive부터 제공됩니다. GAIA Pro는 이메일 관리, 캘린더, 작업, 나머지 도구를 갖춘 1인당 월 ${{PRO_MONTHLY_PRICE}}입니다. 셀프 호스팅 GAIA는 무료입니다(모델 API 비용은 별도 부담)."
       },
       {
         "question": "GAIA에 Missive의 내부 댓글 및 할당 기능이 있습니까?",
@@ -4679,13 +4679,13 @@
         "competitor": "Gmail, Outlook, SMS, WhatsApp, 소셜 채널. Notion, Linear, Stripe 같은 MCP 연결. API, 그리고 Claude와 ChatGPT용 Missive MCP 서버"
       },
       {
-        "feature": "소스 공개 및 셀프 호스팅",
+        "feature": "오픈소스 및 셀프 호스팅",
         "gaia": "원하는 AI 모델로 내 서버에서 Docker로 셀프 호스팅",
         "competitor": "비공개 소스 SaaS, 셀프 호스팅 불가, 데이터는 Missive 개인정보처리방침의 적용을 받음"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "30일 체험이 있는 좌석당 유료 요금제. Missive에는 무료 요금제가 없음"
       }
     ]
@@ -4694,7 +4694,7 @@
     "name": "Pipedream",
     "tagline": "AI 에이전트용 통합 계층이며, Workflows는 2026년 12월에 종료",
     "metaTitle": "Pipedream 대안 {{CURRENT_YEAR}}: 코드 없이 대화로 만드는 AI 자동화",
-    "metaDescription": "Pipedream Workflows는 2026년 12월에 종료되었습니다. GAIA는 이메일 분류, 작업 관리, 워크플로우 실행을 하는 소스 공개 AI이며 셀프 호스팅이 가능합니다.",
+    "metaDescription": "Pipedream Workflows는 2026년 12월에 종료되었습니다. GAIA는 이메일 분류, 작업 관리, 워크플로우 실행을 하는 오픈소스 AI이며 셀프 호스팅이 가능합니다.",
     "keywords": [
       "파이프드림 대안",
       "최고의 파이프드림 대안",
@@ -4703,8 +4703,8 @@
       "코드 없는 자동화 ai",
       "개발자 자동화 대안",
       "파이프드림 비기술적 대안",
-      "ai 워크플로 자동화 소스 공개형",
-      "소스 공개형 파이프드림 대안",
+      "ai 워크플로 자동화 오픈소스",
+      "오픈소스 파이프드림 대안",
       "자체 호스팅 파이프드림 대안",
       "파이프드림 대안 {{CURRENT_YEAR}}"
     ],
@@ -4726,7 +4726,7 @@
       "비기술적 사용자는 코드가 필요 없이 자연어를 통해 워크플로를 구축할 수 있습니다.",
       "단순한 자동화 실행을 넘어서는 적극적인 개인 AI 비서",
       "그래프 기반 메모리는 자동화 실행 전반에 걸쳐 컨텍스트를 제공합니다.",
-      "플랫폼 잠금 없이 검사 및 확장 가능한 소스 공개형 코드베이스",
+      "플랫폼 잠금 없이 검사 및 확장 가능한 오픈소스 코드베이스",
       "월 사용 한도가 있는 단일 정액 호스팅 요금제"
     ],
     "migrationSteps": [
@@ -4749,8 +4749,8 @@
         "answer": "GAIA는 예약 워크플로우와 Gmail, Google Calendar, Slack, GitHub 같은 도구의 이벤트를 지원합니다. 범용 HTTP 엔드포인트 서비스는 아니며, 그런 서비스였던 Pipedream Workflows는 종료되었습니다."
       },
       {
-        "question": "GAIA는 일부 Pipedream 워크플로가 공유 가능한 것처럼 소스 공개형입니까?",
-        "answer": "네. GAIA는 GitHub에 소스가 공개되어 있습니다(PolyForm Noncommercial). 코드를 살펴보고 개인의 비상업적 용도로 셀프 호스팅할 수 있습니다. Pipedream은 컴포넌트 레지스트리를 자체 소스 공개 라이선스로 게시하지만, 서비스 자체는 호스팅 방식입니다."
+        "question": "GAIA는 일부 Pipedream 워크플로가 공유 가능한 것처럼 오픈소스입니까?",
+        "answer": "네. GAIA는 GitHub에 소스가 공개되어 있습니다(AGPL-3.0). 코드를 살펴보고 개인의 셀프 호스팅할 수 있습니다. Pipedream은 컴포넌트 레지스트리를 자체 소스 공개 라이선스로 게시하지만, 서비스 자체는 호스팅 방식입니다."
       }
     ],
     "comparisonRows": [
@@ -4795,13 +4795,13 @@
         "competitor": "트리거가 앱으로 이벤트를 보낼 수 있으며, 그 이후 처리는 직접 작성한 코드에 달림"
       },
       {
-        "feature": "소스 공개 및 셀프 호스팅",
+        "feature": "오픈소스 및 셀프 호스팅",
         "gaia": "플랫폼 종속 없이 살펴보고 확장할 수 있는 공개 코드베이스",
         "competitor": "호스팅 서비스이며, 컴포넌트 레지스트리는 Pipedream Source Available License로 공개"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "Pipedream에는 개발용 무료 요금제가 있으며, 프로덕션 사용에는 유료 요금제가 필요합니다."
       }
     ]
@@ -4820,7 +4820,7 @@
       "승인 없는 ai 워크플로 자동화",
       "relay.app 더 저렴한 대안",
       "자율 ai 워크플로 도구",
-      "소스 공개형 relay.app 대안",
+      "오픈소스 relay.app 대안",
       "자체 호스팅 relay.app 대안",
       "relay.app 대안 {{CURRENT_YEAR}}"
     ],
@@ -4841,7 +4841,7 @@
     "gaiaAdvantages": [
       "기본적으로 능동적: 일상 업무를 처리하고, 분명히 요청하지 않은 일은 하기 전에 확인",
       "단계별 과금이 아닌, 월 사용 한도가 있는 단일 정액 호스팅 요금제",
-      "소스 공개이며 개인 용도라면 셀프 호스팅 가능. Relay.app은 종료됨",
+      "오픈소스이며 셀프 호스팅 가능. Relay.app은 종료됨",
       "워크플로 자동화를 넘어서는 전체 개인 AI 비서",
       "그래프 기반 메모리는 모든 워크플로 실행 전반에 걸쳐 컨텍스트를 유지합니다."
     ],
@@ -4858,7 +4858,7 @@
       },
       {
         "question": "GAIA가 Relay.app보다 저렴합니까?",
-        "answer": "Relay.app은 2026년 9월에 종료되어 더 이상 판매되지 않습니다. GAIA Pro는 월 사용 한도가 있는 월 ${{PRO_MONTHLY_PRICE}}입니다. 셀프 호스팅 GAIA는 비상업적 용도라면 무료입니다(모델 API 비용은 별도 부담)."
+        "answer": "Relay.app은 2026년 9월에 종료되어 더 이상 판매되지 않습니다. GAIA Pro는 월 사용 한도가 있는 월 ${{PRO_MONTHLY_PRICE}}입니다. 셀프 호스팅 GAIA는 무료입니다(모델 API 비용은 별도 부담)."
       },
       {
         "question": "GAIA에 Relay.app의 AI 기반 워크플로 단계가 있습니까?",
@@ -4911,13 +4911,13 @@
         "competitor": "더 이상 아무것도 실행되지 않음: 모든 Relay.app 계정, 워크플로우, 실행 기록이 삭제됨"
       },
       {
-        "feature": "소스 공개 및 셀프 호스팅",
-        "gaia": "개인 및 비상업적 용도로 셀프 호스팅할 수 있는 소스 공개형이라 계속 직접 운영 가능",
+        "feature": "오픈소스 및 셀프 호스팅",
+        "gaia": "셀프 호스팅할 수 있는 오픈소스라 계속 직접 운영 가능",
         "competitor": "종료된 호스팅 서비스이며, 계속 운영할 셀프 호스팅 버전 없음"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "더 이상 판매되지 않습니다. Relay.app은 무료 및 유료 요금제를 포함해 2026년 9월에 종료되었습니다."
       }
     ]
@@ -4926,7 +4926,7 @@
     "name": "Capacities",
     "tagline": "AI 비서가 있는 객체 기반 개인 지식 관리",
     "metaTitle": "{{CURRENT_YEAR}}년 최고의 Capacities 대안",
-    "metaDescription": "Capacities에는 적극적인 AI가 없으며 수동 노트 입력이 필요합니다. GAIA는 이메일과 캘린더에서 지식을 자동으로 구축합니다. 소스 공개, 비상업적 자체 호스팅 무료.",
+    "metaDescription": "Capacities에는 적극적인 AI가 없으며 수동 노트 입력이 필요합니다. GAIA는 이메일과 캘린더에서 지식을 자동으로 구축합니다. 오픈소스, 자체 호스팅 무료.",
     "keywords": [
       "capacities 대안",
       "최고의 capacities pkm 대안",
@@ -4936,7 +4936,7 @@
       "적극적인 지식 관리",
       "자동 pkm 도구",
       "ai 개인 지식 기반 {{CURRENT_YEAR}}",
-      "소스 공개형 capacities 대안",
+      "오픈소스 capacities 대안",
       "자체 호스팅 capacities 대안",
       "capacities 대안 {{CURRENT_YEAR}}"
     ],
@@ -4959,7 +4959,7 @@
       "이메일과 캘린더에서 자동으로 쌓이는 지식: 수동 입력 없음",
       "먼저 보여 주기: 필요할 때 관련 지식이 나타납니다",
       "그래프 기반 메모리가 개체 간 관계를 자동으로 모델링",
-      "소스 공개형이며 셀프 호스팅 가능. Capacities는 비공개 소스 SaaS",
+      "오픈소스이며 셀프 호스팅 가능. Capacities는 비공개 소스 SaaS",
       "이메일, 캘린더, 작업, 메모리를 위한 하나의 어시스턴트"
     ],
     "migrationSteps": [
@@ -4975,15 +4975,15 @@
       },
       {
         "question": "GAIA는 Capacities Pro보다 저렴한가요?",
-        "answer": "Capacities Pro는 유료 요금제입니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이지만 지식 관리와 함께 이메일 관리, 캘린더 연동, 작업 관리, 도구 연결이 포함됩니다. 셀프 호스팅한 GAIA는 비상업적 용도라면 무료입니다(모델 API 비용은 별도)."
+        "answer": "Capacities Pro는 유료 요금제입니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이지만 지식 관리와 함께 이메일 관리, 캘린더 연동, 작업 관리, 도구 연결이 포함됩니다. 셀프 호스팅한 GAIA는 무료입니다(모델 API 비용은 별도)."
       },
       {
         "question": "GAIA에도 Capacities처럼 지식을 물어볼 수 있는 AI 채팅이 있나요?",
         "answer": "네. GAIA의 채팅 인터페이스는 지식 베이스를 조회하고, 지난 대화를 요약하며, 이메일과 캘린더까지 활용해 메모리에서 관련 맥락을 보여 줄 수 있습니다. Capacities도 Pro에서 AI 채팅을 제공하며 캘린더 일정을 표시할 수 있습니다."
       },
       {
-        "question": "Capacities와 달리 GAIA는 소스 공개인가요?",
-        "answer": "네. GAIA는 GitHub에서 소스가 공개되어 있으며(PolyForm Noncommercial), Capacities는 셀프 호스팅 버전이나 공개 소스 코드를 안내하고 있지 않습니다. GAIA는 원하는 AI 모델로 자체 서버에 셀프 호스팅할 수 있습니다."
+        "question": "Capacities와 달리 GAIA는 오픈소스인가요?",
+        "answer": "네. GAIA는 GitHub에서 소스가 공개되어 있으며(AGPL-3.0), Capacities는 셀프 호스팅 버전이나 공개 소스 코드를 안내하고 있지 않습니다. GAIA는 원하는 AI 모델로 자체 서버에 셀프 호스팅할 수 있습니다."
       }
     ],
     "comparisonRows": [
@@ -5028,13 +5028,13 @@
         "competitor": "앱 안에서 관련 콘텐츠를 보여 줌. 외부 사건에 대해 대신 행동하는 기능은 공식 사이트에 안내되어 있지 않음"
       },
       {
-        "feature": "소스 공개 및 셀프 호스팅",
-        "gaia": "소스 공개형이며 셀프 호스팅 가능. Capacities는 비공개 소스 SaaS",
+        "feature": "오픈소스 및 셀프 호스팅",
+        "gaia": "오픈소스이며 셀프 호스팅 가능. Capacities는 비공개 소스 SaaS",
         "competitor": "폐쇄 소스 SaaS; 자체 호스팅 없음; 유럽 회사 — 강력한 개인 정보 보호 약속; 무료 핵심 플랜 사용 가능"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "Capacities에는 무료 Basic 플랜이 있고, Pro는 AI, 작업, 캘린더를 추가합니다."
       }
     ]
@@ -5053,7 +5053,7 @@
       "connected notes ai alternative",
       "tana outliner replacement",
       "proactive ai pkm tool",
-      "source-available tana alternative",
+      "오픈소스 tana alternative",
       "self-hosted tana alternative",
       "tana alternative {{CURRENT_YEAR}}"
     ],
@@ -5075,7 +5075,7 @@
       "배울 것이 없음: GAIA는 스키마나 Supertags 없이 바로 작동",
       "이메일과 캘린더 데이터에서 지식을 자동으로 수집",
       "먼저 알려 주므로 따로 검색하지 않아도 관련 맥락이 나타남",
-      "소스 공개형이며 셀프 호스팅 가능. Tana는 비공개 소스 SaaS",
+      "오픈소스이며 셀프 호스팅 가능. Tana는 비공개 소스 SaaS",
       "Tana처럼 구조를 먼저 설계할 필요 없이 바로 사용"
     ],
     "migrationSteps": [
@@ -5095,7 +5095,7 @@
       },
       {
         "question": "GAIA는 Tana Plus보다 저렴한가요?",
-        "answer": "Tana Plus는 유료 요금제입니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이지만 지식 관리와 함께 이메일 관리, 캘린더 연동, 작업 관리, 워크플로 자동화, 도구 연결이 포함됩니다. 셀프 호스팅한 GAIA는 비상업적 용도라면 무료입니다(모델 API 비용은 별도)."
+        "answer": "Tana Plus는 유료 요금제입니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이지만 지식 관리와 함께 이메일 관리, 캘린더 연동, 작업 관리, 워크플로 자동화, 도구 연결이 포함됩니다. 셀프 호스팅한 GAIA는 무료입니다(모델 API 비용은 별도)."
       },
       {
         "question": "Tana는 할 수 없는 Gmail 연결을 GAIA는 할 수 있나요?",
@@ -5144,13 +5144,13 @@
         "competitor": "AI 명령 노드와 이벤트 트리거, 무료 로컬 MCP 서버, Pro의 맞춤 AI 워크플로우와 Input API"
       },
       {
-        "feature": "소스 공개 및 셀프 호스팅",
-        "gaia": "소스 공개형이며 셀프 호스팅 가능. Tana는 비공개 소스 SaaS",
+        "feature": "오픈소스 및 셀프 호스팅",
+        "gaia": "오픈소스이며 셀프 호스팅 가능. Tana는 비공개 소스 SaaS",
         "competitor": "Tana는 비공개 소스 SaaS이며 셀프 호스팅 불가. 무료 요금제와 유료 요금제 제공"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "Tana Outliner에는 Free 요금제와 유료 요금제가 있으며, 학생 할인이 제공됩니다."
       }
     ]
@@ -5162,7 +5162,7 @@
     "metaDescription": "더 똑똑한 Google Calendar 대안을 찾으신다면 GAIA입니다. 사전 브리핑, 이메일 기반 일정 생성, 충돌 감지를 갖췄고 셀프 호스팅도 가능합니다.",
     "keywords": [
       "google calendar alternative",
-      "google calendar alternative source-available",
+      "google calendar alternative 오픈소스",
       "google calendar app alternative",
       "better google calendar app",
       "ai google calendar alternative",
@@ -5188,7 +5188,7 @@
       "확인 메일과 초대뿐 아니라 Gmail의 비공식적인 일정 요청으로도 일정 생성",
       "일정 겹침뿐 아니라 캘린더와 작업량을 함께 보고 충돌 감지",
       "GAIA는 캘린더 맥락을 이메일 스레드, 작업, 노트와 한곳에서 연결",
-      "소스 공개형이며 셀프 호스팅 가능. Google 캘린더는 폐쇄형 클라우드 서비스"
+      "오픈소스이며 셀프 호스팅 가능. Google 캘린더는 폐쇄형 클라우드 서비스"
     ],
     "migrationSteps": [
       "Google 통합으로 Google Calendar를 GAIA에 연결하기(GAIA가 일정을 읽고 씀)",
@@ -5207,7 +5207,7 @@
       },
       {
         "question": "Google Calendar와 비교해 GAIA의 요금은 어떤가요?",
-        "answer": "Google Calendar는 무료입니다. 호스팅형 GAIA는 1인당 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜이며, 일정 관리에 더해 이메일과 작업까지 능동적으로 처리합니다. 셀프 호스팅을 원한다면 비상업적 용도에 한해 Docker로 자체 인프라에서 무료로 실행할 수 있습니다(모델 API 비용은 별도 부담)."
+        "answer": "Google Calendar는 무료입니다. 호스팅형 GAIA는 1인당 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜이며, 일정 관리에 더해 이메일과 작업까지 능동적으로 처리합니다. 셀프 호스팅을 원한다면 Docker로 자체 인프라에서 무료로 실행할 수 있습니다(모델 API 비용은 별도 부담)."
       },
       {
         "question": "GAIA는 Google Calendar에 Google이 제공하지 않는 무엇을 더해 주나요?",
@@ -5256,13 +5256,13 @@
         "competitor": "날짜가 지정된 Google Tasks가 캘린더에 표시되고, Gemini는 이메일 스레드에서 실행 항목을 뽑을 수 있음"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "폐쇄형 클라우드 서비스와 달리 소스 공개형이며 셀프 호스팅 가능",
+        "feature": "오픈소스",
+        "gaia": "폐쇄형 클라우드 서비스와 달리 오픈소스이며 셀프 호스팅 가능",
         "competitor": "무료 독점 Google 서비스: 셀프 호스팅 불가. 데이터는 Google Workspace 생태계의 일부로 Google 인프라에 저장"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "Google Calendar는 Google 계정으로 무료. 일부 Gemini 및 예약 기능은 Google One 또는 Workspace 요금제 필요"
       }
     ]
@@ -5274,7 +5274,7 @@
     "metaDescription": "Linear는 팀 스프린트용입니다. GAIA는 개인 작업, 메일, 일정을 함께 관리하고 Gmail에서 작업을 만듭니다. 전환 이유를 확인하세요.",
     "keywords": [
       "linear alternative",
-      "linear alternative source-available",
+      "linear alternative 오픈소스",
       "linear alternative self hosted",
       "linear alternative reddit",
       "linear app alternative",
@@ -5298,7 +5298,7 @@
       "GAIA는 개인 작업, 이메일, 캘린더를 함께 처리: Linear는 제품 업무 중심",
       "수동 입력 없이 이메일과 회의의 할 일 항목에서 자동 생성되는 작업",
       "능동적인 업무량 파악: GAIA는 캘린더가 꽉 찬 것을 알고 작업 표시를 조정",
-      "소스 공개형이며 셀프 호스팅 가능. Linear는 비공개 소스 SaaS",
+      "오픈소스이며 셀프 호스팅 가능. Linear는 비공개 소스 SaaS",
       "Linear의 좌석당 과금 방식과 달리 월 ${{PRO_MONTHLY_PRICE}} 정액 Pro 요금"
     ],
     "migrationSteps": [
@@ -5318,7 +5318,7 @@
       },
       {
         "question": "무료로 GAIA를 Linear 대안으로 쓸 방법이 있나요?",
-        "answer": "Linear에는 멤버 수 무제한의 무료 요금제가 있으며 2개 팀, 250개 이슈로 제한됩니다. 호스팅 GAIA는 월 ${{PRO_MONTHLY_PRICE}} 유료 요금제이지만 소스가 공개되어 있어, 비상업적 용도라면 Docker로 무료 셀프 호스팅할 수 있습니다(모델 API 비용은 별도 부담)."
+        "answer": "Linear에는 멤버 수 무제한의 무료 요금제가 있으며 2개 팀, 250개 이슈로 제한됩니다. 호스팅 GAIA는 월 ${{PRO_MONTHLY_PRICE}} 유료 요금제이지만 소스가 공개되어 있어, Docker로 무료 셀프 호스팅할 수 있습니다(모델 API 비용은 별도 부담)."
       },
       {
         "question": "1인 개발자들이 Linear를 떠나는 이유는 무엇인가요?",
@@ -5362,13 +5362,13 @@
         "competitor": "깊이 있는 GitHub 및 GitLab 통합; Slack 및 Figma 커넥터; AI 도구 접근용 Linear MCP"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "폐쇄형 SaaS 트래커와 달리 소스 공개형이며 셀프 호스팅 가능",
+        "feature": "오픈소스",
+        "gaia": "폐쇄형 SaaS 트래커와 달리 오픈소스이며 셀프 호스팅 가능",
         "competitor": "독점 비공개 소스 SaaS 플랫폼"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "Linear에는 멤버 수 무제한의 무료 요금제가 있으며, 그 위에 좌석당 유료 요금제와 엔터프라이즈 등급"
       }
     ]
@@ -5384,7 +5384,7 @@
       "hey.com alternative",
       "hey mail alternative",
       "affordable hey email alternative",
-      "source-available hey email alternative",
+      "오픈소스 hey email alternative",
       "hey email alternative {{CURRENT_YEAR}}"
     ],
     "painPoints": [
@@ -5405,7 +5405,7 @@
       "GAIA는 AI로 이메일을 자동 분류: 수동 Screener 작업 흐름 불필요",
       "복사해 붙여 넣지 않고 이메일 스레드에서 바로 만드는 작업과 캘린더 일정",
       "하나의 통합 작업 공간에서 이메일 맥락이 캘린더와 작업에 연결",
-      "소스 공개형이며 셀프 호스팅 가능. HEY는 폐쇄형 SaaS 제품",
+      "오픈소스이며 셀프 호스팅 가능. HEY는 폐쇄형 SaaS 제품",
       "GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}} 정액이며 내장 AI 분류, 작업, 워크플로 기능 포함"
     ],
     "migrationSteps": [
@@ -5421,7 +5421,7 @@
       },
       {
         "question": "GAIA가 HEY보다 저렴한가요?",
-        "answer": "HEY는 개인용 유료 플랜입니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이지만 이메일 관리, 작업 추적, 캘린더 연동, 워크플로 자동화, 도구 연결을 모두 포함합니다. 비상업적 용도라면 셀프 호스팅도 무료입니다(모델 API 비용은 별도 부담)."
+        "answer": "HEY는 개인용 유료 플랜입니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이지만 이메일 관리, 작업 추적, 캘린더 연동, 워크플로 자동화, 도구 연결을 모두 포함합니다. 셀프 호스팅도 무료입니다(모델 API 비용은 별도 부담)."
       },
       {
         "question": "GAIA는 기존 Gmail 계정과 함께 작동하나요?",
@@ -5484,13 +5484,13 @@
         "competitor": "웹, macOS, Windows, Linux, iOS, iPad, Android 앱과 CLI 및 터미널 앱 제공. 채팅 앱 봇은 안내되어 있지 않음"
       },
       {
-        "feature": "소스 공개형",
+        "feature": "오픈소스",
         "gaia": "Docker로 셀프 호스팅해 이메일이 GAIA 서버를 거치지 않으며 AI 모델도 직접 선택",
         "competitor": "독점 클로즈드 소스 SaaS. 셀프 호스팅 불가, 모든 데이터는 37signals 인프라에서 처리"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "유료 플랜만 제공하며 무료 티어 없음. 체험판 이용 가능. 사용자당 요금."
       }
     ]
@@ -5505,7 +5505,7 @@
       "omnifocus alternative android",
       "omnifocus alternative windows",
       "omnifocus alternative reddit",
-      "omnifocus alternative source-available",
+      "omnifocus alternative 오픈소스",
       "omnifocus alternative {{CURRENT_YEAR}}"
     ],
     "painPoints": [
@@ -5526,7 +5526,7 @@
       "웹, 데스크톱, 채팅 앱에서 실행: Apple 생태계에 묶이지 않음",
       "Gmail과 캘린더 회의의 할 일 항목에서 작업 자동 생성",
       "Perspectives를 직접 설정하지 않아도 해야 할 작업을 먼저 알려줌",
-      "소스 공개형이며 Docker로 셀프 호스팅 가능, 비상업적 용도는 무료(모델 API 비용은 별도 부담)",
+      "오픈소스이며 Docker로 셀프 호스팅 가능, 는 무료(모델 API 비용은 별도 부담)",
       "월 ${{PRO_MONTHLY_PRICE}} 유료 플랜 — 일회성 구매 불필요"
     ],
     "migrationSteps": [
@@ -5546,7 +5546,7 @@
       },
       {
         "question": "무료로 GAIA를 OmniFocus 대안으로 쓸 방법이 있나요?",
-        "answer": "호스팅형 GAIA는 월 ${{PRO_MONTHLY_PRICE}} 유료 요금제이지만, 소스가 공개되어 있어(PolyForm Noncommercial) 비상업적 용도라면 Docker로 무료 셀프 호스팅할 수 있습니다. OmniFocus에는 무료 요금제가 없으며, 일회성 라이선스와 구독을 판매합니다."
+        "answer": "호스팅형 GAIA는 월 ${{PRO_MONTHLY_PRICE}} 유료 요금제이지만, 소스가 공개되어 있어(AGPL-3.0) Docker로 무료 셀프 호스팅할 수 있습니다. OmniFocus에는 무료 요금제가 없으며, 일회성 라이선스와 구독을 판매합니다."
       },
       {
         "question": "파워 유저에게 GAIA는 OmniFocus와 비교해 어떤가요?",
@@ -5585,13 +5585,13 @@
         "competitor": "Mail Drop, Forecast의 캘린더 일정, Siri, Shortcuts, Omni Automation 플러그인"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "소스 공개형이며 Docker로 셀프 호스팅 가능, 비상업적 용도는 무료(모델 API 비용은 별도 부담)",
+        "feature": "오픈소스",
+        "gaia": "오픈소스이며 Docker로 셀프 호스팅 가능, 는 무료(모델 API 비용은 별도 부담)",
         "competitor": "독점 비공개 소스 애플리케이션"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "일회성 라이선스 또는 구독이며, OmniFocus는 14일 무료 체험을 제공합니다"
       }
     ]
@@ -5604,7 +5604,7 @@
     "keywords": [
       "limitless ai alternative",
       "limitless ai alternative reddit",
-      "limitless ai source-available alternative",
+      "limitless ai 오픈소스 alternative",
       "rewind ai alternative",
       "rewind ai alternative windows",
       "limitless ai alternative {{CURRENT_YEAR}}"
@@ -5627,7 +5627,7 @@
       "GAIA는 회의 메모와 요약 메일을 할 일, 후속 메일 초안, 캘린더 변경으로 바꿉니다",
       "이메일 연동으로 회의 결과를 복사해 붙여 넣지 않고도 이메일 스레드와 연결합니다",
       "선제적: 질문을 기다리지 않고 정보를 바탕으로 움직입니다",
-      "소스 공개, 셀프 호스팅 가능. Limitless는 폐쇄형 클라우드 서비스였음",
+      "오픈소스, 셀프 호스팅 가능. Limitless는 폐쇄형 클라우드 서비스였음",
       "웹, 데스크톱, 휴대폰 브라우저, Discord, Slack, Telegram에서 작동하며 웨어러블이 필요 없음"
     ],
     "migrationSteps": [
@@ -5644,7 +5644,7 @@
       },
       {
         "question": "소스가 공개된 Limitless AI 대안이 있나요?",
-        "answer": "GAIA는 소스가 공개되어 있고(PolyForm Noncommercial) Docker로 셀프 호스팅할 수 있습니다. Limitless는 폐쇄형 클라우드 서비스였습니다. 셀프 호스팅 GAIA는 원하는 AI 모델로 내 서버에서 실행됩니다."
+        "answer": "GAIA는 오픈소스이고(AGPL-3.0) Docker로 셀프 호스팅할 수 있습니다. Limitless는 폐쇄형 클라우드 서비스였습니다. 셀프 호스팅 GAIA는 원하는 AI 모델로 내 서버에서 실행됩니다."
       },
       {
         "question": "Rewind AI는 지금 이름이 무엇인가요?",
@@ -5705,12 +5705,12 @@
       },
       {
         "feature": "개인정보 보호",
-        "gaia": "폐쇄형 클라우드가 아니라 원하는 AI 모델로 내 서버에서 셀프 호스팅할 수 있는 소스 공개형",
+        "gaia": "폐쇄형 클라우드가 아니라 원하는 AI 모델로 내 서버에서 셀프 호스팅할 수 있는 오픈소스",
         "competitor": "비공개 소스. 2025년 12월부터 Meta 산하이며 EU, 영국, 브라질 등의 지역에서는 서비스 종료"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "더 이상 판매되지 않음. 기존 고객은 인수 후 무료 Unlimited 플랜으로 이전"
       }
     ]
@@ -5719,10 +5719,10 @@
     "name": "Lindy AI",
     "tagline": "업무용으로 유능한 AI 직원이지만 독점, 클라우드 운영, 크레딧 기반 좌석당 과금",
     "metaTitle": "Lindy AI 대안: 셀프 호스팅과 정액 요금",
-    "metaDescription": "Lindy AI는 클라우드에서 실행되고 좌석당 크레딧으로 과금합니다. GAIA는 소스 공개에 셀프 호스팅 가능, Pro는 월 ${{PRO_MONTHLY_PRICE}}. 기능과 가격을 비교하세요.",
+    "metaDescription": "Lindy AI는 클라우드에서 실행되고 좌석당 크레딧으로 과금합니다. GAIA는 오픈소스에 셀프 호스팅 가능, Pro는 월 ${{PRO_MONTHLY_PRICE}}. 기능과 가격을 비교하세요.",
     "keywords": [
       "lindy ai alternative",
-      "lindy ai source-available alternative",
+      "lindy ai 오픈소스 alternative",
       "lindy ai alternative reddit",
       "lindy ai self hosted alternative",
       "lindy ai replacement",
@@ -5744,7 +5744,7 @@
       "개인 생산성을 위한 Lindy 데일리 브리핑"
     ],
     "gaiaAdvantages": [
-      "소스 공개형(PolyForm Noncommercial): 코드를 감사하고 포크하고 확장하거나 기여 가능",
+      "오픈소스(AGPL-3.0): 코드를 감사하고 포크하고 확장하거나 기여 가능",
       "Docker로 셀프 호스팅 가능, 원하는 AI 모델 사용",
       "Lindy의 좌석당 크레딧 대신 월 사용량이 포함된 월 ${{PRO_MONTHLY_PRICE}} Pro",
       "한 사람의 이메일과 캘린더를 위해 만들었고 WhatsApp, Telegram 같은 채팅 앱 지원",
@@ -5758,12 +5758,12 @@
     ],
     "faqs": [
       {
-        "question": "GAIA는 Lindy AI와 달리 소스 공개인가요?",
-        "answer": "네. GAIA는 소스 공개형(PolyForm Noncommercial)이며 Docker로 셀프 호스팅할 수 있습니다. Lindy AI는 비공개 소스의 독점 제품으로 셀프 호스팅 옵션이 없습니다."
+        "question": "GAIA는 Lindy AI와 달리 오픈소스인가요?",
+        "answer": "네. GAIA는 오픈소스(AGPL-3.0)이며 Docker로 셀프 호스팅할 수 있습니다. Lindy AI는 비공개 소스의 독점 제품으로 셀프 호스팅 옵션이 없습니다."
       },
       {
         "question": "GAIA 요금은 Lindy AI와 비교해 어떤가요?",
-        "answer": "Lindy는 활성 사용자별로 매월 청구하며, 큰 작업일수록 크레딧을 더 빨리 씁니다. GAIA Pro는 월 사용량이 포함된 월 ${{PRO_MONTHLY_PRICE}}입니다. 셀프 호스팅 GAIA는 비상업적 용도라면 무료입니다(모델 API 비용은 별도 부담)."
+        "answer": "Lindy는 활성 사용자별로 매월 청구하며, 큰 작업일수록 크레딧을 더 빨리 씁니다. GAIA Pro는 월 사용량이 포함된 월 ${{PRO_MONTHLY_PRICE}}입니다. 셀프 호스팅 GAIA는 무료입니다(모델 API 비용은 별도 부담)."
       },
       {
         "question": "GAIA도 Lindy처럼 맞춤 에이전트를 만들 수 있나요?",
@@ -5771,7 +5771,7 @@
       },
       {
         "question": "Lindy AI 대신 GAIA를 선택해야 하는 사람은 누구인가요?",
-        "answer": "소스 공개의 투명성, 셀프 호스팅 제어(개인 용도는 무료이며 영리 조직은 GAIA 팀의 엔터프라이즈 라이선스로 셀프 호스팅), 예측 가능한 가격, 채팅 앱의 개인 어시스턴트를 원하는 개인과 소규모 팀에는 GAIA가 더 잘 맞습니다. 회의 녹음, 전화 통화, 수천 개의 연동이 필요한 팀에는 Lindy가 더 낫습니다."
+        "answer": "오픈소스의 투명성, 셀프 호스팅 제어(무료이며 기업도 가능), 예측 가능한 가격, 채팅 앱의 개인 어시스턴트를 원하는 개인과 소규모 팀에는 GAIA가 더 잘 맞습니다. 회의 녹음, 전화 통화, 수천 개의 연동이 필요한 팀에는 Lindy가 더 낫습니다."
       },
       {
         "question": "Lindy AI의 주요 경쟁사는 어디인가요?",
@@ -5815,8 +5815,8 @@
         "competitor": "웹 앱, iMessage, 이메일, Slack, Microsoft Teams, 전화 통화, Chrome 확장 프로그램"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "소스 공개형(PolyForm Noncommercial)이며 Docker로 셀프 호스팅 가능, 실행하는 코드까지 감사 가능",
+        "feature": "오픈소스",
+        "gaia": "오픈소스(AGPL-3.0)이며 Docker로 셀프 호스팅 가능, 실행하는 코드까지 감사 가능",
         "competitor": "독점 클라우드 플랫폼"
       }
     ]
@@ -5829,7 +5829,7 @@
     "keywords": [
       "perplexity alternative",
       "perplexity alternative reddit",
-      "perplexity alternative source-available",
+      "perplexity alternative 오픈소스",
       "perplexity alternative for research",
       "perplexity ai replacement",
       "perplexity alternative {{CURRENT_YEAR}}"
@@ -5851,7 +5851,7 @@
       "사람, 선호, 맥락을 담은 편집 가능한 메모리가 할 일, 캘린더와 연결됨",
       "GAIA는 채팅 앱에서 할 일, 리마인더, 캘린더를 관리합니다",
       "Gmail, Google Calendar, Slack, GitHub, Linear 등의 이벤트로 GAIA 워크플로우를 시작할 수 있음",
-      "소스 공개형이며 셀프 호스팅 가능. Perplexity는 폐쇄형 클라우드 서비스",
+      "오픈소스이며 셀프 호스팅 가능. Perplexity는 폐쇄형 클라우드 서비스",
       "월 ${{PRO_MONTHLY_PRICE}}의 GAIA Pro는 웹 조사가 아닌 일상 생산성을 중심으로 만들어짐"
     ],
     "migrationSteps": [
@@ -5871,7 +5871,7 @@
       },
       {
         "question": "무료로 GAIA를 Perplexity 대안으로 쓸 방법이 있나요?",
-        "answer": "호스팅형 GAIA는 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜이지만, 소스가 공개되어 있어 비상업적 용도라면 무료로 셀프 호스팅할 수 있습니다(모델 API 비용은 별도 부담). 다만 출처가 달린 AI 웹 검색이 주목적이라면 GAIA는 Perplexity의 핵심 용도를 직접 대체하지 않습니다."
+        "answer": "호스팅형 GAIA는 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜이지만, 소스가 공개되어 있어 무료로 셀프 호스팅할 수 있습니다(모델 API 비용은 별도 부담). 다만 출처가 달린 AI 웹 검색이 주목적이라면 GAIA는 Perplexity의 핵심 용도를 직접 대체하지 않습니다."
       },
       {
         "question": "GAIA와 Perplexity를 함께 사용할 수 있나요?",
@@ -5924,7 +5924,7 @@
     "keywords": [
       "roam research alternative",
       "roam research alternative reddit",
-      "roam research alternative source-available",
+      "roam research alternative 오픈소스",
       "roam alternative",
       "obsidian vs roam research",
       "roam research replacement",
@@ -5947,9 +5947,9 @@
     "gaiaAdvantages": [
       "GAIA의 그래프 기반 메모리는 이메일과 캘린더 데이터로 스스로 구축됨: 수동 기록이 필요 없음",
       "블록 참조나 데일리 노트 습관 없이 작업, 이메일, 캘린더 일정이 자동으로 연결",
-      "소스 공개형이며 셀프 호스팅 가능. Roam은 폐쇄형 유료 SaaS",
+      "오픈소스이며 셀프 호스팅 가능. Roam은 폐쇄형 유료 SaaS",
       "GAIA는 지식에 실행을 더함: 수집한 맥락에서 작업 생성, 이메일 초안 작성, 캘린더 업데이트",
-      "비상업적 용도라면 셀프 호스팅은 무료이며, Roam은 유료 제품"
+      "셀프 호스팅은 무료이며, Roam은 유료 제품"
     ],
     "migrationSteps": [
       "Roam 그래프를 JSON이나 Markdown으로 내보내 기존 노트와 링크 보존",
@@ -5964,7 +5964,7 @@
       },
       {
         "question": "Roam Research와 비교해 GAIA의 요금은 어떤가요?",
-        "answer": "Roam은 유료 제품입니다. 호스팅형 GAIA도 유료이지만 소스가 공개되어 있어, 비상업적 용도라면 셀프 호스터가 Docker로 무료 실행할 수 있습니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이며, 지식 관리와 함께 작업 관리, 이메일 통합, 캘린더 조율을 포함합니다."
+        "answer": "Roam은 유료 제품입니다. 호스팅형 GAIA도 유료이지만 소스가 공개되어 있어, 셀프 호스터가 Docker로 무료 실행할 수 있습니다. GAIA Pro는 월 ${{PRO_MONTHLY_PRICE}}이며, 지식 관리와 함께 작업 관리, 이메일 통합, 캘린더 조율을 포함합니다."
       },
       {
         "question": "사람들은 왜 Roam Research를 떠나 Obsidian으로 옮기나요?",
@@ -6012,13 +6012,13 @@
         "competitor": "2026년 12월 기준 사이트에 안내된 캘린더 동기화는 없으며, 날짜와 회의 노트는 데일리 노트 페이지에 기록"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "소스 공개형이며 셀프 호스팅 가능해 지식을 계속 확인하고 옮길 수 있음",
+        "feature": "오픈소스",
+        "gaia": "오픈소스이며 셀프 호스팅 가능해 지식을 계속 확인하고 옮길 수 있음",
         "competitor": "호스팅 또는 로컬 오프라인 그래프를 지원하는 독점 앱이며, MCP 서버와 명령줄 도구는 GitHub에 공개되어 있음"
       },
       {
         "feature": "가격",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 비상업적 용도에 한해 무료(모델 API 비용은 별도 부담)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜; 자체 호스팅은 무료(모델 API 비용은 별도 부담)",
         "competitor": "유료 요금제. 현재 옵션은 Roam 사이트에서 확인"
       }
     ]
@@ -6079,7 +6079,7 @@
       },
       {
         "question": "GAIA의 가격은 얼마인가요?",
-        "answer": "호스팅형 GAIA는 월 ${{PRO_MONTHLY_PRICE}}예요. 직접 호스팅할 수도 있고, 개인적·비상업적 용도라면 무료이며 호출하는 AI 모델 비용만 내요."
+        "answer": "호스팅형 GAIA는 월 ${{PRO_MONTHLY_PRICE}}예요. 직접 호스팅할 수도 있고, 무료이며 호출하는 AI 모델 비용만 내요."
       }
     ],
     "comparisonRows": [
@@ -6157,7 +6157,7 @@
       },
       {
         "question": "OpenAI Dots의 오픈소스 대안이 있나요?",
-        "answer": "GAIA의 코드는 PolyForm Noncommercial 라이선스로 공개되어 있어요. 개인적·비상업적 용도라면 읽고, 원하는 AI 모델로 무료로 셀프 호스팅할 수 있어요."
+        "answer": "GAIA의 코드는 AGPL-3.0 라이선스로 공개되어 있어요. 읽고, 원하는 AI 모델로 무료로 셀프 호스팅할 수 있어요."
       },
       {
         "question": "GAIA의 가격은 얼마인가요?",
@@ -6239,11 +6239,11 @@
       },
       {
         "question": "Meta Muse의 오픈소스 대안이 있나요?",
-        "answer": "GAIA의 코드는 PolyForm Noncommercial 라이선스로 공개되어 있어요. 개인적·비상업적 용도라면 읽고, 수정하고, 내 서버에서 무료로 실행할 수 있어요. 기업은 엔터프라이즈 라이선스나 호스팅 요금제가 필요해요."
+        "answer": "GAIA의 코드는 AGPL-3.0 라이선스로 공개되어 있어요. 읽고, 수정하고, 내 서버에서 무료로 실행할 수 있어요. 기업도 셀프 호스팅하거나 호스팅 요금제를 쓸 수 있어요."
       },
       {
         "question": "Muse와 비교하면 GAIA는 얼마인가요?",
-        "answer": "호스팅형 GAIA는 월 ${{PRO_MONTHLY_PRICE}}예요. Muse는 대부분의 사람에게 필요한 기능이 무료이고, 더 많이 쓰는 사람을 위한 유료 요금제가 있어요. 셀프 호스팅한 GAIA는 비상업적 용도라면 구독료가 없고, 호출하는 AI 모델 비용을 내면 돼요."
+        "answer": "호스팅형 GAIA는 월 ${{PRO_MONTHLY_PRICE}}예요. Muse는 대부분의 사람에게 필요한 기능이 무료이고, 더 많이 쓰는 사람을 위한 유료 요금제가 있어요. 셀프 호스팅한 GAIA는 구독료가 없고, 호출하는 AI 모델 비용을 내면 돼요."
       },
       {
         "question": "GAIA도 Muse처럼 물건을 대신 사 줄 수 있나요?",
@@ -6325,7 +6325,7 @@
       },
       {
         "question": "Claude Duet의 오픈소스 대안이 있나요?",
-        "answer": "GAIA의 코드는 PolyForm Noncommercial 라이선스로 공개되어 있어서, 읽어 보고 개인적·비상업적 용도로 무료 셀프 호스팅할 수 있어요. OpenAI, OpenRouter, Gemini, 호환 게이트웨이, 또는 Ollama를 통한 로컬 모델에서 실행돼요."
+        "answer": "GAIA의 코드는 AGPL-3.0 라이선스로 공개되어 있어서, 읽어 보고 무료 셀프 호스팅할 수 있어요. OpenAI, OpenRouter, Gemini, 호환 게이트웨이, 또는 Ollama를 통한 로컬 모델에서 실행돼요."
       },
       {
         "question": "GAIA에도 사용 한도가 있나요?",
@@ -6411,7 +6411,7 @@
       },
       {
         "question": "Grok Bot의 오픈소스 대안이 있나요?",
-        "answer": "GAIA의 코드는 PolyForm Noncommercial 라이선스로 공개되어 있어요. 개인적·비상업적 용도라면 OpenAI, OpenRouter, Gemini, 또는 Ollama를 통한 로컬 모델로 무료 셀프 호스팅할 수 있어요."
+        "answer": "GAIA의 코드는 AGPL-3.0 라이선스로 공개되어 있어요. OpenAI, OpenRouter, Gemini, 또는 Ollama를 통한 로컬 모델로 무료 셀프 호스팅할 수 있어요."
       },
       {
         "question": "GAIA도 Grok Bot처럼 여러 일을 동시에 할 수 있나요?",
@@ -6454,7 +6454,7 @@
     "name": "Dot",
     "tagline": "동행은 사라졌습니다. 습관은 남길 수 있습니다.",
     "metaTitle": "Dot 앱 대안: 서비스 종료 후 옮겨 갈 AI 어시스턴트",
-    "metaDescription": "Dot은 서비스를 종료했습니다. GAIA는 이메일, 캘린더, 할 일에서 기억이 움직이는 소스 공개형 Dot 대안으로, 매일의 습관과 지난 대화의 맥락을 다시 쌓을 수 있습니다.",
+    "metaDescription": "Dot은 서비스를 종료했습니다. GAIA는 이메일, 캘린더, 할 일에서 기억이 움직이는 오픈소스 Dot 대안으로, 매일의 습관과 지난 대화의 맥락을 다시 쌓을 수 있습니다.",
     "keywords": [
       "dot app 대안",
       "dot ai 대신",
@@ -6481,7 +6481,7 @@
       "길이 공개된 개발 중인 살아 있는 제품",
       "대화와 모든 연결 도구를 아우르는 기억",
       "기억으로 움직임. 초안을 쓰고 일정을 잡고 할 일을 챙깁니다",
-      "소스 공개형이며 셀프호스팅 가능. 만듦새부터 종료에 강합니다",
+      "오픈소스이며 셀프호스팅 가능. 만듦새부터 종료에 강합니다",
       "다양한 도구 연동 기본 제공"
     ],
     "migrationSteps": [
@@ -6496,7 +6496,7 @@
         "question": "왜 Dot 대안이 필요한가요."
       },
       {
-        "answer": "GAIA는 소스 공개형(PolyForm Noncommercial)이며 Docker로 셀프 호스팅할 수 있습니다. 어떤 회사의 결정도 GAIA를 빼앗아 갈 수 없습니다.",
+        "answer": "GAIA는 오픈소스(AGPL-3.0)이며 Docker로 셀프 호스팅할 수 있습니다. 어떤 회사의 결정도 GAIA를 빼앗아 갈 수 없습니다.",
         "question": "GAIA도 Dot처럼 종료될 수 있나요."
       },
       {
@@ -6507,7 +6507,7 @@
     "comparisonRows": [
       {
         "feature": "상태",
-        "gaia": "계속 개발되는 소스 공개형 어시스턴트입니다",
+        "gaia": "계속 개발되는 오픈소스 어시스턴트입니다",
         "competitor": "닫힌 iOS 동행 앱으로 2025년 10월에 닫혔습니다"
       },
       {
@@ -6670,7 +6670,7 @@
       },
       {
         "question": "GAIA의 가격은 얼마인가요?",
-        "answer": "호스팅형 GAIA는 월 ${{PRO_MONTHLY_PRICE}}예요. 셀프 호스팅은 개인적·비상업적 용도라면 무료이고, 호출하는 AI 모델 비용이 따로 들어요."
+        "answer": "호스팅형 GAIA는 월 ${{PRO_MONTHLY_PRICE}}예요. 셀프 호스팅은 무료이고, 호출하는 AI 모델 비용이 따로 들어요."
       }
     ],
     "comparisonRows": [
@@ -6691,7 +6691,7 @@
       },
       {
         "feature": "라이선스",
-        "gaia": "PolyForm Noncommercial",
+        "gaia": "AGPL-3.0",
         "competitor": "MIT"
       },
       {
@@ -6752,7 +6752,7 @@
       },
       {
         "question": "GAIA의 가격은 얼마인가요?",
-        "answer": "호스팅형 GAIA는 월 ${{PRO_MONTHLY_PRICE}}예요. 셀프 호스팅은 개인적·비상업적 용도라면 무료예요. Gemini는 무료 버전과 유료 요금제가 있어요."
+        "answer": "호스팅형 GAIA는 월 ${{PRO_MONTHLY_PRICE}}예요. 셀프 호스팅은 무료예요. Gemini는 무료 버전과 유료 요금제가 있어요."
       }
     ],
     "comparisonRows": [
@@ -6839,7 +6839,7 @@
       },
       {
         "question": "GAIA의 가격은 얼마인가요?",
-        "answer": "호스팅형 GAIA는 월 ${{PRO_MONTHLY_PRICE}}예요. 셀프 호스팅은 개인적·비상업적 용도라면 무료예요. Siri는 기기에 기본으로 포함돼요."
+        "answer": "호스팅형 GAIA는 월 ${{PRO_MONTHLY_PRICE}}예요. 셀프 호스팅은 무료예요. Siri는 기기에 기본으로 포함돼요."
       }
     ],
     "comparisonRows": [
@@ -6874,7 +6874,7 @@
     "name": "OpenClaw",
     "tagline": "숙제 없는 힘.",
     "metaTitle": "OpenClaw 대안 추천. 조립 없는 AI 도움",
-    "metaDescription": "조립 없는 OpenClaw의 힘이 좋으신가요. GAIA는 첫날부터 돕는 소스 공개형 OpenClaw 대안입니다. 어울리는 사람과 시작 방법도 비교합니다.",
+    "metaDescription": "조립 없는 OpenClaw의 힘이 좋으신가요. GAIA는 첫날부터 돕는 오픈소스 OpenClaw 대안입니다. 어울리는 사람과 시작 방법도 비교합니다.",
     "keywords": [
       "openclaw 대안",
       "openclaw 대신",
@@ -6917,7 +6917,7 @@
         "question": "GAIA는 OpenClaw와 어떻게 다른가요."
       },
       {
-        "answer": "GAIA는 월 ${{PRO_MONTHLY_PRICE}} 정액 유료 플랜입니다. 셀프호스팅 GAIA에는 돌릴 때마다 과금이 없으며, 비상업적 용도라면 무료입니다.",
+        "answer": "GAIA는 월 ${{PRO_MONTHLY_PRICE}} 정액 유료 플랜입니다. 셀프호스팅 GAIA에는 돌릴 때마다 과금이 없으며, 무료입니다.",
         "question": "GAIA는 얼마인가요."
       },
       {
@@ -6952,8 +6952,8 @@
         "competitor": "macOS, Windows, Linux용 데스크톱 앱, iOS 및 Android 앱, 20개 이상의 채팅 채널"
       },
       {
-        "feature": "소스 공개형",
-        "gaia": "Docker로 셀프호스팅되는 소스 공개형입니다",
+        "feature": "오픈소스",
+        "gaia": "Docker로 셀프호스팅되는 오픈소스입니다",
         "competitor": "MIT 오픈소스이며 비영리 OpenClaw Foundation이 운영"
       },
       {
@@ -6967,7 +6967,7 @@
     "name": "Poke",
     "tagline": "문자로 쓰는 습관은 그대로, 일할 공간은 더 넓게.",
     "metaTitle": "최고의 Poke 대안: 문자로 쓰는 AI 비서",
-    "metaDescription": "Poke 대안을 찾고 계신가요? GAIA는 Poke처럼 iMessage, WhatsApp, Telegram에서 쓸 수 있고, 웹·데스크톱 앱과 워크플로, source-available 코드까지 더했습니다.",
+    "metaDescription": "Poke 대안을 찾고 계신가요? GAIA는 Poke처럼 iMessage, WhatsApp, Telegram에서 쓸 수 있고, 웹·데스크톱 앱과 워크플로, 오픈소스 코드까지 더했습니다.",
     "keywords": [
       "poke 대안",
       "poke ai 대안",
@@ -6995,7 +6995,7 @@
       "Gmail, Calendar, Slack, GitHub 등에서 시작되는 워크플로",
       "보고, 수정하고, 삭제할 수 있는 메모리",
       "화면을 보고 클립보드를 쓸 수 있는 데스크톱 앱",
-      "Source-available이며 Docker로 셀프 호스팅 가능"
+      "오픈소스이며 Docker로 셀프 호스팅 가능"
     ],
     "migrationSteps": [
       "매주 가장 많이 쓰는 Poke 루틴을 정리합니다",
@@ -7010,7 +7010,7 @@
       },
       {
         "question": "GAIA는 얼마인가요?",
-        "answer": "GAIA의 호스팅 서비스는 유료 구독이며, Pro는 월 ${{PRO_MONTHLY_PRICE}}입니다. PolyForm Noncommercial 라이선스에 따라 개인적·비상업적 용도의 셀프 호스팅은 무료입니다."
+        "answer": "GAIA의 호스팅 서비스는 유료 구독이며, Pro는 월 ${{PRO_MONTHLY_PRICE}}입니다. AGPL-3.0 라이선스에 따라 의 셀프 호스팅은 무료입니다."
       },
       {
         "question": "Poke에서 GAIA로 어떻게 옮기나요?",
@@ -7018,7 +7018,7 @@
       },
       {
         "question": "Poke AI의 주요 경쟁사는 어디인가요?",
-        "answer": "Poke의 가장 가까운 경쟁자는 Martin, Lindy AI처럼 문자나 음성으로 대화하는 다른 AI 어시스턴트와 GAIA입니다. GAIA는 iMessage, WhatsApp, Telegram으로 문자를 보내는 습관은 그대로 두고 웹·데스크톱 앱, 예약 워크플로, 소스 공개 코드를 더합니다."
+        "answer": "Poke의 가장 가까운 경쟁자는 Martin, Lindy AI처럼 문자나 음성으로 대화하는 다른 AI 어시스턴트와 GAIA입니다. GAIA는 iMessage, WhatsApp, Telegram으로 문자를 보내는 습관은 그대로 두고 웹·데스크톱 앱, 예약 워크플로, 오픈소스 코드를 더합니다."
       }
     ],
     "comparisonRows": [
@@ -7043,8 +7043,8 @@
         "competitor": "지난 대화의 기억을 활용하지만, 무엇을 저장하고 어떻게 수정하는지는 공개적으로 문서화되어 있지 않습니다"
       },
       {
-        "feature": "Source-available",
-        "gaia": "Source-available이며 Docker로 셀프 호스팅할 수 있어 누구도 비서를 빼앗아 갈 수 없음",
+        "feature": "오픈소스",
+        "gaia": "오픈소스이며 Docker로 셀프 호스팅할 수 있어 누구도 비서를 빼앗아 갈 수 없음",
         "competitor": "독점 서비스, 클라우드 전용"
       },
       {
@@ -7063,7 +7063,7 @@
     "name": "ChatGPT Atlas",
     "tagline": "종료에 남겨졌다면 열린 터에서 다시 쌓습니다.",
     "metaTitle": "종료 이후 ChatGPT Atlas 대안 추천",
-    "metaDescription": "Atlas는 서비스를 종료했습니다. GAIA는 종료 걱정 없는 소스 공개형 Atlas 대안으로, 이메일과 캘린더 자동화가 기본으로 내장되어 있습니다.",
+    "metaDescription": "Atlas는 서비스를 종료했습니다. GAIA는 종료 걱정 없는 오픈소스 Atlas 대안으로, 이메일과 캘린더 자동화가 기본으로 내장되어 있습니다.",
     "keywords": [
       "chatgpt atlas 대안",
       "atlas ai 대신",
@@ -7079,7 +7079,7 @@
       "탭과 방문 기록은 이전되지 않았고, 북마크와 비밀번호는 직접 내보내야 했음",
       "대체 제품은 다른 형태: 데스크톱 앱과 Chrome 확장 프로그램"
     ],
-    "whyPeopleLook": "OpenAI는 2026년 7월에 Atlas가 2026년 8월 9일에 작동을 멈춘다고 발표하고 사용자를 데스크톱 앱과 Chrome 확장 프로그램으로 안내했습니다. ChatGPT Atlas 대안을 찾는 사람들은 두 가지를 원합니다. 도움을 주던 층을 빨리 되찾는 것과, 한 회사의 브라우저에 덜 의존하는 것입니다. 소스 공개형 어시스턴트를 셀프 호스팅하는 것이 그 방법 중 하나입니다.",
+    "whyPeopleLook": "OpenAI는 2026년 7월에 Atlas가 2026년 8월 9일에 작동을 멈춘다고 발표하고 사용자를 데스크톱 앱과 Chrome 확장 프로그램으로 안내했습니다. ChatGPT Atlas 대안을 찾는 사람들은 두 가지를 원합니다. 도움을 주던 층을 빨리 되찾는 것과, 한 회사의 브라우저에 덜 의존하는 것입니다. 오픈소스 어시스턴트를 셀프 호스팅하는 것이 그 방법 중 하나입니다.",
     "gaiaReplaces": [
       "Atlas가 맡던 매일의 도움 흐름",
       "Atlas 안에 쌓은 맥락과 습관",
@@ -7088,7 +7088,7 @@
     ],
     "gaiaAdvantages": [
       "개발이 계속 이어지는 살아 있는 제품",
-      "소스 공개형이며 셀프호스팅 가능. 종료에 강합니다",
+      "오픈소스이며 셀프호스팅 가능. 종료에 강합니다",
       "이메일, 캘린더, 할 일 자동화가 한곳에",
       "맥락을 빨리 다시 쌓는 그래프 기반 메모리",
       "Atlas가 닿던 범위를 덮는 다양한 연동"
@@ -7105,7 +7105,7 @@
         "question": "ChatGPT Atlas는 어떻게 되었나요."
       },
       {
-        "answer": "GAIA는 소스 공개형(PolyForm Noncommercial)이며 Docker로 자체 호스팅할 수 있습니다. 어떤 회사의 로드맵과도 상관없이 어시스턴트는 계속 작동합니다.",
+        "answer": "GAIA는 오픈소스(AGPL-3.0)이며 Docker로 자체 호스팅할 수 있습니다. 어떤 회사의 로드맵과도 상관없이 어시스턴트는 계속 작동합니다.",
         "question": "ChatGPT Atlas 대신 무엇이 있나요."
       },
       {
@@ -7121,7 +7121,7 @@
       },
       {
         "feature": "종료 위험",
-        "gaia": "소스 공개형이며 셀프호스팅되어 닫힘에 강한 구조입니다",
+        "gaia": "오픈소스이며 셀프호스팅되어 닫힘에 강한 구조입니다",
         "competitor": "OpenAI는 약 한 달 앞선 2026년 7월에 종료를 발표함"
       },
       {
@@ -7131,7 +7131,7 @@
       },
       {
         "feature": "나가기",
-        "gaia": "소스 공개(PolyForm Noncommercial)이며 비상업적 용도라면 셀프호스팅할 수 있습니다",
+        "gaia": "오픈소스(AGPL-3.0)이며 셀프호스팅할 수 있습니다",
         "competitor": "종료 전에 북마크와 비밀번호는 내보낼 수 있었고, 열린 탭은 이전되지 않았음"
       },
       {
@@ -7178,7 +7178,7 @@
       "정해진 일정에 따라, 또는 Gmail, 캘린더, Slack, GitHub에서 시작되는 워크플로",
       "iMessage, WhatsApp, Telegram, Slack, Discord에서 바로 연락 가능",
       "보고, 수정하고, 삭제할 수 있는 선호도 메모리",
-      "Source-available이며 Docker로 셀프 호스팅 가능"
+      "오픈소스이며 Docker로 셀프 호스팅 가능"
     ],
     "migrationSteps": [
       "Saner.AI에서 메모를 내보내고, 계속 필요한 메모는 Notion이나 Google Docs에 보관하세요",
@@ -7197,7 +7197,7 @@
       },
       {
         "question": "GAIA의 요금은 얼마인가요?",
-        "answer": "GAIA 호스팅 서비스는 1인당 유료 구독으로, Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 GAIA Enterprise 가격은 문의 시 안내해 드립니다. 코드는 PolyForm Noncommercial 라이선스의 source-available이라 개인 용도의 비상업적 사용이라면 셀프 호스팅이 무료입니다. 영리 기업은 엔터프라이즈 라이선스로 셀프 호스팅하며, 자세한 내용은 GAIA 팀에 문의하세요."
+        "answer": "GAIA 호스팅 서비스는 1인당 유료 구독으로, Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 GAIA Enterprise 가격은 문의 시 안내해 드립니다. 코드는 AGPL-3.0 라이선스의 오픈소스라 셀프 호스팅이 무료입니다. 기업도 셀프 호스팅할 수 있습니다."
       },
       {
         "question": "Saner.AI에서 GAIA로 어떻게 옮기나요?",
@@ -7241,8 +7241,8 @@
         "competitor": "웹 앱, Chrome 확장 프로그램, iOS·Android 모바일 앱"
       },
       {
-        "feature": "Source-available",
-        "gaia": "Source-available(PolyForm Noncommercial)이며 Docker로 셀프 호스팅 가능. 영리 기업은 엔터프라이즈 라이선스로 셀프 호스팅",
+        "feature": "오픈소스",
+        "gaia": "오픈소스(AGPL-3.0)이며 Docker로 셀프 호스팅 가능. 영리 기업은 셀프 호스팅",
         "competitor": "독점 클라우드 서비스이며, 데이터를 학습에 쓰거나 판매·공유하지 않는다고 밝힙니다"
       },
       {
@@ -7284,7 +7284,7 @@
       "직접 보고, 수정하고, 삭제할 수 있는 메모리를 갖춘 하나의 비서",
       "정해진 일정에 따라, 또는 Gmail, 캘린더, Slack, GitHub에서 시작되는 워크플로",
       "macOS, Windows, Linux용 데스크톱 앱",
-      "Source-available이며 Docker로 셀프 호스팅 가능"
+      "오픈소스이며 Docker로 셀프 호스팅 가능"
     ],
     "migrationSteps": [
       "Carly 에이전트가 매주 처리하는 잡무를 목록으로 정리하세요",
@@ -7303,7 +7303,7 @@
       },
       {
         "question": "GAIA의 요금은 얼마인가요?",
-        "answer": "GAIA 호스팅 서비스는 1인당 유료 구독으로, Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 GAIA Enterprise 가격은 문의 시 안내해 드립니다. 코드는 PolyForm Noncommercial 라이선스의 source-available이라 개인 용도의 비상업적 사용이라면 셀프 호스팅이 무료입니다. 영리 기업은 엔터프라이즈 라이선스로 셀프 호스팅하며, 자세한 내용은 GAIA 팀에 문의하세요."
+        "answer": "GAIA 호스팅 서비스는 1인당 유료 구독으로, Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 GAIA Enterprise 가격은 문의 시 안내해 드립니다. 코드는 AGPL-3.0 라이선스의 오픈소스라 셀프 호스팅이 무료입니다. 기업도 셀프 호스팅할 수 있습니다."
       },
       {
         "question": "Carly에서 GAIA로 어떻게 옮기나요?",
@@ -7347,8 +7347,8 @@
         "competitor": "에이전트별 지속 메모리"
       },
       {
-        "feature": "Source-available",
-        "gaia": "Source-available(PolyForm Noncommercial)이며 Docker로 셀프 호스팅 가능. 영리 기업은 엔터프라이즈 라이선스로 셀프 호스팅",
+        "feature": "오픈소스",
+        "gaia": "오픈소스(AGPL-3.0)이며 Docker로 셀프 호스팅 가능. 영리 기업은 셀프 호스팅",
         "competitor": "독점 서비스, 클라우드 전용"
       },
       {
@@ -7390,7 +7390,7 @@
       "정해진 일정에 따라, 또는 Gmail, 캘린더, Slack, GitHub에서 시작되는 워크플로",
       "Slack, Notion, GitHub, Linear, Asana, HubSpot 등과 연동",
       "iMessage, WhatsApp, Telegram, Slack, Discord에서 바로 연락 가능",
-      "Source-available이며 Docker로 셀프 호스팅 가능"
+      "오픈소스이며 Docker로 셀프 호스팅 가능"
     ],
     "migrationSteps": [
       "Lifestack이 계획을 넣던 Google Calendar 또는 Outlook 캘린더를 연결하세요",
@@ -7409,7 +7409,7 @@
       },
       {
         "question": "GAIA의 요금은 얼마인가요?",
-        "answer": "GAIA 호스팅 서비스는 1인당 유료 구독으로, Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 GAIA Enterprise 가격은 문의 시 안내해 드립니다. 코드는 PolyForm Noncommercial 라이선스의 source-available이라 개인 용도의 비상업적 사용이라면 셀프 호스팅이 무료입니다. 영리 기업은 엔터프라이즈 라이선스로 셀프 호스팅하며, 자세한 내용은 GAIA 팀에 문의하세요."
+        "answer": "GAIA 호스팅 서비스는 1인당 유료 구독으로, Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 GAIA Enterprise 가격은 문의 시 안내해 드립니다. 코드는 AGPL-3.0 라이선스의 오픈소스라 셀프 호스팅이 무료입니다. 기업도 셀프 호스팅할 수 있습니다."
       },
       {
         "question": "Lifestack에서 GAIA로 어떻게 옮기나요?",
@@ -7453,8 +7453,8 @@
         "competitor": "iPhone, Android, Mac, Chrome 확장 프로그램"
       },
       {
-        "feature": "Source-available",
-        "gaia": "Source-available(PolyForm Noncommercial)이며 Docker로 셀프 호스팅 가능. 영리 기업은 엔터프라이즈 라이선스로 셀프 호스팅",
+        "feature": "오픈소스",
+        "gaia": "오픈소스(AGPL-3.0)이며 Docker로 셀프 호스팅 가능. 영리 기업은 셀프 호스팅",
         "competitor": "독점 클라우드 서비스"
       },
       {
@@ -7496,7 +7496,7 @@
       "정해진 일정에 따라, 또는 Gmail, 캘린더, Slack, GitHub에서 시작되는 워크플로",
       "iMessage, WhatsApp, Telegram, Slack, Discord에서 바로 연락 가능",
       "보고, 수정하고, 삭제할 수 있는 선호도 메모리",
-      "Source-available이며 Docker로 셀프 호스팅 가능"
+      "오픈소스이며 Docker로 셀프 호스팅 가능"
     ],
     "migrationSteps": [
       "Morgen에서 쓰던 Google Calendar를 GAIA에 연결하세요",
@@ -7515,7 +7515,7 @@
       },
       {
         "question": "GAIA의 요금은 얼마인가요?",
-        "answer": "GAIA 호스팅 서비스는 1인당 유료 구독으로, Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 GAIA Enterprise 가격은 문의 시 안내해 드립니다. 코드는 PolyForm Noncommercial 라이선스의 source-available이라 개인 용도의 비상업적 사용이라면 셀프 호스팅이 무료입니다. 영리 기업은 엔터프라이즈 라이선스로 셀프 호스팅하며, 자세한 내용은 GAIA 팀에 문의하세요."
+        "answer": "GAIA 호스팅 서비스는 1인당 유료 구독으로, Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 GAIA Enterprise 가격은 문의 시 안내해 드립니다. 코드는 AGPL-3.0 라이선스의 오픈소스라 셀프 호스팅이 무료입니다. 기업도 셀프 호스팅할 수 있습니다."
       },
       {
         "question": "Morgen에서 GAIA로 어떻게 옮기나요?",
@@ -7559,8 +7559,8 @@
         "competitor": "Windows, Mac, Linux, 웹, 모바일 앱"
       },
       {
-        "feature": "Source-available",
-        "gaia": "Source-available(PolyForm Noncommercial)이며 Docker로 셀프 호스팅 가능. 영리 기업은 엔터프라이즈 라이선스로 셀프 호스팅",
+        "feature": "오픈소스",
+        "gaia": "오픈소스(AGPL-3.0)이며 Docker로 셀프 호스팅 가능. 영리 기업은 셀프 호스팅",
         "competitor": "독점 클라우드 서비스"
       },
       {
@@ -7574,7 +7574,7 @@
     "name": "Bee",
     "tagline": "웨어러블로 기억하는 건 절반일 뿐입니다. 나머지는 GAIA가 합니다.",
     "metaTitle": "Bee 대안 추천: 기억을 넘어 직접 실행하는 AI",
-    "metaDescription": "Bee 웨어러블의 기억 기능은 좋지만 실행이 필요하다면 GAIA를 써 보세요. 소스 공개형 Bee 대안으로, 기록한 맥락을 완료된 업무로 바꿉니다.",
+    "metaDescription": "Bee 웨어러블의 기억 기능은 좋지만 실행이 필요하다면 GAIA를 써 보세요. 오픈소스 Bee 대안으로, 기록한 맥락을 완료된 업무로 바꿉니다.",
     "keywords": [
       "Bee 대안",
       "Bee AI 대안",
@@ -7620,7 +7620,7 @@
       },
       {
         "question": "Bee와 GAIA의 비용은 얼마인가요?",
-        "answer": "Frontier는 유료 하드웨어이고, 일부 기능에 필요한 Bee Pro는 체험 기간이 있는 유료 요금제입니다. 호스팅형 GAIA는 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜이며 구매할 하드웨어가 없습니다. 소스 공개형이라 Docker로 셀프 호스팅할 수 있고 비상업적 용도라면 무료이므로, 서비스 종료나 구독 문제로 사용할 수 없게 될 일이 없습니다."
+        "answer": "Frontier는 유료 하드웨어이고, 일부 기능에 필요한 Bee Pro는 체험 기간이 있는 유료 요금제입니다. 호스팅형 GAIA는 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜이며 구매할 하드웨어가 없습니다. 오픈소스라 Docker로 셀프 호스팅할 수 있고 무료이므로, 서비스 종료나 구독 문제로 사용할 수 없게 될 일이 없습니다."
       }
     ],
     "comparisonRows": [
@@ -7651,7 +7651,7 @@
       },
       {
         "feature": "개인정보 보호",
-        "gaia": "소스 공개형이고 셀프 호스팅할 수 있어 전체 스택을 직접 통제",
+        "gaia": "오픈소스이고 셀프 호스팅할 수 있어 전체 스택을 직접 통제",
         "competitor": "오디오는 즉시 처리 후 삭제. 암호화는 사용자가 관리"
       }
     ]
@@ -7667,7 +7667,7 @@
       "Granola 대체",
       "Granola 회의록 대안",
       "Granola를 대신할 AI",
-      "소스 공개형 Granola 대안",
+      "오픈소스 Granola 대안",
       "셀프 호스팅 Granola 대안",
       "Granola 대안 {{CURRENT_YEAR}}"
     ],
@@ -7688,9 +7688,9 @@
     "gaiaAdvantages": [
       "회의 결과를 작업, 이메일, 문서로 자동 전환",
       "Linux와 iMessage를 포함해 웹, 데스크톱, 채팅 앱에서 작동",
-      "소스 공개, 내 서버에서 셀프 호스팅 가능",
+      "오픈소스, 내 서버에서 셀프 호스팅 가능",
       "회의를 Gmail, 캘린더, 그 밖의 도구와 연결",
-      "비상업적 용도라면 셀프 호스팅 무료(모델 API 비용은 별도)"
+      "셀프 호스팅 무료(모델 API 비용은 별도)"
     ],
     "migrationSteps": [
       "평가하는 동안에는 회의 중 메모용으로 Granola를 계속 사용하세요",
@@ -7713,7 +7713,7 @@
       },
       {
         "question": "GAIA의 비용은 얼마인가요?",
-        "answer": "호스팅형 GAIA는 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜이며, 비상업적 용도라면 셀프 호스팅은 무료입니다(모델 API 비용은 별도). 단순한 회의록 보강이 아니라 여러 도구에 걸친 자동화에 비용을 지불하는 것입니다."
+        "answer": "호스팅형 GAIA는 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜이며, 셀프 호스팅은 무료입니다(모델 API 비용은 별도). 단순한 회의록 보강이 아니라 여러 도구에 걸친 자동화에 비용을 지불하는 것입니다."
       }
     ],
     "comparisonRows": [
@@ -7768,13 +7768,13 @@
         "competitor": "Google 및 Outlook 캘린더의 회의를 표시. Chat은 확인을 받아 Google Calendar 일정 생성 가능"
       },
       {
-        "feature": "소스 공개",
+        "feature": "오픈소스",
         "gaia": "폐쇄형 바이너리를 믿는 대신 GitHub에서 코드를 검토하고, 포크하고, 셀프 호스팅",
         "competitor": "독점 폐쇄형 소스 애플리케이션"
       },
       {
         "feature": "요금",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜. 비상업적 용도라면 셀프 호스팅 무료(모델 API 비용은 별도)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜. 셀프 호스팅 무료(모델 API 비용은 별도)",
         "competitor": "Granola는 무료 Basic 요금제와 Business, Enterprise 요금제를 제공"
       }
     ]
@@ -7782,15 +7782,15 @@
   "lark": {
     "name": "Lark",
     "tagline": "채팅, 문서, 화상회의를 하나로 묶었지만 움직이는 건 여전히 당신",
-    "metaTitle": "Lark 대안 추천: 소스 공개형 AI 어시스턴트",
-    "metaDescription": "Lark 대안을 찾고 있나요? GAIA는 이메일 분류, 작업 관리, 워크플로 실행을 지금 쓰는 도구에서 처리하는 소스 공개형 AI입니다. 셀프 호스팅도 가능합니다.",
+    "metaTitle": "Lark 대안 추천: 오픈소스 AI 어시스턴트",
+    "metaDescription": "Lark 대안을 찾고 있나요? GAIA는 이메일 분류, 작업 관리, 워크플로 실행을 지금 쓰는 도구에서 처리하는 오픈소스 AI입니다. 셀프 호스팅도 가능합니다.",
     "keywords": [
       "Lark 대안",
       "최고의 Lark 대안",
       "Larksuite 대안",
       "Lark 대체",
       "Lark를 대신할 AI",
-      "소스 공개형 Lark 대안",
+      "오픈소스 Lark 대안",
       "셀프 호스팅 Lark 대안",
       "Lark 대안 {{CURRENT_YEAR}}"
     ],
@@ -7811,9 +7811,9 @@
     "gaiaAdvantages": [
       "제품군 마이그레이션 없이 기존 도구 전반에서 작동",
       "수동 트리거 설정 없이 이메일과 캘린더에 먼저 대응",
-      "소스 공개, 원하는 AI 모델로 내 서버에서 셀프 호스팅 가능",
+      "오픈소스, 원하는 AI 모델로 내 서버에서 셀프 호스팅 가능",
       "연동된 모든 도구에서 쓰는 자연어 워크플로",
-      "개인 및 비상업 용도라면 셀프 호스팅 무료(모델 API 비용은 별도 부담)"
+      "셀프 호스팅 무료(모델 API 비용은 별도 부담)"
     ],
     "migrationSteps": [
       "평가하는 동안에는 팀 채팅과 화상회의용으로 Lark를 계속 사용하세요",
@@ -7832,11 +7832,11 @@
       },
       {
         "question": "개인정보에 민감한 팀에게 GAIA는 좋은 Lark 대안인가요?",
-        "answer": "GAIA는 소스가 공개되어 있고 셀프 호스팅할 수 있어 원하는 AI 모델로 내 서버에서 실행됩니다. Lark는 ByteDance 소유라 일부 규제 대상 팀에게는 데이터 저장 위치에 대한 의문이 생깁니다. 규제 대상 기업은 엔터프라이즈 라이선스(GAIA 팀에 문의)로 GAIA를 셀프 호스팅할 수 있습니다."
+        "answer": "GAIA는 소스가 공개되어 있고 셀프 호스팅할 수 있어 원하는 AI 모델로 내 서버에서 실행됩니다. Lark는 ByteDance 소유라 일부 규제 대상 팀에게는 데이터 저장 위치에 대한 의문이 생깁니다. 규제 대상 기업은 GAIA를 셀프 호스팅할 수 있습니다."
       },
       {
         "question": "GAIA의 비용은 Lark와 비교해 어떤가요?",
-        "answer": "호스팅형 GAIA는 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜이며, 비상업적 용도라면 셀프 호스팅은 무료입니다(모델 API 비용은 별도). Lark 유료 플랜은 사용자 수에 따라 비용이 늘고, GAIA도 사용자마다 각자의 플랜이 필요합니다. GAIA는 제품군 전체를 옮기지 않고도 AI 자동화를 더해 줍니다."
+        "answer": "호스팅형 GAIA는 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜이며, 셀프 호스팅은 무료입니다(모델 API 비용은 별도). Lark 유료 플랜은 사용자 수에 따라 비용이 늘고, GAIA도 사용자마다 각자의 플랜이 필요합니다. GAIA는 제품군 전체를 옮기지 않고도 AI 자동화를 더해 줍니다."
       }
     ],
     "comparisonRows": [
@@ -7881,7 +7881,7 @@
         "competitor": "Lark 플랫폼 안에서 결재 라인, 알림, 데이터 업데이트를 위한 규칙 기반 자동화"
       },
       {
-        "feature": "소스 공개",
+        "feature": "오픈소스",
         "gaia": "코드를 감사하고, 원하는 AI 모델로 내 서버에서 Docker를 통해 셀프 호스팅",
         "competitor": "ByteDance의 독점 SaaS. 셀프 호스팅 옵션은 표기되어 있지 않으며 데이터는 Lark의 데이터 처리 관행을 따름"
       },
@@ -7892,7 +7892,7 @@
       },
       {
         "feature": "요금",
-        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜. 비상업적 용도라면 셀프 호스팅 무료(모델 API 비용은 별도)",
+        "gaia": "호스팅형: 월 ${{PRO_MONTHLY_PRICE}} 유료 플랜. 셀프 호스팅 무료(모델 API 비용은 별도)",
         "competitor": "최대 20명까지 무료인 Lark Starter 요금제, 그 이상은 좌석당 Pro와 맞춤형 Enterprise 요금제"
       },
       {

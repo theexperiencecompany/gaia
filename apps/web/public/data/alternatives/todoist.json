@@ -19,7 +19,7 @@
     "todoist replacement",
     "ai task manager",
     "automatic task creation",
-    "source-available todoist alternative",
+    "open-source todoist alternative",
     "self-hosted todoist alternative",
     "todoist alternative for individuals",
     "todoist alternative {{CURRENT_YEAR}}",
@@ -90,12 +90,12 @@
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Todoist has a free Beginner plan; Pro and per-user Business are paid plans"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available and self-hostable, with Todoist connected as one of deep integrations so GAIA enhances rather than replaces",
+      "feature": "Open source",
+      "gaia": "Open source and self-hostable, with Todoist connected as one of deep integrations so GAIA enhances rather than replaces",
       "competitor": "Proprietary closed-source platform"
     }
   ],

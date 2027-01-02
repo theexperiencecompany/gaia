@@ -16,7 +16,7 @@
   "keywords": [
     "perplexity alternative",
     "perplexity alternative reddit",
-    "perplexity alternative source-available",
+    "perplexity alternative open source",
     "perplexity alternative for research",
     "perplexity ai replacement",
     "perplexity alternative {{CURRENT_YEAR}}"
@@ -32,7 +32,7 @@
     "Editable memory of your people, preferences and context, tied to your todos and calendar",
     "GAIA manages todos, reminders and your calendar from your chat apps",
     "Events in Gmail, Google Calendar, Slack, GitHub, Linear and more can start GAIA workflows",
-    "Source-available and self-hostable; Perplexity is a closed cloud service",
+    "Open source and self-hostable; Perplexity is a closed cloud service",
     "GAIA Pro at ${{PRO_MONTHLY_PRICE}}/month is built around daily productivity, not web research"
   ],
   "migrationSteps": [
@@ -52,7 +52,7 @@
     },
     {
       "question": "Is there a free Perplexity alternative?",
-      "answer": "Hosted GAIA is a paid plan, but it is source-available — self-hosters can run it free for non-commercial use. However, if you specifically want AI web search with citations, GAIA is not a direct substitute for Perplexity's core use case."
+      "answer": "Hosted GAIA is a paid plan, but it is open source — self-hosters can run it free. However, if you specifically want AI web search with citations, GAIA is not a direct substitute for Perplexity's core use case."
     },
     {
       "question": "Can GAIA and Perplexity be used together?",

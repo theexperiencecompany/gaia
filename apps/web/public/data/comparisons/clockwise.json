@@ -52,13 +52,13 @@
       "competitor": "Not available on any device since the March 27, 2026 shutdown"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker for personal use, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable via Docker, with the AI model you choose",
       "competitor": "Closed-source hosted service, now shut down; user data was set to be deleted"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "No longer sold; prepaid subscriptions past March 27, 2026 were refunded pro rata"
     }
   ],
@@ -67,7 +67,7 @@
     "Proactively reads your inbox and creates tasks or drafts replies without waiting for input",
     "Natural-language multi-step automations that span your entire connected tool stack",
     "Works on web, desktop and chat apps like WhatsApp and Telegram, while Clockwise is no longer available",
-    "Source-available and self-hostable for personal use, running on your own server with the AI model you choose",
+    "Open source and self-hostable, running on your own server with the AI model you choose",
     "Graph-based persistent memory that links tasks, meetings, and people for deep contextual understanding"
   ],
   "competitorAdvantages": [
@@ -87,7 +87,7 @@
     },
     {
       "question": "How does GAIA's pricing compare with Clockwise's for teams?",
-      "answer": "Clockwise is no longer sold; it shut down on March 27, 2026 and refunded unused prepaid time. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person, so each team member needs their own plan. Self-hosting GAIA is free for personal, noncommercial use (plus your own model API costs)."
+      "answer": "Clockwise is no longer sold; it shut down on March 27, 2026 and refunded unused prepaid time. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person, so each team member needs their own plan. Self-hosting GAIA is free (plus your own model API costs)."
     }
   ],
   "relatedPersonas": [

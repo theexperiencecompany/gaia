@@ -46,13 +46,13 @@
       "competitor": "Reschedules tasks and defends time blocks automatically"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable",
       "competitor": "Proprietary closed-source platform"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Reclaim has a free Lite plan and paid plans."
     }
   ],
@@ -60,7 +60,7 @@
     "Full workflow automation beyond calendar scheduling",
     "Email management and auto-triage",
     "Deep integrations with cross-tool orchestration",
-    "Source-available and self-hostable",
+    "Open source and self-hostable",
     "Graph-based memory for persistent context"
   ],
   "competitorAdvantages": [

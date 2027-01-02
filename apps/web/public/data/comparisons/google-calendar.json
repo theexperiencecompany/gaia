@@ -14,7 +14,7 @@
     "proactive calendar assistant",
     "Google Calendar email integration AI",
     "AI meeting briefing Google Calendar",
-    "source-available Google Calendar AI",
+    "open-source Google Calendar AI",
     "self-hosted smart calendar tool",
     "Google Calendar automation AI",
     "AI scheduling assistant for Google Calendar",
@@ -63,13 +63,13 @@
       "competitor": "Dated Google Tasks show on the calendar, and Gemini can pull action items from email threads"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker for personal use, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable via Docker, with the AI model you choose",
       "competitor": "Free proprietary Google service: no self-hosting; data stored on Google's infrastructure as part of the Google Workspace ecosystem"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Google Calendar is free with a Google account; some Gemini and booking features need Google One or Workspace plans"
     }
   ],
@@ -78,7 +78,7 @@
     "Reads Gmail and creates calendar events from informal scheduling requests in email: not just formal invitations",
     "Natural language calendar management: create, update, reschedule, and cancel events by describing what you want in plain English",
     "MCP integrations connect calendar activity to tasks, projects, email, Slack, and developer tools: building a complete picture of what each meeting is about",
-    "Source-available and self-hostable for personal use, on your own server with the AI model you choose"
+    "Open source and self-hostable, on your own server with the AI model you choose"
   ],
   "competitorAdvantages": [
     "Completely free for personal use with a Google account: zero cost for reliable, fast calendar functionality that works across every device and browser",

@@ -56,7 +56,7 @@
     },
     {
       "feature": "Self-hosting",
-      "gaia": "Source-available (PolyForm Noncommercial). Self-host with Docker (8 GB RAM); free for personal and other noncommercial use only, a business needs an enterprise license",
+      "gaia": "Open source (AGPL-3.0). Self-host with Docker (8 GB RAM); free, for businesses too",
       "competitor": "No self-hosting option is stated on boomeranggmail.com (as of 2026-12-19); the site states SOC 2 Type 2 certification"
     },
     {
@@ -70,7 +70,7 @@
     "Manages your calendar from plain requests, not only booking links and polls",
     "Workflows run on their own when something happens in Gmail, Google Calendar, GitHub, Slack or Linear",
     "Works across Gmail, Outlook, Slack, Notion, Linear, Jira and more",
-    "Reach it on WhatsApp, Telegram, iMessage, Discord, Slack, by voice, or from a desktop app, and self-host it for personal use"
+    "Reach it on WhatsApp, Telegram, iMessage, Discord, Slack, by voice, or from a desktop app, and self-host it"
   ],
   "competitorAdvantages": [
     "A free Boomerang Basic plan with 10 message credits a month, plus several paid tiers",
@@ -86,7 +86,7 @@
     },
     {
       "question": "How much does Boomerang cost compared with GAIA?",
-      "answer": "Boomerang has a free Basic plan with 10 message credits a month, and paid Personal, Pro and Premium plans. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}} per month with no free hosted plan; it covers inbox triage, calendar, todos and workflows. Self-hosting GAIA is free for personal and other noncommercial use, plus your own model costs."
+      "answer": "Boomerang has a free Basic plan with 10 message credits a month, and paid Personal, Pro and Premium plans. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}} per month with no free hosted plan; it covers inbox triage, calendar, todos and workflows. Self-hosting GAIA is free, plus your own model costs."
     },
     {
       "question": "Does Boomerang work with Outlook?",
@@ -94,7 +94,7 @@
     },
     {
       "question": "Can I self-host Boomerang?",
-      "answer": "boomeranggmail.com does not state a self-hosting option as of 2026-12-19. GAIA can be self-hosted with Docker: it is source-available under PolyForm Noncommercial, free only for personal and other noncommercial use, and a business needs an enterprise license."
+      "answer": "boomeranggmail.com does not state a self-hosting option as of 2026-12-19. GAIA can be self-hosted with Docker: it is open source under the AGPL-3.0 license, free, for businesses too."
     },
     {
       "question": "Does GAIA replace Boomerang's Send Later and follow-up reminders?",

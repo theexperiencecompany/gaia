@@ -15,7 +15,7 @@
     "ai alternative to figma",
     "figma replacement {{CURRENT_YEAR}}",
     "design workflow automation",
-    "source-available figma alternative"
+    "open-source figma alternative"
   ],
   "intro": "Figma is the dominant collaborative design tool used by product and design teams worldwide. Its move to introduce Figma AI, including AI-powered UI component generation, design suggestions, and the ability to describe a layout and have it rendered, marks a significant evolution in how that work gets done. In 2026 it added a Figma agent that works on the canvas and in Slack. For designers who spend time creating wireframes, exploring layout variations, or generating UI prototypes, Figma AI represents a meaningful acceleration of the creative process.\n\nThe reality of the job, however, extends far beyond the canvas. Projects involve complex coordination between designers, product managers, and engineers. Feedback cycles happen across email threads, Slack messages, and Linear or Jira tickets. Handoffs between design and engineering require clear task assignment and version tracking. Stakeholder reviews generate action items that need to be tracked somewhere. Sprints require calendar coordination. And throughout all of this, important context gets scattered across multiple tools.\n\nGAIA manages this coordination layer, the project management, communication, and workflow automation that surrounds design work but is not the work itself. When a design review generates action items, GAIA creates the corresponding Linear issues or Jira tickets. When a stakeholder emails feedback, GAIA triages that message and creates a task for the designer. When a sprint requires scheduling multiple review meetings, GAIA coordinates calendar availability and sends invites. When a project update needs to flow to the team's Notion page, GAIA handles the update.\n\nThese tools serve fundamentally different jobs. Figma AI accelerates the creation of design artifacts, layouts, components, and prototypes. GAIA accelerates the coordination work that makes design projects succeed: managing the tasks, communications, and cross-team handoffs that connect design decisions to product outcomes. For teams that use Figma for their creative work and find themselves overwhelmed by the coordination overhead around it, GAIA covers what sits outside the file: Figma's agent can reach tools like Jira, Linear and Slack, but email and calendar are not among its listed connectors.",
   "rows": [
@@ -65,13 +65,13 @@
       "competitor": "File-level version history, branching, and commenting on design assets"
     },
     {
-      "feature": "Source-available / self-hosting",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable: run it on your own server, with the AI model you choose",
+      "feature": "Open source / self-hosting",
+      "gaia": "Open source (AGPL-3.0) and self-hostable: run it on your own server, with the AI model you choose",
       "competitor": "Proprietary SaaS; design assets stored on Figma's servers"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Figma's Starter plan is free; paid plans include Professional, Organization and Enterprise"
     }
   ],
@@ -80,7 +80,7 @@
     "Creates Linear and Jira tickets from design review action items automatically",
     "Proactively triages design feedback in Gmail and creates corresponding tasks",
     "Deep integrations connect design workflows to engineering and product management tools",
-    "Source-available and self-hostable for design teams with IP sensitivity",
+    "Open source and self-hostable for design teams with IP sensitivity",
     "Calendar coordination for design sprints, reviews, and stakeholder meetings"
   ],
   "competitorAdvantages": [
@@ -108,7 +108,7 @@
     },
     {
       "question": "Does GAIA offer privacy protection for design IP?",
-      "answer": "Companies can self-host GAIA on their own infrastructure under an enterprise license (contact the GAIA team). Task data then stays on your server, while what a task needs is sent to the AI model you choose, which can be a local one. That gives teams working on unreleased products more control than a hosted-only tool."
+      "answer": "Companies can self-host GAIA on their own infrastructure. Task data then stays on your server, while what a task needs is sent to the AI model you choose, which can be a local one. That gives teams working on unreleased products more control than a hosted-only tool."
     }
   ],
   "relatedPersonas": [

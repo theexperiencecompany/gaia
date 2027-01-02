@@ -56,13 +56,13 @@
       "competitor": "Built-in habit tracker with streaks, Pomodoro focus timer, and productivity statistics"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable with Docker: runs on your own server, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable with Docker: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source application"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Free plan and paid plans available."
     }
   ],
@@ -71,7 +71,7 @@
     "Full workflow automation with natural language triggers and cross-tool actions",
     "Connects Gmail and your other work tools directly, beyond task and calendar sync",
     "Graph-based persistent memory that learns your patterns and preferences over time",
-    "Source-available and self-hostable for users who want it on their own server"
+    "Open source and self-hostable for users who want it on their own server"
   ],
   "competitorAdvantages": [
     "Polished, focused to-do experience with a shallow learning curve",
@@ -91,7 +91,7 @@
     },
     {
       "question": "Is GAIA more expensive than TickTick?",
-      "answer": "TickTick Premium is an affordable paid annual plan. GAIA Pro starts at ${{PRO_MONTHLY_PRICE}}/month, reflecting its broader scope as a full AI workflow assistant. However, GAIA can also be self-hosted, free for non-commercial use (plus your own model API costs), giving technical users a full-control option."
+      "answer": "TickTick Premium is an affordable paid annual plan. GAIA Pro starts at ${{PRO_MONTHLY_PRICE}}/month, reflecting its broader scope as a full AI workflow assistant. However, GAIA can also be self-hosted, free (plus your own model API costs), giving technical users a full-control option."
     }
   ],
   "relatedPersonas": [

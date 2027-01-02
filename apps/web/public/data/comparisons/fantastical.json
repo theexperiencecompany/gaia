@@ -57,13 +57,13 @@
       "competitor": "Google, iCloud, Exchange, CalDAV, Todoist, Google Tasks, Zoom, Teams and Zapier, plus an MCP server for AI apps"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable on your own server with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable on your own server with the AI model you choose",
       "competitor": "Proprietary closed-source application"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Fantastical has a free plan; Individual, Family and Team Premium plans unlock more, with a 14-day trial"
     }
   ],
@@ -72,7 +72,7 @@
     "Manages email, tasks, and workflows, not just calendar events",
     "Proactive AI agents act on your behalf without waiting to be asked",
     "Deep integrations connect your entire digital workflow in one place",
-    "Source-available and self-hostable for personal use, running on your own server with the AI model you choose",
+    "Open source and self-hostable, running on your own server with the AI model you choose",
     "Graph-based persistent memory learns your patterns over time"
   ],
   "competitorAdvantages": [

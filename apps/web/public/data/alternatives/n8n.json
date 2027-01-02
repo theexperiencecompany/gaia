@@ -12,14 +12,14 @@
     "Memory is set up per agent you design, not ready-made across your day"
   ],
   "metaTitle": "Best n8n Alternative in {{CURRENT_YEAR}}",
-  "metaDescription": "Looking for an n8n alternative? GAIA is source-available AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
+  "metaDescription": "Looking for an n8n alternative? GAIA is open source AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
   "keywords": [
     "n8n alternative",
     "best n8n alternative",
     "n8n replacement",
-    "source-available automation ai",
+    "open-source automation ai",
     "self hosted ai assistant",
-    "source-available n8n alternative",
+    "open-source n8n alternative",
     "self-hosted n8n alternative",
     "n8n alternative for individuals",
     "n8n alternative {{CURRENT_YEAR}}",
@@ -40,7 +40,7 @@
     "Proactive personal assistant beyond just automation execution",
     "Graph-based memory adds context across automation runs",
     "Full personal productivity stack: email, calendar, tasks, and automation",
-    "Active source-available community with public GitHub repository"
+    "Active open-source community with public GitHub repository"
   ],
   "migrationSteps": [
     "Identify n8n workflows that handle personal email, calendar, or task automation",
@@ -54,8 +54,8 @@
       "answer": "n8n's JavaScript code nodes give developers virtually unlimited flexibility. GAIA's workflow system is more constrained but far more accessible. For full technical flexibility, n8n remains superior. For most personal automation use cases, GAIA is sufficient."
     },
     {
-      "question": "Is GAIA source-available like n8n?",
-      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub. Like n8n, you can self-host GAIA on your own infrastructure."
+      "question": "Is GAIA open source like n8n?",
+      "answer": "Yes. GAIA is open source (AGPL-3.0) on GitHub. Like n8n, you can self-host GAIA on your own infrastructure."
     },
     {
       "question": "Can GAIA and n8n work together?",
@@ -98,8 +98,8 @@
       "competitor": "500+ native integrations, any API over HTTP, and MCP"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available with an active public community, matching the inspectability n8n users value",
+      "feature": "Open source",
+      "gaia": "Open source with an active public community, matching the inspectability n8n users value",
       "competitor": "Source-available under n8n's fair-code Sustainable Use License"
     },
     {

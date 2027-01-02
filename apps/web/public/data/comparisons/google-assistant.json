@@ -4,7 +4,7 @@
   "domain": "assistant.google.com",
   "tagline": "Google's voice-first virtual assistant",
   "description": "Gemini is replacing Google Assistant on phones, and it lives on in Google's speakers. GAIA is an assistant for whole jobs, across work and life, from the chat apps you already use.",
-  "metaTitle": "Google Assistant vs GAIA: Source-Available Proactive AI",
+  "metaTitle": "Google Assistant vs GAIA: Open-Source Proactive AI",
   "metaDescription": "Google Assistant is giving way to Gemini on phones. See what it still does on speakers, and how GAIA handles email, research, bookings and routines instead.",
   "keywords": [
     "GAIA vs Google Assistant",
@@ -50,8 +50,8 @@
       "competitor": "Proactive cards and suggestions based on location, time, and Google data"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable",
       "competitor": "Proprietary Google product"
     }
   ],
@@ -60,7 +60,7 @@
     "Full email management with intelligent triage and response drafting",
     "Cross-tool workflow automation across your productivity apps",
     "Graph-based memory that builds a deep understanding of your work",
-    "Source-available with self-hosting on a server you control"
+    "Open source with self-hosting on a server you control"
   ],
   "competitorAdvantages": [
     "Voice-first interaction on phones, speakers, and smart displays",

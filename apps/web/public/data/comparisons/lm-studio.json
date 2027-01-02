@@ -55,12 +55,12 @@
     },
     {
       "feature": "License",
-      "gaia": "Source-available under the PolyForm Noncommercial license; self-hosting is free for personal and other noncommercial use only, and a business needs an enterprise license",
+      "gaia": "Open source under the AGPL-3.0 license; self-hosting is free, for businesses too",
       "competitor": "The desktop app is covered by Element Labs' Terms of Service and is not described as open source on lmstudio.ai; the lmstudio-js SDK is MIT-licensed on GitHub"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month (monthly or yearly billing), plus Enterprise for teams; no free hosted plan. Self-hosting under PolyForm Noncommercial is free for noncommercial use, plus your own model costs",
+      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month (monthly or yearly billing), plus Enterprise for teams; no free hosted plan. Self-hosting under the AGPL-3.0 license is free, plus your own model costs",
       "competitor": "LM Studio's Bionic has a Free plan that runs local models; Bionic+ and Pro are paid plans that add cloud models"
     }
   ],
@@ -68,7 +68,7 @@
     "Acts on your email, calendar and todos on its own: the inbox desk sorts Gmail every day and drafts replies that wait in Gmail for you",
     "Runs workflows on a schedule or when something happens in Gmail, Google Calendar, GitHub, Slack or Linear",
     "Long-term memory you can view, edit and delete, plus a morning briefing of what needs your decision",
-    "Source-available (PolyForm Noncommercial) with Docker self-hosting on OpenAI, OpenRouter, Gemini or local Ollama"
+    "Open source (AGPL-3.0) with Docker self-hosting on OpenAI, OpenRouter, Gemini or local Ollama"
   ],
   "competitorAdvantages": [
     "Runs open models fully on your own hardware with llama.cpp and MLX, and downloads models inside the app",
@@ -91,11 +91,11 @@
     },
     {
       "question": "What does LM Studio cost compared with GAIA?",
-      "answer": "LM Studio's Bionic has a Free plan for local models, and paid Bionic+ and Pro plans for cloud models. Hosted GAIA is one Pro plan at ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan. Self-hosting GAIA is free for personal and other noncommercial use under the PolyForm Noncommercial license."
+      "answer": "LM Studio's Bionic has a Free plan for local models, and paid Bionic+ and Pro plans for cloud models. Hosted GAIA is one Pro plan at ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan. Self-hosting GAIA is free under the AGPL-3.0 license."
     },
     {
       "question": "Is LM Studio open source?",
-      "answer": "lmstudio.ai describes the desktop app under Element Labs' Terms of Service and does not call it open source in the pages checked on 2026-12-19. Its lmstudio-js SDK is MIT-licensed on GitHub. GAIA is source-available under PolyForm Noncommercial, which is not an OSI open source license."
+      "answer": "lmstudio.ai describes the desktop app under Element Labs' Terms of Service and does not call it open source in the pages checked on 2026-12-19. Its lmstudio-js SDK is MIT-licensed on GitHub. GAIA is open source under the AGPL-3.0 license."
     }
   ],
   "relatedPersonas": [

@@ -51,13 +51,13 @@
       "competitor": "Thousands of Atlassian Marketplace integrations, deeply embedded in enterprise developer toolchains"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable on your own server",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable on your own server",
       "competitor": "Proprietary; self-hosted Data Center has been closed to new customers since March 2026 and ends in March 2029"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Free Jira plan for up to 10 users; paid per-user plans, with enterprise tiers"
     }
   ],
@@ -65,7 +65,7 @@
     "Proactively surfaces blockers, deadlines, and updates before you ask, rather than waiting for manual check-ins",
     "Full email management including triage, drafting, and automatic task creation from inbox content",
     "Natural language workflow automation eliminates the need for complex rule and scheme configuration",
-    "Source-available and self-hostable: runs on your own server, free for personal, noncommercial use",
+    "Open source and self-hostable: runs on your own server, free",
     "Graph-based persistent memory connects issues, pull requests, meetings, and documents for deep context",
     "Works on the web, phone browsers, desktop, and chat apps like Discord, Slack, and Telegram"
   ],
@@ -87,7 +87,7 @@
     },
     {
       "question": "How does GAIA's pricing compare with Jira's for small teams?",
-      "answer": "Jira is free for up to 10 users. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person, and each team member needs their own plan, so for a small team Jira costs less. GAIA is a personal AI assistant rather than team project management. Self-hosting GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Jira is free for up to 10 users. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person, and each team member needs their own plan, so for a small team Jira costs less. GAIA is a personal AI assistant rather than team project management. Self-hosting GAIA is free (plus your own model API costs)."
     }
   ],
   "relatedPersonas": [

@@ -1,5 +1,6 @@
 {
   "name": "gaia-monorepo",
+  "license": "AGPL-3.0-only",
   "scripts": {
     "quality:attw": "pnpm --filter @heygaia/cli build && attw --pack packages/cli --profile node16",
     "quality:circular": "biome lint --only=suspicious/noImportCycles --error-on-warnings --no-errors-on-unmatched",

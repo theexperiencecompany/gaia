@@ -3,7 +3,7 @@
   "name": "Lindy AI",
   "domain": "lindy.ai",
   "tagline": "AI assistant for automating work tasks",
-  "description": "Lindy AI is an AI employee for work tasks, meetings and calls. GAIA is a proactive personal assistant for email, calendar and tasks, with source-available code.",
+  "description": "Lindy AI is an AI employee for work tasks, meetings and calls. GAIA is a proactive personal assistant for email, calendar and tasks, with open-source code.",
   "metaTitle": "Lindy AI vs GAIA: AI Employee or Personal Assistant",
   "metaDescription": "Lindy is an AI employee with routines, meetings and calls in its own cloud. GAIA covers email, calendar and tasks and can be self-hosted. Compare them.",
   "keywords": [
@@ -51,15 +51,15 @@
       "competitor": "Web app, iMessage, email, Slack, Microsoft Teams, phone calls and a Chrome extension"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) with self-hosting via Docker",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) with self-hosting via Docker",
       "competitor": "Proprietary cloud platform"
     }
   ],
   "gaiaAdvantages": [
     "One personal assistant with context across your own email, calendar and tasks",
     "Memory you can view, edit and delete one item at a time",
-    "Source-available with self-hosting for data ownership",
+    "Open source with self-hosting for data ownership",
     "Works on web, desktop, phone browsers and chat apps",
     "MCP-based extensibility for community-driven integrations"
   ],
@@ -69,7 +69,7 @@
     "Ready-made routine templates you can add in one click",
     "Team workspaces with shared memory, skills and routines"
   ],
-  "verdict": "Choose Lindy AI if you want an AI employee for a team that records meetings, makes calls and offers thousands of integrations. Choose GAIA if you want a personal assistant for your own email, calendar and tasks that works from WhatsApp, Telegram or iMessage, checks with you when it isn't sure and keeps working in the background. It is source-available, so you can inspect and self-host it.",
+  "verdict": "Choose Lindy AI if you want an AI employee for a team that records meetings, makes calls and offers thousands of integrations. Choose GAIA if you want a personal assistant for your own email, calendar and tasks that works from WhatsApp, Telegram or iMessage, checks with you when it isn't sure and keeps working in the background. It is open source, so you can inspect and self-host it.",
   "faqs": [
     {
       "question": "How is GAIA different from Lindy AI?",
@@ -81,7 +81,7 @@
     },
     {
       "question": "Can I self-host GAIA like Lindy AI?",
-      "answer": "GAIA is source-available (PolyForm Noncommercial) and self-hostable with Docker. Lindy AI is a proprietary cloud platform without a self-hosting option listed. Self-hosting runs GAIA on your own server, with the AI model you choose."
+      "answer": "GAIA is open source (AGPL-3.0) and self-hostable with Docker. Lindy AI is a proprietary cloud platform without a self-hosting option listed. Self-hosting runs GAIA on your own server, with the AI model you choose."
     }
   ],
   "relatedPersonas": [

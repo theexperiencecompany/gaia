@@ -57,7 +57,7 @@
   "faqs": [
     {
       "question": "How does GAIA handle confidential executive communications?",
-      "answer": "GAIA is source-available (PolyForm Noncommercial), and companies can self-host GAIA under an enterprise license (contact the GAIA team). That lets executives run GAIA on dedicated infrastructure with enterprise-grade security controls, ensuring complete confidentiality. No data is shared with third parties or used for model training."
+      "answer": "GAIA is open source (AGPL-3.0), and companies can self-host GAIA. That lets executives run GAIA on dedicated infrastructure with enterprise-grade security controls, ensuring complete confidentiality. No data is shared with third parties or used for model training."
     },
     {
       "question": "Can GAIA integrate with an existing executive assistant's workflow?",

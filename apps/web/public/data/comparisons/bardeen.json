@@ -63,13 +63,13 @@
       "competitor": "Chrome extension, with an option to run workflows in the cloud when your computer is off"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable with Docker for personal use, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable with Docker, with the AI model you choose",
       "competitor": "Proprietary hosted product; no self-hosting option is listed"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Bardeen has a free plan with monthly credits and paid plans with more credits."
     }
   ],
@@ -77,7 +77,7 @@
     "API-native integrations are reliable and fast: not subject to breaking when websites update their layouts or block browser automation",
     "Proactively monitors your inbox, calendar, and connected tools and acts on your behalf without requiring a trigger or open browser tab",
     "Available on the web, desktop apps, a phone browser and chat apps: not tied to a Chrome window",
-    "Source-available and self-hostable for personal, noncommercial use, on your own server with the AI model you choose",
+    "Open source and self-hostable, on your own server with the AI model you choose",
     "Graph-based persistent memory builds a connected model of your tasks, meetings, emails, and people over time: enabling context-aware proactive action"
   ],
   "competitorAdvantages": [

@@ -16,7 +16,7 @@
     "email scheduling assistant",
     "AI executive assistant",
     "self-hosted AI assistant",
-    "source-available AI assistant"
+    "open-source AI assistant"
   ],
   "intro": "Howie is an AI assistant you loop in by email, iMessage or SMS, now part of Google Labs after Google bought it in November 2026. It reads the thread, checks availability, offers times, handles replies and creates the calendar event, and it can block focus time and follow up when people go quiet. If most of your pain is back-and-forth over meeting times, Howie is built for that. GAIA is a broader assistant: it moves meetings and checks your calendar from plain requests, but also sorts every new Gmail message, drafts replies, runs workflows on events in your tools and keeps a memory you can edit.",
   "rows": [
@@ -57,12 +57,12 @@
     },
     {
       "feature": "Where it runs and self-hosting",
-      "gaia": "Web app, desktop app (macOS, Windows, Linux) and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots. Self-hostable with Docker; source-available under the PolyForm Noncommercial license (WhatsApp and iMessage are hosted-only)",
+      "gaia": "Web app, desktop app (macOS, Windows, Linux) and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots. Self-hostable with Docker; open source under the AGPL-3.0 license (WhatsApp and iMessage are hosted-only)",
       "competitor": "Email, iMessage and SMS. A self-hosted version is not described on howie.com as of 2026-12-19"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: one paid Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams, with no free hosted plan. Self-hosting is free for personal and other noncommercial use only (plus your own model costs); a business needs an enterprise license",
+      "gaia": "Hosted: one paid Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams, with no free hosted plan. Self-hosting is free (plus your own model costs); that includes businesses",
       "competitor": "Howie has a paid Team plan with shared credits, free credits to start, and a custom assistant email add-on; Enterprise is custom"
     }
   ],
@@ -70,14 +70,14 @@
     "Sorts every new Gmail message each day into reply, act, FYI or junk ahead of the morning briefing, with drafted replies waiting in Gmail",
     "Reachable from a web app, a desktop app and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots",
     "Runs workflows on a schedule or when something happens in a connected app, so work moves without a prompt from you",
-    "Can be self-hosted with Docker (personal and noncommercial use) under a source-available license, with Ollama for fully local models"
+    "Can be self-hosted with Docker under an open-source license, with Ollama for fully local models"
   ],
   "competitorAdvantages": [
     "Built around the scheduling job: reads the whole thread, offers times, chases replies and follows up without you",
     "Works from your existing email and iMessage or SMS, with a name and company-domain address so people see an assistant that fits your team",
     "Adds holds, buffers, commutes and travel time, and watches for conflicts and overloaded days"
   ],
-  "verdict": "Choose Howie if your main problem is arranging meetings with other people over email and text, and you want an assistant that handles the whole thread. Choose GAIA if you also want your Gmail inbox sorted each day, workflows that run on events in your tools, and the option to self-host for personal use.",
+  "verdict": "Choose Howie if your main problem is arranging meetings with other people over email and text, and you want an assistant that handles the whole thread. Choose GAIA if you also want your Gmail inbox sorted each day, workflows that run on events in your tools, and the option to self-host.",
   "faqs": [
     {
       "question": "Is Howie better than GAIA for scheduling meetings?",
@@ -85,11 +85,11 @@
     },
     {
       "question": "Can I self-host Howie?",
-      "answer": "No self-hosted version of Howie is described on its website as of 2026-12-19. GAIA can be self-hosted with Docker (`curl -fsSL https://heygaia.io/install.sh | sh`, then `gaia up`); that is free for personal and other noncommercial use only, and it is source-available under the PolyForm Noncommercial license. It needs Docker, 8 GB of RAM, 2 or more cores and 20 GB of disk."
+      "answer": "No self-hosted version of Howie is described on its website as of 2026-12-19. GAIA can be self-hosted with Docker (`curl -fsSL https://heygaia.io/install.sh | sh`, then `gaia up`); that is free, and it is open source under the AGPL-3.0 license. It needs Docker, 8 GB of RAM, 2 or more cores and 20 GB of disk."
     },
     {
       "question": "How much does Howie cost compared with GAIA?",
-      "answer": "howie.com lists a paid Team plan with shared workspace credits and free credits to start, plus a custom Enterprise plan. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan, and self-hosting is free for personal and other noncommercial use only."
+      "answer": "howie.com lists a paid Team plan with shared workspace credits and free credits to start, plus a custom Enterprise plan. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan, and self-hosting is free."
     },
     {
       "question": "Does Howie replace an executive assistant?",

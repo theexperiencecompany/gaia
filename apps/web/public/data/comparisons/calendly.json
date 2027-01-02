@@ -58,13 +58,13 @@
       "competitor": "150+ tools including Google Calendar, Outlook, Zoom, Teams, HubSpot, Salesforce and Stripe, plus Zapier and an MCP server for AI assistants"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker for personal use, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable via Docker, with the AI model you choose",
       "competitor": "Proprietary closed-source SaaS; no self-hosting option"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Calendly has a free plan; paid Standard, Teams and Enterprise plans, with AI features on Plus plans or as an add-on"
     }
   ],
@@ -73,7 +73,7 @@
     "Full Gmail automation: triages your inbox, drafts replies, and converts emails into tasks without any manual input",
     "Natural-language meeting follow-up workflows that draft recaps, create todos and update connected tools for your approval",
     "Graph-based persistent memory links meetings to attendees, emails, tasks, and past context: so every briefing is informed by your entire work history",
-    "Source-available and self-hostable: runs on your own server with the AI model you choose, with no per-seat pricing for personal, noncommercial use"
+    "Open source and self-hostable: runs on your own server with the AI model you choose, with no per-seat pricing"
   ],
   "competitorAdvantages": [
     "Purpose-built booking pages eliminate scheduling back-and-forth for external guests: a use case GAIA does not cover",

@@ -15,7 +15,7 @@
     "self-hosted AI calendar assistant",
     "LibreChat agents MCP",
     "self-hosted AI workflows",
-    "source-available AI assistant"
+    "open-source AI assistant"
   ],
   "intro": "LibreChat, acquired by ClickHouse in November 2025, is a mature, MIT-licensed chat platform that unifies the major AI providers in one self-hosted interface. It gives you a no-code agent builder, MCP tools, a sandboxed code interpreter, memory, web search, file chat through a RAG API, scheduled agent runs and enterprise sign-in with OAuth, SAML and LDAP. If you want one place for your team to talk to every model, with a permissive licence and a large user base, it is hard to beat. GAIA is built for a different job. Once Gmail is connected, GAIA goes through each new email every day, turns the ones that need you into todos with drafted replies, puts the rest in your morning briefing, and creates and moves events in Google Calendar and Outlook. LibreChat is a hub for talking to models and building agents. GAIA is an assistant that is already working inside your inbox, calendar and todos.",
   "rows": [
@@ -61,12 +61,12 @@
     },
     {
       "feature": "Licence and self-hosting",
-      "gaia": "Source-available under the PolyForm Noncommercial license; self-hosting is free for personal and other noncommercial use only, and a business needs an enterprise license. Install with `curl -fsSL https://heygaia.io/install.sh | sh` then `gaia up`; needs Docker, 8 GB RAM, 2+ cores and 20 GB disk",
+      "gaia": "Open source under the AGPL-3.0 license; self-hosting is free, for businesses too. Install with `curl -fsSL https://heygaia.io/install.sh | sh` then `gaia up`; needs Docker, 8 GB RAM, 2+ cores and 20 GB disk",
       "competitor": "MIT licence; Docker Compose, Helm charts, a devcontainer and one-click deploys to Railway and Sealos"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams; no free hosted plan; self-hosting is free for noncommercial use, plus your own model costs",
+      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams; no free hosted plan; self-hosting is free, plus your own model costs",
       "competitor": "The librechat.ai homepage lists no prices and no hosted plan as of 2026-12-19; you run it yourself and pay your model providers"
     }
   ],
@@ -78,12 +78,12 @@
     "Hosted option with a web app, desktop app and chat on iMessage, WhatsApp, Telegram, Slack and Discord, so you do not need a server"
   ],
   "competitorAdvantages": [
-    "MIT licence with no noncommercial restriction, so a company can self-host it freely",
+    "MIT licence, so a company can change it and offer it without publishing the changes",
     "Widest model choice in one interface, from Anthropic and OpenAI to Bedrock, Azure and Ollama",
     "Mature team features: OAuth, SAML, LDAP, two-factor authentication, admin approval for tools, and a sandboxed code interpreter",
     "A no-code agent builder with skills, subagents and handoffs, plus an Agents API for other apps"
   ],
-  "verdict": "Pick LibreChat if you want a permissively licensed, self-hosted hub where a team can use every major model, build agents and connect tools through MCP. Pick GAIA if you want an assistant that triages Gmail, manages your calendar and runs workflows across your apps without being prompted. GAIA can be self-hosted too, but only free for noncommercial use.",
+  "verdict": "Pick LibreChat if you want a permissively licensed, self-hosted hub where a team can use every major model, build agents and connect tools through MCP. Pick GAIA if you want an assistant that triages Gmail, manages your calendar and runs workflows across your apps without being prompted. GAIA can be self-hosted too, free.",
   "faqs": [
     {
       "question": "Can LibreChat triage my inbox or manage my calendar?",
@@ -91,7 +91,7 @@
     },
     {
       "question": "Is LibreChat open source, and is GAIA?",
-      "answer": "LibreChat is MIT licensed, and stayed so after ClickHouse acquired it in November 2025. GAIA is source-available under the PolyForm Noncommercial license, which is not open source: self-hosting is free only for personal and other noncommercial use, and a business needs an enterprise license."
+      "answer": "LibreChat is MIT licensed, and stayed so after ClickHouse acquired it in November 2025. GAIA is open source under the AGPL-3.0 license: self-hosting is free, for businesses too."
     },
     {
       "question": "Can LibreChat run scheduled tasks like a workflow?",

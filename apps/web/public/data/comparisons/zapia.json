@@ -53,12 +53,12 @@
     },
     {
       "feature": "License",
-      "gaia": "Source-available under the PolyForm Noncommercial license. Self-hosting is free for personal and noncommercial use only; a business needs an enterprise license",
+      "gaia": "Open source under the AGPL-3.0 license. Self-hosting is free; that includes businesses",
       "competitor": "Source license not listed on zapia.com as of December 2026"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month plus Enterprise for teams, with no free hosted plan. Self-hosting costs nothing for noncommercial use, plus your own model costs",
+      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month plus Enterprise for teams, with no free hosted plan. Self-hosting costs nothing, plus your own model costs",
       "competitor": "Zapia has a free plan that is not a trial, plus paid Pro and Ultra plans with higher limits and a one-time 7-day trial"
     }
   ],
@@ -66,7 +66,7 @@
     "Covers email, calendar, tasks and chat apps in one assistant instead of a single inbox",
     "Proactive: sorts new Gmail every day before the morning briefing and runs workflows on triggers",
     "Long-term memory of your preferences, people and plans that you can view, edit and delete",
-    "Hosted or self-hosted, with source available under the PolyForm Noncommercial license"
+    "Hosted or self-hosted, with open source code under the AGPL-3.0 license"
   ],
   "competitorAdvantages": [
     "A Zapia free plan that lets you connect apps and schedule tasks at no cost",
@@ -81,7 +81,7 @@
     },
     {
       "question": "How much does Zapia cost?",
-      "answer": "Zapia's plans page lists a free plan with up to 20 scheduled tasks, plus paid Pro and Ultra plans with a one-time 7-day trial. GAIA has no free hosted plan: Pro is ${{PRO_MONTHLY_PRICE}}/month, and self-hosting is free only for noncommercial use."
+      "answer": "Zapia's plans page lists a free plan with up to 20 scheduled tasks, plus paid Pro and Ultra plans with a one-time 7-day trial. GAIA has no free hosted plan: Pro is ${{PRO_MONTHLY_PRICE}}/month, and self-hosting is free."
     },
     {
       "question": "Does Zapia work on WhatsApp?",
@@ -89,7 +89,7 @@
     },
     {
       "question": "Can I self-host Zapia?",
-      "answer": "Its site describes no self-hosting option; it is a hosted service. GAIA can be self-hosted with Docker, free for personal and noncommercial use, but WhatsApp, iMessage, voice and browser automation are hosted-only."
+      "answer": "Its site describes no self-hosting option; it is a hosted service. GAIA can be self-hosted with Docker, free, but WhatsApp, iMessage, voice and browser automation are hosted-only."
     }
   ],
   "relatedPersonas": [

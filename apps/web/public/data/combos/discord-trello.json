@@ -14,7 +14,7 @@
     "discord trello workflow",
     "gaia discord trello"
   ],
-  "intro": "Source-available communities and creator teams often coordinate on Discord but track work on Trello. The gap between them means cards get created late, assignees miss updates, and contributors don't know what's been completed until they check the board manually.\n\nGAIA bridges the two so community members can create and update cards directly from chat, and board activity posts back to the relevant channel. Your community's kanban board stays current without anyone having to leave the conversation.",
+  "intro": "Open-source communities and creator teams often coordinate on Discord but track work on Trello. The gap between them means cards get created late, assignees miss updates, and contributors don't know what's been completed until they check the board manually.\n\nGAIA bridges the two so community members can create and update cards directly from chat, and board activity posts back to the relevant channel. Your community's kanban board stays current without anyone having to leave the conversation.",
   "useCases": [
     {
       "title": "Create Trello cards from Discord messages",

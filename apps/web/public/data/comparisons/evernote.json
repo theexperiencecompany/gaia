@@ -59,13 +59,13 @@
       "competitor": "Core strength: full-text search across typed, handwritten, and scanned content; reliable, fast search across a large note archive is a long-standing Evernote strength"
     },
     {
-      "feature": "Source-available & self-hosting",
-      "gaia": "Source-available (PolyForm Noncommercial): runs on your own server with Docker and the AI model you choose; GAIA never trains AI on your data",
+      "feature": "Open source & self-hosting",
+      "gaia": "Open source (AGPL-3.0): runs on your own server with Docker and the AI model you choose; GAIA never trains AI on your data",
       "competitor": "Hosted service from Bending Spoons; no self-hosted option listed; data handled under Evernote's privacy policy"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Evernote has a limited Free plan (50 notes, 1 notebook, 1 device), plus Starter and Advanced paid plans"
     }
   ],
@@ -74,7 +74,7 @@
     "Acts on context proactively: triages email, schedules meetings, creates tasks, and runs cross-tool workflows without requiring you to open a note editor",
     "Graph-based memory connects emails to people, tasks to projects, and meetings to outcomes so every AI action has full context across your work history",
     "Natural-language multi-step automations across your tools, started on a schedule or by events such as a new email or calendar change",
-    "Source-available and self-hostable: your own server and AI model, free for personal, noncommercial use, and no data used for AI training"
+    "Open source and self-hostable: your own server and AI model, free, and no data used for AI training"
   ],
   "competitorAdvantages": [
     "Decade-plus of proven reliability for large note archives: Evernote's full-text search across handwritten, typed, and scanned content remains a mature and trusted capability",
@@ -93,7 +93,7 @@
     },
     {
       "question": "How does GAIA's pricing compare to Evernote Advanced?",
-      "answer": "Evernote Advanced is a paid plan, billed monthly or yearly, and Evernote's Free plan is limited (50 notes, 1 notebook, 1 device). GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month, and it can be self-hosted free for non-commercial use (plus your own model API costs); a self-hosted option is not listed for Evernote. Self-hosting GAIA lets you run it on your own server with the AI model you choose."
+      "answer": "Evernote Advanced is a paid plan, billed monthly or yearly, and Evernote's Free plan is limited (50 notes, 1 notebook, 1 device). GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month, and it can be self-hosted free (plus your own model API costs); a self-hosted option is not listed for Evernote. Self-hosting GAIA lets you run it on your own server with the AI model you choose."
     }
   ],
   "relatedPersonas": [

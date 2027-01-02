@@ -12,11 +12,11 @@
     "The knowledge graph is only as good as your capture discipline; missed meetings and unlogged emails leave gaps that passive tools would have filled automatically"
   ],
   "metaTitle": "Best Roam Research Alternative in {{CURRENT_YEAR}}",
-  "metaDescription": "Looking for a Roam Research alternative? GAIA is source-available AI that triages email, manages tasks, and runs workflows. Self-hostable.",
+  "metaDescription": "Looking for a Roam Research alternative? GAIA is open source AI that triages email, manages tasks, and runs workflows. Self-hostable.",
   "keywords": [
     "roam research alternative",
     "roam research alternative reddit",
-    "roam research alternative source-available",
+    "roam research alternative open source",
     "roam alternative",
     "roam research replacement",
     "roam research alternative {{CURRENT_YEAR}}"
@@ -32,9 +32,9 @@
   "gaiaAdvantages": [
     "GAIA's graph-based memory builds itself from your email and calendar data: no manual capture required",
     "Tasks, emails, and calendar events are linked automatically without block references or daily note discipline",
-    "Source-available and self-hostable; Roam is a closed paid SaaS",
+    "Open source and self-hostable; Roam is a closed paid SaaS",
     "GAIA adds action to knowledge: it creates tasks, drafts emails, and updates calendar from the context it captures",
-    "Self-hosting free for non-commercial use; Roam is a paid product"
+    "Self-hosting free; Roam is a paid product"
   ],
   "migrationSteps": [
     "Export your Roam graph as JSON or Markdown to preserve your existing notes and links",
@@ -49,7 +49,7 @@
     },
     {
       "question": "How does GAIA's pricing compare to Roam Research?",
-      "answer": "Roam is a paid product. Hosted GAIA is also paid, but it is source-available, self-hosters can run it free for non-commercial use via Docker. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes task management, email integration, and calendar coordination alongside knowledge management."
+      "answer": "Roam is a paid product. Hosted GAIA is also paid, but it is open source, so self-hosters can run it free via Docker. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes task management, email integration, and calendar coordination alongside knowledge management."
     },
     {
       "question": "Why do people leave Roam Research for Obsidian?",
@@ -97,13 +97,13 @@
       "competitor": "No calendar sync listed on its site as of December 2026; dates and meeting notes go on daily notes pages"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available and self-hostable, so knowledge stays inspectable and portable",
+      "feature": "Open source",
+      "gaia": "Open source and self-hostable, so knowledge stays inspectable and portable",
       "competitor": "Proprietary app with hosted or local offline graphs; its MCP server and command-line tool are published on GitHub"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Paid plans; see Roam's site for current options"
     }
   ],

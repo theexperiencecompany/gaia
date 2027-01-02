@@ -14,7 +14,7 @@
     "Apple Reminders for Windows",
     "AI that creates tasks from email",
     "proactive task manager alternative",
-    "source-available Apple Reminders alternative",
+    "open-source Apple Reminders alternative",
     "self-hosted task management AI",
     "Apple Reminders Android alternative",
     "AI reminder app cross-platform",
@@ -63,13 +63,13 @@
       "competitor": "Works with Siri, Shortcuts, and Apple apps; direct connections to Slack, Jira, or GitHub are not listed"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker on your own server, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable via Docker on your own server, with the AI model you choose",
       "competitor": "Proprietary Apple application; no open source code; data synced via iCloud and subject to Apple's privacy policies"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Completely free: included with all Apple devices with no subscription, no in-app purchases, and no ads"
     }
   ],
@@ -78,7 +78,7 @@
     "Proactively prepares meeting briefings from Google Calendar and surfaces priority alerts without being prompted",
     "Works on every platform including Windows, Android, and Linux: no Apple ecosystem requirement for full functionality",
     "MCP integrations connect task management to email, calendar, Slack, GitHub, Jira, and Todoist in a single orchestrated workflow",
-    "Source-available and self-hostable: runs on your own server, with no dependency on Apple's infrastructure"
+    "Open source and self-hostable: runs on your own server, with no dependency on Apple's infrastructure"
   ],
   "competitorAdvantages": [
     "Completely free with no subscription required: already installed on every iPhone, iPad, and Mac with zero setup overhead",

@@ -21,7 +21,7 @@
     "connected notes ai alternative",
     "tana outliner replacement",
     "proactive ai pkm tool",
-    "source-available tana alternative",
+    "open-source tana alternative",
     "self-hosted tana alternative",
     "tana alternative {{CURRENT_YEAR}}"
   ],
@@ -37,7 +37,7 @@
     "Zero learning curve: GAIA works immediately without schemas or Supertags",
     "Knowledge is captured automatically from email and calendar data",
     "Proactive surfacing means relevant context appears without querying",
-    "Source-available and self-hostable; Tana is closed-source SaaS",
+    "Open source and self-hostable; Tana is closed-source SaaS",
     "No Supertags or schemas to learn before it is useful"
   ],
   "migrationSteps": [
@@ -57,7 +57,7 @@
     },
     {
       "question": "Is GAIA cheaper than Tana Plus?",
-      "answer": "Tana Plus is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, calendar integration, task management, workflow automation, and tool connections alongside knowledge management. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Tana Plus is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, calendar integration, task management, workflow automation, and tool connections alongside knowledge management. Self-hosted GAIA is free (plus your own model API costs)."
     },
     {
       "question": "Can GAIA connect to Gmail like Tana cannot?",
@@ -106,13 +106,13 @@
       "competitor": "AI command nodes and event triggers, a free local MCP server, and custom AI workflows and the Input API on Pro"
     },
     {
-      "feature": "Source-available & self-hosting",
-      "gaia": "Source-available and self-hostable, where Tana is closed-source SaaS",
+      "feature": "Open source & self-hosting",
+      "gaia": "Open source and self-hostable, where Tana is closed-source SaaS",
       "competitor": "Closed-source SaaS; no self-hosting; free and paid plans available"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Tana Outliner has a Free plan and paid plans; student discounts offered."
     }
   ],

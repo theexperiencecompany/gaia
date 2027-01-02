@@ -5,13 +5,13 @@
   "tagline": "Personalized AI memory via wearable and desktop",
   "description": "Limitless AI was a memory-capture platform built around a wearable pendant and desktop app that transcribed and summarized conversations and meetings. Meta acquired Limitless in December 2025, stopped selling the pendant, and began winding the service down through 2026. GAIA is a proactive productivity OS that manages your email, calendar, tasks, and workflows across your integrations — no hardware required — and it is actively maintained.",
   "metaTitle": "Limitless vs GAIA: Memory That Takes Action",
-  "metaDescription": "Limitless was acquired by Meta in December 2025 and is winding down. GAIA is a living, source-available alternative that triages email, manages tasks, and runs workflows across your tools.",
+  "metaDescription": "Limitless was acquired by Meta in December 2025 and is winding down. GAIA is a living, open-source alternative that triages email, manages tasks, and runs workflows across your tools.",
   "keywords": [
     "GAIA vs Limitless",
     "AI memory wearable",
     "proactive AI assistant",
     "AI productivity OS",
-    "source-available AI assistant"
+    "open-source AI assistant"
   ],
   "intro": "Limitless AI built its reputation on a compelling idea: a wearable pendant that passively recorded and transcribed everything you said throughout the day, giving you a searchable memory of every meeting and conversation. In December 2025 Meta acquired Limitless, stopped selling the pendant, and began winding the service down through 2026, with support promised for existing owners for at least a year. Memory capture was only ever the starting line. GAIA operates at a different layer entirely — it does not just remember your conversations, it acts on them. GAIA reads your inbox, triages emails by urgency, drafts replies, creates tasks from context, prepares meeting briefings, and executes multi-step automations across your tools. Where Limitless augmented your recall, GAIA augments your output. And it does all of this without requiring you to buy, charge, or wear any hardware.",
   "rows": [
@@ -52,12 +52,12 @@
     },
     {
       "feature": "Privacy",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: your data never leaves your own infrastructure; no training on user data when self-hosted",
+      "gaia": "Open source (AGPL-3.0) and self-hostable via Docker: your data never leaves your own infrastructure; no training on user data when self-hosted",
       "competitor": "Closed-source proprietary platform; consent-first design with per-conversation recording controls; continuing users fall under Meta’s privacy terms, and service ended in the EU, UK, Brazil, and other regions"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Subscriptions ended with the Meta acquisition; existing customers were moved to a free Unlimited plan for the wind-down period"
     }
   ],
@@ -66,7 +66,7 @@
     "No hardware required: runs entirely in software across web, desktop, mobile, and CLI on any operating system",
     "Full Gmail automation including urgency triage, context-aware reply drafting, and automatic task creation from emails",
     "Multi-step workflow automation with natural-language triggers spanning your integrated tools",
-    "Source-available and self-hostable: full data ownership, no training on your data when self-hosted, and no dependency on a hardware device or third-party acquisition"
+    "Open source and self-hostable: full data ownership, no training on your data when self-hosted, and no dependency on a hardware device or third-party acquisition"
   ],
   "competitorAdvantages": [
     "Passive always-on recording via the pendant captures in-person conversations that software-only tools cannot reach",
@@ -81,7 +81,7 @@
     },
     {
       "question": "Limitless was acquired by Meta in late 2025 — what does that mean for users?",
-      "answer": "Meta acquired Limitless in December 2025 and halted new hardware sales. Existing customers were moved to an unlimited plan and given one year of continued support. The long-term product direction under Meta is uncertain. GAIA is source-available (PolyForm Noncommercial) and self-hostable, meaning there is no acquisition risk — you can run it on your own infrastructure indefinitely, independent of any vendor's strategic decisions."
+      "answer": "Meta acquired Limitless in December 2025 and halted new hardware sales. Existing customers were moved to an unlimited plan and given one year of continued support. The long-term product direction under Meta is uncertain. GAIA is open source (AGPL-3.0) and self-hostable, meaning there is no acquisition risk — you can run it on your own infrastructure indefinitely, independent of any vendor's strategic decisions."
     },
     {
       "question": "How does GAIA's memory compare to Limitless's memory system?",

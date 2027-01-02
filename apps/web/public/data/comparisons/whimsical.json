@@ -13,7 +13,7 @@
     "whimsical vs gaia",
     "visual collaboration tool alternative",
     "ai alternative to whimsical",
-    "source-available whimsical alternative",
+    "open-source whimsical alternative",
     "whimsical replacement",
     "whimsical flowchart alternative"
   ],
@@ -65,13 +65,13 @@
       "competitor": "Real-time multi-user canvas editing with comments, sharing links, and workspace-level access control"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: runs on your own server, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable via Docker: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source SaaS; no self-hosting option"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Whimsical has a Free plan; paid plans available; per-seat pricing."
     },
     {
@@ -84,9 +84,9 @@
     "Manages the full action layer after planning: email, tasks, calendar, and tool updates: that Whimsical leaves to other tools",
     "Proactively creates tasks and reminders from emails about the projects being planned",
     "Deep integrations connect project context across Gmail, Jira, Slack, and more without manual coordination",
-    "Source-available and self-hostable on your own server, with the AI model you choose",
+    "Open source and self-hostable on your own server, with the AI model you choose",
     "Natural language workflow automation that replaces multi-tool manual handoffs",
-    "Self-hosting covers workflow automation free for non-commercial use (plus your own model API costs)"
+    "Self-hosting covers workflow automation free (plus your own model API costs)"
   ],
   "competitorAdvantages": [
     "Best-in-class visual design for wireframes, flowcharts, and mind maps: fast to produce polished artifacts",
@@ -105,7 +105,7 @@
     },
     {
       "question": "Is GAIA a good alternative to Whimsical?",
-      "answer": "Only if your primary need is workflow automation rather than visual collaboration. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month built for workflow automation, and self-hosting is free for non-commercial use (plus your own model API costs). Whimsical's Free plan has unlimited boards, with a monthly cap on new objects and doc blocks. They serve different needs, so the right choice depends on whether your priority is visualization or workflow automation."
+      "answer": "Only if your primary need is workflow automation rather than visual collaboration. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month built for workflow automation, and self-hosting is free (plus your own model API costs). Whimsical's Free plan has unlimited boards, with a monthly cap on new objects and doc blocks. They serve different needs, so the right choice depends on whether your priority is visualization or workflow automation."
     },
     {
       "question": "What does GAIA offer that Whimsical doesn't?",
@@ -113,7 +113,7 @@
     },
     {
       "question": "How does GAIA's pricing compare with Whimsical's for teams?",
-      "answer": "Whimsical's Pro plan charges per seat, and GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person, so both grow with your team. Self-hosting GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Whimsical's Pro plan charges per seat, and GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person, so both grow with your team. Self-hosting GAIA is free (plus your own model API costs)."
     }
   ],
   "relatedPersonas": [

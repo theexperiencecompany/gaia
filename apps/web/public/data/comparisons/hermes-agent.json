@@ -55,12 +55,12 @@
     },
     {
       "feature": "License",
-      "gaia": "Source-available under the PolyForm Noncommercial license; self-hosting is free for personal and other noncommercial use only, and a business needs an enterprise license",
+      "gaia": "Open source under the AGPL-3.0 license; self-hosting is free, for businesses too",
       "competitor": "MIT license, open source (github.com/NousResearch/hermes-agent)"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month (monthly or yearly billing), plus Enterprise for teams; no free hosted plan. Self-hosting under PolyForm Noncommercial is free for noncommercial use, plus your own model costs",
+      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month (monthly or yearly billing), plus Enterprise for teams; no free hosted plan. Self-hosting under the AGPL-3.0 license is free, plus your own model costs",
       "competitor": "Hermes Agent is free to run yourself; Nous Portal offers a free pay-as-you-go tier and paid Plus, Super and Ultra subscriptions with a cloud agent"
     }
   ],
@@ -68,7 +68,7 @@
     "Acts on your email, calendar and todos on its own: the inbox desk sorts Gmail every day and drafts replies that wait in Gmail for you",
     "Runs workflows on a schedule or when something happens in Gmail, Google Calendar, GitHub, Slack or Linear",
     "Long-term memory you can view, edit and delete, plus a morning briefing of what needs your decision",
-    "Source-available (PolyForm Noncommercial) with Docker self-hosting on OpenAI, OpenRouter, Gemini or local Ollama"
+    "Open source (AGPL-3.0) with Docker self-hosting on OpenAI, OpenRouter, Gemini or local Ollama"
   ],
   "competitorAdvantages": [
     "MIT-licensed open source, model-agnostic, and runs on a $5 VPS, in Docker or on serverless backends",
@@ -91,11 +91,11 @@
     },
     {
       "question": "Is Hermes Agent open source and is GAIA?",
-      "answer": "Hermes Agent is MIT-licensed. GAIA is source-available under the PolyForm Noncommercial license, which is not an OSI open source license: self-hosting is free for personal and other noncommercial use, and a business needs an enterprise license."
+      "answer": "Hermes Agent is MIT-licensed. GAIA is open source under the AGPL-3.0 license: self-hosting is free, for businesses too."
     },
     {
       "question": "How much does Hermes Agent cost compared with GAIA?",
-      "answer": "Hermes Agent itself is free and MIT-licensed; you pay for models. Nous Portal offers a free pay-as-you-go tier and paid Plus, Super and Ultra subscriptions that include a cloud agent. Hosted GAIA is one Pro plan at ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan; self-hosting GAIA is free for noncommercial use under PolyForm Noncommercial."
+      "answer": "Hermes Agent itself is free and MIT-licensed; you pay for models. Nous Portal offers a free pay-as-you-go tier and paid Plus, Super and Ultra subscriptions that include a cloud agent. Hosted GAIA is one Pro plan at ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan; self-hosting GAIA is free under the AGPL-3.0 license."
     }
   ],
   "relatedPersonas": [

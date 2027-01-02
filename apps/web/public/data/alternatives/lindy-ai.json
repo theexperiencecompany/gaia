@@ -12,10 +12,10 @@
     "The code is not public, so you cannot audit or extend the core platform"
   ],
   "metaTitle": "Lindy AI Alternative: Self-Hostable With Flat Pricing",
-  "metaDescription": "Lindy AI is cloud-run with per-seat credits. GAIA is source-available, self-hostable, and Pro is ${{PRO_MONTHLY_PRICE}}/month. Compare features and pricing.",
+  "metaDescription": "Lindy AI is cloud-run with per-seat credits. GAIA is open source, self-hostable, and Pro is ${{PRO_MONTHLY_PRICE}}/month. Compare features and pricing.",
   "keywords": [
     "lindy ai alternative",
-    "lindy ai source-available alternative",
+    "lindy ai open-source alternative",
     "lindy ai alternative reddit",
     "lindy ai self hosted alternative",
     "lindy ai replacement",
@@ -31,7 +31,7 @@
     "Lindy daily briefs for personal productivity"
   ],
   "gaiaAdvantages": [
-    "Source-available (PolyForm Noncommercial): audit the code, fork it, extend it, or contribute",
+    "Open source (AGPL-3.0): audit the code, fork it, extend it, or contribute",
     "Self-hostable via Docker, with the AI model you choose",
     "${{PRO_MONTHLY_PRICE}}/month Pro with a monthly allowance, instead of Lindy's per-seat credits",
     "Built for one person's email and calendar, with chat apps like WhatsApp and Telegram",
@@ -45,12 +45,12 @@
   ],
   "faqs": [
     {
-      "question": "Is GAIA source-available unlike Lindy AI?",
-      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) and self-hostable via Docker. Lindy AI is a proprietary closed-source product with no self-hosted option."
+      "question": "Is GAIA open source unlike Lindy AI?",
+      "answer": "Yes. GAIA is open source (AGPL-3.0) and self-hostable via Docker. Lindy AI is a proprietary closed-source product with no self-hosted option."
     },
     {
       "question": "How does GAIA's pricing compare to Lindy AI?",
-      "answer": "Lindy bills each active user monthly, with credits that bigger jobs use faster. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month with a monthly allowance. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Lindy bills each active user monthly, with credits that bigger jobs use faster. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month with a monthly allowance. Self-hosted GAIA is free (plus your own model API costs)."
     },
     {
       "question": "Can GAIA build custom agents like Lindy?",
@@ -58,7 +58,7 @@
     },
     {
       "question": "Who should choose GAIA over Lindy AI?",
-      "answer": "GAIA is the better fit for individuals and small teams who want source-available transparency, self-hosting control (free for personal use; for-profit organizations self-host under an enterprise license from the GAIA team), predictable pricing, and a personal assistant in their chat apps. Lindy is better for teams that need meeting recording, phone calls and thousands of integrations."
+      "answer": "GAIA is the better fit for individuals and small teams who want open-source transparency, self-hosting control (free; companies can self-host it too), predictable pricing, and a personal assistant in their chat apps. Lindy is better for teams that need meeting recording, phone calls and thousands of integrations."
     },
     {
       "question": "Who are Lindy AI's main competitors?",
@@ -102,8 +102,8 @@
       "competitor": "Web app, iMessage, email, Slack, Microsoft Teams, phone calls and a Chrome extension"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker, auditable down to the code you run",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable via Docker, auditable down to the code you run",
       "competitor": "Proprietary cloud platform"
     }
   ],

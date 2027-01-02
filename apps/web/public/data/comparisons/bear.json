@@ -10,7 +10,7 @@
     "gaia vs bear",
     "bear vs gaia"
   ],
-  "intro": "Bear has cultivated a devoted following among writers, researchers, and Apple power users who value its combination of elegant design and capable markdown editing. Its nested tagging system is genuinely clever: you can organize thousands of notes using hashtags without ever creating a folder hierarchy, and its typography and editor are among the most refined in any note-taking app. For anyone deep in the Apple ecosystem, Bear feels like it was made for them.\n\nBear has grown beyond Apple devices. Bear Web, included with Bear Pro, lets you read and write notes in a browser on Windows or Linux, and the Mac app offers an MCP server and CLI for AI tools. It still has no Windows or Android app, and Bear Web needs your notes to sync through iCloud from a Mac, iPhone, or iPad. Email and calendar connections are not listed on its site.\n\nGAIA takes a different philosophy. Rather than building a pristine environment for writing, GAIA works across your workflow. It reads your Gmail inbox and surfaces what is worth capturing. It connects to Google Calendar and prepares briefings before meetings. It works with Todoist, Linear, GitHub, Slack, Notion, and more, creating, updating, and retrieving content from one assistant. Notes and knowledge are part of the picture, but so is action: GAIA turns emails into tasks, drafts replies, runs automations, and keeps a memory of your projects, people, and decisions.\n\nFor Apple-centric writers who want a clean writing environment, Bear is excellent. For people who need notes to connect with the rest of their tools, GAIA offers a broader approach. It is also source-available and self-hostable, so you can run it on your own server with the AI model you choose.",
+  "intro": "Bear has cultivated a devoted following among writers, researchers, and Apple power users who value its combination of elegant design and capable markdown editing. Its nested tagging system is genuinely clever: you can organize thousands of notes using hashtags without ever creating a folder hierarchy, and its typography and editor are among the most refined in any note-taking app. For anyone deep in the Apple ecosystem, Bear feels like it was made for them.\n\nBear has grown beyond Apple devices. Bear Web, included with Bear Pro, lets you read and write notes in a browser on Windows or Linux, and the Mac app offers an MCP server and CLI for AI tools. It still has no Windows or Android app, and Bear Web needs your notes to sync through iCloud from a Mac, iPhone, or iPad. Email and calendar connections are not listed on its site.\n\nGAIA takes a different philosophy. Rather than building a pristine environment for writing, GAIA works across your workflow. It reads your Gmail inbox and surfaces what is worth capturing. It connects to Google Calendar and prepares briefings before meetings. It works with Todoist, Linear, GitHub, Slack, Notion, and more, creating, updating, and retrieving content from one assistant. Notes and knowledge are part of the picture, but so is action: GAIA turns emails into tasks, drafts replies, runs automations, and keeps a memory of your projects, people, and decisions.\n\nFor Apple-centric writers who want a clean writing environment, Bear is excellent. For people who need notes to connect with the rest of their tools, GAIA offers a broader approach. It is also open source and self-hostable, so you can run it on your own server with the AI model you choose.",
   "rows": [
     {
       "feature": "Core approach",
@@ -58,13 +58,13 @@
       "competitor": "Nested hashtag system for flexible, folder-free note organization with powerful search"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: runs on your own server with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable via Docker: runs on your own server with the AI model you choose",
       "competitor": "Proprietary closed-source app; notes stored in iCloud or locally"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Bear has a Free plan; Bear Pro adds sync, Bear Web and more."
     },
     {
@@ -78,7 +78,7 @@
     "Proactively captures notes, tasks, and action items from your email and calendar automatically",
     "Deep integrations connect your knowledge base to the tools where work actually happens",
     "AI-driven memory builds contextual links between your notes, tasks, meetings, and people",
-    "Source-available and self-hostable: your own server and AI model, no vendor lock-in",
+    "Open source and self-hostable: your own server and AI model, no vendor lock-in",
     "Manages your entire workflow, not just a writing environment"
   ],
   "competitorAdvantages": [
@@ -106,7 +106,7 @@
     },
     {
       "question": "Is there a free way to use GAIA as a Bear alternative?",
-      "answer": "Only by self-hosting. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month, and the platform is source-available and self-hostable, free for non-commercial use (plus your own model API costs). Bear's free version is limited; full features require paid Bear Pro."
+      "answer": "Only by self-hosting. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month, and the platform is open source and self-hostable, free (plus your own model API costs). Bear's free version is limited; full features require paid Bear Pro."
     }
   ],
   "relatedPersonas": [

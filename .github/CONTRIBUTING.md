@@ -26,6 +26,10 @@ GAIA is an open source project, and we welcome contributions of all kinds:
 - Fill in the PR template that loads automatically (`.github/pull_request_template.md`), deleting the sections that do not apply
 - No merge conflicts with `master` branch
 
+## Licensing of contributions
+
+You keep the copyright in what you contribute. By opening a pull request, you confirm that you have the right to submit it, and you give The Experience Company, Inc. a permanent, worldwide, royalty-free right to use, change, distribute and sublicense it as part of GAIA under any license, including open source and commercial ones.
+
 ## Code of Conduct
 
 Help us keep GAIA open and inclusive. Please read and follow our [Code of Conduct](https://github.com/theexperiencecompany/gaia/blob/master/.github/CODE_OF_CONDUCT.md).

@@ -52,8 +52,8 @@
       "competitor": "Web app, Chrome extension and mobile apps for iOS and Android"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) with self-hosting via Docker; for-profit organizations self-host under an enterprise license",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) with self-hosting via Docker; companies can self-host it too",
       "competitor": "Proprietary and cloud-hosted; says it does not train on, sell or share your data"
     },
     {
@@ -67,7 +67,7 @@
     "Workflows triggered by Gmail, Calendar, Slack, GitHub and more",
     "Reachable from iMessage, WhatsApp, Telegram, Slack and Discord",
     "A desktop app for macOS, Windows and Linux",
-    "Source-available, with self-hosting via Docker"
+    "Open source, with self-hosting via Docker"
   ],
   "competitorAdvantages": [
     "A real note-taking app with fast capture by voice, Chrome extension and file upload",
@@ -90,7 +90,7 @@
     },
     {
       "question": "How much does GAIA cost compared with Saner.AI?",
-      "answer": "Saner.AI has a free plan with monthly AI limits and paid Starter and Standard plans. GAIA's hosted service is a paid subscription per person, with Pro at ${{PRO_MONTHLY_PRICE}}/month, and GAIA Enterprise is priced on request. The code is source-available under the PolyForm Noncommercial license, so self-hosting is free for personal, noncommercial use, and for-profit organizations self-host under an enterprise license (contact the GAIA team)."
+      "answer": "Saner.AI has a free plan with monthly AI limits and paid Starter and Standard plans. GAIA's hosted service is a paid subscription per person, with Pro at ${{PRO_MONTHLY_PRICE}}/month, and GAIA Enterprise is priced on request. The code is open source under the AGPL-3.0 license, so self-hosting is free, and companies can self-host it too."
     }
   ],
   "relatedPersonas": [

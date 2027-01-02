@@ -50,8 +50,8 @@
       "competitor": "50+ third-party apps such as OpenTable and Instacart, with availability varying by region"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable",
       "competitor": "Proprietary Google product"
     }
   ],
@@ -59,7 +59,7 @@
     "Works with Google and non-Google tools like Slack, Notion and Linear",
     "Proactive automation that acts before you ask",
     "Multi-step workflow automation with triggers",
-    "Source-available and self-hostable, with the AI model you choose",
+    "Open source and self-hostable, with the AI model you choose",
     "Graph-based memory that learns your work patterns"
   ],
   "competitorAdvantages": [
@@ -77,7 +77,7 @@
     },
     {
       "question": "How does GAIA's pricing compare to Gemini's free tier?",
-      "answer": "Gemini is free with a Google account and has paid Google AI Plus, Pro and Ultra plans. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month, and self-hosting is free for noncommercial use (plus your own model API costs)."
+      "answer": "Gemini is free with a Google account and has paid Google AI Plus, Pro and Ultra plans. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month, and self-hosting is free (plus your own model API costs)."
     }
   ],
   "relatedPersonas": [

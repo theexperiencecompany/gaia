@@ -12,14 +12,14 @@
     "Less effective for users not deeply embedded in the Microsoft stack"
   ],
   "metaTitle": "Microsoft Copilot Alternative for Google Workspace Users",
-  "metaDescription": "Copilot is built around Microsoft 365. GAIA works with Gmail and Google Calendar and is source-available. Compare pricing and tools.",
+  "metaDescription": "Copilot is built around Microsoft 365. GAIA works with Gmail and Google Calendar and is open source. Compare pricing and tools.",
   "keywords": [
     "microsoft copilot alternative",
     "copilot alternative",
     "best copilot alternative",
     "ai assistant without microsoft",
     "google workspace ai assistant",
-    "source-available microsoft copilot alternative",
+    "open-source microsoft copilot alternative",
     "self-hosted microsoft copilot alternative",
     "microsoft copilot alternative for individuals",
     "microsoft copilot alternative {{CURRENT_YEAR}}",
@@ -39,7 +39,7 @@
   "gaiaAdvantages": [
     "Works with Google Workspace, not just Microsoft 365",
     "No enterprise licensing required: one individual plan",
-    "Source-available codebase means no vendor lock-in",
+    "Open-source codebase means no vendor lock-in",
     "Self-hostable for organizations with strict data compliance needs",
     "Tool integrations beyond the Microsoft ecosystem"
   ],
@@ -56,15 +56,15 @@
     },
     {
       "question": "Is GAIA cheaper than Microsoft Copilot?",
-      "answer": "It depends on what you already pay for. Copilot comes with some Microsoft 365 plans, and some advanced features are billed by use. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for an individual, and self-hosting is free for noncommercial use (plus your own model API costs)."
+      "answer": "It depends on what you already pay for. Copilot comes with some Microsoft 365 plans, and some advanced features are billed by use. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for an individual, and self-hosting is free (plus your own model API costs)."
     },
     {
       "question": "Can GAIA integrate with Microsoft tools if I use both?",
       "answer": "GAIA has built-in Outlook and Microsoft Teams connections. For organizations using both Google Workspace and Microsoft tools, GAIA can serve as a bridge for personal productivity tasks."
     },
     {
-      "question": "Is GAIA source-available unlike Microsoft Copilot?",
-      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub. You can inspect the code, contribute, and self-host with your own infrastructure and API keys."
+      "question": "Is GAIA open source unlike Microsoft Copilot?",
+      "answer": "Yes. GAIA is open source (AGPL-3.0) on GitHub. You can inspect the code, contribute, and self-host with your own infrastructure and API keys."
     }
   ],
   "comparisonRows": [
@@ -104,7 +104,7 @@
       "competitor": "Deep Microsoft 365 integration, plus connectors and plugins; some advanced features are billed by use"
     },
     {
-      "feature": "Source-available",
+      "feature": "Open source",
       "gaia": "Open codebase with no vendor lock-in, auditable instead of a closed platform",
       "competitor": "Proprietary closed-source platform; no option to inspect, modify, or self-host"
     },
@@ -115,7 +115,7 @@
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Included in some Microsoft 365 plans; Microsoft Copilot is also sold per user, with some advanced AI billed by use"
     }
   ],

@@ -6,7 +6,7 @@
   "toolBSlug": "discord",
   "tagline": "Share task progress in Discord and create Todoist tasks from Discord messages",
   "metaTitle": "Todoist + Discord Integration with GAIA",
-  "metaDescription": "Connect Todoist and Discord with GAIA, the source-available AI assistant. Share task progress in Discord and create Todoist tasks from Discord messages.",
+  "metaDescription": "Connect Todoist and Discord with GAIA, the open-source AI assistant. Share task progress in Discord and create Todoist tasks from Discord messages.",
   "keywords": [
     "Todoist Discord integration",
     "Discord to Todoist task",
@@ -15,7 +15,7 @@
     "Discord task management",
     "Todoist Discord workflow"
   ],
-  "intro": "Discord has evolved far beyond gaming into a platform where dev communities, source-available projects, and distributed teams coordinate daily. Action items, decisions, and commitments regularly surface in Discord conversations, but they're ephemeral — buried by the next message within minutes. Todoist is where those action items need to land, but manually copying from Discord to Todoist is friction that rarely happens consistently.\n\nGAIA connects the two so that capturing a Discord message as a Todoist task takes a single command or reaction. Whether you're in a project planning channel, a support server, or a team voice chat follow-up thread, GAIA can extract the relevant content, create a structured Todoist task, and confirm the capture without disrupting the conversation. Completed tasks can be posted back to the Discord channel as a brief update so community members or teammates know what's been resolved.\n\nThis integration is especially useful for source-available maintainers tracking community issues from Discord, community managers juggling action items across multiple servers, and remote teams who use Discord as their primary communication platform.",
+  "intro": "Discord has evolved far beyond gaming into a platform where dev communities, open-source projects, and distributed teams coordinate daily. Action items, decisions, and commitments regularly surface in Discord conversations, but they're ephemeral — buried by the next message within minutes. Todoist is where those action items need to land, but manually copying from Discord to Todoist is friction that rarely happens consistently.\n\nGAIA connects the two so that capturing a Discord message as a Todoist task takes a single command or reaction. Whether you're in a project planning channel, a support server, or a team voice chat follow-up thread, GAIA can extract the relevant content, create a structured Todoist task, and confirm the capture without disrupting the conversation. Completed tasks can be posted back to the Discord channel as a brief update so community members or teammates know what's been resolved.\n\nThis integration is especially useful for open-source maintainers tracking community issues from Discord, community managers juggling action items across multiple servers, and remote teams who use Discord as their primary communication platform.",
   "useCases": [
     {
       "title": "Capture Discord messages as Todoist tasks",
@@ -31,7 +31,7 @@
     },
     {
       "title": "Community issue tracking",
-      "description": "For source-available maintainers, GAIA monitors designated Discord support channels for common issue patterns and creates Todoist tasks for recurring problems, helping you prioritize community-reported issues for your development backlog."
+      "description": "For open-source maintainers, GAIA monitors designated Discord support channels for common issue patterns and creates Todoist tasks for recurring problems, helping you prioritize community-reported issues for your development backlog."
     },
     {
       "title": "Standup action items from Discord voice or text",

@@ -5,7 +5,7 @@
   "tagline": "Async video messaging that replaces meetings",
   "description": "Loom is an async video messaging tool that lets teams share screen recordings to replace unnecessary meetings. GAIA is a proactive AI productivity assistant that manages the tasks, workflows, and communications that surround your work — with or without video.",
   "metaTitle": "Loom vs GAIA: Proactive AI That Acts",
-  "metaDescription": "Loom is async video with AI notes and tickets. GAIA triages email, manages tasks, and runs workflows across your tools. Source-available and self-hostable.",
+  "metaDescription": "Loom is async video with AI notes and tickets. GAIA triages email, manages tasks, and runs workflows across your tools. Open source and self-hostable.",
   "keywords": [
     "loom alternative",
     "gaia vs loom",
@@ -15,7 +15,7 @@
     "ai alternative to loom",
     "loom replacement {{CURRENT_YEAR}}",
     "async communication alternative",
-    "source-available loom alternative"
+    "open-source loom alternative"
   ],
   "intro": "Loom solved a genuine remote work frustration: the meeting that could have been a video. By making it effortless to record a screen walkthrough, explain a design decision, or demo a feature with your voice narrating, Loom reduced the overhead of synchronous communication for teams working across time zones. Its AI features add transcripts, chapters, and summaries, and can turn a video into a document or a Jira or Linear ticket.\n\nLoom is now part of Atlassian, with links into Jira and Confluence, MCP access for other AI tools, and meeting recording with notes, action items, and recap emails. It remains built around video: its automation starts from something you record or a meeting you invite it to.\n\nGAIA operates at a different layer. While Loom helps you share information, GAIA manages work wherever it starts. When a Loom video results in action items, you can give them to GAIA to create tasks in Linear, Jira, or Todoist. When a recorded demo leads to follow-up questions by email, GAIA sorts that inbox and drafts responses. When an update should become a design review on the calendar, GAIA can create that event once you approve the invites.\n\nThe tools serve different needs. Loom is for teams that want to replace meetings with shareable video. GAIA is a productivity AI for professionals who want an assistant that manages their tasks, email, calendar, and workflows. For async-first teams that use Loom heavily, GAIA adds help with the inbox and calendar work that happens around the videos.",
   "rows": [
@@ -65,13 +65,13 @@
       "competitor": "Best-in-class async video: easy recording, sharing, commenting, and reactions on video content"
     },
     {
-      "feature": "Source-available / self-hosting",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable: runs on your own server, with the AI model you choose",
+      "feature": "Open source / self-hosting",
+      "gaia": "Open source (AGPL-3.0) and self-hostable: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary SaaS; acquired by Atlassian"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Loom has a free Starter plan, plus Business, Business + AI and Enterprise plans."
     }
   ],
@@ -80,7 +80,7 @@
     "Deep integrations connect communication context to workflow execution across all tools",
     "Proactive email triage ensures async messages get properly actioned",
     "Workflow automation converts communication outcomes into real tasks and project updates",
-    "Source-available and self-hostable for teams who want to run it on their own server",
+    "Open source and self-hostable for teams who want to run it on their own server",
     "Voice interface for hands-free task management alongside async workflows"
   ],
   "competitorAdvantages": [
@@ -108,7 +108,7 @@
     },
     {
       "question": "How does GAIA's pricing compare to Loom's free tier?",
-      "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan. You can self-host GAIA free for non-commercial use (plus your own model API costs). Loom's free Starter plan limits you to 25 videos; the tools solve different problems."
+      "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan. You can self-host GAIA free (plus your own model API costs). Loom's free Starter plan limits you to 25 videos; the tools solve different problems."
     }
   ],
   "relatedPersonas": [

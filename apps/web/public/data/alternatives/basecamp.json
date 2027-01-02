@@ -12,14 +12,14 @@
     "Minimal reporting and no proactive workflow assistance"
   ],
   "metaTitle": "Best Basecamp Alternative in {{CURRENT_YEAR}}",
-  "metaDescription": "Looking for a Basecamp alternative? GAIA is source-available AI that triages email, manages tasks, and runs workflows across your tools.",
+  "metaDescription": "Looking for a Basecamp alternative? GAIA is open source AI that triages email, manages tasks, and runs workflows across your tools.",
   "keywords": [
     "basecamp alternative",
     "best basecamp alternative",
     "basecamp replacement",
     "ai team productivity",
     "proactive project management",
-    "source-available basecamp alternative",
+    "open-source basecamp alternative",
     "self-hosted basecamp alternative",
     "basecamp alternative for individuals",
     "basecamp alternative {{CURRENT_YEAR}}",
@@ -37,7 +37,7 @@
   "gaiaAdvantages": [
     "Proactive email and calendar integration not available in Basecamp",
     "AI-powered task prioritization instead of manual list sorting",
-    "Self-hosting free for non-commercial use, for cost-conscious individuals",
+    "Self-hosting free, for cost-conscious individuals",
     "Conversational interface on web, phone browsers, desktop and chat apps",
     "MCP integrations connect your email, calendar and work tools in one assistant"
   ],
@@ -54,7 +54,7 @@
     },
     {
       "question": "Is GAIA cheaper than Basecamp?",
-      "answer": "GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for one user. Basecamp has flat plans with no per-user fees and a free plan for one project. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for one user. Basecamp has flat plans with no per-user fees and a free plan for one project. Self-hosted GAIA is free (plus your own model API costs)."
     },
     {
       "question": "Can GAIA work alongside Basecamp?",
@@ -102,8 +102,8 @@
       "competitor": "Automatic check-ins and notifications; no proactive monitoring of your inbox or outside tools is listed on its site"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable for non-commercial use",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable",
       "competitor": "Proprietary closed-source SaaS platform; no self-hosting option available"
     },
     {
@@ -113,7 +113,7 @@
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Flat monthly plans with no per-user fees; Basecamp's free plan covers one project for up to 3 people"
     }
   ],

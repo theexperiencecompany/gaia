@@ -12,14 +12,14 @@
     "Requires switching from Gmail's native interface"
   ],
   "metaTitle": "Best Shortwave Alternative in {{CURRENT_YEAR}}",
-  "metaDescription": "Looking for a Shortwave alternative? GAIA is source-available AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
+  "metaDescription": "Looking for a Shortwave alternative? GAIA is open source AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
   "keywords": [
     "shortwave alternative",
     "best shortwave alternative",
     "shortwave email replacement",
     "ai gmail assistant",
     "proactive email ai",
-    "source-available shortwave alternative",
+    "open-source shortwave alternative",
     "self-hosted shortwave alternative",
     "shortwave alternative for individuals",
     "shortwave alternative {{CURRENT_YEAR}}",
@@ -40,7 +40,7 @@
     "Proactive cross-tool intelligence beyond what an email client can provide",
     "Tasks and calendar integrated natively alongside email",
     "Works from any interface: web, desktop, mobile, CLI, and bots",
-    "Source-available and self-hostable for privacy-conscious users",
+    "Open source and self-hostable for privacy-conscious users",
     "No email-client interface lock-in"
   ],
   "migrationSteps": [
@@ -114,13 +114,13 @@
       "competitor": "Web app, iOS app, and Android app; no desktop app, CLI, or bot interfaces"
     },
     {
-      "feature": "Source-available",
+      "feature": "Open source",
       "gaia": "Inspect and self-host the code with Docker, owning your data entirely",
       "competitor": "Closed-source proprietary platform; data processed by Shortwave and its AI providers; no self-hosting option"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Free plan and paid plans available; per-seat pricing; enterprise tiers available."
     }
   ]

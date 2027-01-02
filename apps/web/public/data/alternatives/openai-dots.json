@@ -8,7 +8,7 @@
     },
     {
       "question": "Is there an open source alternative to OpenAI Dots?",
-      "answer": "GAIA's code is public under the PolyForm Noncommercial license. You can read it and self-host it free for personal, noncommercial use, with the AI model you choose."
+      "answer": "GAIA's code is public under the AGPL-3.0 license. You can read it and self-host it free, with the AI model you choose."
     },
     {
       "question": "How much does GAIA cost?",

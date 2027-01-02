@@ -3,7 +3,7 @@
   "name": "Meta AI",
   "domain": "meta.ai",
   "tagline": "Meta's free assistant inside WhatsApp, Instagram, Messenger and Facebook",
-  "description": "This assistant is built into Meta's own apps and is free for everyday use. GAIA is a proactive assistant that works inside your own email, calendar and todos, runs workflows on its own, keeps memory you can edit, and can be self-hosted for noncommercial use.",
+  "description": "This assistant is built into Meta's own apps and is free for everyday use. GAIA is a proactive assistant that works inside your own email, calendar and todos, runs workflows on its own, keeps memory you can edit, and can be self-hosted.",
   "metaTitle": "Meta AI Alternative: An Assistant for Your Inbox",
   "metaDescription": "Meta AI is free inside WhatsApp and Instagram. GAIA acts on your Gmail, calendar and todos on its own. An honest head-to-head on features and pricing.",
   "keywords": [
@@ -60,7 +60,7 @@
     },
     {
       "feature": "Self-hosting",
-      "gaia": "Source-available under the PolyForm Noncommercial license. Self-hosting is free for personal and other noncommercial use only; a business needs an enterprise license",
+      "gaia": "Open source under the AGPL-3.0 license. Self-hosting is free; that includes businesses",
       "competitor": "Not available. It runs on the provider's servers"
     },
     {
@@ -74,7 +74,7 @@
     "Runs workflows on its own, on a schedule or when something happens in a connected app",
     "Memory you can view, edit and delete one item at a time",
     "Reaches you in WhatsApp, Telegram, iMessage, Slack and Discord as well as web and desktop",
-    "Source-available and self-hostable for personal and other noncommercial use"
+    "Open source and self-hostable"
   ],
   "competitorAdvantages": [
     "Free for everyday use, built into apps billions of people already open",
@@ -89,11 +89,11 @@
     },
     {
       "question": "How does Meta AI pricing compare with GAIA?",
-      "answer": "Meta says Meta AI stays free for everyday use, with paid Meta One Core and Premium plans for more media generation. GAIA has no free hosted plan: Pro is ${{PRO_MONTHLY_PRICE}}/month. Self-hosting GAIA is free only for personal and other noncommercial use, and you pay your own model costs."
+      "answer": "Meta says Meta AI stays free for everyday use, with paid Meta One Core and Premium plans for more media generation. GAIA has no free hosted plan: Pro is ${{PRO_MONTHLY_PRICE}}/month. Self-hosting GAIA is free, and you pay your own model costs."
     },
     {
       "question": "Can I self-host Meta AI?",
-      "answer": "No. It runs inside Meta's apps and on its own site. GAIA can be self-hosted with Docker (8 GB RAM, 2 or more cores, 20 GB disk) for personal and other noncommercial use. A business running it needs an enterprise license."
+      "answer": "No. It runs inside Meta's apps and on its own site. GAIA can be self-hosted with Docker (8 GB RAM, 2 or more cores, 20 GB disk). Businesses can self-host it too."
     },
     {
       "question": "Does Meta AI remember things about me, and can I edit it?",

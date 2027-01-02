@@ -53,12 +53,12 @@
     },
     {
       "feature": "License",
-      "gaia": "Source-available under the PolyForm Noncommercial license. Self-hosting is free for personal and noncommercial use only; a business needs an enterprise license",
+      "gaia": "Open source under the AGPL-3.0 license. Self-hosting is free; that includes businesses",
       "competitor": "Open source under AGPL-3.0"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month plus Enterprise for teams, with no free hosted plan. Self-hosting costs nothing for noncommercial use, plus your own model costs",
+      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month plus Enterprise for teams, with no free hosted plan. Self-hosting costs nothing, plus your own model costs",
       "competitor": "Aziru free workspace with 50 threads sorted a month. Paid Scribe and Pharaoh plans per workspace with a 14-day trial. Self-hosting every tier is free"
     }
   ],
@@ -66,7 +66,7 @@
     "Covers email, calendar, tasks and chat apps in one assistant instead of a single inbox",
     "Proactive: sorts new Gmail every day before the morning briefing and runs workflows on triggers",
     "Long-term memory of your preferences, people and plans that you can view, edit and delete",
-    "Hosted or self-hosted, with source available under the PolyForm Noncommercial license"
+    "Hosted or self-hosted, with open source code under the AGPL-3.0 license"
   ],
   "competitorAdvantages": [
     "A free Aziru workspace, and paid plans priced per workspace rather than per person",
@@ -85,7 +85,7 @@
     },
     {
       "question": "How much does Aziru cost?",
-      "answer": "Aziru has a free workspace with 50 threads sorted a month, plus paid Scribe and Pharaoh plans per workspace with a 14-day trial. GAIA has no free hosted plan: Pro is ${{PRO_MONTHLY_PRICE}}/month, and self-hosting is free only for noncommercial use."
+      "answer": "Aziru has a free workspace with 50 threads sorted a month, plus paid Scribe and Pharaoh plans per workspace with a 14-day trial. GAIA has no free hosted plan: Pro is ${{PRO_MONTHLY_PRICE}}/month, and self-hosting is free."
     },
     {
       "question": "Does Aziru send replies for me?",

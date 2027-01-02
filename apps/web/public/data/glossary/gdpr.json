@@ -14,7 +14,7 @@
     "GAIA GDPR"
   ],
   "category": "development",
-  "howGaiaUsesIt": "GAIA's architecture supports GDPR compliance through data minimization (processing only what's needed), user-controlled data deletion, data portability (request an export of your data), and self-hosting (free under the noncommercial license for public bodies and non-profits; for-profit organizations need an enterprise license from the GAIA team) that keeps personal data within your jurisdiction. GAIA's source-available codebase allows full inspection of data handling practices.",
+  "howGaiaUsesIt": "GAIA's architecture supports GDPR compliance through data minimization (processing only what's needed), user-controlled data deletion, data portability (request an export of your data), and self-hosting (free for public bodies and non-profits; companies can self-host it too) that keeps personal data within your jurisdiction. GAIA's open-source codebase allows full inspection of data handling practices.",
   "relatedTerms": [
     "data-sovereignty",
     "self-hosting",
@@ -23,7 +23,7 @@
   "faqs": [
     {
       "question": "Is GAIA GDPR compliant?",
-      "answer": "GAIA's hosted service is designed with GDPR principles in mind. For organizations with strict GDPR requirements, self-hosting GAIA (for-profit organizations do so under an enterprise license (contact the GAIA team)) keeps all data within your infrastructure and jurisdiction, providing the strongest compliance posture. Consult your legal team for your specific requirements."
+      "answer": "GAIA's hosted service is designed with GDPR principles in mind. For organizations with strict GDPR requirements, self-hosting GAIA keeps all data within your infrastructure and jurisdiction, providing the strongest compliance posture. Consult your legal team for your specific requirements."
     },
     {
       "question": "Can I delete all my GAIA data?",

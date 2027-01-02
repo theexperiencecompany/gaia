@@ -14,7 +14,7 @@
     "rescuetime for productivity",
     "ai alternative to rescuetime",
     "automatic time tracking alternative",
-    "source-available rescuetime alternative",
+    "open-source rescuetime alternative",
     "rescuetime replacement {{CURRENT_YEAR}}"
   ],
   "intro": "RescueTime has long been the go-to tool for professionals who want honest data about where their hours go. By running silently in the background, it captures every minute spent in apps, websites, and meetings, then packages that data into weekly reports and productivity scores. For anyone who has lost track of a workday to accidental internet browsing, RescueTime delivers a wake-up call.\n\nBut awareness alone rarely changes behavior. RescueTime shows you that you spent three hours on social media and on paid plans can block those sites, but it is not built to reschedule the tasks you missed or to run the rest of your workflow. Its focus is time data while your actual work happens across Slack, Gmail, Notion, GitHub, and a dozen other tools.\n\nGAIA takes the next step. Rather than reporting on what already happened, GAIA proactively manages your digital environment, scheduling focused work blocks on your calendar, surfacing urgent tasks from your inbox, and automating the routine actions that eat into productive time. It connects to your tools so the intelligence it gathers can actually move things forward, not just chart them. For knowledge workers who want to reclaim their time rather than just measure it, GAIA offers a fundamentally more active approach to productivity.",
@@ -60,13 +60,13 @@
       "competitor": "Time tracking by client, project and task in Timesheets on the Solo+ plan; not a to-do manager"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable on your own server with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable on your own server with the AI model you choose",
       "competitor": "Proprietary closed-source platform"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "RescueTime has a free Lite plan and paid plans."
     }
   ],
@@ -75,7 +75,7 @@
     "Manages email, calendar, and tasks: not just tracks time",
     "Deep integrations for cross-tool workflow orchestration",
     "Proactive focus scheduling and task prioritization",
-    "Source-available with self-hosting on your own server with the AI model you choose",
+    "Open source with self-hosting on your own server with the AI model you choose",
     "Unified workspace replacing multiple single-purpose apps"
   ],
   "competitorAdvantages": [
@@ -94,8 +94,8 @@
       "answer": "GAIA does not block websites or apps; RescueTime's Focus Sessions do that well. GAIA can instead create focused work blocks on your calendar, surface high-priority tasks and automate routine work."
     },
     {
-      "question": "Is GAIA source-available unlike RescueTime?",
-      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) and available on GitHub. You can self-host it free for non-commercial use (plus your own model API costs) on your own server with the AI model you choose, whereas RescueTime is a closed-source proprietary service."
+      "question": "Is GAIA open source unlike RescueTime?",
+      "answer": "Yes. GAIA is open source (AGPL-3.0) and available on GitHub. You can self-host it free (plus your own model API costs) on your own server with the AI model you choose, whereas RescueTime is a closed-source proprietary service."
     },
     {
       "question": "Does GAIA integrate with RescueTime?",

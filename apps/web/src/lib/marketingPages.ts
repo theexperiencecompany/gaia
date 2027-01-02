@@ -28,7 +28,7 @@ export const MARKETING_PAGES: readonly MarketingPage[] = [
     path: "/pricing",
     title: "Pricing",
     description:
-      "Hosted GAIA is one paid Pro plan, with Enterprise for teams; self-hosting is free for non-commercial use.",
+      "Hosted GAIA is one paid Pro plan, with Enterprise for teams; self-hosting is free.",
     category: "Product",
   },
   {
@@ -61,8 +61,7 @@ export const MARKETING_PAGES: readonly MarketingPage[] = [
   {
     path: "/open-source-ai-assistant",
     title: "Open-source AI assistant",
-    description:
-      "GAIA's code is source-available (PolyForm Noncommercial) and self-hostable.",
+    description: "GAIA is open source (AGPL-3.0) and self-hostable.",
     category: "Product",
   },
   {

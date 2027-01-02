@@ -2,8 +2,7 @@
  * Hosted GAIA is paid-only: no marketing data or message string may claim a
  * GAIA free tier, free plan or free start, in any locale. Within a clause a
  * free-tier phrase belongs to the product named nearest before it, so
- * "Notion's free plan" passes and "GAIA has a free plan" fails. Self-hosting
- * is free only for non-commercial use, so a free self-hosting claim says so.
+ * "Notion's free plan" passes and "GAIA has a free plan" fails. Self-hosting is free.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -47,13 +46,6 @@ const FREE_GAIA = anyOf([
   String.raw`GAIA(?:는|은) (?:완전히 )?무료|무료로 (?:시작|사용|이용)|신용카드\s?(?:불필요|필요 없|없이)`,
 ]);
 
-/** Free in any locale, for the self-hosting check. */
-const FREE_WORD = anyOf([
-  String.raw`\bfree\b|\bfor free\b`,
-  String.raw`kostenlos|kostenfrei|\bgratuit|\bgratis|grátis|sans frais|sin cost[eo]|sem custo`,
-  "無料|무료",
-]);
-
 /** A clause about self-hosting GAIA. */
 const SELF_HOSTING = anyOf([
   "self[- ]?host",
@@ -61,62 +53,6 @@ const SELF_HOSTING = anyOf([
   "auto-?héberg|autoaloj|autohosped|auto-?hosped|hospedar o GAIA|instalação própria",
   "セルフホス(?:ト|ティング)|自己ホスト",
   String.raw`자체\s?호스팅|셀프\s?호스팅|직접 (?:서버|호스팅)`,
-]);
-
-/** The licence condition that makes self-hosting free. */
-const NONCOMMERCIAL = anyOf([
-  "non-?commercial|personal use",
-  "nicht-?kommerziell|private Nutzung",
-  "non commercia|usage personnel",
-  "no comercial|uso personal|não comercial|uso pessoal",
-  "非商用|非営利|個人利用",
-  "비상업|개인 용도",
-]);
-
-/** The licence's name, which is not itself a non-commercial qualifier. */
-const LICENCE_NAME = /PolyForm Noncommercial/gi;
-
-/** An organisation running GAIA, in any locale. */
-const ORGANISATION = anyOf([
-  String.raw`organi[sz]ations?|business(?:es)?|\bfirms?\b|compan(?:y|ies)|enterprises?\b|\bteams?\b|employers?|agenc(?:y|ies)|startups?|corporate`,
-  "Organisation|Unternehmen|Firm(?:a|en)|Team|Kanzlei|Konzern",
-  "entreprise|société|cabinet|équipe",
-  "organizaci|empresa|compañía|despacho|equipo|bufete",
-  "organiza[çc]|companhia|escritório|equipe",
-  "組織|企業|会社|事務所|チーム|法人",
-  "조직|기업|회사|팀|법인|사무소",
-]);
-
-/** The licence an organisation self-hosts GAIA under. */
-const ENTERPRISE_LICENCE = anyOf([
-  "enterprise licen[cs]e",
-  "Enterprise-Lizenz|Unternehmenslizenz",
-  "licence (?:Enterprise|entreprise)",
-  "licencia (?:Enterprise|empresarial)|licença (?:Enterprise|empresarial)",
-  "エンタープライズライセンス|企業向けライセンス",
-  "엔터프라이즈 라이선스|기업용 라이선스",
-]);
-
-/** Organisations the noncommercial licence itself covers: schools, charities, public bodies. */
-const NONCOMMERCIAL_ORGANISATION = anyOf([
-  "non-?profit|charit|school|universit|educational|government|public (?:research|health|safety|sector)",
-  "gemeinnützig|Schule|Hochschule|Universität|Bildungseinrichtung|Behörde|öffentliche",
-  "but non lucratif|associations?|écoles?|universit|établissements? d'enseignement|administrations? publique|organismes? public",
-  "sin fines de lucro|escuelas?|universidad|centros? educativos?|instituci[oó]n(?:es)? (?:educativa|pública)|gobierno|sector público",
-  "sem fins lucrativos|escolas?|universidade|instituiç(?:ão|ões) de ensino|governo|setor público",
-  "非営利|学校|大学|教育機関|政府|公的機関|公共",
-  "비영리|학교|대학|교육 기관|정부|공공",
-]);
-
-/** A for-profit organisation, the only kind the enterprise licence is for. */
-const FOR_PROFIT = anyOf([
-  String.raw`for-profit|business|compan(?:y|ies)|\bfirms?\b|commercial|startups?|agenc(?:y|ies)|corporat|employers?`,
-  "gewinnorientiert|Unternehmen|Firm(?:a|en)|Kanzlei|kommerziell|gewerblich",
-  "à but lucratif|entreprises?|sociétés?|cabinets?|commercia",
-  "con fines de lucro|empresas?|bufetes?|despachos?|comercial",
-  "com fins lucrativos|empresas?|escritórios?|comercia",
-  "営利|企業|会社|法人|事務所|商用",
-  "영리|기업|회사|법인|사무소|상업",
 ]);
 
 /** Hosted GAIA priced as if one plan covered a whole team: it is one subscription per account. */
@@ -230,7 +166,6 @@ function ownerBefore(
 
 interface Context {
   text: string;
-  persona: boolean;
   field: string | number | undefined;
   competitors: string[];
 }
@@ -284,43 +219,6 @@ function claimsGaiaFreeTier(clause: string, context: Context): boolean {
   );
 }
 
-function freeSelfHostingWithoutLicence(
-  clause: string,
-  context: Context,
-): boolean {
-  const selfHosting = SELF_HOSTING.exec(clause);
-  return (
-    selfHosting !== null &&
-    FREE_WORD.test(clause) &&
-    !NONCOMMERCIAL.test(clause) &&
-    aboutGaia(clause, selfHosting, context, /gaia/i.test(clause))
-  );
-}
-
-/** Self-hosting pitched to a business or a working professional with no enterprise licence named. */
-function organisationSelfHostingWithoutLicence(
-  clause: string,
-  context: Context,
-): boolean {
-  const selfHosting = SELF_HOSTING.exec(clause);
-  if (
-    selfHosting === null ||
-    NONCOMMERCIAL.test(clause.replaceAll(LICENCE_NAME, "")) ||
-    NONCOMMERCIAL_ORGANISATION.test(clause) ||
-    ENTERPRISE_LICENCE.test(context.text)
-  )
-    return false;
-  return (
-    (context.persona || ORGANISATION.test(clause)) &&
-    aboutGaia(clause, selfHosting, context, /gaia/i.test(clause))
-  );
-}
-
-/** The enterprise licence asked of every organisation, though schools and charities need none. */
-function enterpriseLicenceForEveryOrganisation(clause: string): boolean {
-  return ENTERPRISE_LICENCE.test(clause) && !FOR_PROFIT.test(clause);
-}
-
 function flatTeamPrice(clause: string, context: Context): boolean {
   const claim = FLAT_TEAM_PRICE.exec(clause);
   if (claim === null) return false;
@@ -338,12 +236,10 @@ interface Clause {
 
 function clausesOf(file: string, data: Json): Clause[] {
   const relative = path.relative(process.cwd(), file);
-  const persona = relative.split(path.sep).includes("personas");
   return [...strings(data)].flatMap(([at, text]) => {
     if (at.some((key) => COMPETITOR_FIELDS.has(String(key)))) return [];
     const context = {
       text,
-      persona,
       field: at.at(-1),
       competitors: competitorNames(file, at),
     };
@@ -377,21 +273,6 @@ describe("paid-only marketing copy", () => {
     expect(claims).toEqual([]);
   });
 
-  it("calls self-hosting free only for non-commercial use", () => {
-    const claims = findings(freeSelfHostingWithoutLicence);
-    expect(claims).toEqual([]);
-  });
-
-  it("offers organisations self-hosting only under an enterprise licence", () => {
-    const claims = findings(organisationSelfHostingWithoutLicence);
-    expect(claims).toEqual([]);
-  });
-
-  it("asks only for-profit organisations for an enterprise licence", () => {
-    const claims = findings(enterpriseLicenceForEveryOrganisation);
-    expect(claims).toEqual([]);
-  });
-
   it("prices hosted GAIA per account, never flat for a team", () => {
     const claims = findings(flatTeamPrice);
     expect(claims).toEqual([]);
@@ -411,49 +292,16 @@ describe("paid-only marketing copy", () => {
       count("Comment GAIA se compare-t-il à l'offre gratuite de Notion ?"),
     ).toBe(0);
     expect(count("Notion's free plan covers pages, and GAIA is paid.")).toBe(0);
-    expect(count("Self-hosted GAIA is free for non-commercial use.")).toBe(0);
+    expect(count("Self-hosted GAIA is free.")).toBe(0);
   });
 
-  it("flags a business self-hosting pitch that names no enterprise license", () => {
-    const notion = path.join(DATA_DIR, "comparisons", "notion.json");
-    const count = (text: string) =>
-      findings(
-        organisationSelfHostingWithoutLicence,
-        clausesOf(notion, { answer: text }),
-      ).length;
-
-    expect(count("Law firms can self-host GAIA for data sovereignty.")).toBe(1);
-    expect(
-      count("GAIA (PolyForm Noncommercial) is self-hostable for your team."),
-    ).toBe(1);
-    expect(
-      count(
-        "Law firms can self-host GAIA under an enterprise license for data sovereignty.",
-      ),
-    ).toBe(0);
-    expect(count("Self-hosting is free for non-commercial use.")).toBe(0);
-    expect(count("Schools can self-host GAIA free as non-profits.")).toBe(0);
-  });
-
-  it("flags an enterprise licence asked of every organisation and a flat team price", () => {
+  it("flags a flat team price", () => {
     const notion = path.join(DATA_DIR, "comparisons", "notion.json");
     const count = (
       text: string,
       rule: (clause: string, context: Context) => boolean,
     ) => findings(rule, clausesOf(notion, { answer: text })).length;
 
-    expect(
-      count(
-        "Organizations can self-host GAIA under an enterprise license.",
-        enterpriseLicenceForEveryOrganisation,
-      ),
-    ).toBe(1);
-    expect(
-      count(
-        "For-profit organizations need an enterprise license.",
-        enterpriseLicenceForEveryOrganisation,
-      ),
-    ).toBe(0);
     expect(
       count("GAIA Pro is $30/month regardless of team size.", flatTeamPrice),
     ).toBe(1);

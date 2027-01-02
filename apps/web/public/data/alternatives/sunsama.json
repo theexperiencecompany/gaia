@@ -20,11 +20,11 @@
     "daily planner ai alternative",
     "mindful productivity ai",
     "ai daily planning assistant",
-    "source-available sunsama alternative",
+    "open-source sunsama alternative",
     "self-hosted sunsama alternative",
     "sunsama alternative {{CURRENT_YEAR}}"
   ],
-  "whyPeopleLook": "People look for a Sunsama alternative for three reasons: there is no free plan (only a trial), the guided planning ritual takes time every morning, and its AI centres on planning your day, not on handling your inbox. Sunsama is a daily planner built around that ritual. Each morning you pull tasks from tools like Asana, Trello, Jira, Notion and Gmail into today (or let AI Autoplan draft it), estimate how long each will take and timebox them; in the evening a shutdown ritual closes the day. If that ritual is what keeps you focused, Sunsama does it well. If you want less of a daily ritual, a different tool fits better.\n\nThe right alternative depends on which part you want to keep. For software that places tasks into free calendar time and reshuffles them when meetings move, look at Motion or Reclaim.ai. For a similar ritual with one inbox for tasks from many apps, Akiflow is the closest match. For a free daily planner, Todoist's Today view next to Google Calendar covers the basics. For an assistant that does the planning, GAIA reads your Gmail and Google Calendar, turns emails that ask for something into todos, sends you a briefing of what matters today and runs workflows in the background. GAIA does not drag tasks onto your calendar by itself the way Motion does; ask it to block time and it creates the event.\n\nIf you searched for a free or open-source Sunsama alternative: hosted GAIA is a paid plan, but its code is source-available under the PolyForm Noncommercial license, so you can self-host it for noncommercial use with Docker and your own OpenAI or Gemini API key. That is not an open-source license in the OSI sense, but you can read and run the code.",
+  "whyPeopleLook": "People look for a Sunsama alternative for three reasons: there is no free plan (only a trial), the guided planning ritual takes time every morning, and its AI centres on planning your day, not on handling your inbox. Sunsama is a daily planner built around that ritual. Each morning you pull tasks from tools like Asana, Trello, Jira, Notion and Gmail into today (or let AI Autoplan draft it), estimate how long each will take and timebox them; in the evening a shutdown ritual closes the day. If that ritual is what keeps you focused, Sunsama does it well. If you want less of a daily ritual, a different tool fits better.\n\nThe right alternative depends on which part you want to keep. For software that places tasks into free calendar time and reshuffles them when meetings move, look at Motion or Reclaim.ai. For a similar ritual with one inbox for tasks from many apps, Akiflow is the closest match. For a free daily planner, Todoist's Today view next to Google Calendar covers the basics. For an assistant that does the planning, GAIA reads your Gmail and Google Calendar, turns emails that ask for something into todos, sends you a briefing of what matters today and runs workflows in the background. GAIA does not drag tasks onto your calendar by itself the way Motion does; ask it to block time and it creates the event.\n\nIf you searched for a free or open-source Sunsama alternative: hosted GAIA is a paid plan, but its code is open source under the AGPL-3.0 license, so you can self-host it with Docker and your own OpenAI or Gemini API key.",
   "gaiaFitScore": 5,
   "gaiaReplaces": [
     "Automatic daily briefing covering email, calendar, and task priorities",
@@ -36,8 +36,8 @@
   "gaiaAdvantages": [
     "Proactive daily briefings without a manual morning planning ritual",
     "Email and calendar connected natively: no pull-in required",
-    "Self-hosting free for non-commercial use; Sunsama has no free plan",
-    "Source-available and self-hostable; Sunsama is closed-source SaaS",
+    "Self-hosting free; Sunsama has no free plan",
+    "Open source and self-hostable; Sunsama is closed-source SaaS",
     "Works continuously in background rather than only during a morning session"
   ],
   "migrationSteps": [
@@ -57,7 +57,7 @@
     },
     {
       "question": "Does GAIA cost the same as Sunsama?",
-      "answer": "Sunsama is a paid plan with no free tier. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, workflow automation, memory, and the rest of your tools. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Sunsama is a paid plan with no free tier. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, workflow automation, memory, and the rest of your tools. Self-hosted GAIA is free (plus your own model API costs)."
     },
     {
       "question": "Can GAIA help with end-of-day reviews like Sunsama?",
@@ -65,11 +65,11 @@
     },
     {
       "question": "What is the best free alternative to Sunsama?",
-      "answer": "For a free planner, Todoist's free plan with its Today view plus Google Calendar covers daily task lists and a calendar side by side. For an assistant that plans from your email and calendar, GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month, or free to self-host for non-commercial use. Sunsama itself offers only a trial."
+      "answer": "For a free planner, Todoist's free plan with its Today view plus Google Calendar covers daily task lists and a calendar side by side. For an assistant that plans from your email and calendar, GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month, or free to self-host. Sunsama itself offers only a trial."
     },
     {
       "question": "Is there a Sunsama alternative with public code I can self-host?",
-      "answer": "GAIA's code is public under the PolyForm Noncommercial license, which makes it source-available rather than open source: you can read it and self-host it for noncommercial use, but not resell it. Self-hosting runs on Docker and needs an API key for OpenAI or Google Gemini."
+      "answer": "GAIA's code is public under the AGPL-3.0 license, so you can read it, change it and self-host it. Self-hosting runs on Docker and needs an API key for OpenAI or Google Gemini."
     },
     {
       "question": "Can GAIA time-block my day like Sunsama?",
@@ -118,13 +118,13 @@
       "competitor": "Reschedules work sessions when they clash; AI planning centres on your daily plan"
     },
     {
-      "feature": "Source-available & self-hosting",
-      "gaia": "Source-available and self-hostable, where Sunsama is closed-source SaaS",
+      "feature": "Open source & self-hosting",
+      "gaia": "Open source and self-hostable, where Sunsama is closed-source SaaS",
       "competitor": "Closed-source SaaS; no self-hosting; 14-day free trial; no permanent free plan"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Paid plans only, no free tier; trial available; single tier with all features."
     }
   ],

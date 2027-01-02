@@ -34,7 +34,7 @@
     },
     {
       "question": "Can I clear GAIA's memory?",
-      "answer": "Yes. GAIA provides controls to clear specific memories or reset entirely. Since GAIA is source-available and self-hostable, you have full control over the databases that store your memory data. Your personal memory data is never shared or used for training."
+      "answer": "Yes. GAIA provides controls to clear specific memories or reset entirely. Since GAIA is open source and self-hostable, you have full control over the databases that store your memory data. Your personal memory data is never shared or used for training."
     }
   ]
 }

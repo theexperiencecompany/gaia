@@ -12,10 +12,10 @@
     "GitHub Discord notifications",
     "post GitHub activity to Discord",
     "connect GitHub and Discord",
-    "source-available community Discord",
+    "open-source community Discord",
     "developer community automation"
   ],
-  "intro": "Source-available projects and developer communities live on Discord, but activity in the repository stays siloed unless someone manually posts updates. Contributors miss important issues and PRs because they are not watching the repository. Maintainers spend time copying links into announcements by hand. Community members who want to contribute have no easy way to find what needs help without digging through GitHub's interface.\n\nGAIA connects the two to keep your developer community informed and engaged automatically. When a new issue is opened, a PR is merged, or a release is published, GAIA formats the event into a clean message and routes it to the right channel. Members can react, discuss, and open the original item on GitHub without maintainers doing any manual announcement work.\n\nThe integration is essential for source-available project maintainers who want active contributor communities, for developer-focused companies running public servers, and for internal engineering teams that use Discord as their primary communication platform and want real-time code activity feeds.",
+  "intro": "Open-source projects and developer communities live on Discord, but activity in the repository stays siloed unless someone manually posts updates. Contributors miss important issues and PRs because they are not watching the repository. Maintainers spend time copying links into announcements by hand. Community members who want to contribute have no easy way to find what needs help without digging through GitHub's interface.\n\nGAIA connects the two to keep your developer community informed and engaged automatically. When a new issue is opened, a PR is merged, or a release is published, GAIA formats the event into a clean message and routes it to the right channel. Members can react, discuss, and open the original item on GitHub without maintainers doing any manual announcement work.\n\nThe integration is essential for open-source project maintainers who want active contributor communities, for developer-focused companies running public servers, and for internal engineering teams that use Discord as their primary communication platform and want real-time code activity feeds.",
   "useCases": [
     {
       "title": "Post PR merge announcements to a channel",
@@ -62,7 +62,7 @@
       "answer": "Absolutely. You can connect multiple repositories to a single server and route each repository's events to different channels. For example, a mono-repo organization might route frontend PRs to #frontend-dev and backend PRs to #backend-dev."
     },
     {
-      "question": "Is this only for public source-available projects?",
+      "question": "Is this only for public open-source projects?",
       "answer": "No. GAIA works equally well for private repositories and internal engineering teams that use a chat platform for communication. All repository data is handled securely, and GAIA only posts to the channels you configure with the permissions you grant."
     }
   ]

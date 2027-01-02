@@ -14,7 +14,7 @@
     "Claude alternative reddit",
     "Claude alternative {{CURRENT_YEAR}}",
     "best Claude replacement",
-    "source-available alternative to Claude",
+    "open-source alternative to Claude",
     "Claude vs GAIA"
   ],
   "intro": "Claude by Anthropic is one of the most capable AI assistants available. It excels at reasoning, analysis, coding, and thoughtful conversation. It also connects to Gmail and Google Calendar, and on paid plans Claude Duet acts as a proactive agent that briefs you and works while you are away. GAIA is a narrower, personal productivity assistant built around your email, calendar, todos and workflows, reachable from apps like iMessage, WhatsApp and Telegram, with a self-hosting option.",
@@ -55,8 +55,8 @@
       "competitor": "Scheduled tasks in Cowork and proactive Duet, on paid plans, run multi-step work across connected tools"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable",
       "competitor": "Proprietary API and applications"
     }
   ],
@@ -65,7 +65,7 @@
     "Native integrations with real tool actions",
     "Autonomous task execution across your digital life",
     "Persistent graph-based memory that learns over time",
-    "Source-available with self-hosting for data control"
+    "Open source with self-hosting for data control"
   ],
   "competitorAdvantages": [
     "Superior reasoning and analytical capabilities",

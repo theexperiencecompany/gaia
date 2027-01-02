@@ -19,7 +19,7 @@
     "best make alternative",
     "visual automation ai",
     "ai workflow builder",
-    "source-available make.com alternative",
+    "open-source make.com alternative",
     "self-hosted make.com alternative",
     "make.com alternative for individuals",
     "make.com alternative {{CURRENT_YEAR}}",
@@ -38,7 +38,7 @@
   "gaiaAdvantages": [
     "Conversational setup versus Make's visual module editor",
     "AI reasoning between workflow steps rather than static data routing",
-    "Source-available so you can extend GAIA's workflow capabilities",
+    "Open source so you can extend GAIA's workflow capabilities",
     "One flat hosted plan with a monthly allowance, not per-credit billing",
     "Proactive personal assistant alongside automation capabilities"
   ],
@@ -59,7 +59,7 @@
     },
     {
       "question": "Is GAIA cheaper than Make for personal automation?",
-      "answer": "Make's Core plan is paid with credit allowances. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month with a monthly allowance and no per-step billing. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Make's Core plan is paid with credit allowances. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month with a monthly allowance and no per-step billing. Self-hosted GAIA is free (plus your own model API costs)."
     },
     {
       "question": "Can GAIA handle webhooks and API integrations like Make?",
@@ -108,13 +108,13 @@
       "competitor": "Scenarios and agents run on the schedules and triggers you set up"
     },
     {
-      "feature": "Source-available & self-hosting",
-      "gaia": "Source-available so you can extend workflow capabilities yourself",
+      "feature": "Open source & self-hosting",
+      "gaia": "Open source so you can extend workflow capabilities yourself",
       "competitor": "Closed-source cloud service; no self-hosted version is listed; data falls under Make's privacy policy"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Make has a free plan and paid plans, counted in credits."
     }
   ],

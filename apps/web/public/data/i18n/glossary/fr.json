@@ -328,7 +328,7 @@
       },
       {
         "question": "Mes données sont-elles en sécurité dans le graphe de connaissances de GAIA ?",
-        "answer": "Oui. GAIA est source-available et auto-hébergeable, ce qui signifie que vous pouvez l'exécuter sur votre propre infrastructure avec un contrôle total de vos données. Votre graphe de connaissances vous est personnel et n'est jamais utilisé pour entraîner des modèles d'IA."
+        "answer": "Oui. GAIA est open source et auto-hébergeable, ce qui signifie que vous pouvez l'exécuter sur votre propre infrastructure avec un contrôle total de vos données. Votre graphe de connaissances vous est personnel et n'est jamais utilisé pour entraîner des modèles d'IA."
       }
     ]
   },
@@ -435,7 +435,7 @@
       "déploiement IA privé",
       "assistant auto-hébergé"
     ],
-    "howGaiaUsesIt": "GAIA est source-available (PolyForm Noncommercial) et conçue pour l'auto-hébergement. Vous pouvez exécuter toute la suite GAIA sur votre propre infrastructure via Docker Compose. Cela inclut le backend FastAPI, le frontend Next.js, PostgreSQL et Redis. Auto-héberger GAIA signifie que vos emails, tâches, données de calendrier et conversations IA ne quittent jamais vos serveurs. Pour un usage non commercial, l’auto-hébergement est gratuit (hors coûts de vos propres API de modèles), avec les mêmes fonctionnalités que la version hébergée.",
+    "howGaiaUsesIt": "GAIA est open source (AGPL-3.0) et conçue pour l'auto-hébergement. Vous pouvez exécuter toute la suite GAIA sur votre propre infrastructure via Docker Compose. Cela inclut le backend FastAPI, le frontend Next.js, PostgreSQL et Redis. Auto-héberger GAIA signifie que vos emails, tâches, données de calendrier et conversations IA ne quittent jamais vos serveurs. L’auto-hébergement est gratuit (hors coûts de vos propres API de modèles), avec les mêmes fonctionnalités que la version hébergée.",
     "faqs": [
       {
         "question": "Est-il difficile d’auto-héberger GAIA ?",
@@ -448,23 +448,23 @@
     ]
   },
   "open-source-ai": {
-    "term": "IA source-available",
-    "metaTitle": "IA open source ou source-available : ce qui change",
-    "metaDescription": "L’IA open source et l’IA source-available montrent leur code. Voyez ce qui les distingue, pourquoi GAIA est sous PolyForm Noncommercial et comment l’héberger.",
-    "definition": "L’IA source-available désigne un logiciel d’intelligence artificielle dont le code source est accessible publiquement, permettant à chacun d'inspecter, modifier, distribuer et contribuer au projet.",
-    "extendedDescription": "L’IA source-available est importante pour plusieurs raisons. La transparence permet aux utilisateurs de vérifier le traitement de leurs données. La contribution de la communauté accélère le développement et la correction des bugs. La possibilité d’auto-hébergement garantit un contrôle complet des données. L’indépendance vis-à-vis des fournisseurs évite l’enfermement propriétaire. Et l’inspection ouverte du comportement des IA renforce la confiance. Dans le domaine des assistants IA, l’source-available est particulièrement précieux car ces systèmes traitent des données personnelles et professionnelles sensibles. Les utilisateurs doivent pouvoir s’assurer que leurs emails, événements de calendrier et communications sont gérés en toute sécurité.",
+    "term": "IA open source",
+    "metaTitle": "IA open source : transparence, contrôle et communauté",
+    "metaDescription": "Avec l’IA open source, chacun peut lire, modifier et héberger le code. Voyez pourquoi GAIA est sous licence AGPL-3.0 et comment l’héberger vous-même.",
+    "definition": "L’IA open source désigne un logiciel d’intelligence artificielle dont le code source est accessible publiquement, permettant à chacun d'inspecter, modifier, distribuer et contribuer au projet.",
+    "extendedDescription": "L’IA open source est importante pour plusieurs raisons. La transparence permet aux utilisateurs de vérifier le traitement de leurs données. La contribution de la communauté accélère le développement et la correction des bugs. La possibilité d’auto-hébergement garantit un contrôle complet des données. L’indépendance vis-à-vis des fournisseurs évite l’enfermement propriétaire. Et l’inspection ouverte du comportement des IA renforce la confiance. Dans le domaine des assistants IA, l’open source est particulièrement précieux car ces systèmes traitent des données personnelles et professionnelles sensibles. Les utilisateurs doivent pouvoir s’assurer que leurs emails, événements de calendrier et communications sont gérés en toute sécurité.",
     "keywords": [
-      "IA source-available",
-      "assistant IA source-available",
+      "IA open source",
+      "assistant IA open source",
       "IA transparente",
       "IA communautaire",
       "code source de l'IA"
     ],
-    "howGaiaUsesIt": "GAIA est entièrement source-available, avec l'intégralité du code disponible sur GitHub. Cela inclut les agents IA, l'API backend, le frontend web, l'application de bureau, l'application mobile, ainsi que toutes les intégrations. Chacun peut examiner la façon dont GAIA traite les données, proposer de nouvelles fonctionnalités, créer des intégrations personnalisées ou héberger la plateforme soi-même. Grâce à son caractère source-available, vous n'avez jamais à faire confiance à une boîte noire pour vos données personnelles. La communauté contribue activement aux intégrations, à la correction de bugs et à l'amélioration des fonctionnalités.",
+    "howGaiaUsesIt": "GAIA est entièrement open source, avec l'intégralité du code disponible sur GitHub. Cela inclut les agents IA, l'API backend, le frontend web, l'application de bureau, l'application mobile, ainsi que toutes les intégrations. Chacun peut examiner la façon dont GAIA traite les données, proposer de nouvelles fonctionnalités, créer des intégrations personnalisées ou héberger la plateforme soi-même. Grâce à son caractère open source, vous n'avez jamais à faire confiance à une boîte noire pour vos données personnelles. La communauté contribue activement aux intégrations, à la correction de bugs et à l'amélioration des fonctionnalités.",
     "faqs": [
       {
-        "question": "Existe-t-il un moyen gratuit d'utiliser GAIA, et son code est-il ouvert ?",
-        "answer": "L'ensemble du code source de GAIA est accessible sur GitHub (source-available sous licence PolyForm Noncommercial). Pour un usage non commercial, vous pouvez l'auto-héberger gratuitement avec toutes les fonctionnalités, hors coûts de vos propres API de modèles. La version hébergée est un forfait payant à {{PRO_MONTHLY_PRICE}} $/mois avec une infrastructure gérée."
+        "question": "GAIA est-il vraiment open source, et peut-on l'auto-héberger gratuitement ?",
+        "answer": "Oui. L'ensemble du code de GAIA est sur GitHub sous licence AGPL-3.0. Vous pouvez l'auto-héberger gratuitement avec toutes les fonctionnalités, hors coûts de votre serveur et de vos propres API de modèles. La version hébergée est un forfait payant à {{PRO_MONTHLY_PRICE}} $/mois avec une infrastructure gérée."
       },
       {
         "question": "Puis-je contribuer à GAIA ?",
@@ -1016,7 +1016,7 @@
     "metaTitle": "Embeddings : le moteur de la recherche sémantique",
     "metaDescription": "Les embeddings transforment le texte en vecteurs qui en captent le sens. Voyez comment ils permettent la recherche sémantique et comment GAIA s’en sert.",
     "definition": "Les embeddings sont des représentations vectorielles denses de données (texte, image, audio, etc.) qui capturent le sens et les relations sémantiques dans un espace de grande dimension.",
-    "extendedDescription": "Lorsqu’un modèle d’apprentissage automatique traite du texte, il doit utiliser des nombres plutôt que des mots. Les embeddings répondent à ce besoin en mappant mots, phrases ou documents sur des listes de nombres réels — généralement 768 à 4096 dimensions. Leur propriété clé est que les contenus proches sémantiquement sont également proches numériquement dans cet espace vectoriel. Par exemple, « chien » et « chiot » auront des embeddings proches, tout comme « planifier une réunion » et « réserver un appel ».\n\nCette propriété géométrique rend les embeddings utiles pour la recherche sémantique, les systèmes de recommandation, le clustering et la classification. En comparant la distance entre embeddings, l’IA peut trouver du contenu similaire, détecter les doublons et comprendre les liens conceptuels sans règles explicites.\n\nLes modèles de création d’embeddings sont entraînés indépendamment des modèles génératifs. Parmi les modèles d’embedding populaires, on trouve text-embedding-3-large d’OpenAI, embed-v3 de Cohere, ou encore des modèles source-available comme nomic-embed-text. Ils produisent des vecteurs de taille fixe quel que soit la longueur d’entrée, ce qui facilite le stockage et la recherche dans les bases de données vectorielles.\n\nDans les systèmes RAG, les embeddings font le lien entre la requête utilisateur et les connaissances stockées. La requête est vectorisée, puis la base de données vectorielle retrouve les embeddings les plus proches, fournissant le contexte pertinent au LLM pour répondre.",
+    "extendedDescription": "Lorsqu’un modèle d’apprentissage automatique traite du texte, il doit utiliser des nombres plutôt que des mots. Les embeddings répondent à ce besoin en mappant mots, phrases ou documents sur des listes de nombres réels — généralement 768 à 4096 dimensions. Leur propriété clé est que les contenus proches sémantiquement sont également proches numériquement dans cet espace vectoriel. Par exemple, « chien » et « chiot » auront des embeddings proches, tout comme « planifier une réunion » et « réserver un appel ».\n\nCette propriété géométrique rend les embeddings utiles pour la recherche sémantique, les systèmes de recommandation, le clustering et la classification. En comparant la distance entre embeddings, l’IA peut trouver du contenu similaire, détecter les doublons et comprendre les liens conceptuels sans règles explicites.\n\nLes modèles de création d’embeddings sont entraînés indépendamment des modèles génératifs. Parmi les modèles d’embedding populaires, on trouve text-embedding-3-large d’OpenAI, embed-v3 de Cohere, ou encore des modèles open source comme nomic-embed-text. Ils produisent des vecteurs de taille fixe quel que soit la longueur d’entrée, ce qui facilite le stockage et la recherche dans les bases de données vectorielles.\n\nDans les systèmes RAG, les embeddings font le lien entre la requête utilisateur et les connaissances stockées. La requête est vectorisée, puis la base de données vectorielle retrouve les embeddings les plus proches, fournissant le contexte pertinent au LLM pour répondre.",
     "keywords": [
       "embeddings",
       "embeddings IA",
@@ -1420,11 +1420,11 @@
       "alignement des valeurs de l’IA",
       "alignement GAIA"
     ],
-    "howGaiaUsesIt": "Les principes d’alignement sont intégrés dans la conception de GAIA. GAIA met en œuvre des contrôles avec intervention humaine pour les actions sensibles, explique clairement ses actions et motivations, permet de corriger ou de passer outre facilement ses décisions, limite ses actions autonomes à celles que vous avez explicitement autorisées et communique de façon transparente en cas d’incertitude. GAIA est source-available, ce qui rend son comportement totalement inspectable plutôt qu’incompréhensible, ce qui constitue une propriété d’alignement en soi.",
+    "howGaiaUsesIt": "Les principes d’alignement sont intégrés dans la conception de GAIA. GAIA met en œuvre des contrôles avec intervention humaine pour les actions sensibles, explique clairement ses actions et motivations, permet de corriger ou de passer outre facilement ses décisions, limite ses actions autonomes à celles que vous avez explicitement autorisées et communique de façon transparente en cas d’incertitude. GAIA est open source, ce qui rend son comportement totalement inspectable plutôt qu’incompréhensible, ce qui constitue une propriété d’alignement en soi.",
     "faqs": [
       {
         "question": "GAIA est-elle alignée avec mes objectifs ?",
-        "answer": "GAIA est conçue autour de vos objectifs de productivité avec des mécanismes d’alignement explicites : vous configurez les actions nécessitant une approbation, GAIA explique son raisonnement, vous pouvez corriger n’importe quelle décision et tous les comportements sont source-available et vérifiables. L’alignement est une réflexion permanente dans sa conception, et non un correctif ponctuel."
+        "answer": "GAIA est conçue autour de vos objectifs de productivité avec des mécanismes d’alignement explicites : vous configurez les actions nécessitant une approbation, GAIA explique son raisonnement, vous pouvez corriger n’importe quelle décision et tous les comportements sont open source et vérifiables. L’alignement est une réflexion permanente dans sa conception, et non un correctif ponctuel."
       },
       {
         "question": "Pourquoi l’alignement de l’IA est-il important pour un assistant de productivité ?",
@@ -1704,7 +1704,7 @@
       },
       {
         "question": "Puis-je effacer la mémoire de GAIA ?",
-        "answer": "Oui. GAIA propose des options pour effacer certaines mémoires ou tout réinitialiser. Comme GAIA est source-available et auto-hébergeable, vous avez un contrôle total sur les bases de données qui stockent vos données de mémoire. Vos données personnelles de mémoire ne sont jamais partagées ni utilisées pour l'entraînement."
+        "answer": "Oui. GAIA propose des options pour effacer certaines mémoires ou tout réinitialiser. Comme GAIA est open source et auto-hébergeable, vous avez un contrôle total sur les bases de données qui stockent vos données de mémoire. Vos données personnelles de mémoire ne sont jamais partagées ni utilisées pour l'entraînement."
       }
     ]
   },
@@ -1761,7 +1761,7 @@
       },
       {
         "question": "GAIA est-il une alternative à Microsoft Copilot ?",
-        "answer": "Oui, avec un périmètre différent. Microsoft Copilot assiste dans les apps Microsoft 365. GAIA travaille sur toute votre pile : Gmail, agenda, Slack et de nombreux outils, sur une plateforme source-available que vous pouvez auto-héberger pour un usage non commercial. Si votre travail vit hors de Word et Teams, GAIA est l'alternative plus large."
+        "answer": "Oui, avec un périmètre différent. Microsoft Copilot assiste dans les apps Microsoft 365. GAIA travaille sur toute votre pile : Gmail, agenda, Slack et de nombreux outils, sur une plateforme open source que vous pouvez auto-héberger. Si votre travail vit hors de Word et Teams, GAIA est l'alternative plus large."
       }
     ]
   },
@@ -1779,11 +1779,11 @@
       "low-code vs no-code",
       "GAIA low-code"
     ],
-    "howGaiaUsesIt": "GAIA représente l’étape suivante au-delà de l’automatisation low-code. Au lieu de configurer des workflows dans un éditeur visuel, vous les décrivez en langage naturel. GAIA gère la mise en œuvre à travers vos outils connectés, sans nécessiter de compréhension de la logique de flux, du mapping de données ou de la configuration des API. Pour les utilisateurs techniques souhaitant plus de contrôle, l’architecture source-available de GAIA permet des intégrations MCP personnalisées et la modification des agents directement au niveau du code.",
+    "howGaiaUsesIt": "GAIA représente l’étape suivante au-delà de l’automatisation low-code. Au lieu de configurer des workflows dans un éditeur visuel, vous les décrivez en langage naturel. GAIA gère la mise en œuvre à travers vos outils connectés, sans nécessiter de compréhension de la logique de flux, du mapping de données ou de la configuration des API. Pour les utilisateurs techniques souhaitant plus de contrôle, l’architecture open source de GAIA permet des intégrations MCP personnalisées et la modification des agents directement au niveau du code.",
     "faqs": [
       {
         "question": "GAIA est-il un outil low-code ou no-code ?",
-        "answer": "GAIA est une plateforme d’automatisation en langage naturel qui va plus loin que le low-code et le no-code. Vous décrivez ce que vous voulez en français courant, et GAIA conçoit et exécute l’automatisation. Pas d’éditeur visuel, pas d’écran de configuration, aucun code requis. Pour les développeurs, le code source-available de GAIA permet une personnalisation totale."
+        "answer": "GAIA est une plateforme d’automatisation en langage naturel qui va plus loin que le low-code et le no-code. Vous décrivez ce que vous voulez en français courant, et GAIA conçoit et exécute l’automatisation. Pas d’éditeur visuel, pas d’écran de configuration, aucun code requis. Pour les développeurs, le code open source de GAIA permet une personnalisation totale."
       },
       {
         "question": "Comment GAIA se compare-t-il aux outils low-code comme n8n ?",
@@ -2853,7 +2853,7 @@
       "souveraineté des données auto-hébergée",
       "souveraineté des données GAIA"
     ],
-    "howGaiaUsesIt": "L’architecture source-available et auto-hébergeable de GAIA répond directement à la souveraineté des données. Lorsque vous auto-hébergez GAIA, tous vos e-mails, tâches, événements de calendrier et interactions IA restent sur votre propre infrastructure. GAIA n’envoie jamais vos données à Anthropic ni aux serveurs de GAIA : elle ne communique qu’avec le fournisseur LLM que vous configurez, à l’aide de votre propre clé API.",
+    "howGaiaUsesIt": "L’architecture open source et auto-hébergeable de GAIA répond directement à la souveraineté des données. Lorsque vous auto-hébergez GAIA, tous vos e-mails, tâches, événements de calendrier et interactions IA restent sur votre propre infrastructure. GAIA n’envoie jamais vos données à Anthropic ni aux serveurs de GAIA : elle ne communique qu’avec le fournisseur LLM que vous configurez, à l’aide de votre propre clé API.",
     "faqs": [
       {
         "question": "GAIA utilise-t-elle mes données pour entraîner des modèles d’IA ?",
@@ -2883,7 +2883,7 @@
     "faqs": [
       {
         "question": "GAIA est-elle conforme au RGPD ?",
-        "answer": "Le service hébergé de GAIA est conçu selon les principes du RGPD. Les organisations à but lucratif ayant des exigences strictes en matière de RGPD peuvent auto-héberger GAIA avec une licence Enterprise (contactez l'équipe GAIA), et les organismes publics ou à but non lucratif sous la licence non commerciale, afin que toutes les données restent dans leur propre infrastructure et juridiction, ce qui leur donne le plus haut niveau de contrôle pour leur conformité. Consultez votre équipe juridique pour connaître vos exigences spécifiques."
+        "answer": "Le service hébergé de GAIA est conçu selon les principes du RGPD. Les organisations à but lucratif ayant des exigences strictes en matière de RGPD peuvent auto-héberger GAIA, et les organismes publics ou à but non lucratif, afin que toutes les données restent dans leur propre infrastructure et juridiction, ce qui leur donne le plus haut niveau de contrôle pour leur conformité. Consultez votre équipe juridique pour connaître vos exigences spécifiques."
       },
       {
         "question": "Puis-je supprimer toutes mes données GAIA ?",
@@ -2922,7 +2922,7 @@
     "metaTitle": "Qu'est-ce qu'un embedding en IA ? Convertir du texte en vecteurs",
     "metaDescription": "Un embedding est une représentation vectorielle numérique d’un texte qui capture son sens sémantique. Découvrez comment GAIA utilise les embeddings pour la mémoire sémantique et la recherche.",
     "definition": "Un embedding est une représentation vectorielle numérique dense d'un texte (ou d'autres données) qui encode le sens sémantique de façon à rapprocher dans l'espace vectoriel les concepts similaires.",
-    "extendedDescription": "Les embeddings font le lien entre le langage humain et le calcul mathématique. Un mot comme « réunion » est incompréhensible pour un ordinateur sous forme de chaîne de caractères. Transformé en un vecteur de 768 ou 1536 dimensions, il peut être comparé mathématiquement à d’autres vecteurs. Les embeddings encodent le sens, de sorte que « réunion » et « conférence » sont proches dans l’espace vectoriel, tandis que « réunion » et « base de données » sont éloignés.\n\nLa grande force des embeddings réside dans la recherche de similarité sémantique. Si vous cherchez « emails concernant le lancement du produit », un modèle d’embedding convertit la requête en vecteur, puis recherche tous les emails stockés qui sont mathématiquement similaires : cela permet de retrouver les messages pertinents sans exiger une correspondance exacte des mots-clés. Cela prend en compte le sens, pas seulement les motifs de texte.\n\nLes modèles d'embedding sont entraînés séparément des modèles de langage et optimisés spécifiquement pour la qualité de la représentation. Les modèles text-embedding-3 d’OpenAI, les modèles embed de Cohere, et les modèles source-available comme sentence-transformers font partie des plus utilisés. Les embeddings comportent généralement entre 768 et 3072 dimensions.\n\nLes applications utilisant les embeddings stockent le contenu dans une base de données vectorielle (Pinecone, Weaviate) qui permet une recherche rapide d’éléments similaires, même dans de vastes collections d’embeddings.",
+    "extendedDescription": "Les embeddings font le lien entre le langage humain et le calcul mathématique. Un mot comme « réunion » est incompréhensible pour un ordinateur sous forme de chaîne de caractères. Transformé en un vecteur de 768 ou 1536 dimensions, il peut être comparé mathématiquement à d’autres vecteurs. Les embeddings encodent le sens, de sorte que « réunion » et « conférence » sont proches dans l’espace vectoriel, tandis que « réunion » et « base de données » sont éloignés.\n\nLa grande force des embeddings réside dans la recherche de similarité sémantique. Si vous cherchez « emails concernant le lancement du produit », un modèle d’embedding convertit la requête en vecteur, puis recherche tous les emails stockés qui sont mathématiquement similaires : cela permet de retrouver les messages pertinents sans exiger une correspondance exacte des mots-clés. Cela prend en compte le sens, pas seulement les motifs de texte.\n\nLes modèles d'embedding sont entraînés séparément des modèles de langage et optimisés spécifiquement pour la qualité de la représentation. Les modèles text-embedding-3 d’OpenAI, les modèles embed de Cohere, et les modèles open source comme sentence-transformers font partie des plus utilisés. Les embeddings comportent généralement entre 768 et 3072 dimensions.\n\nLes applications utilisant les embeddings stockent le contenu dans une base de données vectorielle (Pinecone, Weaviate) qui permet une recherche rapide d’éléments similaires, même dans de vastes collections d’embeddings.",
     "keywords": [
       "embedding",
       "qu'est-ce qu'un embedding",
@@ -3782,7 +3782,7 @@
       },
       {
         "question": "L’architecture cognitive de GAIA est-elle personnalisable ?",
-        "answer": "Oui. Comme GAIA est source-available, son architecture cognitive est totalement accessible et personnalisable. Vous pouvez modifier le comportement de certains composants, ajouter de nouveaux systèmes de mémoire ou modifier la logique de raisonnement pour des tâches spécifiques."
+        "answer": "Oui. Comme GAIA est open source, son architecture cognitive est totalement accessible et personnalisable. Vous pouvez modifier le comportement de certains composants, ajouter de nouveaux systèmes de mémoire ou modifier la logique de raisonnement pour des tâches spécifiques."
       }
     ]
   },
@@ -4259,11 +4259,11 @@
     "faqs": [
       {
         "question": "GAIA stocke-t-il mes mots de passe ?",
-        "answer": "Non. GAIA utilise OAuth pour toutes les intégrations, ce qui signifie qu'il reçoit des jetons d'accès plutôt que vos mots de passe. Vos mots de passe restent dans vos comptes et votre gestionnaire de mots de passe. L'architecture source-available de GAIA vous permet de vérifier directement ce comportement."
+        "answer": "Non. GAIA utilise OAuth pour toutes les intégrations, ce qui signifie qu'il reçoit des jetons d'accès plutôt que vos mots de passe. Vos mots de passe restent dans vos comptes et votre gestionnaire de mots de passe. L'architecture open source de GAIA vous permet de vérifier directement ce comportement."
       },
       {
         "question": "Quel gestionnaire de mots de passe est recommandé aux utilisateurs de GAIA ?",
-        "answer": "Tout gestionnaire de mots de passe réputé améliore votre posture de sécurité. Bitwarden est populaire parmi les utilisateurs soucieux de la sécurité et est source-available. 1Password et Dashlane offrent des expériences soignées. Le facteur le plus important est d'utiliser n'importe quel gestionnaire de mots de passe de manière cohérente."
+        "answer": "Tout gestionnaire de mots de passe réputé améliore votre posture de sécurité. Bitwarden est populaire parmi les utilisateurs soucieux de la sécurité et est open source. 1Password et Dashlane offrent des expériences soignées. Le facteur le plus important est d'utiliser n'importe quel gestionnaire de mots de passe de manière cohérente."
       }
     ]
   },
@@ -4652,7 +4652,7 @@
     "term": "LangChain",
     "metaTitle": "LangChain : définition et différence avec LangGraph",
     "metaDescription": "LangChain fournit des briques pour les applis à base de LLM. Voyez sa différence avec LangGraph, s’il reste pertinent et pourquoi GAIA utilise LangGraph.",
-    "definition": "LangChain est un framework source-available pour Python et JavaScript qui fournit des abstractions et des composants pour créer des applications utilisant de grands modèles de langage, notamment des chaînes, des agents, de la mémoire et des intégrations d'outils.",
+    "definition": "LangChain est un framework open source pour Python et JavaScript qui fournit des abstractions et des composants pour créer des applications utilisant de grands modèles de langage, notamment des chaînes, des agents, de la mémoire et des intégrations d'outils.",
     "extendedDescription": "Publié en octobre 2022, LangChain est devenu l'un des frameworks les plus adoptés de l'écosystème des applications à base de LLM. Il a introduit des abstractions standardisées pour les schémas les plus courants de ces applications : connecter un modèle à des sources de données externes, enchaîner plusieurs prompts, permettre aux LLM d'utiliser des outils et conserver le contexte d'une interaction à l'autre.\n\nLes primitives de base de LangChain sont les suivantes :\n\nChaînes : des séquences d'appels au LLM et d'autres opérations assemblées en pipeline. Une chaîne peut récupérer des documents pertinents, les injecter dans un prompt, appeler le LLM et analyser la sortie.\n\nAgents : des boucles de décision pilotées par un LLM, qui choisissent les outils à utiliser et leur ordre pour atteindre un objectif. LangChain a popularisé le schéma d'agent ReAct (Reasoning + Acting).\n\nMémoire : des mécanismes pour conserver le contexte sur plusieurs appels au LLM, depuis de simples tampons de conversation jusqu'à une mémoire à long terme fondée sur une base vectorielle.\n\nIntégrations d'outils : un vaste écosystème de connecteurs prêts à l'emploi vers des API, des bases de données et des services externes.\n\nÀ mesure que les usages des agents se sont complexifiés, l'équipe de LangChain a créé LangGraph, une bibliothèque distincte pour les workflows multi-agents complexes et à état. LangGraph offre un contrôle plus explicite du flux d'exécution des agents grâce à un modèle en graphe, et répond ainsi aux limites de l'abstraction en chaînes séquentielles de LangChain pour les systèmes d'agents en production.\n\nLangChain reste très utilisé pour le prototypage et les applications LLM plus simples, tandis que LangGraph est préféré pour les systèmes d'agents de production qui exigent un contrôle fin, des workflows avec validation humaine et un état persistant.",
     "keywords": [
       "LangChain",
@@ -5065,7 +5065,7 @@
       },
       {
         "question": "Où vont les anciens utilisateurs de Dot ?",
-        "answer": "Cherchez un assistant avec une vraie mémoire entre conversations et outils. GAIA est source-available, se souvient de votre façon de travailler et se connecte à vos e-mails et agenda."
+        "answer": "Cherchez un assistant avec une vraie mémoire entre conversations et outils. GAIA est open source, se souvient de votre façon de travailler et se connecte à vos e-mails et agenda."
       }
     ]
   },
@@ -5194,7 +5194,7 @@
     "metaTitle": "Qu’était ChatGPT Atlas ? Sa fermeture et ses alternatives",
     "metaDescription": "ChatGPT Atlas était un produit IA aujourd’hui fermé. Voyez ce qui s’est passé, ce qu’il faisait et vers quels assistants ses utilisateurs vont, dont GAIA.",
     "definition": "ChatGPT Atlas fut un produit IA qui a fermé en août 2026. Ses anciens utilisateurs en quête d'un assistant plus profond atterrissent souvent sur des outils ouverts comme GAIA.",
-    "extendedDescription": "Atlas a eu son moment puis a disparu. OpenAI a annoncé son retrait en juillet 2026, et le navigateur a cessé de fonctionner en août 2026, laissant des utilisateurs avec des habitudes construites autour d’un produit qui ne s’ouvre plus.\n\nOpenAI renvoie vers l’application de bureau ChatGPT et l’extension Chrome. D’autres profitent du changement pour choisir un nouvel outil : garder ce qu’ils ont exporté, trouver l’équivalent vivant le plus proche et reconstruire leur flux de travail.\n\nCertains préfèrent les outils source-available. Un assistant auto-hébergé continue de fonctionner quelles que soient les décisions d’une entreprise sur sa feuille de route.",
+    "extendedDescription": "Atlas a eu son moment puis a disparu. OpenAI a annoncé son retrait en juillet 2026, et le navigateur a cessé de fonctionner en août 2026, laissant des utilisateurs avec des habitudes construites autour d’un produit qui ne s’ouvre plus.\n\nOpenAI renvoie vers l’application de bureau ChatGPT et l’extension Chrome. D’autres profitent du changement pour choisir un nouvel outil : garder ce qu’ils ont exporté, trouver l’équivalent vivant le plus proche et reconstruire leur flux de travail.\n\nCertains préfèrent les outils open source. Un assistant auto-hébergé continue de fonctionner quelles que soient les décisions d’une entreprise sur sa feuille de route.",
     "keywords": [
       "chatgpt atlas",
       "c'était quoi chatgpt atlas",
@@ -5202,7 +5202,7 @@
       "atlas ia fermeture",
       "produit atlas ia"
     ],
-    "howGaiaUsesIt": "GAIA est la réponse à l'épreuve des fermetures : source-available et auto-hébergeable via Docker (gratuit pour un usage non commercial). Connectez votre Gmail et votre Agenda, et GAIA reconstruit la couche utile qu'Atlas fournissait, cette fois sur une infrastructure que vous contrôlez.",
+    "howGaiaUsesIt": "GAIA est la réponse à l'épreuve des fermetures : open source et auto-hébergeable via Docker (gratuit). Connectez votre Gmail et votre Agenda, et GAIA reconstruit la couche utile qu'Atlas fournissait, cette fois sur une infrastructure que vous contrôlez.",
     "faqs": [
       {
         "question": "Qu'est-il arrivé à ChatGPT Atlas ?",
@@ -5210,7 +5210,7 @@
       },
       {
         "question": "Qu'est-ce qui remplace ChatGPT Atlas ?",
-        "answer": "OpenAI oriente les utilisateurs vers l’application de bureau ChatGPT et l’extension Chrome. GAIA est une autre option : source-available (PolyForm Noncommercial) et auto-hébergeable pour un usage personnel, il couvre e-mails, agenda, tâches et mémoire."
+        "answer": "OpenAI oriente les utilisateurs vers l’application de bureau ChatGPT et l’extension Chrome. GAIA est une autre option : open source (AGPL-3.0) et auto-hébergeable, il couvre e-mails, agenda, tâches et mémoire."
       }
     ]
   },
@@ -5415,7 +5415,7 @@
     "metaDescription": "Bee est l'IA à porter payante d'Amazon qui transforme les conversations en points clés consultables. Découvrez ce qu'elle fait et ce qu'il faut pour agir.",
     "definition": "Bee est l'IA à porter d'Amazon : un bracelet ou clip Frontier payant qui écoute tout au long de la journée et transforme les conversations en points clés consultables, résumés et tâches.",
     "extendedDescription": "La promesse de Bee est simple : un wearable qui se souvient pour que vous n'ayez pas à le faire. Le Frontier se clipse sur les vêtements ou se porte au poignet, tient 7 jours par charge et transforme les conversations de la journée en une chronologie consultable de points clés, résumés, tâches suggérées et brouillons d'e-mails et d'événements d'agenda.\n\nSe souvenir est vraiment utile, mais ce n'est que la moitié de la boucle. Un historique consultable d'une conversation n'envoie pas le suivi, ne déplace pas la réunion et n'enregistre pas la tâche. C'est cette seconde moitié que prennent en charge des assistants comme GAIA : ils partent du contexte capté et agissent sur les e-mails, l'agenda et les tâches.\n\nLe positionnement compte davantage que le matériel. Les wearables vont et viennent, mais le schéma se répète : capter sans agir vous laisse tout le travail. Les utilisateurs qui tirent le meilleur parti de Bee associent cette mémoire à un outil qui passe à l'action.",
-    "howGaiaUsesIt": "GAIA est la moitié de la boucle de Bee qui passe à l'action : source-available et auto-hébergeable via Docker pour un usage non commercial. Connectez votre Gmail et votre agenda, et GAIA transforme le même contexte quotidien que Bee enregistre en suivis rédigés, réunions planifiées et tâches terminées, sur une infrastructure que vous contrôlez.",
+    "howGaiaUsesIt": "GAIA est la moitié de la boucle de Bee qui passe à l'action : open source et auto-hébergeable via Docker. Connectez votre Gmail et votre agenda, et GAIA transforme le même contexte quotidien que Bee enregistre en suivis rédigés, réunions planifiées et tâches terminées, sur une infrastructure que vous contrôlez.",
     "keywords": [
       "bee ai",
       "qu'est-ce que bee ai",

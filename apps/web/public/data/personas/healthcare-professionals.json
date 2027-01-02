@@ -18,7 +18,7 @@
     "healthcare administrative automation",
     "physician email management AI"
   ],
-  "intro": "Healthcare professionals face one of the heaviest administrative burdens of any profession. A 2024 AMA survey found that physicians spend an average of 15.5 hours per week on administrative tasks, with electronic communication and paperwork consuming time that could go toward patient care. Importantly, GAIA operates strictly in the administrative and productivity layer: it does not access clinical systems, electronic health records, or protected health information. GAIA is source-available (PolyForm Noncommercial), and healthcare organizations with compliance requirements can self-host it (for-profit practices under an enterprise license (contact the GAIA team); public health and non-profit organizations under the noncommercial license), keeping administrative workflows within their own infrastructure in support of those requirements.",
+  "intro": "Healthcare professionals face one of the heaviest administrative burdens of any profession. A 2024 AMA survey found that physicians spend an average of 15.5 hours per week on administrative tasks, with electronic communication and paperwork consuming time that could go toward patient care. Importantly, GAIA operates strictly in the administrative and productivity layer: it does not access clinical systems, electronic health records, or protected health information. GAIA is open source (AGPL-3.0), and healthcare organizations with compliance requirements can self-host it (for-profit practices; public health and non-profit organizations), keeping administrative workflows within their own infrastructure in support of those requirements.",
   "painPoints": [
     "Administrative email volume including scheduling requests, referrals, and departmental communications creates daily inbox overload",
     "Scheduling complexity across clinics, hospitals, and patient appointments requires constant coordination",
@@ -66,7 +66,7 @@
     },
     {
       "question": "Can GAIA be deployed in a HIPAA-compliant manner?",
-      "answer": "GAIA is source-available (PolyForm Noncommercial). For-profit practices can self-host GAIA under an enterprise license (contact the GAIA team), and public health and non-profit organizations under the noncommercial license, deploying it entirely within their own infrastructure and keeping complete control over data flows, which can support organizational and regulatory requirements for administrative systems."
+      "answer": "GAIA is open source (AGPL-3.0). For-profit practices can self-host GAIA, and public health and non-profit organizations, deploying it entirely within their own infrastructure and keeping complete control over data flows, which can support organizational and regulatory requirements for administrative systems."
     },
     {
       "question": "How does GAIA help physicians manage their administrative email load?",

@@ -66,7 +66,7 @@
     },
     {
       "question": "Is GAIA suitable for use in schools and educational institutions?",
-      "answer": "GAIA is source-available (PolyForm Noncommercial) and suits school deployments with data privacy requirements: schools and other educational institutions can self-host it free under the noncommercial license, and only for-profit education businesses need an enterprise license (contact the GAIA team). Either way, institutions run GAIA on their own infrastructure with complete control over educator and student data."
+      "answer": "GAIA is open source (AGPL-3.0) and suits school deployments with data privacy requirements: schools and other educational institutions can self-host it free, and only for-profit education businesses can self-host it too. Either way, institutions run GAIA on their own infrastructure with complete control over educator and student data."
     }
   ],
   "relatedComparisons": [

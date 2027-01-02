@@ -17,14 +17,14 @@
         "hex": "#000000"
       }
     },
-    "primary-bg": {
+    "page": {
       "$value": {
         "colorSpace": "srgb",
         "components": [0.067, 0.067, 0.067],
         "hex": "#111111"
       }
     },
-    "secondary-bg": {
+    "sidebar": {
       "$value": {
         "colorSpace": "srgb",
         "components": [0.102, 0.102, 0.102],
@@ -279,12 +279,12 @@
     "display": {
       "$type": "typography",
       "$value": {
-        "fontFamily": "PP Editorial New",
+        "fontFamily": "Gaia Soft",
         "fontSize": {
           "value": 48,
           "unit": "px"
         },
-        "fontWeight": 200,
+        "fontWeight": 600,
         "letterSpacing": {
           "value": -0.02,
           "unit": "em"

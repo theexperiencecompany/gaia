@@ -24,7 +24,7 @@
   "faqs": [
     {
       "question": "Is GAIA a low-code or no-code tool?",
-      "answer": "GAIA is a natural language automation platform that goes beyond both low-code and no-code. You describe what you want in plain English, and GAIA builds and executes the automation. No visual builder, no configuration screens, no code required. For developers, GAIA's source-available codebase allows full customization."
+      "answer": "GAIA is a natural language automation platform that goes beyond both low-code and no-code. You describe what you want in plain English, and GAIA builds and executes the automation. No visual builder, no configuration screens, no code required. For developers, GAIA's open-source codebase allows full customization."
     },
     {
       "question": "How does GAIA compare to low-code tools like n8n?",

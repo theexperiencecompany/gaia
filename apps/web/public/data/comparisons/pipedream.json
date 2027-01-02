@@ -59,13 +59,13 @@
       "competitor": "Triggers can send events to your app; what happens next is up to your code"
     },
     {
-      "feature": "Source-available & self-hosting",
-      "gaia": "Source-available (PolyForm Noncommercial): self-host with Docker for personal use, with the AI model you choose",
+      "feature": "Open source & self-hosting",
+      "gaia": "Open source (AGPL-3.0): self-host with Docker, with the AI model you choose",
       "competitor": "Hosted service; its component registry is public under the Pipedream Source Available License"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Pipedream has a free plan for development; production use needs a paid plan."
     }
   ],
@@ -74,7 +74,7 @@
     "AI reasoning layer reads email content and calendar context to make judgment calls that coded conditional logic cannot replicate without extensive hand-crafted rules",
     "Proactively monitors your digital life and acts on changing context, not just defined triggers: like an AI chief of staff rather than scheduled infrastructure",
     "Graph-based memory connects emails to people, tasks to projects, and meetings to outcomes, improving every automated action over time without re-programming",
-    "Source-available and self-hostable for personal, noncommercial use, on your own server with the AI model you choose"
+    "Open source and self-hostable, on your own server with the AI model you choose"
   ],
   "competitorAdvantages": [
     "Pipedream Connect gives developers a raw API proxy, so their code can call any endpoint of 3,000+ APIs with managed auth",

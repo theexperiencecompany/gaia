@@ -46,8 +46,8 @@
       "description": "With deep integrations via MCP, GAIA connects to the tools each client already uses — Notion, Slack, Todoist, Google Workspace — so the VA can operate within the client's existing stack rather than asking every client to adopt something new."
     },
     {
-      "title": "Source-Available with Flat Pricing",
-      "description": "GAIA is source-available (PolyForm Noncommercial), self-hosting is free for non-commercial use, and hosted GAIA is a Pro plan at ${{PRO_MONTHLY_PRICE}}/month per person — no per-client pricing that erodes margins as the client roster grows."
+      "title": "Open source with Flat Pricing",
+      "description": "GAIA is open source (AGPL-3.0), self-hosting is free, and hosted GAIA is a Pro plan at ${{PRO_MONTHLY_PRICE}}/month per person — no per-client pricing that erodes margins as the client roster grows."
     }
   ],
   "relevantIntegrations": [
@@ -68,7 +68,7 @@
     },
     {
       "question": "How does GAIA handle client confidentiality?",
-      "answer": "GAIA is source-available (PolyForm Noncommercial), and a VA business can self-host it under an enterprise license (contact the GAIA team), deploying it within its own infrastructure with no third-party access to client data. For VAs managing sensitive client communications, that self-hosted deployment provides complete data control. The managed Pro plan at ${{PRO_MONTHLY_PRICE}}/month is also available for VAs comfortable with a hosted deployment."
+      "answer": "GAIA is open source (AGPL-3.0), and a VA business can self-host it, deploying it within its own infrastructure with no third-party access to client data. For VAs managing sensitive client communications, that self-hosted deployment provides complete data control. The managed Pro plan at ${{PRO_MONTHLY_PRICE}}/month is also available for VAs comfortable with a hosted deployment."
     }
   ],
   "relatedComparisons": [

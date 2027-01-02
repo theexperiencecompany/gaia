@@ -19,7 +19,7 @@
     "clickup replacement",
     "simpler project management",
     "ai assistant productivity",
-    "source-available clickup alternative",
+    "open-source clickup alternative",
     "self-hosted clickup alternative",
     "clickup alternative for individuals",
     "clickup alternative {{CURRENT_YEAR}}",
@@ -39,7 +39,7 @@
     "Zero configuration: GAIA works out of the box with your existing tools",
     "Proactive help across your own email and calendar, not just one workspace",
     "Works on the web, phone browsers, desktop and chat apps",
-    "Source-available codebase; audit and extend GAIA's capabilities yourself",
+    "Open-source codebase; audit and extend GAIA's capabilities yourself",
     "One paid hosted plan instead of a ladder of tiers"
   ],
   "migrationSteps": [
@@ -103,8 +103,8 @@
       "competitor": "Full team management: workload views, goals, time tracking, resource management"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Open codebase you can audit and extend yourself, free to self-host for non-commercial use",
+      "feature": "Open source",
+      "gaia": "Open codebase you can audit and extend yourself, free to self-host",
       "competitor": "Proprietary cloud platform"
     }
   ],

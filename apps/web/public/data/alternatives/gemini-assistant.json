@@ -12,7 +12,7 @@
     },
     {
       "question": "How much does GAIA cost?",
-      "answer": "Hosted GAIA is ${{PRO_MONTHLY_PRICE}}/month. Self-hosting is free for personal, noncommercial use. Gemini has a free version and paid plans."
+      "answer": "Hosted GAIA is ${{PRO_MONTHLY_PRICE}}/month. Self-hosting is free. Gemini has a free version and paid plans."
     }
   ],
   "gaiaAdvantages": [

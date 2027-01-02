@@ -16,7 +16,7 @@
     },
     {
       "question": "How much does GAIA cost?",
-      "answer": "Hosted GAIA is ${{PRO_MONTHLY_PRICE}}/month. You can also host it yourself, free for personal, noncommercial use, and pay only for the AI models it calls."
+      "answer": "Hosted GAIA is ${{PRO_MONTHLY_PRICE}}/month. You can also host it yourself, free, and pay only for the AI models it calls."
     }
   ],
   "gaiaAdvantages": [

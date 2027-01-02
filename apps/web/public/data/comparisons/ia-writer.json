@@ -70,13 +70,13 @@
       "competitor": "A writing app: acting on its own outside the editor is not listed on its site"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: your own server, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable via Docker: your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source app; texts stored locally or via iCloud"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "One-time payment per platform, with a 7-day free trial on Mac and Windows."
     }
   ],
@@ -84,9 +84,9 @@
     "Manages the email, task, and calendar workflow surrounding writing automatically",
     "Deep integrations connect writing projects to the broader tool ecosystem",
     "Proactively surfaces writing-related action items from email without manual checking",
-    "Source-available and self-hostable: your own server, with the AI model you choose",
+    "Open source and self-hostable: your own server, with the AI model you choose",
     "AI-driven workflow automation beyond the writing session itself",
-    "Self-hostable free for non-commercial use: no upfront purchase required"
+    "Self-hostable free: no upfront purchase required"
   ],
   "competitorAdvantages": [
     "One of the most refined distraction-free writing experiences available: minimalist design philosophy executed with exceptional care",
@@ -113,7 +113,7 @@
     },
     {
       "question": "How does GAIA's subscription compare to iA Writer's one-time purchase?",
-      "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting is free for non-commercial use (plus your own model API costs). iA Writer uses a one-time purchase model per platform (typically a paid one-time purchase on Mac), which is cost-effective for long-term use. For users who primarily want workflow automation rather than a writing app, GAIA covers far more ground."
+      "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting is free (plus your own model API costs). iA Writer uses a one-time purchase model per platform (typically a paid one-time purchase on Mac), which is cost-effective for long-term use. For users who primarily want workflow automation rather than a writing app, GAIA covers far more ground."
     }
   ],
   "relatedPersonas": [

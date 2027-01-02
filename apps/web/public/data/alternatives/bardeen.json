@@ -12,14 +12,14 @@
     "Pricing escalates for advanced AI automation features"
   ],
   "metaTitle": "Best Bardeen Alternative in {{CURRENT_YEAR}}",
-  "metaDescription": "Looking for a Bardeen alternative? GAIA is source-available AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
+  "metaDescription": "Looking for a Bardeen alternative? GAIA is open source AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
   "keywords": [
     "bardeen alternative",
     "best bardeen alternative",
     "bardeen replacement",
     "ai browser automation",
     "proactive ai workflow",
-    "source-available bardeen alternative",
+    "open-source bardeen alternative",
     "self-hosted bardeen alternative",
     "bardeen alternative for individuals",
     "bardeen alternative {{CURRENT_YEAR}}",
@@ -38,7 +38,7 @@
     "System-level integration beyond what a browser extension can access",
     "Proactive by design: works in the background without you starting each run",
     "Full personal productivity stack: email, calendar, tasks, and memory",
-    "Source-available and self-hostable",
+    "Open source and self-hostable",
     "One flat hosted plan with a monthly allowance"
   ],
   "migrationSteps": [
@@ -62,7 +62,7 @@
     },
     {
       "question": "Is there a free way to use GAIA, like Bardeen's free tier?",
-      "answer": "Bardeen has a free plan; hosted GAIA does not. GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month with a monthly allowance. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Bardeen has a free plan; hosted GAIA does not. GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month with a monthly allowance. Self-hosted GAIA is free (plus your own model API costs)."
     }
   ],
   "comparisonRows": [
@@ -112,13 +112,13 @@
       "competitor": "Chrome extension, with an option to run workflows in the cloud when your computer is off"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available and self-hostable via Docker: inspect the code instead of trusting a closed extension with your tabs",
+      "feature": "Open source",
+      "gaia": "Open source and self-hostable via Docker: inspect the code instead of trusting a closed extension with your tabs",
       "competitor": "Proprietary hosted product; no self-hosting option is listed"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Bardeen has a free plan with monthly credits and paid plans with more credits."
     }
   ],

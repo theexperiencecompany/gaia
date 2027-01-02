@@ -21,8 +21,8 @@
       "question": "Do Bee and GAIA both have memory?"
     },
     {
-      "answer": "Yes. GAIA is source-available and runs entirely on your existing devices: the hosted plan is ${{PRO_MONTHLY_PRICE}}/month, and self-hosting via Docker is free for non-commercial use (plus your own model API costs). Bee's Frontier is paid hardware, and Bee Pro, required for select features, is a paid tier with a trial period.",
-      "question": "Is GAIA source-available, and what does Bee cost?"
+      "answer": "Yes. GAIA is open source and runs entirely on your existing devices: the hosted plan is ${{PRO_MONTHLY_PRICE}}/month, and self-hosting via Docker is free (plus your own model API costs). Bee's Frontier is paid hardware, and Bee Pro, required for select features, is a paid tier with a trial period.",
+      "question": "Is GAIA open source, and what does Bee cost?"
     }
   ],
   "gaiaAdvantages": [
@@ -30,7 +30,7 @@
     "Deep email and calendar automation across your integrations",
     "Proactive: surfaces and acts without being queried",
     "No hardware to buy, wear, or charge: runs on devices you own",
-    "Source-available and self-hostable for non-commercial use"
+    "Open source and self-hostable"
   ],
   "intro": "Bee deserves credit for learning the lesson its predecessors missed: the Frontier costs less than a dinner out, runs for 7 days, and disappears onto your wrist or collar. It listens, and turns the day into searchable takeaways, summaries, suggested to-dos, and even drafted emails and calendar events. But capture is still the core loop. Nobody ever cleared their inbox by remembering it better. GAIA starts where Bee stops: it takes context and acts on it, triaging email, drafting the follow-up, creating the task, moving the meeting, across your tools, with no hardware at all. A wearable that remembers versus software that does.",
   "keywords": [
@@ -76,7 +76,7 @@
     {
       "competitor": "Audio processed instantly then deleted; encryption you control",
       "feature": "Privacy",
-      "gaia": "Source-available and self-hostable, so you control the whole stack"
+      "gaia": "Open source and self-hostable, so you control the whole stack"
     }
   ],
   "slug": "bee",

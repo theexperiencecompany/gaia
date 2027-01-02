@@ -12,19 +12,19 @@
     "Requires manual maintenance to keep the graph useful"
   ],
   "metaTitle": "Best Logseq Alternative in {{CURRENT_YEAR}}",
-  "metaDescription": "Looking for a Logseq alternative? GAIA is source-available AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
+  "metaDescription": "Looking for a Logseq alternative? GAIA is open source AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
   "keywords": [
     "logseq alternative",
     "best logseq alternative",
     "logseq replacement",
-    "source-available knowledge ai",
+    "open-source knowledge ai",
     "ai personal knowledge base",
-    "source-available logseq alternative",
+    "open-source logseq alternative",
     "self-hosted logseq alternative",
     "logseq alternative for individuals",
     "logseq alternative {{CURRENT_YEAR}}",
     "AI second brain",
-    "source-available PKM",
+    "open-source PKM",
     "self-hosted note taking"
   ],
   "whyPeopleLook": "Logseq's open-source, local-first approach to networked thought has attracted users who want privacy and ownership alongside bidirectional linking. But every note, link, and tag is still mostly your responsibility, and the move to the new DB version, still in beta, asks users to watch backups. AI reaches it through MCP or plugins. Some users look for tools that combine knowledge management with an assistant that also handles email and calendar.",
@@ -40,7 +40,7 @@
     "Works in phone browsers and chat apps, with no sync to set up",
     "Proactive intelligence surfaces relevant knowledge without searching",
     "Email and calendar context enriches the knowledge graph automatically",
-    "Source-available and self-hostable"
+    "Open source and self-hostable"
   ],
   "migrationSteps": [
     "Export your Logseq database as Markdown or JSON",
@@ -54,8 +54,8 @@
       "answer": "GAIA can read and process Markdown files from your Logseq export. It does not provide a Logseq-style outliner interface but can answer questions and surface information from ingested Markdown notes."
     },
     {
-      "question": "Is GAIA source-available like Logseq?",
-      "answer": "Not in the same way. Logseq is open source under AGPL-3.0, while GAIA is source-available under PolyForm Noncommercial. GAIA's GitHub repository is publicly available and accepts community contributions."
+      "question": "Is GAIA open source like Logseq?",
+      "answer": "Yes. Both are open source under the AGPL-3.0 license. GAIA's GitHub repository is publicly available and accepts community contributions."
     },
     {
       "question": "Does GAIA have better mobile support than Logseq?",
@@ -108,13 +108,13 @@
       "competitor": "Plugins, an HTTP API, and in the DB beta a CLI and MCP server; built-in email or calendar connections are not listed"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available and self-hostable, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source and self-hostable, with the AI model you choose",
       "competitor": "Open source (AGPL) with local storage; the DB version (beta) adds paid sync that can also be self-hosted"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Free and open source; Logseq Sync is a paid feature for project sponsors and backers."
     }
   ],

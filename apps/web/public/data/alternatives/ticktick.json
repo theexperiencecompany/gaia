@@ -11,15 +11,15 @@
     "Habit tracking and Pomodoro are useful but don't reduce decision fatigue",
     "Premium features require subscription; free tier is quite limited"
   ],
-  "metaTitle": "TickTick Alternative: Source-Available AI for Your Tasks",
-  "metaDescription": "TickTick turns what you type, say or forward into tasks. GAIA is source-available, reads your inbox and sets deadlines around your calendar. Compare both.",
+  "metaTitle": "TickTick Alternative: Open-Source AI for Your Tasks",
+  "metaDescription": "TickTick turns what you type, say or forward into tasks. GAIA is open source, reads your inbox and sets deadlines around your calendar. Compare both.",
   "keywords": [
     "ticktick alternative",
     "best ticktick alternative",
     "ticktick replacement",
     "ai task manager",
     "proactive to do app",
-    "source-available ticktick alternative",
+    "open-source ticktick alternative",
     "self-hosted ticktick alternative",
     "ticktick alternative for individuals",
     "ticktick alternative {{CURRENT_YEAR}}",
@@ -40,7 +40,7 @@
     "Calendar integration sets realistic deadlines automatically",
     "Proactive surfacing means you don't have to review a task list to know what matters",
     "Broader productivity scope including email, calendar, and your other tool integrations",
-    "Source-available with self-hosting option"
+    "Open source with self-hosting option"
   ],
   "migrationSteps": [
     "Export tasks from TickTick via the export menu",
@@ -63,7 +63,7 @@
     },
     {
       "question": "Is GAIA cheaper than TickTick Premium?",
-      "answer": "TickTick Premium is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, calendar integration, tool connections, and AI workflow automation. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "TickTick Premium is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, calendar integration, tool connections, and AI workflow automation. Self-hosted GAIA is free (plus your own model API costs)."
     }
   ],
   "comparisonRows": [
@@ -108,13 +108,13 @@
       "competitor": "Built-in habit tracker with streaks, Pomodoro focus timer, and productivity statistics"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available with a self-hosting option for full control",
+      "feature": "Open source",
+      "gaia": "Open source with a self-hosting option for full control",
       "competitor": "Proprietary closed-source application"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Free plan and paid plans available."
     }
   ],

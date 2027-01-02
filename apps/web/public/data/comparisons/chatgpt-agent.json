@@ -3,7 +3,7 @@
   "name": "ChatGPT agent",
   "domain": "chatgpt.com",
   "tagline": "OpenAI's agent mode, now folded into ChatGPT's Work tools and cloud browser",
-  "description": "ChatGPT agent mode is no longer available: OpenAI now offers the same kind of work through ChatGPT Work, a cloud browser, Dots and event-triggered tasks. GAIA is a proactive assistant for your own email, calendar and todos, with editable memory, chat apps and self-hosting for noncommercial use.",
+  "description": "ChatGPT agent mode is no longer available: OpenAI now offers the same kind of work through ChatGPT Work, a cloud browser, Dots and event-triggered tasks. GAIA is a proactive assistant for your own email, calendar and todos, with editable memory, chat apps and self-hosting.",
   "metaTitle": "ChatGPT Agent Alternative: Inbox and Calendar Agent",
   "metaDescription": "ChatGPT agent mode was retired into Work and a cloud browser. GAIA acts on your Gmail, calendar and todos on its own. An honest look at what each does.",
   "keywords": [
@@ -16,7 +16,7 @@
     "proactive AI assistant",
     "self-hosted AI agent"
   ],
-  "intro": "OpenAI's Help Center now says it plainly: \"ChatGPT agent mode is no longer available.\" The work it did has moved into ChatGPT itself. You describe the task, pick Work if you see separate tabs, and on Plus and higher ChatGPT can use a cloud browser to read pages and click through supported websites, including ones you sign in to, keep going after you close your laptop, and pause when it needs your input. OpenAI also offers proactive Dots, scheduled tasks and event-triggered tasks that react to new Gmail messages, Slack messages and GitHub pull requests on Plus and above, plus voice, Codex for coding, and frontier models. That is a lot of capability. GAIA is narrower. It is built around your own inbox, calendar and todos: its inbox desk goes through every new Gmail message each day and leaves drafts in Gmail, workflows run on a schedule or when something happens in a connected app, it checks with you before anything outside your request, and its memory is something you can view, edit and delete. You can reach it in WhatsApp, Telegram and iMessage, and self-host it for noncommercial use.",
+  "intro": "OpenAI's Help Center now says it plainly: \"ChatGPT agent mode is no longer available.\" The work it did has moved into ChatGPT itself. You describe the task, pick Work if you see separate tabs, and on Plus and higher ChatGPT can use a cloud browser to read pages and click through supported websites, including ones you sign in to, keep going after you close your laptop, and pause when it needs your input. OpenAI also offers proactive Dots, scheduled tasks and event-triggered tasks that react to new Gmail messages, Slack messages and GitHub pull requests on Plus and above, plus voice, Codex for coding, and frontier models. That is a lot of capability. GAIA is narrower. It is built around your own inbox, calendar and todos: its inbox desk goes through every new Gmail message each day and leaves drafts in Gmail, workflows run on a schedule or when something happens in a connected app, it checks with you before anything outside your request, and its memory is something you can view, edit and delete. You can reach it in WhatsApp, Telegram and iMessage, and self-host it.",
   "rows": [
     {
       "feature": "Status",
@@ -60,7 +60,7 @@
     },
     {
       "feature": "Self-hosting",
-      "gaia": "Source-available under the PolyForm Noncommercial license. Self-hosting is free for personal and other noncommercial use only; a business needs an enterprise license",
+      "gaia": "Open source under the AGPL-3.0 license. Self-hosting is free; that includes businesses",
       "competitor": "Not available. ChatGPT is a closed hosted product, with an opt-out for model training on your content"
     },
     {
@@ -74,14 +74,14 @@
     "Checks with you before anything beyond what you asked for, with per-tool rules in settings",
     "Memory you can view, edit and delete one item at a time",
     "Reaches you in iMessage, WhatsApp, Telegram, Slack and Discord from one account",
-    "Source-available and self-hostable for personal and other noncommercial use"
+    "Open source and self-hostable"
   ],
   "competitorAdvantages": [
     "Frontier OpenAI models and a much broader feature set, including Codex, voice and image tools",
     "A cloud browser that works on signed-in websites and keeps going after you close your computer",
     "Lower entry: a ChatGPT Free plan and a cheaper Go plan, against GAIA's single paid plan"
   ],
-  "verdict": "If you want the widest general-purpose assistant and agent, with a cloud browser, proactive Dots, frontier models and plenty of tools, ChatGPT is the safer pick. If your main need is keeping your email, calendar and todos in order every day, with approval before anything risky and the option to self-host for noncommercial use, GAIA is built for that. Note that the old agent mode no longer exists, so any comparison is now with ChatGPT Work and Dots.",
+  "verdict": "If you want the widest general-purpose assistant and agent, with a cloud browser, proactive Dots, frontier models and plenty of tools, ChatGPT is the safer pick. If your main need is keeping your email, calendar and todos in order every day, with approval before anything risky and the option to self-host, GAIA is built for that. Note that the old agent mode no longer exists, so any comparison is now with ChatGPT Work and Dots.",
   "faqs": [
     {
       "question": "What happened to ChatGPT agent mode?",
@@ -93,11 +93,11 @@
     },
     {
       "question": "How much does ChatGPT cost compared with GAIA?",
-      "answer": "ChatGPT has a Free plan, plus paid Go, Plus and Pro plans. GAIA has no free hosted plan: Pro is ${{PRO_MONTHLY_PRICE}}/month. Self-hosting GAIA is free only for personal and other noncommercial use, plus your own model costs."
+      "answer": "ChatGPT has a Free plan, plus paid Go, Plus and Pro plans. GAIA has no free hosted plan: Pro is ${{PRO_MONTHLY_PRICE}}/month. Self-hosting GAIA is free, plus your own model costs."
     },
     {
       "question": "Can I self-host ChatGPT?",
-      "answer": "No. ChatGPT runs on OpenAI's servers. GAIA can be self-hosted with Docker (8 GB RAM, 2 or more cores, 20 GB disk) for personal and other noncommercial use. Voice and browser automation are not available on a self-hosted install."
+      "answer": "No. ChatGPT runs on OpenAI's servers. GAIA can be self-hosted with Docker (8 GB RAM, 2 or more cores, 20 GB disk). Voice and browser automation are not available on a self-hosted install."
     },
     {
       "question": "Does GAIA have a cloud browser like ChatGPT?",

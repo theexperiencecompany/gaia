@@ -73,8 +73,7 @@ This is how most people should use GAIA — you skip standing up Postgres and Re
 
 Your own server, your own keys and models, your data on your disks.
 
-> [!IMPORTANT]
-> The licence is **noncommercial**. Personal and non-profit self-hosting is free; running GAIA inside a business needs an [enterprise licence](https://heygaia.io/contact).
+GAIA is open source, so self-hosting is free, at home or at work.
 
 **You need:** a Linux server or Mac with about 8 GB of RAM, and one AI key (OpenAI, OpenRouter, Gemini, or a local Ollama).
 
@@ -222,7 +221,7 @@ For tools running on your own machine, use `gaia bridge` instead.
 <details>
 <summary><b>What does self-hosting cost?</b></summary>
 
-The code is free under PolyForm Noncommercial, so you pay for model API usage, any paid integrations you opt into, and hosting. See [Self-host](#self-host) above for sizing.
+The code is free and open source, so you pay for model API usage, any paid integrations you opt into, and hosting. See [Self-host](#self-host) above for sizing.
 
 </details>
 
@@ -312,10 +311,11 @@ We build in the open. **[View the roadmap](https://gaia.featurebase.app/roadmap)
 
 ## License
 
-[PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/) — see [LICENSE.md](LICENSE.md).
+GAIA is open source under the [GNU AGPL-3.0](LICENSE). If you change it and let others use your version over a network, you must offer them your changes under the same license. Need different terms? [Ask us for a commercial license](https://heygaia.io/contact).
 
-> [!WARNING]
-> This license allows noncommercial use only.
+A few folders carry their own `LICENSE` file or `license` field, which applies there instead.
+
+The license covers the code, not the GAIA name, logo or mascot. See [TRADEMARKS.md](TRADEMARKS.md).
 
 GAIA is built on the shoulders of giants. Full credits at **[heygaia.io/thanks](https://heygaia.io/thanks)**.
 

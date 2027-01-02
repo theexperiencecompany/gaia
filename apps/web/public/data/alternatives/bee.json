@@ -28,7 +28,7 @@
     },
     {
       "feature": "Privacy",
-      "gaia": "The whole stack under your control through source-available and self-hosting",
+      "gaia": "The whole stack under your control through open source and self-hosting",
       "competitor": "Audio processed instantly then deleted; encryption you control"
     }
   ],
@@ -43,7 +43,7 @@
       "question": "Do I need to buy hardware for GAIA?"
     },
     {
-      "answer": "The Frontier is paid hardware, and Bee Pro, required for select features, is a paid tier with a trial period. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month with no hardware to buy. It is source-available and can be self-hosted via Docker, free for non-commercial use, so no shutdown or subscription can take it from you.",
+      "answer": "The Frontier is paid hardware, and Bee Pro, required for select features, is a paid tier with a trial period. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month with no hardware to buy. It is open source and can be self-hosted via Docker, free, so no shutdown or subscription can take it from you.",
       "question": "What does Bee cost, and what does GAIA cost?"
     }
   ],
@@ -68,7 +68,7 @@
     "bee wearable replacement",
     "best bee alternative"
   ],
-  "metaDescription": "Like Bee's wearable recall but need action? GAIA is the source-available Bee alternative that turns captured context into completed work.",
+  "metaDescription": "Like Bee's wearable recall but need action? GAIA is the open-source Bee alternative that turns captured context into completed work.",
   "metaTitle": "Best Bee Alternative: Open AI That Acts",
   "migrationSteps": [
     "Keep Bee for capture if you love the wearable",

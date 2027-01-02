@@ -11,7 +11,7 @@
       "notion vs gaia",
       "herramienta de productividad con IA",
       "asistente de IA proactivo",
-      "alternativa de notion de código disponible",
+      "alternativa de notion de código abierto",
       "alternativa autohospedada a notion",
       "alternativa a notion para individuos",
       "alternativa a notion {{CURRENT_YEAR}}",
@@ -19,7 +19,7 @@
       "gestión de proyectos con IA",
       "tareas desde correo con IA",
       "IA segundo cerebro",
-      "PKM de código disponible",
+      "PKM de código abierto",
       "toma de notas autohospedada"
     ],
     "painPoints": [
@@ -40,7 +40,7 @@
     "gaiaAdvantages": [
       "Proactivo: GAIA prioriza lo que requiere tu atención sin que lo pidas",
       "No requiere configuración: se conecta instantáneamente con Gmail, Google Calendar y numerosas herramientas",
-      "Source-available y autoalojable para ejecutarlo en tu propio servidor, con el modelo de IA que elijas",
+      "Código abierto y autoalojable para ejecutarlo en tu propio servidor, con el modelo de IA que elijas",
       "Un solo plan individual de ${{PRO_MONTHLY_PRICE}}/mes para GAIA alojado",
       "Funciona en escritorio, web, iMessage, WhatsApp, Telegram, Slack y Discord"
     ],
@@ -57,7 +57,7 @@
       },
       {
         "question": "¿Cómo se comparan los precios de GAIA con Notion y su plan gratuito?",
-        "answer": "Notion tiene un plan Free; GAIA alojado no. Es un plan de pago. Los planes Pro empiezan en ${{PRO_MONTHLY_PRICE}}/mes. Gestiona tu correo, calendario y tareas. Si autoalojas, GAIA es gratis para uso no comercial (más tus propios costos de API de modelos), mientras que Notion no ofrece versión autoalojada."
+        "answer": "Notion tiene un plan Free; GAIA alojado no. Es un plan de pago. Los planes Pro empiezan en ${{PRO_MONTHLY_PRICE}}/mes. Gestiona tu correo, calendario y tareas. Si autoalojas, GAIA es gratis (más tus propios costos de API de modelos), mientras que Notion no ofrece versión autoalojada."
       },
       {
         "question": "¿GAIA tiene una función de base de datos o wiki?",
@@ -96,7 +96,7 @@
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Notion tiene un plan Free; los planes de pago son por usuario, y los Custom Agents requieren Business o Enterprise."
       }
     ]
@@ -113,7 +113,7 @@
       "gestión de proyectos con IA",
       "monday vs gaia",
       "gestor de tareas con IA",
-      "alternativa source-available a monday.com",
+      "alternativa de código abierto a monday.com",
       "alternativa autoalojada a monday.com",
       "alternativa a monday.com para particulares",
       "alternativa a monday.com {{CURRENT_YEAR}}",
@@ -154,7 +154,7 @@
       },
       {
         "question": "¿Cómo se compara el precio de GAIA con Monday.com?",
-        "answer": "Monday.com cobra por usuario con compromisos anuales. El plan Pro de GAIA cuesta ${{PRO_MONTHLY_PRICE}} al mes para una persona sin importar las integraciones, y el autoalojamiento es gratuito para uso no comercial (más los costos de API de tus propios modelos)."
+        "answer": "Monday.com cobra por usuario con compromisos anuales. El plan Pro de GAIA cuesta ${{PRO_MONTHLY_PRICE}} al mes para una persona sin importar las integraciones, y el autoalojamiento es gratuito (más los costos de API de tus propios modelos)."
       },
       {
         "question": "¿GAIA puede integrarse con los tableros de Monday.com?",
@@ -197,8 +197,8 @@
         "competitor": "Elementos creados a mano, mediante automatizaciones, desde el correo conectado o por monday sidekick, agentes y herramientas MCP"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Código disponible; las empresas que quieran ejecutarlo en su propio servidor pueden autoalojar GAIA con una licencia empresarial (contacta con el equipo de GAIA)",
+        "feature": "Código abierto",
+        "gaia": "Código abierto; las empresas que quieran ejecutarlo en su propio servidor pueden autoalojar GAIA",
         "competitor": "Plataforma SaaS propietaria de código cerrado; sin opción de autohospedaje"
       },
       {
@@ -213,7 +213,7 @@
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Plan Free de monday.com para hasta 2 usuarios; planes de pago por usuario, con créditos de IA desde Basic"
       }
     ]
@@ -222,7 +222,7 @@
     "name": "Asana",
     "tagline": "Plataforma de gestión de tareas y proyectos en equipo",
     "metaTitle": "La mejor alternativa a Asana en {{CURRENT_YEAR}}",
-    "metaDescription": "¿Una alternativa a Asana que te ayude de verdad? GAIA gestiona de forma proactiva tus tareas, correo y calendario con IA. Código disponible y autoalojable.",
+    "metaDescription": "¿Una alternativa a Asana que te ayude de verdad? GAIA gestiona de forma proactiva tus tareas, correo y calendario con IA. Código abierto y autoalojable.",
     "keywords": [
       "alternativa a asana",
       "mejor alternativa a asana",
@@ -230,7 +230,7 @@
       "gestor de tareas con IA",
       "asana vs gaia",
       "IA de productividad proactiva",
-      "alternativa de asana de código disponible",
+      "alternativa de asana de código abierto",
       "alternativa a asana autoalojada",
       "alternativa a asana para individuales",
       "alternativa a asana {{CURRENT_YEAR}}",
@@ -277,7 +277,7 @@
       },
       {
         "question": "¿GAIA es más barato que Asana?",
-        "answer": "El plan Starter de Asana es de pago por usuario, con facturación anual. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes para una persona, con una asignación mensual. Si alojas GAIA por tu cuenta, es gratis para uso no comercial (más tus propios costos de API de modelos)."
+        "answer": "El plan Starter de Asana es de pago por usuario, con facturación anual. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes para una persona, con una asignación mensual. Si alojas GAIA por tu cuenta, es gratis (más tus propios costos de API de modelos)."
       },
       {
         "question": "¿Cómo gestiona GAIA las tareas recurrentes en comparación con Asana?",
@@ -326,13 +326,13 @@
         "competitor": "Más de 100 integraciones gratuitas, incluido Gmail, además de conectores de IA y MCP para herramientas como ChatGPT y Claude"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Código disponible (PolyForm Noncommercial): autoalojarlo es gratis para uso personal, y las organizaciones con ánimo de lucro pueden autoalojar GAIA con una licencia empresarial (contacta con el equipo de GAIA)",
+        "feature": "Código abierto",
+        "gaia": "Código abierto (AGPL-3.0): autoalojarlo es gratis, y las organizaciones con ánimo de lucro pueden autoalojar GAIA",
         "competitor": "Plataforma SaaS propietaria de código cerrado; sin opción de autoalojamiento"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Plan gratuito Asana Personal para hasta 2 usuarios; por encima, planes de pago por usuario"
       }
     ]
@@ -349,7 +349,7 @@
       "gestión de proyectos más simple",
       "clickup vs gaia",
       "productividad asistente de ia",
-      "alternativa de código disponible a clickup",
+      "alternativa de código abierto a clickup",
       "alternativa autoalojada a clickup",
       "alternativa a clickup para individuos",
       "alternativa a clickup {{CURRENT_YEAR}}",
@@ -375,7 +375,7 @@
       "Cero configuración — GAIA funciona desde el primer momento con tus herramientas existentes",
       "Ayuda proactiva en tu propio correo y calendario, no solo en un espacio de trabajo",
       "Funciona en la web, navegadores del teléfono, escritorio y apps de chat",
-      "Código disponible; puedes auditar y ampliar las capacidades de GAIA tú mismo",
+      "Código abierto; puedes auditar y ampliar las capacidades de GAIA tú mismo",
       "Un solo plan alojado de pago en lugar de una escalera de niveles"
     ],
     "migrationSteps": [
@@ -439,8 +439,8 @@
         "competitor": "Gestión completa de equipos: vistas de carga de trabajo, objetivos, seguimiento del tiempo, gestión de recursos"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Código a la vista que puedes auditar y ampliar, gratis de autoalojar para uso no comercial",
+        "feature": "Código abierto",
+        "gaia": "Código a la vista que puedes auditar y ampliar, gratis de autoalojar",
         "competitor": "Plataforma SaaS propietaria en la nube"
       }
     ]
@@ -457,7 +457,7 @@
       "herramienta kanban con IA",
       "trello vs gaia",
       "gestor inteligente de tareas",
-      "alternativa source-available a trello",
+      "alternativa de código abierto a trello",
       "alternativa autoalojada a trello",
       "alternativa a trello para individuos",
       "alternativa a trello {{CURRENT_YEAR}}",
@@ -498,7 +498,7 @@
       },
       {
         "question": "¿Cómo se comparan los precios de GAIA con Trello y su plan gratuito?",
-        "answer": "El plan gratis de Trello permite hasta 10 tableros por espacio de trabajo. GAIA alojada es un plan de pago de ${{PRO_MONTHLY_PRICE}}/mes sin límite de tableros, y crea y prioriza tareas por ti. Para quien la autohospeda, GAIA es gratis para uso no comercial (más tus propios costes de API de modelos)."
+        "answer": "El plan gratis de Trello permite hasta 10 tableros por espacio de trabajo. GAIA alojada es un plan de pago de ${{PRO_MONTHLY_PRICE}}/mes sin límite de tableros, y crea y prioriza tareas por ti. Para quien la autohospeda, GAIA es gratis (más tus propios costes de API de modelos)."
       },
       {
         "question": "¿GAIA puede conectarse con Trello?",
@@ -551,13 +551,13 @@
         "competitor": "Power-Ups para herramientas populares como Slack, GitHub y Google Drive; integración profunda con la suite de Atlassian"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Código disponible y autoalojable, a diferencia de una plataforma propietaria de Atlassian",
+        "feature": "Código abierto",
+        "gaia": "Código abierto y autoalojable, a diferencia de una plataforma propietaria de Atlassian",
         "competitor": "Plataforma propietaria de código cerrado, propiedad de Atlassian"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Plan gratuito y planes de pago disponibles; precio por usuario; hay planes empresariales."
       }
     ]
@@ -574,7 +574,7 @@
       "seguimiento de incidencias más sencillo",
       "jira vs gaia",
       "gestor de tareas personal con IA",
-      "alternativa a jira de código disponible",
+      "alternativa a jira de código abierto",
       "alternativa a jira autoalojada",
       "alternativa a jira para particulares",
       "alternativa a jira {{CURRENT_YEAR}}",
@@ -598,8 +598,8 @@
     "gaiaAdvantages": [
       "Poca configuración: conecta Gmail y Calendar y empieza a pedir",
       "Informes diarios proactivos cubriendo correo, tareas y calendario juntos",
-      "Sin dependencia de Atlassian; código disponible con opción de autoalojamiento",
-      "Un plan de pago por persona, o autoalojamiento gratis para uso personal",
+      "Sin dependencia de Atlassian; código abierto con opción de autoalojamiento",
+      "Un plan de pago por persona, o autoalojamiento gratis",
       "Funciona para roles no técnicos sin requerir conocimientos de DevOps"
     ],
     "migrationSteps": [
@@ -623,7 +623,7 @@
       },
       {
         "question": "¿Cómo se compara el precio de GAIA con el de Jira?",
-        "answer": "Jira es gratis para hasta 10 usuarios y cobra por usuario a partir de ahí. GAIA cuesta ${{PRO_MONTHLY_PRICE}}/mes para una persona, sin importar las integraciones, o es gratis si lo autoalojas para uso no comercial (más tus propios costos de API de modelos). Para un equipo pequeño, el plan Free de Jira cuesta menos."
+        "answer": "Jira es gratis para hasta 10 usuarios y cobra por usuario a partir de ahí. GAIA cuesta ${{PRO_MONTHLY_PRICE}}/mes para una persona, sin importar las integraciones, o es gratis si lo autoalojas (más tus propios costos de API de modelos). Para un equipo pequeño, el plan Free de Jira cuesta menos."
       }
     ],
     "comparisonRows": [
@@ -663,13 +663,13 @@
         "competitor": "Miles de integraciones de Atlassian Marketplace, muy arraigadas en las cadenas de herramientas de desarrollo empresariales"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Código disponible con autoalojamiento, mientras que la edición autoalojada Data Center de Jira se está retirando",
+        "feature": "Código abierto",
+        "gaia": "Código abierto con autoalojamiento, mientras que la edición autoalojada Data Center de Jira se está retirando",
         "competitor": "Propietario; Data Center autoalojado está cerrado a nuevos clientes desde marzo de 2026 y termina en marzo de 2029"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Plan Free de Jira para hasta 10 usuarios; planes de pago por usuario, con niveles empresariales"
       }
     ]
@@ -678,7 +678,7 @@
     "name": "Basecamp",
     "tagline": "Gestión de proyectos en equipo sencilla con mensajería y tareas",
     "metaTitle": "La mejor alternativa a Basecamp en {{CURRENT_YEAR}}",
-    "metaDescription": "¿Una alternativa inteligente a Basecamp? GAIA es un asistente proactivo con IA, correo, calendario y tareas integrados. Código disponible y autoalojable.",
+    "metaDescription": "¿Una alternativa inteligente a Basecamp? GAIA es un asistente proactivo con IA, correo, calendario y tareas integrados. Código abierto y autoalojable.",
     "keywords": [
       "alternativa a basecamp",
       "mejor alternativa a basecamp",
@@ -686,7 +686,7 @@
       "productividad de equipo con IA",
       "basecamp vs gaia",
       "gestión proactiva de proyectos",
-      "alternativa de basecamp de código disponible",
+      "alternativa de basecamp de código abierto",
       "alternativa autoalojada a basecamp",
       "alternativa a basecamp para particulares",
       "alternativa a basecamp {{CURRENT_YEAR}}",
@@ -710,7 +710,7 @@
     "gaiaAdvantages": [
       "Integración proactiva de correo y calendario que Basecamp no ofrece",
       "Priorización de tareas asistida por IA en vez de organizar listas manualmente",
-      "Autoalojamiento gratuito para uso no comercial si te preocupa el coste",
+      "Autoalojamiento gratuito si te preocupa el coste",
       "Interfaz conversacional en web, navegadores del teléfono, escritorio y apps de chat",
       "Las integraciones MCP conectan tu correo, calendario y herramientas de trabajo en un solo asistente"
     ],
@@ -727,7 +727,7 @@
       },
       {
         "question": "¿GAIA es más barato que Basecamp?",
-        "answer": "GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes para un usuario. Basecamp tiene planes de tarifa plana sin cargos por usuario y un plan gratuito para un proyecto. GAIA autoalojado es gratis para uso no comercial (más tus propios costos de API de modelos)."
+        "answer": "GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes para un usuario. Basecamp tiene planes de tarifa plana sin cargos por usuario y un plan gratuito para un proyecto. GAIA autoalojado es gratis (más tus propios costos de API de modelos)."
       },
       {
         "question": "¿GAIA puede funcionar junto a Basecamp?",
@@ -775,8 +775,8 @@
         "competitor": "Preguntas automáticas periódicas y notificaciones; su sitio no anuncia monitoreo proactivo de tu bandeja ni de herramientas externas"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Código disponible (PolyForm Noncommercial) y autoalojable para uso no comercial",
+        "feature": "Código abierto",
+        "gaia": "Código abierto (AGPL-3.0) y autoalojable",
         "competitor": "Plataforma SaaS propietaria de código cerrado; sin opción de autohospedaje"
       },
       {
@@ -786,7 +786,7 @@
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Planes mensuales de tarifa plana sin cargos por usuario; el plan gratuito de Basecamp cubre un proyecto para hasta 3 personas"
       }
     ]
@@ -803,7 +803,7 @@
       "asistente de IA con memoria",
       "chatgpt vs gaia",
       "asistente de IA proactivo",
-      "alternativa de código disponible a chatgpt",
+      "alternativa de código abierto a chatgpt",
       "alternativa autoalojada a chatgpt",
       "alternativa a chatgpt para particulares",
       "alternativa a chatgpt {{CURRENT_YEAR}}",
@@ -831,7 +831,7 @@
       "Conectado directamente a Gmail, Google Calendar, Todoist y numerosas herramientas",
       "Toma acciones reales: agenda reuniones, envía correos cuando se lo pides y crea tareas",
       "Proactivo: muestra información importante antes de que la solicites",
-      "Source-available y autoalojable, con el modelo de IA que elijas"
+      "Código abierto y autoalojable, con el modelo de IA que elijas"
     ],
     "migrationSteps": [
       "Crea una cuenta en GAIA y conecta Gmail mediante OAuth (dos minutos)",
@@ -850,7 +850,7 @@
       },
       {
         "question": "¿GAIA es más barato que ChatGPT Plus?",
-        "answer": "ChatGPT Plus es un plan de pago que incluye Dots y conexiones con apps. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes y se centra en correo, calendario, tareas y flujos de trabajo. Si autoalojas GAIA, es gratis para uso no comercial (más tus propios costos de API de modelos)."
+        "answer": "ChatGPT Plus es un plan de pago que incluye Dots y conexiones con apps. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes y se centra en correo, calendario, tareas y flujos de trabajo. Si autoalojas GAIA, es gratis (más tus propios costos de API de modelos)."
       },
       {
         "question": "¿GAIA tiene memoria como la función de memoria de ChatGPT?",
@@ -889,7 +889,7 @@
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Plan ChatGPT Free, además de los planes de pago Go, Plus, Pro, Business y Enterprise"
       }
     ]
@@ -898,7 +898,7 @@
     "name": "Microsoft Copilot",
     "tagline": "El asistente de IA de Microsoft integrado en toda la suite Microsoft 365",
     "metaTitle": "Alternativa a Microsoft Copilot para Google Workspace",
-    "metaDescription": "Copilot está construido en torno a Microsoft 365. GAIA trabaja con Gmail y Google Calendar y es source-available. Compara precios y herramientas.",
+    "metaDescription": "Copilot está construido en torno a Microsoft 365. GAIA trabaja con Gmail y Google Calendar y es de código abierto. Compara precios y herramientas.",
     "keywords": [
       "alternativa a microsoft copilot",
       "alternativa a copilot",
@@ -906,7 +906,7 @@
       "asistente de ia sin microsoft",
       "copilot vs gaia",
       "asistente de ia para google workspace",
-      "alternativa de código disponible a microsoft copilot",
+      "alternativa de código abierto a microsoft copilot",
       "alternativa autoalojada a microsoft copilot",
       "alternativa a Microsoft Copilot para particulares",
       "alternativa a Microsoft Copilot {{CURRENT_YEAR}}",
@@ -949,15 +949,15 @@
       },
       {
         "question": "¿GAIA es más barata que Microsoft Copilot?",
-        "answer": "Depende de lo que ya pagues. Copilot viene con algunos planes de Microsoft 365 y algunas funciones avanzadas se facturan por uso. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes para una persona, y el autoalojamiento es gratis para uso no comercial (más tus propios costos de API de modelos)."
+        "answer": "Depende de lo que ya pagues. Copilot viene con algunos planes de Microsoft 365 y algunas funciones avanzadas se facturan por uso. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes para una persona, y el autoalojamiento es gratis (más tus propios costos de API de modelos)."
       },
       {
         "question": "¿GAIA se puede integrar con herramientas de Microsoft si uso ambas?",
         "answer": "GAIA tiene conexiones integradas con Outlook y Microsoft Teams. En organizaciones que usan Google Workspace y herramientas de Microsoft, GAIA puede servir de puente para tareas de productividad personal."
       },
       {
-        "question": "¿GAIA es de código disponible, a diferencia de Microsoft Copilot?",
-        "answer": "Sí. GAIA es de código disponible (PolyForm Noncommercial) en GitHub. Puedes inspeccionar el código, contribuir y alojarla tú mismo usando tu propia infraestructura y claves API."
+        "question": "¿GAIA es de código abierto, a diferencia de Microsoft Copilot?",
+        "answer": "Sí. GAIA es de código abierto (AGPL-3.0) en GitHub. Puedes inspeccionar el código, contribuir y alojarla tú mismo usando tu propia infraestructura y claves API."
       }
     ],
     "comparisonRows": [
@@ -997,7 +997,7 @@
         "competitor": "Integración profunda con Microsoft 365, además de conectores y plugins; algunas funciones avanzadas se facturan por uso"
       },
       {
-        "feature": "Código disponible",
+        "feature": "Código abierto",
         "gaia": "Código a la vista, sin dependencia del proveedor y auditable, en lugar de una plataforma cerrada",
         "competitor": "Plataforma propietaria de código cerrado; sin opción de inspeccionar, modificar o autoalojar"
       },
@@ -1008,7 +1008,7 @@
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Incluido en algunos planes de Microsoft 365; Microsoft Copilot también se vende por usuario, con parte de la IA avanzada facturada por uso"
       }
     ]
@@ -1025,7 +1025,7 @@
       "alternativa a asistente de IA de google",
       "gemini vs gaia",
       "IA proactiva para google workspace",
-      "alternativa source-available a google gemini",
+      "alternativa de código abierto a google gemini",
       "alternativa autogestionada a google gemini",
       "alternativa a google gemini para particulares",
       "alternativa a google gemini {{CURRENT_YEAR}}",
@@ -1051,7 +1051,7 @@
     "gaiaAdvantages": [
       "Proactivo por defecto: muestra información importante sin necesidad de pedirla",
       "La memoria basada en grafos conserva el contexto durante meses, no solo entre sesiones",
-      "Source-available, y las instalaciones autoalojadas usan el modelo de IA que elijas",
+      "Código abierto, y las instalaciones autoalojadas usan el modelo de IA que elijas",
       "Se extiende más allá de las herramientas de Google con numerosas integraciones de terceros vía MCP",
       "Autoalojable en tu propio servidor"
     ],
@@ -1071,12 +1071,12 @@
         "answer": "Sí. GAIA se integra con Gmail y Google Calendar, y con otras herramientas como Slack, Notion, GitHub y Linear. Gemini también vincula más de 50 apps de terceros, así que comprueba las que usas."
       },
       {
-        "question": "¿GAIA es de código disponible mientras que Gemini no lo es?",
-        "answer": "Correcto. GAIA es de código disponible (PolyForm Noncommercial). Gemini es un producto patentado de Google. Con GAIA puedes revisar el código, alojar en tus propios servidores y usar tus propias claves API."
+        "question": "¿GAIA es de código abierto mientras que Gemini no lo es?",
+        "answer": "Correcto. GAIA es de código abierto (AGPL-3.0). Gemini es un producto patentado de Google. Con GAIA puedes revisar el código, alojar en tus propios servidores y usar tus propias claves API."
       },
       {
         "question": "¿GAIA cuesta más que Google One AI Premium?",
-        "answer": "Gemini tiene los planes de pago Google AI Plus, Pro y Ultra, y Tasks es gratis donde se ofrece. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes. Si lo autoalojas, GAIA es gratis para uso no comercial (más tus propios costos de API de modelos)."
+        "answer": "Gemini tiene los planes de pago Google AI Plus, Pro y Ultra, y Tasks es gratis donde se ofrece. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes. Si lo autoalojas, GAIA es gratis (más tus propios costos de API de modelos)."
       }
     ],
     "comparisonRows": [
@@ -1116,8 +1116,8 @@
         "competitor": "Más de 50 apps de terceros como OpenTable e Instacart, con disponibilidad que varía según la región"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Código disponible con autoalojamiento, en tu propio servidor y con el modelo de IA que elijas",
+        "feature": "Código abierto",
+        "gaia": "Código abierto con autoalojamiento, en tu propio servidor y con el modelo de IA que elijas",
         "competitor": "Producto propietario de Google"
       }
     ]
@@ -1134,7 +1134,7 @@
       "asistente de IA profesional",
       "asistente de google vs gaia",
       "asistente de productividad IA",
-      "alternativa source-available al asistente de google",
+      "alternativa de código abierto al asistente de google",
       "alternativa autoalojada al asistente de google",
       "alternativa al asistente de google para particulares",
       "alternativa al asistente de google {{CURRENT_YEAR}}",
@@ -1158,7 +1158,7 @@
       "Un solo asistente en la web, el escritorio y las apps de chat"
     ],
     "gaiaAdvantages": [
-      "No va a desaparecer: es source-available y se desarrolla activamente",
+      "No va a desaparecer: es de código abierto y se desarrolla activamente",
       "Enfoque en productividad profesional más allá de comandos de voz",
       "Monitorea proactivamente correo y calendario sin necesidad de pedirlo",
       "Autoalojable, así que tú controlas dónde se ejecuta",
@@ -1187,7 +1187,7 @@
       },
       {
         "question": "¿GAIA respeta la privacidad mejor que Google Assistant?",
-        "answer": "GAIA es source-available y autoalojable, así que puedes ejecutarlo en tu propio servidor con el modelo de IA que elijas. A diferencia de Google Assistant, GAIA no necesita un micrófono siempre activo."
+        "answer": "GAIA es de código abierto y autoalojable, así que puedes ejecutarlo en tu propio servidor con el modelo de IA que elijas. A diferencia de Google Assistant, GAIA no necesita un micrófono siempre activo."
       },
       {
         "question": "¿Qué reemplazó a Google Assistant?",
@@ -1235,12 +1235,12 @@
       },
       {
         "feature": "Comportamiento proactivo",
-        "gaia": "Vigila continuamente el correo y el calendario y actúa sin que se lo pidas, en desarrollo activo y con código disponible",
+        "gaia": "Vigila continuamente el correo y el calendario y actúa sin que se lo pidas, en desarrollo activo y con código abierto",
         "competitor": "Tarjetas y sugerencias proactivas según la ubicación, la hora y los datos de Google"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Código disponible y autoalojable, para que controles dónde se ejecuta",
+        "feature": "Código abierto",
+        "gaia": "Código abierto y autoalojable, para que controles dónde se ejecuta",
         "competitor": "Producto propietario de Google"
       }
     ]
@@ -1257,7 +1257,7 @@
       "programación de calendario con IA",
       "motion vs gaia",
       "gestión del tiempo con IA",
-      "alternativa source-available a motion",
+      "alternativa de código abierto a motion",
       "alternativa autohospedada a motion",
       "alternativa a motion para individuos",
       "alternativa a motion {{CURRENT_YEAR}}",
@@ -1271,7 +1271,7 @@
       "Centrado en programar y en proyectos más que en clasificar tu bandeja",
       "La programación funciona mejor cuando cada tarea tiene duración y fecha límite"
     ],
-    "whyPeopleLook": "La gente busca una alternativa a Motion cuando la programación automática deja de encajar con su forma de trabajar. Motion (usemotion.com) es un calendario y planificador de proyectos con IA: le das a cada tarea una duración, una prioridad y una fecha límite, la coloca en un hueco libre del calendario y la mueve cuando aparece una reunión encima. Los motivos habituales para dejarlo son el coste de una herramienta solo de pago para una persona, un calendario que se reorganiza más a menudo de lo que algunos quieren y el mantenimiento, porque el programador funciona mejor cuando cada tarea tiene estimación y fecha límite. Motion se centra en el calendario, los proyectos, los documentos y las reuniones; a diciembre de 2026 su web no indica clasificación de la bandeja.\n\nElige la alternativa según lo que quieras conservar. Para programación automática con hábitos y tiempo de concentración protegidos sobre Google Calendar u Outlook, Reclaim.ai es lo más parecido. Para timeboxing manual con un ritual de planificación diaria, mira Sunsama o Akiflow. Para tareas con vista de calendario sin programación automática, bastan Todoist o TickTick. Para un asistente que lleve correo y calendario a la vez, GAIA lee Gmail y Google Calendar, convierte en tareas los correos que piden algo, avisa de conflictos, crea eventos cuando se lo pides y ejecuta flujos de trabajo en segundo plano. GAIA no recoloca tus tareas continuamente como Motion, así que si lo que te encanta es la programación automática sin intervenir, quédate con Motion o prueba Reclaim.\n\nSi buscabas una alternativa gratuita a Motion: GAIA alojado es un plan de pago, pero su código es source-available bajo la licencia PolyForm Noncommercial, así que puedes autoalojarlo gratis para uso no comercial con Docker y tu propia clave de API de OpenAI o Gemini. No es open source en el sentido de la OSI.",
+    "whyPeopleLook": "La gente busca una alternativa a Motion cuando la programación automática deja de encajar con su forma de trabajar. Motion (usemotion.com) es un calendario y planificador de proyectos con IA: le das a cada tarea una duración, una prioridad y una fecha límite, la coloca en un hueco libre del calendario y la mueve cuando aparece una reunión encima. Los motivos habituales para dejarlo son el coste de una herramienta solo de pago para una persona, un calendario que se reorganiza más a menudo de lo que algunos quieren y el mantenimiento, porque el programador funciona mejor cuando cada tarea tiene estimación y fecha límite. Motion se centra en el calendario, los proyectos, los documentos y las reuniones; a diciembre de 2026 su web no indica clasificación de la bandeja.\n\nElige la alternativa según lo que quieras conservar. Para programación automática con hábitos y tiempo de concentración protegidos sobre Google Calendar u Outlook, Reclaim.ai es lo más parecido. Para timeboxing manual con un ritual de planificación diaria, mira Sunsama o Akiflow. Para tareas con vista de calendario sin programación automática, bastan Todoist o TickTick. Para un asistente que lleve correo y calendario a la vez, GAIA lee Gmail y Google Calendar, convierte en tareas los correos que piden algo, avisa de conflictos, crea eventos cuando se lo pides y ejecuta flujos de trabajo en segundo plano. GAIA no recoloca tus tareas continuamente como Motion, así que si lo que te encanta es la programación automática sin intervenir, quédate con Motion o prueba Reclaim.\n\nSi buscabas una alternativa gratuita a Motion: GAIA alojado es un plan de pago, pero su código es abierto bajo la licencia AGPL-3.0, así que puedes autoalojarlo gratis con Docker y tu propia clave de API de OpenAI o Gemini.",
     "gaiaReplaces": [
       "Creación automática de tareas desde el correo, sin necesidad de entrada manual",
       "Priorización de tareas teniendo en cuenta tu calendario y las reuniones",
@@ -1281,9 +1281,9 @@
     "gaiaAdvantages": [
       "Nativo de correo: las tareas se crean automáticamente a partir de Gmail",
       "Avisos proactivos sobre conflictos de calendario y fechas límite próximas",
-      "Autoalojamiento gratuito para uso no comercial",
+      "Autoalojamiento gratuito",
       "Numerosas integraciones que van más allá del calendario: gestiona todo tu flujo de trabajo digital",
-      "Código disponible frente al sistema cerrado y propietario de Motion"
+      "Código abierto frente al sistema cerrado y propietario de Motion"
     ],
     "migrationSteps": [
       "Copia tus tareas de Motion y pide a GAIA que las añada, o usa Todoist conectado",
@@ -1298,7 +1298,7 @@
       },
       {
         "question": "¿GAIA es más barato que Motion?",
-        "answer": "Motion es un plan de pago. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes y ofrece muchas más funciones, como gestión del correo, integraciones profundas y automatización de flujos. GAIA autoalojado es gratis para uso no comercial (más tus propios costos de API de modelos)."
+        "answer": "Motion es un plan de pago. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes y ofrece muchas más funciones, como gestión del correo, integraciones profundas y automatización de flujos. GAIA autoalojado es gratis (más tus propios costos de API de modelos)."
       },
       {
         "question": "¿GAIA puede crear tareas desde el correo?",
@@ -1314,7 +1314,7 @@
       },
       {
         "question": "¿Hay alguna alternativa gratuita a Motion?",
-        "answer": "Todoist y TickTick se pueden usar gratis para listas de tareas con fechas. GAIA alojado es de pago, pero puedes autoalojarlo gratis para uso no comercial. Las herramientas gratuitas casi nunca incluyen programación automática real, así que si es la función que necesitas, compara los planes de Reclaim.ai con los de Motion."
+        "answer": "Todoist y TickTick se pueden usar gratis para listas de tareas con fechas. GAIA alojado es de pago, pero puedes autoalojarlo gratis. Las herramientas gratuitas casi nunca incluyen programación automática real, así que si es la función que necesitas, compara los planes de Reclaim.ai con los de Motion."
       },
       {
         "question": "¿Qué alternativa a Motion programa las tareas automáticamente en el calendario?",
@@ -1371,13 +1371,13 @@
         "competitor": "Reprograma tu día y te avisa con tiempo de las tareas en riesgo"
       },
       {
-        "feature": "Código disponible",
+        "feature": "Código abierto",
         "gaia": "Código a la vista en lugar de un sistema propietario cerrado",
         "competitor": "Plataforma propietaria de código cerrado"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Planes de pago tras una prueba gratuita; no indica plan gratuito"
       }
     ]
@@ -1394,7 +1394,7 @@
       "calendario inteligente IA",
       "reclaim vs gaia",
       "asistente de programación IA",
-      "alternativa de reclaim.ai de código disponible",
+      "alternativa de reclaim.ai de código abierto",
       "alternativa autohospedada a reclaim.ai",
       "alternativa a reclaim.ai para individuos",
       "alternativa a reclaim.ai {{CURRENT_YEAR}}",
@@ -1419,8 +1419,8 @@
       "La integración con correo electrónico cierra el ciclo del buzón al calendario y a las tareas",
       "Inteligencia proactiva que identifica problemas antes de que se conviertan en conflictos",
       "Numerosas integraciones de herramientas más allá de la gestión de calendarios",
-      "Código disponible con opción de autohospedaje",
-      "Un solo plan alojado, o autoalojamiento gratis para uso no comercial"
+      "Código abierto con opción de autohospedaje",
+      "Un solo plan alojado, o autoalojamiento gratis"
     ],
     "migrationSteps": [
       "Desconectar Reclaim de Google Calendar",
@@ -1443,7 +1443,7 @@
       },
       {
         "question": "¿Cómo se compara el precio de GAIA con el de Reclaim?",
-        "answer": "Reclaim tiene un plan Lite gratuito y planes de pago por usuario, como Starter y Business. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes e incluye gestión del correo, integraciones profundas, memoria y automatización de flujos de trabajo. GAIA autohospedada es gratis para uso no comercial (más tus propios costes de API de modelos)."
+        "answer": "Reclaim tiene un plan Lite gratuito y planes de pago por usuario, como Starter y Business. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes e incluye gestión del correo, integraciones profundas, memoria y automatización de flujos de trabajo. GAIA autohospedada es gratis (más tus propios costes de API de modelos)."
       },
       {
         "question": "¿Cuáles son los principales competidores de Reclaim AI?",
@@ -1482,13 +1482,13 @@
         "competitor": "Reprograma tareas y defiende bloques de tiempo automáticamente"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Código disponible con opción de autoalojamiento en tu propio servidor, con el modelo de IA que elijas",
+        "feature": "Código abierto",
+        "gaia": "Código abierto con opción de autoalojamiento en tu propio servidor, con el modelo de IA que elijas",
         "competitor": "Plataforma propietaria de código cerrado"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Reclaim tiene un plan Lite gratuito y planes de pago."
       }
     ]
@@ -1505,7 +1505,7 @@
       "optimización de calendario con IA",
       "clockwise vs gaia",
       "IA para tiempo de enfoque",
-      "alternativa a clockwise de código disponible",
+      "alternativa a clockwise de código abierto",
       "alternativa a clockwise autohospedada",
       "alternativa a clockwise para individuos",
       "alternativa a clockwise {{CURRENT_YEAR}}",
@@ -1529,9 +1529,9 @@
     "gaiaAdvantages": [
       "Gestiona el correo electrónico y las tareas junto con el calendario para una productividad integral",
       "Funciona para usuarios individuales sin necesidad de adopción por parte de todo el equipo",
-      "Código disponible y autohospedable",
+      "Código abierto y autohospedable",
       "Informes diarios proactivos que cubren todas tus herramientas, no solo el calendario",
-      "Autoalojamiento gratuito para uso no comercial, con todas las funciones"
+      "Autoalojamiento gratuito, con todas las funciones"
     ],
     "migrationSteps": [
       "Revisa tu cuenta de Google y elimina cualquier acceso de Clockwise que haya quedado",
@@ -1554,7 +1554,7 @@
       },
       {
         "question": "¿Cómo se compara GAIA con Clockwise en cuanto a precios?",
-        "answer": "Clockwise ya no se vende, pues cerró el 27 de marzo de 2026. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes para una persona, con gestión de correo, tareas y flujos de trabajo. GAIA autoalojado es gratis para uso personal y no comercial (más tus propios costos de API de modelos)."
+        "answer": "Clockwise ya no se vende, pues cerró el 27 de marzo de 2026. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes para una persona, con gestión de correo, tareas y flujos de trabajo. GAIA autoalojado es gratis (más tus propios costos de API de modelos)."
       }
     ],
     "comparisonRows": [
@@ -1594,13 +1594,13 @@
         "competitor": "No disponible en ningún dispositivo desde el cierre del 27 de marzo de 2026"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Código disponible y autoalojable, en tu propio servidor y con el modelo de IA que elijas",
+        "feature": "Código abierto",
+        "gaia": "Código abierto y autoalojable, en tu propio servidor y con el modelo de IA que elijas",
         "competitor": "Servicio alojado de código cerrado, ya cerrado; los datos de los usuarios iban a eliminarse"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Ya no se vende; las suscripciones prepagadas más allá del 27 de marzo de 2026 se reembolsaron de forma prorrateada"
       }
     ]
@@ -1617,7 +1617,7 @@
       "calendario con IA multiplataforma",
       "fantastical vs gaia",
       "gestor de calendario con IA",
-      "alternativa de código disponible a fantastical",
+      "alternativa de código abierto a fantastical",
       "alternativa autohospedada a fantastical",
       "alternativa a fantastical para individuos",
       "alternativa a fantastical {{CURRENT_YEAR}}",
@@ -1642,8 +1642,8 @@
       "Multiplataforma: web, escritorio, navegadores del teléfono y apps de chat",
       "Gestión proactiva del calendario en lugar de ser solo un visor de calendarios",
       "La integración con el correo conecta automáticamente la bandeja de entrada con el calendario",
-      "De código disponible y autohospedable, a diferencia de Fantastical",
-      "Un solo plan de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial"
+      "De código abierto y autohospedable, a diferencia de Fantastical",
+      "Un solo plan de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito"
     ],
     "migrationSteps": [
       "Conecta GAIA a Google Calendar mediante OAuth",
@@ -1666,7 +1666,7 @@
       },
       {
         "question": "¿GAIA es más barato que Fantastical Premium?",
-        "answer": "Fantastical tiene un plan gratuito, y Premium añade extras de programación y contactos. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes y cubre correo, tareas, integraciones y flujos. GAIA autoalojado es gratis para uso personal y no comercial (más tus propios costos de API de modelos)."
+        "answer": "Fantastical tiene un plan gratuito, y Premium añade extras de programación y contactos. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes y cubre correo, tareas, integraciones y flujos. GAIA autoalojado es gratis (más tus propios costos de API de modelos)."
       }
     ],
     "comparisonRows": [
@@ -1711,13 +1711,13 @@
         "competitor": "Google, iCloud, Exchange, CalDAV, Todoist, Google Tasks, Zoom, Teams y Zapier, además de un servidor MCP para apps de IA"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Código disponible y autoalojable, a diferencia de una app premium cerrada",
+        "feature": "Código abierto",
+        "gaia": "Código abierto y autoalojable, a diferencia de una app premium cerrada",
         "competitor": "Aplicación propietaria de código cerrado"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Fantastical tiene un plan gratuito; los planes Premium Individual, Family y Team desbloquean más, con una prueba de 14 días"
       }
     ]
@@ -1734,7 +1734,7 @@
       "herramienta de programación con IA",
       "calendly vs gaia",
       "gestor de calendario proactivo",
-      "alternativa a calendly de código disponible",
+      "alternativa a calendly de código abierto",
       "alternativa a calendly autogestionada",
       "alternativa a calendly para particulares",
       "alternativa a calendly {{CURRENT_YEAR}}",
@@ -1759,7 +1759,7 @@
       "Gestiona proactivamente todo tu calendario, no solo la programación de citas entrantes",
       "La integración con el correo electrónico conecta la coordinación de reuniones con tu bandeja de entrada",
       "Crea tareas automáticamente a partir de reuniones y seguimientos",
-      "Código disponible y autoalojable para quienes priorizan la privacidad",
+      "Código abierto y autoalojable para quienes priorizan la privacidad",
       "Sin restricciones de marca en los enlaces de reserva"
     ],
     "migrationSteps": [
@@ -1779,7 +1779,7 @@
       },
       {
         "question": "¿Cómo se comparan los precios de GAIA y Calendly Teams?",
-        "answer": "Calendly Teams es un plan de pago por usuario. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}} al mes por persona, así que cada miembro del equipo necesita su propio plan, y cubre correo, calendario y tareas, no solo enlaces para agendar. Autoalojar GAIA es gratuito para uso no comercial (más los costos de API de tus propios modelos)."
+        "answer": "Calendly Teams es un plan de pago por usuario. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}} al mes por persona, así que cada miembro del equipo necesita su propio plan, y cubre correo, calendario y tareas, no solo enlaces para agendar. Autoalojar GAIA es gratuito (más los costos de API de tus propios modelos)."
       },
       {
         "question": "¿GAIA crea tareas automáticamente a partir de reuniones?",
@@ -1828,13 +1828,13 @@
         "competitor": "Más de 150 herramientas, entre ellas Google Calendar, Outlook, Zoom, Teams, HubSpot, Salesforce y Stripe, además de Zapier y un servidor MCP para asistentes de IA"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Source-available; las empresas preocupadas por la privacidad pueden autoalojar GAIA con una licencia Enterprise (contacta con el equipo de GAIA)",
+        "feature": "Código abierto",
+        "gaia": "Código abierto; las empresas preocupadas por la privacidad pueden autoalojar GAIA",
         "competitor": "SaaS propietario de código cerrado; sin opción de autoalojamiento"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Calendly tiene un plan gratuito; planes de pago Standard, Teams y Enterprise, con las funciones de IA en los planes Plus o como complemento"
       }
     ]
@@ -1843,7 +1843,7 @@
     "name": "Superhuman",
     "tagline": "Cliente de correo ultrarrápido con atajos de teclado y funciones de IA",
     "metaTitle": "La mejor alternativa a Superhuman en {{CURRENT_YEAR}}",
-    "metaDescription": "Superhuman cuesta $30/mes y solo gestiona el correo. GAIA es un asistente de IA proactivo que administra correo, calendario y tareas juntos. Código disponible.",
+    "metaDescription": "Superhuman cuesta $30/mes y solo gestiona el correo. GAIA es un asistente de IA proactivo que administra correo, calendario y tareas juntos. Código abierto.",
     "keywords": [
       "alternativa a Superhuman",
       "mejor alternativa a Superhuman",
@@ -1851,7 +1851,7 @@
       "asistente de correo electrónico con IA",
       "superhuman vs gaia",
       "correo electrónico con IA asequible",
-      "alternativa source-available a Superhuman",
+      "alternativa de código abierto a Superhuman",
       "alternativa autohospedada a Superhuman",
       "alternativa a Superhuman para usuarios individuales",
       "alternativa a Superhuman {{CURRENT_YEAR}}",
@@ -1878,7 +1878,7 @@
       "Gestiona correo electrónico, calendario, tareas y flujos de trabajo — no solo email",
       "Proactivo: supervisa la bandeja de entrada y destaca correos importantes sin que lo pidas",
       "Cuesta ${{PRO_MONTHLY_PRICE}}/mes frente a los $30/mes de Superhuman — con muchas más funcionalidades",
-      "Código disponible y autohospedable; Superhuman es SaaS de código cerrado",
+      "Código abierto y autohospedable; Superhuman es SaaS de código cerrado",
       "No necesitas invitación ni llamada de incorporación para empezar"
     ],
     "migrationSteps": [
@@ -1902,7 +1902,7 @@
       },
       {
         "question": "¿Cómo se compara el precio de GAIA con el de Superhuman?",
-        "answer": "Superhuman cuesta $30/mes y no tiene plan gratuito. GAIA cuesta ${{PRO_MONTHLY_PRICE}}/mes e incluye correo, calendario, tareas y numerosas integraciones. GAIA autohospedado es gratuito para uso no comercial (más tus propios costos de API de modelos)."
+        "answer": "Superhuman cuesta $30/mes y no tiene plan gratuito. GAIA cuesta ${{PRO_MONTHLY_PRICE}}/mes e incluye correo, calendario, tareas y numerosas integraciones. GAIA autohospedado es gratuito (más tus propios costos de API de modelos)."
       }
     ],
     "comparisonRows": [
@@ -1928,7 +1928,7 @@
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "$30/mes sin nivel gratuito; se requiere invitación y llamada de incorporación para empezar"
       }
     ]
@@ -1945,7 +1945,7 @@
       "filtro de bandeja de entrada con IA",
       "sanebox vs gaia",
       "gestión inteligente de correo",
-      "alternativa source-available a sanebox",
+      "alternativa de código abierto a sanebox",
       "alternativa autohospedada a sanebox",
       "alternativa a sanebox para particulares",
       "alternativa a sanebox {{CURRENT_YEAR}}",
@@ -1972,7 +1972,7 @@
       "Toma acción sobre el correo, no solo lo organiza",
       "Integración total con calendario y tareas, más allá del filtrado",
       "Proactivo: destaca correos urgentes antes de que los busques",
-      "Código disponible, y puede autohospedarse con el modelo de IA que elijas",
+      "Código abierto, y puede autohospedarse con el modelo de IA que elijas",
       "Funciones de IA útiles para lo que recibes, no solo filtros"
     ],
     "migrationSteps": [
@@ -1989,7 +1989,7 @@
       },
       {
         "question": "¿GAIA es más caro que SaneBox?",
-        "answer": "SaneBox es un servicio de correo de pago, con redacción con IA en su plan Dinner o como complemento. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes e incluye gestión activa del correo, calendario, tareas, memoria y el resto de tus herramientas. GAIA autohospedada es gratis para uso no comercial (más tus propios costes de API de modelos)."
+        "answer": "SaneBox es un servicio de correo de pago, con redacción con IA en su plan Dinner o como complemento. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes e incluye gestión activa del correo, calendario, tareas, memoria y el resto de tus herramientas. GAIA autohospedada es gratis (más tus propios costes de API de modelos)."
       },
       {
         "question": "¿GAIA puede aprender de mis patrones de correo como SaneBox?",
@@ -2001,7 +2001,7 @@
       },
       {
         "question": "¿Cuál es la mejor alternativa gratuita a SaneBox?",
-        "answer": "Para ordenar la bandeja sin pagar, usa lo que ya trae tu buzón: las categorías y filtros de Gmail o la Bandeja Prioritarios de Outlook. Si además quieres ayuda con los mensajes importantes (redactar respuestas, crear tareas, agendar reuniones), GAIA es un plan de pago que se conecta a Gmail u Outlook, y puedes autoalojarlo gratis para uso no comercial."
+        "answer": "Para ordenar la bandeja sin pagar, usa lo que ya trae tu buzón: las categorías y filtros de Gmail o la Bandeja Prioritarios de Outlook. Si además quieres ayuda con los mensajes importantes (redactar respuestas, crear tareas, agendar reuniones), GAIA es un plan de pago que se conecta a Gmail u Outlook, y puedes autoalojarlo gratis."
       },
       {
         "question": "¿Cuáles son los principales competidores de SaneBox?",
@@ -2044,13 +2044,13 @@
         "competitor": "Recordatorios, posposición y entrenamiento de remitentes funcionan dentro del correo; en su sitio no figuran automatizaciones con otras apps"
       },
       {
-        "feature": "Código disponible",
+        "feature": "Código abierto",
         "gaia": "Autoalójalo con Docker en tu propio servidor, con el modelo de IA que elijas",
         "competitor": "SaaS propietario de código cerrado; el filtrado lee los encabezados y el AI Bundle opcional procesa el contenido; no figura autoalojamiento"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Solo planes de pago, sin plan gratuito; hay periodo de prueba."
       }
     ]
@@ -2059,7 +2059,7 @@
     "name": "Shortwave",
     "tagline": "Cliente de correo electrónico con IA, búsqueda y resúmenes para Gmail",
     "metaTitle": "La mejor alternativa a Shortwave en {{CURRENT_YEAR}}",
-    "metaDescription": "Shortwave funciona directamente en tu correo. GAIA es un asistente inteligente que conecta correo, calendario y tareas en todas tus herramientas. Código disponible y opción autohospedada.",
+    "metaDescription": "Shortwave funciona directamente en tu correo. GAIA es un asistente inteligente que conecta correo, calendario y tareas en todas tus herramientas. Código abierto y opción autohospedada.",
     "keywords": [
       "alternativa a shortwave",
       "mejor alternativa a shortwave",
@@ -2067,7 +2067,7 @@
       "asistente de gmail con IA",
       "shortwave vs gaia",
       "IA de correo proactiva",
-      "alternativa source-available a shortwave",
+      "alternativa de código abierto a shortwave",
       "alternativa autohospedada a shortwave",
       "alternativa a shortwave para particulares",
       "alternativa a shortwave {{CURRENT_YEAR}}",
@@ -2094,7 +2094,7 @@
       "Inteligencia proactiva inter-herramientas, más allá de lo que ofrece un cliente de correo",
       "Tareas y calendario integrados de forma nativa junto al correo",
       "Funciona desde cualquier interfaz: web, escritorio, móvil, CLI y bots",
-      "Código disponible y autohospedable para usuarios preocupados por la privacidad",
+      "Código abierto y autohospedable para usuarios preocupados por la privacidad",
       "Sin bloquearte a una sola interfaz de correo"
     ],
     "migrationSteps": [
@@ -2134,7 +2134,7 @@
       "gestor de tareas con IA",
       "todoist vs gaia",
       "creación automática de tareas",
-      "alternativa de código disponible a todoist",
+      "alternativa de código abierto a todoist",
       "alternativa autoalojada a todoist",
       "alternativa a todoist para particulares",
       "alternativa a todoist {{CURRENT_YEAR}}",
@@ -2211,12 +2211,12 @@
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Todoist tiene un plan Beginner gratuito; Pro y Business (por usuario) son planes de pago"
       },
       {
-        "feature": "Source-available",
-        "gaia": "Source-available y autoalojable, con Todoist conectado como una de las integraciones profundas, de modo que GAIA lo complementa en lugar de reemplazarlo",
+        "feature": "Código abierto",
+        "gaia": "Código abierto y autoalojable, con Todoist conectado como una de las integraciones profundas, de modo que GAIA lo complementa en lugar de reemplazarlo",
         "competitor": "Plataforma propietaria de código cerrado"
       }
     ]
@@ -2224,8 +2224,8 @@
   "ticktick": {
     "name": "TickTick",
     "tagline": "Gestor de tareas con temporizador Pomodoro y seguimiento de hábitos integrados",
-    "metaTitle": "Alternativa a TickTick: IA de código disponible para tareas",
-    "metaDescription": "TickTick convierte en tareas lo que escribes, dices o reenvías. GAIA tiene código disponible, lee tu bandeja y fija plazos según tu calendario. Compara.",
+    "metaTitle": "Alternativa a TickTick: IA de código abierto para tareas",
+    "metaDescription": "TickTick convierte en tareas lo que escribes, dices o reenvías. GAIA tiene código abierto, lee tu bandeja y fija plazos según tu calendario. Compara.",
     "keywords": [
       "alternativa a ticktick",
       "mejor alternativa a ticktick",
@@ -2233,7 +2233,7 @@
       "gestor de tareas con IA",
       "ticktick vs gaia",
       "app proactiva de tareas",
-      "alternativa source-available a ticktick",
+      "alternativa de código abierto a ticktick",
       "alternativa autoalojada a ticktick",
       "alternativa a ticktick para particulares",
       "alternativa a ticktick {{CURRENT_YEAR}}",
@@ -2260,7 +2260,7 @@
       "La integración con el calendario fija los plazos automáticamente",
       "La priorización proactiva evita que tengas que revisar tu lista de tareas para saber qué importa",
       "Ámbito de productividad más amplio: correo, calendario e integración con numerosas herramientas",
-      "Código disponible con opción de autoalojamiento"
+      "Código abierto con opción de autoalojamiento"
     ],
     "migrationSteps": [
       "Exporta las tareas de TickTick desde el menú de exportación",
@@ -2283,7 +2283,7 @@
       },
       {
         "question": "¿GAIA es más barato que TickTick Premium?",
-        "answer": "TickTick Premium es un plan de pago. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}} al mes, pero incluye gestión de correo, integración con calendario, conexiones con herramientas y automatización de flujos con IA. GAIA autoalojado es gratuito para uso no comercial (más los costos de API de tus propios modelos)."
+        "answer": "TickTick Premium es un plan de pago. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}} al mes, pero incluye gestión de correo, integración con calendario, conexiones con herramientas y automatización de flujos con IA. GAIA autoalojado es gratuito (más los costos de API de tus propios modelos)."
       }
     ],
     "comparisonRows": [
@@ -2328,13 +2328,13 @@
         "competitor": "Seguimiento de hábitos integrado con rachas, temporizador Pomodoro de concentración y estadísticas de productividad"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Código disponible con opción de autoalojamiento para tener el control total",
+        "feature": "Código abierto",
+        "gaia": "Código abierto con opción de autoalojamiento para tener el control total",
         "competitor": "Aplicación propietaria de código cerrado"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "TickTick tiene un plan gratuito y planes de pago."
       }
     ]
@@ -2351,7 +2351,7 @@
       "gestor de tareas multiplataforma IA",
       "things 3 vs gaia",
       "herramienta gtd con IA",
-      "alternativa source-available a things 3",
+      "alternativa de código abierto a things 3",
       "alternativa autoalojada a things 3",
       "alternativa a things 3 para individuos",
       "alternativa a things 3 en {{CURRENT_YEAR}}",
@@ -2377,7 +2377,7 @@
       "Funciona en Windows, Linux, la web y apps de chat: no solo en Apple",
       "La IA proactiva elimina la clasificación y el ingreso manual de tareas",
       "La integración con correo electrónico conecta automáticamente la bandeja de entrada con la lista de tareas",
-      "Código disponible y autoalojable para mayor privacidad de los datos",
+      "Código abierto y autoalojable para mayor privacidad de los datos",
       "Funciona fuera del ecosistema Apple, sin compras por dispositivo"
     ],
     "migrationSteps": [
@@ -2401,7 +2401,7 @@
       },
       {
         "question": "¿Cómo se compara el precio de GAIA con el pago único de Things 3?",
-        "answer": "Things 3 se paga con una compra única por cada plataforma de Apple. GAIA alojado es una suscripción, y el autoalojamiento es gratuito para uso no comercial (más los costos de API de tus propios modelos). El plan Pro de ${{PRO_MONTHLY_PRICE}} al mes es un pago continuo, pero incluye IA y todas las integraciones."
+        "answer": "Things 3 se paga con una compra única por cada plataforma de Apple. GAIA alojado es una suscripción, y el autoalojamiento es gratuito (más los costos de API de tus propios modelos). El plan Pro de ${{PRO_MONTHLY_PRICE}} al mes es un pago continuo, pero incluye IA y todas las integraciones."
       }
     ],
     "comparisonRows": [
@@ -2441,13 +2441,13 @@
         "competitor": "Muestra los eventos del calendario junto a las tareas en Hoy y Próximo; en su sitio no figura la edición bidireccional del calendario"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Source-available y autoalojable en tu propio servidor, con el modelo de IA que elijas",
+        "feature": "Código abierto",
+        "gaia": "Código abierto y autoalojable en tu propio servidor, con el modelo de IA que elijas",
         "competitor": "Aplicación propietaria de código cerrado"
       },
       {
         "feature": "Modelo de precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Pago único por cada plataforma, sin suscripción; Things ofrece una prueba gratuita de 15 días"
       }
     ]
@@ -2464,7 +2464,7 @@
       "planificador diario con IA",
       "anydo vs gaia",
       "planificador de IA proactivo",
-      "alternativa de código disponible a any.do",
+      "alternativa de código abierto a any.do",
       "alternativa autoalojada a any.do",
       "alternativa a any.do para particulares",
       "alternativa a any.do {{CURRENT_YEAR}}",
@@ -2490,7 +2490,7 @@
       "Proactivo por naturaleza: muestra tareas y alertas sin un recordatorio diario",
       "La creación de tareas nativas desde email no requiere ingreso manual",
       "Memoria persistente que conecta contextos entre sesiones y herramientas",
-      "Código disponible y disponible para autoalojar, garantizando privacidad de datos",
+      "Código abierto y disponible para autoalojar, garantizando privacidad de datos",
       "Se conecta directamente con Gmail y tus herramientas de trabajo, más allá de los enlaces de tareas y calendario"
     ],
     "migrationSteps": [
@@ -2514,7 +2514,7 @@
       },
       {
         "question": "¿GAIA es más barato que Any.do Premium?",
-        "answer": "Any.do Premium es un plan de pago. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}} al mes, pero incluye gestión de correo, integración con calendario, memoria, integraciones profundas y automatización de flujos de trabajo. GAIA autoalojado es gratuito para uso no comercial (más los costos de API de tus propios modelos)."
+        "answer": "Any.do Premium es un plan de pago. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}} al mes, pero incluye gestión de correo, integración con calendario, memoria, integraciones profundas y automatización de flujos de trabajo. GAIA autoalojado es gratuito (más los costos de API de tus propios modelos)."
       }
     ],
     "comparisonRows": [
@@ -2559,13 +2559,13 @@
         "competitor": "Google Calendar, Outlook, complemento de Gmail, Slack, WhatsApp, Zapier, Make y un conector MCP oficial"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Código disponible y autoalojable, para que tus tareas y tu historial sigan bajo tu control",
+        "feature": "Código abierto",
+        "gaia": "Código abierto y autoalojable, para que tus tareas y tu historial sigan bajo tu control",
         "competitor": "Plataforma propietaria de código cerrado"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Any.do tiene un plan gratuito y planes de pago."
       }
     ]
@@ -2582,7 +2582,7 @@
       "automatización de flujos de trabajo con IA",
       "zapier vs gaia",
       "automatización sin código con IA",
-      "alternativa de zapier de código disponible",
+      "alternativa de zapier de código abierto",
       "alternativa autohospedada a zapier",
       "alternativa a zapier para particulares",
       "alternativa a zapier {{CURRENT_YEAR}}",
@@ -2608,7 +2608,7 @@
     "gaiaAdvantages": [
       "Nativo en IA: los flujos de trabajo utilizan razonamiento, no solo pares desencadenante-acción",
       "Creación conversacional de flujos de trabajo — no se requiere arrastrar y soltar en interfaz gráfica",
-      "Código disponible y autohospedable frente al SaaS cerrado de Zapier",
+      "Código abierto y autohospedable frente al SaaS cerrado de Zapier",
       "Un solo plan alojado de precio fijo con una asignación mensual, sin facturación por tarea",
       "Memoria persistente en las automatizaciones para conservar contexto a lo largo del tiempo"
     ],
@@ -2625,7 +2625,7 @@
       },
       {
         "question": "¿GAIA es más barato que Zapier para automatizaciones?",
-        "answer": "El plan Professional de Zapier es de pago y tiene un cupo de tareas. Las automatizaciones de gran volumen se encarecen rápido. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes con una asignación mensual y sin precio por tarea. GAIA autohospedada es gratis para uso no comercial (más tus propios costes de API de modelos)."
+        "answer": "El plan Professional de Zapier es de pago y tiene un cupo de tareas. Las automatizaciones de gran volumen se encarecen rápido. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes con una asignación mensual y sin precio por tarea. GAIA autohospedada es gratis (más tus propios costes de API de modelos)."
       },
       {
         "question": "¿GAIA puede automatizar flujos de trabajo sin saber programar?",
@@ -2663,11 +2663,11 @@
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Zapier tiene un plan gratis y planes de pago, contados en tareas"
       },
       {
-        "feature": "Source-available",
+        "feature": "Código abierto",
         "gaia": "Código abierto a tu inspección que puedes autoalojar, con memoria persistente entre automatizaciones que los precios por tarea nunca tocan",
         "competitor": "Plataforma propietaria solo en la nube"
       }
@@ -2685,7 +2685,7 @@
       "automatización visual IA",
       "make vs gaia",
       "creador de flujos de trabajo con IA",
-      "alternativa de código disponible a make.com",
+      "alternativa de código abierto a make.com",
       "alternativa autoalojada a make.com",
       "alternativa a make.com para particulares",
       "alternativa a make.com {{CURRENT_YEAR}}",
@@ -2710,7 +2710,7 @@
     "gaiaAdvantages": [
       "Configuración conversacional en lugar del editor visual de módulos de Make",
       "Razonamiento de IA entre pasos del flujo de trabajo en vez de un enrutamiento de datos estático",
-      "Código disponible para que puedas ampliar las capacidades de flujos de trabajo de GAIA",
+      "Código abierto para que puedas ampliar las capacidades de flujos de trabajo de GAIA",
       "Un plan alojado fijo con una asignación mensual, sin facturación por créditos",
       "Asistente personal proactivo junto a capacidades de automatización"
     ],
@@ -2731,7 +2731,7 @@
       },
       {
         "question": "¿GAIA es más barato que Make para automatización personal?",
-        "answer": "El plan Core de Make es de pago con asignaciones de créditos. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes con una asignación mensual y sin facturación por paso. GAIA autoalojado es gratis para uso no comercial (más tus propios costos de API de modelos)."
+        "answer": "El plan Core de Make es de pago con asignaciones de créditos. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes con una asignación mensual y sin facturación por paso. GAIA autoalojado es gratis (más tus propios costos de API de modelos)."
       },
       {
         "question": "¿GAIA puede gestionar webhooks e integraciones API como Make?",
@@ -2780,13 +2780,13 @@
         "competitor": "Los escenarios y agentes se ejecutan según los horarios y disparadores que configures"
       },
       {
-        "feature": "Código disponible y autoalojamiento",
-        "gaia": "Código disponible para que puedas ampliar tú mismo las capacidades de los flujos",
+        "feature": "Código abierto y autoalojamiento",
+        "gaia": "Código abierto para que puedas ampliar tú mismo las capacidades de los flujos",
         "competitor": "Servicio en la nube de código cerrado; no indica versión autoalojada; los datos quedan sujetos a la política de privacidad de Make"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Make tiene un plan gratuito y planes de pago, contados en créditos."
       }
     ]
@@ -2795,15 +2795,15 @@
     "name": "n8n",
     "tagline": "Plataforma source-available de agentes de IA y flujos con más de 500 integraciones",
     "metaTitle": "La mejor alternativa a n8n en {{CURRENT_YEAR}}",
-    "metaDescription": "n8n es potente pero técnico. GAIA es un asistente de IA proactivo con código disponible y automatización que cualquiera puede usar.",
+    "metaDescription": "n8n es potente pero técnico. GAIA es un asistente de IA proactivo con código abierto y automatización que cualquiera puede usar.",
     "keywords": [
       "alternativa a n8n",
       "mejor alternativa a n8n",
       "reemplazo de n8n",
-      "automatización con IA de código disponible",
+      "automatización con IA de código abierto",
       "n8n vs gaia",
       "asistente de IA autoalojado",
-      "alternativa de n8n de código disponible",
+      "alternativa de n8n de código abierto",
       "alternativa autoalojada a n8n",
       "alternativa a n8n para particulares",
       "alternativa n8n {{CURRENT_YEAR}}",
@@ -2830,7 +2830,7 @@
       "Asistente personal proactivo que va más allá de solo ejecutar automatizaciones",
       "La memoria basada en grafos añade contexto entre ejecuciones de automatizaciones",
       "Solución integral de productividad personal: correo electrónico, calendario, tareas y automatización",
-      "Comunidad activa de código disponible con repositorio público en GitHub"
+      "Comunidad activa de código abierto con repositorio público en GitHub"
     ],
     "migrationSteps": [
       "Identifica los flujos de trabajo de n8n que gestionan automatizaciones de correo electrónico, calendario o tareas personales",
@@ -2844,8 +2844,8 @@
         "answer": "Los nodos de código JavaScript de n8n ofrecen a los desarrolladores una flexibilidad prácticamente ilimitada. El sistema de flujos de trabajo de GAIA es más limitado, pero mucho más accesible. Para flexibilidad técnica total, n8n sigue siendo superior. Para la mayoría de los casos de automatización personal, GAIA es suficiente."
       },
       {
-        "question": "¿GAIA es de código disponible como n8n?",
-        "answer": "Sí. GAIA es de código disponible (PolyForm Noncommercial) en GitHub. Al igual que n8n, puedes autoalojar GAIA en tu propia infraestructura."
+        "question": "¿GAIA es de código abierto como n8n?",
+        "answer": "Sí. GAIA es de código abierto (AGPL-3.0) en GitHub. Al igual que n8n, puedes autoalojar GAIA en tu propia infraestructura."
       },
       {
         "question": "¿GAIA y n8n pueden funcionar juntos?",
@@ -2888,8 +2888,8 @@
         "competitor": "Más de 500 integraciones nativas, cualquier API por HTTP y MCP"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Código disponible con una comunidad pública activa, a la altura de la transparencia que valoran los usuarios de n8n",
+        "feature": "Código abierto",
+        "gaia": "Código abierto con una comunidad pública activa, a la altura de la transparencia que valoran los usuarios de n8n",
         "competitor": "Código disponible bajo la Sustainable Use License (fair-code) de n8n"
       },
       {
@@ -2911,7 +2911,7 @@
       "automatización de navegador con IA",
       "bardeen vs gaia",
       "flujo de trabajo con IA proactiva",
-      "alternativa de código disponible a bardeen",
+      "alternativa de código abierto a bardeen",
       "alternativa autoalojada a bardeen",
       "alternativa a bardeen para particulares",
       "alternativa a bardeen {{CURRENT_YEAR}}",
@@ -2936,7 +2936,7 @@
       "Integración a nivel de sistema más allá de lo que puede acceder una extensión de navegador",
       "Proactivo por diseño: trabaja en segundo plano sin que tengas que iniciar cada ejecución",
       "Suite completa de productividad personal: correo electrónico, calendario, tareas y memoria",
-      "Código disponible y autohospedable",
+      "Código abierto y autohospedable",
       "Un plan alojado de precio fijo con una asignación mensual"
     ],
     "migrationSteps": [
@@ -2960,7 +2960,7 @@
       },
       {
         "question": "¿Cómo se comparan los precios de GAIA con Bardeen y su plan gratuito?",
-        "answer": "Bardeen tiene un plan gratuito; GAIA alojado no. GAIA es un plan de pago de ${{PRO_MONTHLY_PRICE}}/mes con una asignación mensual. GAIA autoalojado es gratis para uso no comercial (más tus propios costos de API de modelos)."
+        "answer": "Bardeen tiene un plan gratuito; GAIA alojado no. GAIA es un plan de pago de ${{PRO_MONTHLY_PRICE}}/mes con una asignación mensual. GAIA autoalojado es gratis (más tus propios costos de API de modelos)."
       }
     ],
     "comparisonRows": [
@@ -3010,13 +3010,13 @@
         "competitor": "Extensión de Chrome, con la opción de ejecutar flujos en la nube cuando tu ordenador está apagado"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Código disponible y autoalojable con Docker: revisa el código en lugar de confiar tus pestañas a una extensión cerrada",
+        "feature": "Código abierto",
+        "gaia": "Código abierto y autoalojable con Docker: revisa el código en lugar de confiar tus pestañas a una extensión cerrada",
         "competitor": "Producto alojado propietario; no anuncia ninguna opción de autoalojamiento"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Bardeen tiene un plan gratuito con créditos mensuales y planes de pago con más créditos."
       }
     ]
@@ -3025,7 +3025,7 @@
     "name": "Obsidian",
     "tagline": "Notas en Markdown locales primero, con vista de gráfico y plugins",
     "metaTitle": "Alternativa a Obsidian: memoria con IA sin plugins",
-    "metaDescription": "Obsidian depende de plugins y enlaces manuales. GAIA crea memoria desde tu correo y calendario y relaciona las ideas. Código disponible y autoalojable.",
+    "metaDescription": "Obsidian depende de plugins y enlaces manuales. GAIA crea memoria desde tu correo y calendario y relaciona las ideas. Código abierto y autoalojable.",
     "keywords": [
       "alternativa a Obsidian",
       "mejor alternativa a Obsidian",
@@ -3033,12 +3033,12 @@
       "gestión del conocimiento con IA",
       "obsidian vs gaia",
       "memoria gráfica con IA",
-      "alternativa de código disponible a Obsidian",
+      "alternativa de código abierto a Obsidian",
       "alternativa autoalojada a Obsidian",
       "alternativa a Obsidian para individuos",
       "alternativa a Obsidian {{CURRENT_YEAR}}",
       "IA para segundo cerebro",
-      "PKM de código disponible",
+      "PKM de código abierto",
       "toma de notas autoalojada"
     ],
     "painPoints": [
@@ -3060,7 +3060,7 @@
       "Las relaciones del grafo son inferidas por IA, no enlazadas manualmente",
       "Integrado con correo electrónico y calendario para que el contexto siempre esté completo",
       "Memoria proactiva que aparece sin necesidad de buscar manualmente",
-      "Código disponible y autohospedable en tu propio servidor"
+      "Código abierto y autohospedable en tu propio servidor"
     ],
     "migrationSteps": [
       "Exporta tu bóveda de Obsidian como archivos Markdown",
@@ -3078,8 +3078,8 @@
         "answer": "Obsidian es superior para la escritura extensa, la edición en Markdown y la creación de una bóveda PKM curada. GAIA es mejor para la captura automática de conocimiento, contexto entre herramientas y asistencia proactiva."
       },
       {
-        "question": "¿GAIA es de código disponible como Obsidian?",
-        "answer": "Sí. GAIA es de código disponible (PolyForm Noncommercial). A diferencia de Obsidian (que tiene un núcleo cerrado a pesar de los plugins de la comunidad), todo el código de GAIA está disponible en GitHub."
+        "question": "¿GAIA es de código abierto como Obsidian?",
+        "answer": "Sí. GAIA es de código abierto (AGPL-3.0). A diferencia de Obsidian (que tiene un núcleo cerrado a pesar de los plugins de la comunidad), todo el código de GAIA está disponible en GitHub."
       },
       {
         "question": "¿GAIA almacena notas localmente como Obsidian?",
@@ -3123,13 +3123,13 @@
         "competitor": "Obsidian Sync es un complemento de pago para sincronizar con cifrado de extremo a extremo; como alternativa, cada usuario gestiona su sincronización con iCloud, Dropbox o Git"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Código disponible y autoalojable, con código que puedes revisar en GitHub",
+        "feature": "Código abierto",
+        "gaia": "Código abierto y autoalojable, con código que puedes revisar en GitHub",
         "competitor": "La app principal es gratuita pero de código cerrado; tus notas son archivos locales que son tuyos, y se publican auditorías de seguridad"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Obsidian se puede usar gratis y sin límites; Sync y Publish son complementos de pago"
       }
     ]
@@ -3138,20 +3138,20 @@
     "name": "Logseq",
     "tagline": "Organizador de esquemas de código abierto, local primero, con enlaces bidireccionales",
     "metaTitle": "Mejor Alternativa a Logseq en {{CURRENT_YEAR}}",
-    "metaDescription": "Logseq requiere mantener las notas a mano y no tiene IA proactiva. GAIA es un asistente de IA proactivo con memoria en grafo. Código disponible.",
+    "metaDescription": "Logseq requiere mantener las notas a mano y no tiene IA proactiva. GAIA es un asistente de IA proactivo con memoria en grafo. Código abierto.",
     "keywords": [
       "alternativa logseq",
       "mejor alternativa logseq",
       "reemplazo logseq",
-      "conocimiento de IA de código disponible",
+      "conocimiento de IA de código abierto",
       "logseq vs gaia",
       "base de conocimientos personal con IA",
-      "alternativa de código disponible a logseq",
+      "alternativa de código abierto a logseq",
       "alternativa autoalojada a logseq",
       "alternativa a logseq para individuos",
       "alternativa a logseq {{CURRENT_YEAR}}",
       "IA segundo cerebro",
-      "PKM de código disponible",
+      "PKM de código abierto",
       "toma de notas autoalojada"
     ],
     "painPoints": [
@@ -3173,7 +3173,7 @@
       "Funciona en navegadores del móvil y apps de chat, sin sincronización que configurar",
       "La inteligencia proactiva muestra conocimiento relevante sin necesidad de buscar",
       "El contexto de correos y calendarios enriquece automáticamente el grafo de conocimiento",
-      "Source-available y autoalojable"
+      "Código abierto y autoalojable"
     ],
     "migrationSteps": [
       "Exporta tu base de datos de Logseq como Markdown o JSON",
@@ -3188,7 +3188,7 @@
       },
       {
         "question": "¿GAIA es de código abierto como Logseq?",
-        "answer": "No en el mismo sentido. Logseq es de código abierto bajo AGPL-3.0, mientras que GAIA es source-available bajo PolyForm Noncommercial. El repositorio de GAIA en GitHub es público y acepta contribuciones de la comunidad."
+        "answer": "Sí. Los dos son de código abierto bajo la licencia AGPL-3.0. El repositorio de GAIA en GitHub es público y acepta contribuciones de la comunidad."
       },
       {
         "question": "¿GAIA tiene mejor soporte móvil que Logseq?",
@@ -3241,13 +3241,13 @@
         "competitor": "Plugins, una API HTTP y, en la beta de DB, una CLI y un servidor MCP; no indica conexiones integradas de correo o calendario"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Source-available y autoalojable, con el modelo de IA que elijas",
+        "feature": "Código abierto",
+        "gaia": "Código abierto y autoalojable, con el modelo de IA que elijas",
         "competitor": "Código abierto (AGPL) con almacenamiento local; la versión DB (beta) añade sincronización de pago que también puede autoalojarse"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Gratis y de código abierto; Logseq Sync es una función de pago para patrocinadores y colaboradores del proyecto."
       }
     ]
@@ -3256,7 +3256,7 @@
     "name": "Mem",
     "tagline": "App de notas con IA que cierra el 15 de enero de 2027",
     "metaTitle": "La mejor alternativa a Mem en {{CURRENT_YEAR}}",
-    "metaDescription": "Mem cierra el 15 de enero de 2027. GAIA es un asistente source-available para correo, tareas y flujos. Exporta tus notas y mira cómo cambiar.",
+    "metaDescription": "Mem cierra el 15 de enero de 2027. GAIA es un asistente de código abierto para correo, tareas y flujos. Exporta tus notas y mira cómo cambiar.",
     "keywords": [
       "alternativa a mem ai",
       "mejor alternativa a mem",
@@ -3264,12 +3264,12 @@
       "tomador de notas con IA",
       "mem vs gaia",
       "captura automática de conocimiento",
-      "alternativa de código disponible a mem.ai",
+      "alternativa de código abierto a mem.ai",
       "alternativa autohospedada a mem.ai",
       "alternativa a mem.ai para particulares",
       "alternativa a mem.ai {{CURRENT_YEAR}}",
       "segundo cerebro con IA",
-      "PKM de código disponible",
+      "PKM de código abierto",
       "toma de notas autohospedada"
     ],
     "painPoints": [
@@ -3290,7 +3290,7 @@
       "Conocimiento construido automáticamente desde tus herramientas — sin introducir notas manualmente",
       "Correo y calendario enriquecen la memoria sin esfuerzo extra",
       "Saca a la luz lo importante del correo, el calendario y las tareas antes de que lo pidas",
-      "Source-available y autoalojable, así que no depende de un único servicio alojado",
+      "Código abierto y autoalojable, así que no depende de un único servicio alojado",
       "Alcance más amplio de productividad, no solo gestión del conocimiento"
     ],
     "migrationSteps": [
@@ -3306,7 +3306,7 @@
       },
       {
         "question": "¿GAIA es más barato que Mem.ai?",
-        "answer": "Mem ya no vende planes de pago y cierra el 15 de enero de 2027. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes para correo, calendario, tareas, integraciones y flujos. GAIA autoalojado es gratis para uso no comercial, más tus propios costos de API de modelos."
+        "answer": "Mem ya no vende planes de pago y cierra el 15 de enero de 2027. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes para correo, calendario, tareas, integraciones y flujos. GAIA autoalojado es gratis, más tus propios costos de API de modelos."
       },
       {
         "question": "¿GAIA tiene búsqueda semántica como Mem?",
@@ -3364,13 +3364,13 @@
         "competitor": "Calendarios de Google y Outlook, un recortador web para Chrome y acceso MCP para Claude y ChatGPT"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Código disponible y autoalojable, a diferencia de una plataforma propietaria cerrada",
+        "feature": "Código abierto",
+        "gaia": "Código abierto y autoalojable, a diferencia de una plataforma propietaria cerrada",
         "competitor": "Plataforma SaaS propietaria de código cerrado; sin opción de autoalojamiento; datos regidos por la política de privacidad de Mem"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Mem ya no vende planes de pago y deja de funcionar el 15 de enero de 2027"
       }
     ]
@@ -3387,12 +3387,12 @@
       "notas en red con IA",
       "reflect vs gaia",
       "notas proactivas con IA",
-      "alternativa source-available a reflect",
+      "alternativa de código abierto a reflect",
       "alternativa autohospedada a reflect",
       "alternativa a reflect para individuos",
       "alternativa a reflect {{CURRENT_YEAR}}",
       "segundo cerebro con IA",
-      "PKM source-available",
+      "PKM código abierto",
       "toma de notas autohospedada"
     ],
     "painPoints": [
@@ -3413,7 +3413,7 @@
       "El conocimiento se captura de manera pasiva — no es necesario escribir nada activamente",
       "Correo y calendario se integran automáticamente para construir contexto",
       "Proactivo: te muestra información relevante del pasado según lo que hagas en el momento",
-      "De código disponible y autohospedable, incluido el asistente que actúa sobre tu correo",
+      "De código abierto y autohospedable, incluido el asistente que actúa sobre tu correo",
       "Asistente de productividad completo, más allá de una app de notas"
     ],
     "migrationSteps": [
@@ -3429,7 +3429,7 @@
       },
       {
         "question": "¿GAIA es más barato que Reflect?",
-        "answer": "La app para Mac de Reflect es gratuita, con una app para iPhone de pago y tu propia clave de IA facturada aparte. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes y cubre correo, calendario, tareas, memoria y el resto de tus herramientas. GAIA autohospedada es gratis para uso no comercial (más tus propios costes de API de modelos)."
+        "answer": "La app para Mac de Reflect es gratuita, con una app para iPhone de pago y tu propia clave de IA facturada aparte. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes y cubre correo, calendario, tareas, memoria y el resto de tus herramientas. GAIA autohospedada es gratis (más tus propios costes de API de modelos)."
       },
       {
         "question": "¿Puede GAIA reemplazar a Reflect para la toma de notas en red?",
@@ -3437,7 +3437,7 @@
       },
       {
         "question": "¿En qué se diferencian GAIA y Reflect en cuanto a código abierto?",
-        "answer": "Ambos publican su código. Reflect Open usa la licencia MIT, más permisiva. GAIA usa la licencia PolyForm Noncommercial, así que el autoalojamiento es gratis para uso no comercial, y cubre correo y flujos de trabajo, no solo notas."
+        "answer": "Ambos publican su código. Reflect Open usa la licencia MIT, más permisiva. GAIA usa la licencia AGPL-3.0, así que el autoalojamiento es gratis, y cubre correo y flujos de trabajo, no solo notas."
       }
     ],
     "comparisonRows": [
@@ -3477,13 +3477,13 @@
         "competitor": "No figura un creador de flujos; una herramienta de línea de comandos permite que scripts y agentes de IA lean tus notas"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Código disponible y autoalojable: todo el asistente se ejecuta en tu propio servidor, con el modelo de IA que elijas",
+        "feature": "Código abierto",
+        "gaia": "Código abierto y autoalojable: todo el asistente se ejecuta en tu propio servidor, con el modelo de IA que elijas",
         "competitor": "Reflect Open es de código abierto con licencia MIT y lo guarda todo como archivos locales; el antiguo Reflect Classic se sigue manteniendo"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "App para Mac gratis; la app para iPhone y iPad requiere una suscripción de pago; la IA la factura tu propio proveedor"
       }
     ]
@@ -3501,7 +3501,7 @@
       "notion ai vs gaia",
       "espacio de trabajo proactivo con ia",
       "integración de correo electrónico con notion ai",
-      "alternativa de código disponible a notion ai",
+      "alternativa de código abierto a notion ai",
       "alternativa autoalojada a notion ai",
       "alternativa a notion ai {{CURRENT_YEAR}}"
     ],
@@ -3523,7 +3523,7 @@
     "gaiaAdvantages": [
       "Funciona con Gmail, Google Calendar, Todoist y numerosas herramientas, no solo una app",
       "Proactivo por diseño: destaca lo que necesita atención sin que lo pidas",
-      "Código disponible y puede ser autoalojado; Notion AI es una función cerrada y propietaria",
+      "Código abierto y puede ser autoalojado; Notion AI es una función cerrada y propietaria",
       "Un solo plan individual; no se requiere plan Business por usuario",
       "La memoria basada en grafos conecta automáticamente el contexto entre todas tus herramientas"
     ],
@@ -3540,7 +3540,7 @@
       },
       {
         "question": "¿GAIA es más barato que conseguir Notion AI a través del plan Business?",
-        "answer": "El plan Business de Notion, que incluye Notion AI con créditos mensuales, es un plan de pago por usuario. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes para una persona e incluye correo, calendario, conexiones con herramientas y flujos, con una asignación mensual. GAIA autoalojado es gratis para uso no comercial (más tus propios costos de API de modelos)."
+        "answer": "El plan Business de Notion, que incluye Notion AI con créditos mensuales, es un plan de pago por usuario. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes para una persona e incluye correo, calendario, conexiones con herramientas y flujos, con una asignación mensual. GAIA autoalojado es gratis (más tus propios costos de API de modelos)."
       },
       {
         "question": "¿GAIA redacta contenido y resume documentos como Notion AI?",
@@ -3588,13 +3588,13 @@
         "competitor": "Las bases de datos de Notion sirven como sistemas de tareas; los agentes pueden convertir correos en entradas y asignar tareas entrantes"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Código disponible y autoalojable, a diferencia de una función propietaria cerrada",
+        "feature": "Código abierto",
+        "gaia": "Código abierto y autoalojable, a diferencia de una función propietaria cerrada",
         "competitor": "Función propietaria de código cerrado de la plataforma SaaS comercial de Notion: sin opción de autoalojamiento"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "La IA completa está en los planes Business y Enterprise, con créditos de uso mensuales; Free y Plus tienen una prueba limitada."
       },
       {
@@ -3617,7 +3617,7 @@
       "evernote vs gaia",
       "app de notas con IA",
       "gestión proactiva del conocimiento",
-      "alternativa source-available a evernote",
+      "alternativa de código abierto a evernote",
       "alternativa autohospedada a evernote",
       "alternativa a evernote {{CURRENT_YEAR}}"
     ],
@@ -3639,7 +3639,7 @@
     "gaiaAdvantages": [
       "El conocimiento se construye automáticamente desde tu correo y calendario — sin necesidad de recortes manuales",
       "Lo relevante aparece cuando lo necesitas gracias a la recomendación proactiva",
-      "Código disponible y autoalojable; Evernote es SaaS de código cerrado",
+      "Código abierto y autoalojable; Evernote es SaaS de código cerrado",
       "Un precio fijo y sencillo, sin cambios agresivos de planes",
       "Un asistente de productividad completo, no solo un almacenamiento de notas"
     ],
@@ -3656,7 +3656,7 @@
       },
       {
         "question": "¿GAIA es más barato que Evernote en 2026?",
-        "answer": "Los planes Starter y Advanced de Evernote son niveles anuales de pago. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}} al mes e incluye gestión de correo, automatización de tareas, integración de calendario y conexiones con herramientas. GAIA autoalojado es gratuito para uso no comercial (más los costos de API de tus propios modelos)."
+        "answer": "Los planes Starter y Advanced de Evernote son niveles anuales de pago. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}} al mes e incluye gestión de correo, automatización de tareas, integración de calendario y conexiones con herramientas. GAIA autoalojado es gratuito (más los costos de API de tus propios modelos)."
       },
       {
         "question": "¿GAIA tiene cuadernos y etiquetas como Evernote?",
@@ -3709,13 +3709,13 @@
         "competitor": "Punto fuerte: búsqueda de texto completo en contenido escrito, manuscrito y escaneado; la búsqueda fiable y rápida en grandes archivos es una virtud de Evernote desde hace años"
       },
       {
-        "feature": "Código disponible y autoalojamiento",
-        "gaia": "Código disponible y autoalojable: se ejecuta en tu propio servidor con el modelo de IA que elijas",
+        "feature": "Código abierto y autoalojamiento",
+        "gaia": "Código abierto y autoalojable: se ejecuta en tu propio servidor con el modelo de IA que elijas",
         "competitor": "Servicio alojado de Bending Spoons; no anuncia opción autoalojada; los datos se tratan según la política de privacidad de Evernote"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Evernote tiene un plan Free limitado (50 notas, 1 libreta, 1 dispositivo), además de los planes de pago Starter y Advanced"
       }
     ]
@@ -3734,7 +3734,7 @@
       "notas markdown multiplataforma con ia",
       "bear notes windows",
       "notas con ia proactiva mac",
-      "alternativa source-available a bear",
+      "alternativa de código abierto a bear",
       "alternativa autohospedada a bear",
       "alternativa a bear {{CURRENT_YEAR}}"
     ],
@@ -3756,7 +3756,7 @@
       "Funciona en web, Windows, macOS, Linux y apps de chat",
       "El conocimiento se captura automáticamente a partir de tu actividad digital",
       "Sin complemento de sincronización: web, escritorio y apps de chat en un solo plan",
-      "Código disponible y se puede auto-hospedar, a diferencia de la app cerrada de Bear",
+      "Código abierto y se puede auto-hospedar, a diferencia de la app cerrada de Bear",
       "Asistente proactivo que conecta notas con correos, tareas y calendario"
     ],
     "migrationSteps": [
@@ -3776,7 +3776,7 @@
       },
       {
         "question": "¿Cómo se compara el precio de GAIA con la suscripción de sincronización de Bear?",
-        "answer": "Bear Pro es un plan de pago con sincronización entre dispositivos. GAIA alojado es un plan de pago de ${{PRO_MONTHLY_PRICE}} al mes que sincroniza tus dispositivos desde el primer momento. GAIA autoalojado es gratuito para uso no comercial (más los costos de API de tus propios modelos), sin restricciones de funciones ligadas a la sincronización."
+        "answer": "Bear Pro es un plan de pago con sincronización entre dispositivos. GAIA alojado es un plan de pago de ${{PRO_MONTHLY_PRICE}} al mes que sincroniza tus dispositivos desde el primer momento. GAIA autoalojado es gratuito (más los costos de API de tus propios modelos), sin restricciones de funciones ligadas a la sincronización."
       },
       {
         "question": "¿GAIA puede importar mis notas existentes de Bear?",
@@ -3830,13 +3830,13 @@
         "competitor": "Sistema de hashtags anidados para organizar notas de manera flexible sin carpetas, con búsqueda potente"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Código disponible y autoalojable, a diferencia de Bear, que es una app cerrada",
+        "feature": "Código abierto",
+        "gaia": "Código abierto y autoalojable, a diferencia de Bear, que es una app cerrada",
         "competitor": "Aplicación propietaria y cerrada; notas almacenadas en iCloud o localmente"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Bear tiene un plan Free; Bear Pro añade sincronización, Bear Web y más."
       },
       {
@@ -3860,7 +3860,7 @@
       "IA proactiva para documentos",
       "alternativa a la app de notas craft",
       "herramienta de gestión de documentos con IA",
-      "alternativa source-available a craft",
+      "alternativa de código abierto a craft",
       "alternativa autoalojada a craft",
       "alternativa a craft {{CURRENT_YEAR}}"
     ],
@@ -3881,7 +3881,7 @@
     "gaiaAdvantages": [
       "El conocimiento se construye de forma pasiva a partir del correo y el calendario, sin creación manual de documentos",
       "Presentación proactiva de conocimientos relevantes según el contexto de trabajo actual",
-      "Código disponible y autoalojable; Craft es SaaS de código cerrado",
+      "Código abierto y autoalojable; Craft es SaaS de código cerrado",
       "Asistente de productividad completo, incluye correo, tareas y calendario",
       "Un solo asistente para correo, tareas y calendario en tus apps de chat"
     ],
@@ -3902,7 +3902,7 @@
       },
       {
         "question": "¿GAIA es más barato que Craft?",
-        "answer": "El plan Plus de Craft es de pago. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}} al mes, pero incluye gestión de correo, integración de calendario, tareas y conexiones con herramientas. GAIA autoalojado es gratuito para uso no comercial (más los costos de API de tus propios modelos)."
+        "answer": "El plan Plus de Craft es de pago. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}} al mes, pero incluye gestión de correo, integración de calendario, tareas y conexiones con herramientas. GAIA autoalojado es gratuito (más los costos de API de tus propios modelos)."
       },
       {
         "question": "¿Se pueden usar GAIA y Craft juntos?",
@@ -3941,8 +3941,8 @@
         "competitor": "Tareas con horarios, fechas límite, recordatorios y repeticiones; los correos reenviados pueden convertirse en tareas"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Código disponible y autoalojable, mientras que Craft es SaaS de código cerrado",
+        "feature": "Código abierto",
+        "gaia": "Código abierto y autoalojable, mientras que Craft es SaaS de código cerrado",
         "competitor": "Aplicación propietaria de código cerrado; sin opción de autoalojamiento; los datos se almacenan en los servidores de Craft"
       },
       {
@@ -3957,7 +3957,7 @@
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Craft tiene un plan Free limitado a 1.500 bloques, además de los planes Plus, Family, Team y Enterprise."
       }
     ]
@@ -3976,7 +3976,7 @@
       "IA de productividad sin configuración",
       "alternativa más simple a coda io",
       "herramienta de automatización de documentos con IA",
-      "alternativa de coda de código disponible",
+      "alternativa de coda de código abierto",
       "alternativa a coda autohospedada",
       "alternativa a coda {{CURRENT_YEAR}}"
     ],
@@ -3998,7 +3998,7 @@
       "Cero configuración — GAIA funciona de inmediato con tus herramientas actuales",
       "La IA proactiva te muestra lo importante sin que debas crear un sistema",
       "Correo y calendario integrados nativamente, no mediante packs que requieren mantenimiento",
-      "Código disponible y autoalojable, a diferencia del SaaS cerrado de Coda",
+      "Código abierto y autoalojable, a diferencia del SaaS cerrado de Coda",
       "Un precio por persona, sin roles de creador de documentos que gestionar"
     ],
     "migrationSteps": [
@@ -4022,7 +4022,7 @@
       },
       {
         "question": "¿GAIA es más barato que Coda Pro?",
-        "answer": "Coda ahora es Superhuman Docs y su plan Pro es de pago. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes por persona, con funciones completas de correo, tareas, calendario, memoria y automatización. GAIA autoalojado es gratis para uso no comercial (más tus propios costos de API de modelos)."
+        "answer": "Coda ahora es Superhuman Docs y su plan Pro es de pago. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes por persona, con funciones completas de correo, tareas, calendario, memoria y automatización. GAIA autoalojado es gratis (más tus propios costos de API de modelos)."
       }
     ],
     "comparisonRows": [
@@ -4072,13 +4072,13 @@
         "competitor": "Las fórmulas, tablas y Packs requieren tiempo para dominarse, aunque Docs AI ya puede crear gran parte a partir de una descripción"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Código disponible y autoalojable, a diferencia de una plataforma de documentos SaaS cerrada",
+        "feature": "Código abierto",
+        "gaia": "Código abierto y autoalojable, a diferencia de una plataforma de documentos SaaS cerrada",
         "competitor": "Plataforma SaaS propietaria de código cerrado; sin opción de autoalojamiento"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Superhuman Docs tiene un plan Free; hay planes de pago disponibles, con precio por usuario y niveles Enterprise."
       },
       {
@@ -4092,7 +4092,7 @@
     "name": "Airtable",
     "tagline": "Híbrido flexible de base de datos y hoja de cálculo para equipos e individuales",
     "metaTitle": "La mejor alternativa a Airtable en {{CURRENT_YEAR}}",
-    "metaDescription": "El precio por usuario de Airtable se acumula y no tiene IA proactiva. GAIA gestiona tareas, correo y calendario con IA. Código disponible y autoalojable.",
+    "metaDescription": "El precio por usuario de Airtable se acumula y no tiene IA proactiva. GAIA gestiona tareas, correo y calendario con IA. Código abierto y autoalojable.",
     "keywords": [
       "alternativa a airtable",
       "mejor alternativa a airtable",
@@ -4101,7 +4101,7 @@
       "base de datos hoja de cálculo ia",
       "alternativa a airtable más barata",
       "herramienta de base de datos de tareas con ia",
-      "alternativa source-available a airtable",
+      "alternativa de código abierto a airtable",
       "alternativa autoalojada a airtable",
       "alternativa a airtable {{CURRENT_YEAR}}"
     ],
@@ -4123,7 +4123,7 @@
       "No requiere construir bases: GAIA funciona al instante con tus herramientas existentes",
       "Gestión proactiva de tareas y flujos de trabajo para una persona, sin bases que configurar antes",
       "Integración directa con correo electrónico y calendario, sin automatizaciones de terceros",
-      "Source-available y autoalojable, así que puedes ejecutarlo en tu propio servidor",
+      "Código abierto y autoalojable, así que puedes ejecutarlo en tu propio servidor",
       "Interfaz conversacional que sustituye la navegación manual por vistas de cuadrícula o galería"
     ],
     "migrationSteps": [
@@ -4139,7 +4139,7 @@
       },
       {
         "question": "¿GAIA es más barato que Airtable?",
-        "answer": "El plan Team de Airtable es un plan de pago por usuario. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}} al mes para una sola persona e incluye gestión de correo, automatización de tareas y el resto de tus herramientas. Cada miembro del equipo necesita su propio plan de GAIA. GAIA autoalojado es gratuito para uso no comercial (más los costos de API de tus propios modelos)."
+        "answer": "El plan Team de Airtable es un plan de pago por usuario. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}} al mes para una sola persona e incluye gestión de correo, automatización de tareas y el resto de tus herramientas. Cada miembro del equipo necesita su propio plan de GAIA. GAIA autoalojado es gratuito (más los costos de API de tus propios modelos)."
       },
       {
         "question": "¿GAIA tiene las vistas de galería y Gantt de Airtable?",
@@ -4197,8 +4197,8 @@
         "competitor": "Slack, Google Drive, Salesforce, Jira y más, una API y un servidor MCP para Claude, ChatGPT y otras herramientas de IA"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Código disponible (PolyForm Noncommercial) y autoalojable con Docker, para que puedas ejecutarlo en tu propio servidor",
+        "feature": "Código abierto",
+        "gaia": "Código abierto (AGPL-3.0) y autoalojable con Docker, para que puedas ejecutarlo en tu propio servidor",
         "competitor": "Plataforma SaaS propietaria de código cerrado; sin opción de autoalojamiento"
       },
       {
@@ -4208,7 +4208,7 @@
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Airtable tiene un plan Free; hay planes de pago disponibles, con precio por usuario y niveles Enterprise."
       }
     ]
@@ -4226,7 +4226,7 @@
       "alternativa de planificador diario con IA",
       "IA para productividad consciente",
       "asistente de planificación diaria con IA",
-      "alternativa source-available a sunsama",
+      "alternativa de código abierto a sunsama",
       "alternativa autohospedada a sunsama",
       "alternativa a sunsama {{CURRENT_YEAR}}"
     ],
@@ -4237,7 +4237,7 @@
       "El correo se responde a mano dentro de las tareas; la IA incorporada solo lee Gmail",
       "Enfocado en el ritual de planificación en lugar de inteligencia proactiva en segundo plano"
     ],
-    "whyPeopleLook": "La gente busca una alternativa a Sunsama por tres motivos: no tiene plan gratuito (solo una prueba), el ritual de planificación guiada lleva tiempo cada mañana y su IA se centra en planificar tu día, no en gestionar tu bandeja. Sunsama es un planificador diario construido alrededor de ese ritual. Cada mañana traes a hoy tareas de herramientas como Asana, Trello, Jira, Notion y Gmail (o dejas que AI Autoplan lo redacte), estimas cuánto durará cada una y las reservas en bloques de tiempo; por la tarde, un ritual de cierre termina la jornada. Si ese ritual es lo que te mantiene enfocado, Sunsama lo hace bien. Si quieres un ritual diario más ligero, te conviene otra herramienta.\n\nLa alternativa adecuada depende de qué parte quieras conservar. Si quieres un programa que coloque las tareas en tus huecos libres del calendario y las reorganice cuando se mueven las reuniones, mira Motion o Reclaim.ai. Para un ritual parecido con una única bandeja de tareas de muchas apps, Akiflow es lo más cercano. Para un planificador diario gratuito, la vista Hoy de Todoist junto a Google Calendar cubre lo básico. Si quieres un asistente que haga la planificación, GAIA lee tu Gmail y Google Calendar, convierte en tareas los correos que piden algo, te envía un resumen de lo importante del día y ejecuta flujos de trabajo en segundo plano. GAIA no arrastra las tareas al calendario por su cuenta como Motion; pídele que bloquee tiempo y crea el evento.\n\nSi buscabas una alternativa a Sunsama gratuita u open source: GAIA alojado es un plan de pago, pero su código es source-available bajo la licencia PolyForm Noncommercial, así que puedes autoalojarlo gratis para uso no comercial con Docker y tu propia clave de API de OpenAI o Gemini. No es una licencia open source en el sentido de la OSI, pero puedes leer y ejecutar el código.",
+    "whyPeopleLook": "La gente busca una alternativa a Sunsama por tres motivos: no tiene plan gratuito (solo una prueba), el ritual de planificación guiada lleva tiempo cada mañana y su IA se centra en planificar tu día, no en gestionar tu bandeja. Sunsama es un planificador diario construido alrededor de ese ritual. Cada mañana traes a hoy tareas de herramientas como Asana, Trello, Jira, Notion y Gmail (o dejas que AI Autoplan lo redacte), estimas cuánto durará cada una y las reservas en bloques de tiempo; por la tarde, un ritual de cierre termina la jornada. Si ese ritual es lo que te mantiene enfocado, Sunsama lo hace bien. Si quieres un ritual diario más ligero, te conviene otra herramienta.\n\nLa alternativa adecuada depende de qué parte quieras conservar. Si quieres un programa que coloque las tareas en tus huecos libres del calendario y las reorganice cuando se mueven las reuniones, mira Motion o Reclaim.ai. Para un ritual parecido con una única bandeja de tareas de muchas apps, Akiflow es lo más cercano. Para un planificador diario gratuito, la vista Hoy de Todoist junto a Google Calendar cubre lo básico. Si quieres un asistente que haga la planificación, GAIA lee tu Gmail y Google Calendar, convierte en tareas los correos que piden algo, te envía un resumen de lo importante del día y ejecuta flujos de trabajo en segundo plano. GAIA no arrastra las tareas al calendario por su cuenta como Motion; pídele que bloquee tiempo y crea el evento.\n\nSi buscabas una alternativa a Sunsama gratuita u open source: GAIA alojado es un plan de pago, pero su código es abierto bajo la licencia AGPL-3.0, así que puedes autoalojarlo gratis con Docker y tu propia clave de API de OpenAI o Gemini.",
     "gaiaReplaces": [
       "Resumen diario automático que cubre correo, calendario y prioridades de tareas",
       "Creación de tareas a partir del correo sin tener que moverlas manualmente al día de hoy",
@@ -4248,8 +4248,8 @@
     "gaiaAdvantages": [
       "Informes diarios proactivos sin el ritual manual de planificación matutina",
       "Correo y calendario conectados de forma nativa — sin necesidad de importarlos manualmente",
-      "Autoalojamiento gratuito para uso no comercial; Sunsama no ofrece plan gratis",
-      "Código disponible y autoalojable; Sunsama es SaaS cerrado",
+      "Autoalojamiento gratuito; Sunsama no ofrece plan gratis",
+      "Código abierto y autoalojable; Sunsama es SaaS cerrado",
       "Funciona de manera continua en segundo plano y no solo en una sesión matutina"
     ],
     "migrationSteps": [
@@ -4269,7 +4269,7 @@
       },
       {
         "question": "¿GAIA cuesta lo mismo que Sunsama?",
-        "answer": "Sunsama solo tiene planes de pago, sin plan gratuito. GAIA también es de pago: cuesta ${{PRO_MONTHLY_PRICE}}/mes e incluye gestión de correo, automatización de flujos, memoria y el resto de tus herramientas. GAIA autoalojado es gratis para uso no comercial (más tus propios costes de API del modelo)."
+        "answer": "Sunsama solo tiene planes de pago, sin plan gratuito. GAIA también es de pago: cuesta ${{PRO_MONTHLY_PRICE}}/mes e incluye gestión de correo, automatización de flujos, memoria y el resto de tus herramientas. GAIA autoalojado es gratis (más tus propios costes de API del modelo)."
       },
       {
         "question": "¿GAIA puede ayudar con revisiones al final del día como Sunsama?",
@@ -4277,11 +4277,11 @@
       },
       {
         "question": "¿Cuál es la mejor alternativa gratuita a Sunsama?",
-        "answer": "Como planificador sin coste, Todoist (gratis) con su vista Hoy y Google Calendar te da la lista de tareas del día y el calendario uno al lado del otro. Si buscas un asistente que planifique a partir de tu correo y tu calendario, GAIA alojado es de pago, pero puedes autoalojarlo gratis para uso no comercial. Sunsama solo ofrece una prueba."
+        "answer": "Como planificador sin coste, Todoist (gratis) con su vista Hoy y Google Calendar te da la lista de tareas del día y el calendario uno al lado del otro. Si buscas un asistente que planifique a partir de tu correo y tu calendario, GAIA alojado es de pago, pero puedes autoalojarlo gratis. Sunsama solo ofrece una prueba."
       },
       {
         "question": "¿Hay una alternativa a Sunsama con código público que pueda autoalojar?",
-        "answer": "El código de GAIA es público bajo la licencia PolyForm Noncommercial, lo que lo hace source-available y no open source según la definición de la OSI: puedes leerlo y autoalojarlo para uso no comercial, pero no revenderlo. El autoalojamiento funciona con Docker y necesita una clave de API de OpenAI o Google Gemini."
+        "answer": "El código de GAIA es público bajo la licencia AGPL-3.0: puedes leerlo, modificarlo y autoalojarlo. El autoalojamiento funciona con Docker y necesita una clave de API de OpenAI o Google Gemini."
       },
       {
         "question": "¿Puede GAIA organizar mi día en bloques de tiempo como Sunsama?",
@@ -4330,13 +4330,13 @@
         "competitor": "Reprograma sesiones de trabajo cuando se solapan; la planificación con IA se centra en tu plan diario"
       },
       {
-        "feature": "Código disponible y autoalojamiento",
-        "gaia": "Código disponible y autoalojable, mientras que Sunsama es SaaS de código cerrado",
+        "feature": "Código abierto y autoalojamiento",
+        "gaia": "Código abierto y autoalojable, mientras que Sunsama es SaaS de código cerrado",
         "competitor": "SaaS de código cerrado; sin autoalojamiento; prueba gratuita de 14 días; sin plan gratuito permanente"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Solo planes de pago, sin plan gratuito; prueba disponible; un único plan con todas las funciones."
       }
     ]
@@ -4354,7 +4354,7 @@
       "bandeja unificada de tareas con IA",
       "alternativa IA para time blocking",
       "planificador de tiempo con IA",
-      "alternativa source-available a akiflow",
+      "alternativa de código abierto a akiflow",
       "alternativa autoalojada a akiflow",
       "alternativa a akiflow {{CURRENT_YEAR}}"
     ],
@@ -4376,8 +4376,8 @@
     "gaiaAdvantages": [
       "Las tareas se crean automáticamente desde el correo — sin revisión manual de la bandeja de entrada",
       "Sugerencias de horarios proactivas basadas en la disponibilidad del calendario",
-      "Autoalojamiento gratuito para uso no comercial; Akiflow no tiene plan gratuito",
-      "Source-available y autoalojable en tu propio servidor con el modelo de IA que elijas",
+      "Autoalojamiento gratuito; Akiflow no tiene plan gratuito",
+      "Código abierto y autoalojable en tu propio servidor con el modelo de IA que elijas",
       "Numerosas integraciones mediante MCP junto con gestión de correo y calendario nativos"
     ],
     "migrationSteps": [
@@ -4397,7 +4397,7 @@
       },
       {
         "question": "¿Es GAIA más barato que Akiflow?",
-        "answer": "Akiflow es de pago y no tiene plan gratuito, solo una prueba. GAIA alojado también es de pago, por ${{PRO_MONTHLY_PRICE}}/mes, y ordena tu correo y crea tareas a partir de él. GAIA autoalojado es gratis para uso personal y no comercial (más tus propios costos de API de modelos)."
+        "answer": "Akiflow es de pago y no tiene plan gratuito, solo una prueba. GAIA alojado también es de pago, por ${{PRO_MONTHLY_PRICE}}/mes, y ordena tu correo y crea tareas a partir de él. GAIA autoalojado es gratis (más tus propios costos de API de modelos)."
       },
       {
         "question": "¿GAIA reúne tareas de herramientas como Asana y Jira como hace Akiflow?",
@@ -4446,13 +4446,13 @@
         "competitor": "Aki ofrece ayuda proactiva y rutinas programadas, como un resumen matutino, además de autoprogramación y rituales de planificación diaria"
       },
       {
-        "feature": "Código disponible y autoalojamiento",
-        "gaia": "Código disponible (PolyForm Noncommercial) y autoalojable con Docker para uso no comercial, mientras que Akiflow es de código cerrado",
+        "feature": "Código abierto y autoalojamiento",
+        "gaia": "Código abierto (AGPL-3.0) y autoalojable con Docker, mientras que Akiflow es de código cerrado",
         "competitor": "SaaS de código cerrado; sin opción de autohospedaje; sin plan gratuito — solo prueba de 7 días"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Un solo plan de pago con facturación mensual o anual; sin plan gratuito más allá de una prueba; los equipos se contratan a través de ventas."
       }
     ]
@@ -4470,7 +4470,7 @@
       "ai email client alternative",
       "proactive email management",
       "ai gmail management tool",
-      "source-available spark email alternative",
+      "código abierto spark email alternative",
       "self-hosted spark email alternative",
       "spark email alternative {{CURRENT_YEAR}}"
     ],
@@ -4492,7 +4492,7 @@
     "gaiaAdvantages": [
       "Gestiona el correo además del calendario, las tareas y el resto de tus herramientas: no es solo una vista de la bandeja",
       "Proactivo: supervisa el correo y muestra lo que necesita atención sin que lo pidas",
-      "Código disponible y autohospedable; Spark es SaaS de código cerrado",
+      "Código abierto y autohospedable; Spark es SaaS de código cerrado",
       "Una sola asignación mensual de IA que cubre correo, calendario, tareas y flujos",
       "Funciona en web, escritorio, navegadores del móvil y apps de chat como WhatsApp y Telegram"
     ],
@@ -4513,7 +4513,7 @@
       },
       {
         "question": "¿GAIA es más barato que Spark Premium?",
-        "answer": "Spark tiene un plan gratis, y sus planes de pago son Plus, Pro y Enterprise. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes y cubre correo, calendario, tareas, memoria y tus otras herramientas. Solo para el correo, Spark puede costar menos. GAIA autohospedada es gratis para uso personal y no comercial, más tus costes de modelo."
+        "answer": "Spark tiene un plan gratis, y sus planes de pago son Plus, Pro y Enterprise. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes y cubre correo, calendario, tareas, memoria y tus otras herramientas. Solo para el correo, Spark puede costar menos. GAIA autohospedada es gratis, más tus costes de modelo."
       },
       {
         "question": "¿Puede GAIA crear tareas a partir del correo?",
@@ -4562,13 +4562,13 @@
         "competitor": "Proactivo dentro de la bandeja: Auto-Drafts prepara respuestas y las reglas Autopilot actúan sobre el correo nuevo en el plan Pro"
       },
       {
-        "feature": "Código disponible y autoalojamiento",
-        "gaia": "Código disponible y autoalojable, a diferencia de un cliente SaaS cerrado",
+        "feature": "Código abierto y autoalojamiento",
+        "gaia": "Código abierto y autoalojable, a diferencia de un cliente SaaS cerrado",
         "competitor": "SaaS propietario de código cerrado; apps para iOS, Android, macOS y Windows, además de Spark CLI; no figura autoalojamiento"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Spark tiene un plan gratis; los planes de pago Plus, Pro y Enterprise se cobran por usuario"
       }
     ]
@@ -4587,7 +4587,7 @@
       "collaborative email ai",
       "missive individual alternative",
       "proactive email task management",
-      "source-available missive alternative",
+      "código abierto missive alternative",
       "self-hosted missive alternative",
       "missive alternative {{CURRENT_YEAR}}"
     ],
@@ -4607,9 +4607,9 @@
       "Redacción de respuestas con IA con el contexto completo de la conversación y del contacto"
     ],
     "gaiaAdvantages": [
-      "Autoalojamiento gratuito para uso no comercial; Missive no tiene plan gratuito permanente con todas las funciones",
+      "Autoalojamiento gratuito; Missive no tiene plan gratuito permanente con todas las funciones",
       "Un asistente personal en todas tus herramientas en lugar de una bandeja colaborativa",
-      "Source-available y autoalojable, a diferencia del SaaS cerrado de Missive",
+      "Código abierto y autoalojable, a diferencia del SaaS cerrado de Missive",
       "Conecta el correo con el calendario, las tareas y el resto de tus herramientas más allá de la bandeja de entrada",
       "Diseñado para usuarios avanzados individuales, no solo para equipos"
     ],
@@ -4626,7 +4626,7 @@
       },
       {
         "question": "¿Es GAIA más barato que Missive?",
-        "answer": "El plan Starter de Missive es un plan de pago por usuario, facturado al mes o al año, y la IA empieza en Productive. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes para una persona con gestión del correo, calendario, tareas y el resto de tus herramientas. GAIA autoalojado es gratis para uso no comercial (más tus propios costos de API de modelos)."
+        "answer": "El plan Starter de Missive es un plan de pago por usuario, facturado al mes o al año, y la IA empieza en Productive. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes para una persona con gestión del correo, calendario, tareas y el resto de tus herramientas. GAIA autoalojado es gratis (más tus propios costos de API de modelos)."
       },
       {
         "question": "¿GAIA tiene los comentarios internos y las asignaciones de Missive?",
@@ -4679,13 +4679,13 @@
         "competitor": "Gmail, Outlook, SMS, WhatsApp y canales sociales; conexiones MCP como Notion, Linear y Stripe; API y un servidor MCP de Missive para Claude y ChatGPT"
       },
       {
-        "feature": "Código disponible y autoalojamiento",
+        "feature": "Código abierto y autoalojamiento",
         "gaia": "Autoalójalo con Docker en tu propio servidor, con el modelo de IA que elijas",
         "competitor": "SaaS de código cerrado; sin autoalojamiento; datos sujetos a la política de privacidad de Missive"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Planes de pago por usuario con 30 días de prueba; Missive no tiene plan gratuito"
       }
     ]
@@ -4694,7 +4694,7 @@
     "name": "Pipedream",
     "tagline": "Capa de integración para agentes de IA; Workflows se cerró en diciembre de 2026",
     "metaTitle": "Mejor alternativa a Pipedream en {{CURRENT_YEAR}}",
-    "metaDescription": "Pipedream Workflows cerró en diciembre de 2026. GAIA es una IA de código disponible que filtra correo, gestiona tareas y ejecuta flujos. Autohospedable.",
+    "metaDescription": "Pipedream Workflows cerró en diciembre de 2026. GAIA es una IA de código abierto que filtra correo, gestiona tareas y ejecuta flujos. Autohospedable.",
     "keywords": [
       "pipedream alternative",
       "best pipedream alternative",
@@ -4703,8 +4703,8 @@
       "no code automation ai",
       "developer automation alternative",
       "pipedream non-technical alternative",
-      "ai workflow automation source-available",
-      "source-available pipedream alternative",
+      "ai workflow automation de código abierto",
+      "código abierto pipedream alternative",
       "self-hosted pipedream alternative",
       "pipedream alternative {{CURRENT_YEAR}}"
     ],
@@ -4726,7 +4726,7 @@
       "Los usuarios no técnicos pueden crear flujos en lenguaje natural: sin código",
       "Asistente personal de IA proactivo que va más allá de ejecutar automatizaciones",
       "La memoria basada en grafos aporta contexto entre una ejecución de automatización y otra",
-      "Código source-available que se puede inspeccionar y ampliar sin depender de una plataforma",
+      "Código abierto que se puede inspeccionar y ampliar sin depender de una plataforma",
       "Un solo plan alojado de precio fijo con una asignación mensual"
     ],
     "migrationSteps": [
@@ -4749,8 +4749,8 @@
         "answer": "GAIA admite flujos programados y eventos de herramientas como Gmail, Google Calendar, Slack y GitHub. No es un servicio general de endpoints HTTP, y Pipedream Workflows, que sí lo era, se ha cerrado."
       },
       {
-        "question": "¿Tiene GAIA el código disponible, igual que algunos flujos de Pipedream se pueden compartir?",
-        "answer": "Sí. GAIA es de código disponible (PolyForm Noncommercial) en GitHub. Puedes revisar el código y autohospedarla para uso personal y no comercial. Pipedream publica su registro de componentes bajo su propia licencia de código disponible, mientras que el servicio en sí es alojado."
+        "question": "¿Tiene GAIA el código abierto, igual que algunos flujos de Pipedream se pueden compartir?",
+        "answer": "Sí. GAIA es de código abierto (AGPL-3.0) en GitHub. Puedes revisar el código y autohospedarla. Pipedream publica su registro de componentes bajo su propia licencia de código disponible, mientras que el servicio en sí es alojado."
       }
     ],
     "comparisonRows": [
@@ -4795,13 +4795,13 @@
         "competitor": "Los disparadores pueden enviar eventos a tu app; lo que pase después depende de tu código"
       },
       {
-        "feature": "Código disponible y autoalojamiento",
+        "feature": "Código abierto y autoalojamiento",
         "gaia": "Código que puedes revisar y ampliar, sin dependencia de la plataforma",
         "competitor": "Servicio alojado; su registro de componentes es público bajo la Pipedream Source Available License"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Pipedream tiene un plan gratis para desarrollo; para usarlo en producción hace falta un plan de pago."
       }
     ]
@@ -4820,7 +4820,7 @@
       "ai workflow automation no approval",
       "relay.app cheaper alternative",
       "autonomous ai workflow tool",
-      "source-available relay.app alternative",
+      "código abierto relay.app alternative",
       "self-hosted relay.app alternative",
       "relay.app alternative {{CURRENT_YEAR}}"
     ],
@@ -4841,7 +4841,7 @@
     "gaiaAdvantages": [
       "Proactiva por defecto: se ocupa del trabajo rutinario y te consulta antes de hacer algo que no hayas pedido claramente",
       "Un solo plan alojado de precio fijo con una asignación mensual, sin facturación por pasos",
-      "Código disponible y autohospedable para uso personal; Relay.app se ha cerrado",
+      "Código abierto y autohospedable; Relay.app se ha cerrado",
       "Asistente personal de IA completo, más allá de la automatización de flujos",
       "La memoria basada en grafos mantiene el contexto en todas las ejecuciones de flujos"
     ],
@@ -4858,7 +4858,7 @@
       },
       {
         "question": "¿GAIA es más barato que Relay.app?",
-        "answer": "Relay.app ya no se vende desde que cerró en septiembre de 2026. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes con una asignación mensual. GAIA autohospedada es gratis para uso no comercial (más tus propios costes de API de modelos)."
+        "answer": "Relay.app ya no se vende desde que cerró en septiembre de 2026. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes con una asignación mensual. GAIA autohospedada es gratis (más tus propios costes de API de modelos)."
       },
       {
         "question": "¿Tiene GAIA los pasos de flujo con IA de Relay.app?",
@@ -4911,13 +4911,13 @@
         "competitor": "Ya no se ejecuta nada: todas las cuentas, flujos e historial de ejecuciones de Relay.app se borraron"
       },
       {
-        "feature": "Código disponible y autoalojamiento",
-        "gaia": "Código disponible y autoalojable para uso personal no comercial, para que puedas seguir ejecutándolo",
+        "feature": "Código abierto y autoalojamiento",
+        "gaia": "Código abierto y autoalojable, para que puedas seguir ejecutándolo",
         "competitor": "Cerrado, era un servicio alojado; no hay versión autohospedada que seguir ejecutando"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Ya no se vende. Relay.app se cerró en septiembre de 2026, incluidos los planes gratuitos y de pago."
       }
     ]
@@ -4936,7 +4936,7 @@
       "proactive knowledge management",
       "automatic pkm tool",
       "ai personal knowledge base {{CURRENT_YEAR}}",
-      "source-available capacities alternative",
+      "código abierto capacities alternative",
       "self-hosted capacities alternative",
       "capacities alternative {{CURRENT_YEAR}}"
     ],
@@ -4959,7 +4959,7 @@
       "Conocimiento creado automáticamente a partir del correo y el calendario: cero entrada manual",
       "Presentación proactiva: el conocimiento relevante aparece cuando lo necesitas",
       "La memoria basada en grafos modela automáticamente las relaciones entre entidades",
-      "Código disponible y autohospedable; Capacities es SaaS de código cerrado",
+      "Código abierto y autohospedable; Capacities es SaaS de código cerrado",
       "Un solo asistente para correo, calendario, tareas y memoria"
     ],
     "migrationSteps": [
@@ -4975,15 +4975,15 @@
       },
       {
         "question": "¿GAIA es más barato que Capacities Pro?",
-        "answer": "Capacities Pro es un plan de pago. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes, pero además de la gestión del conocimiento incluye gestión del correo, integración con el calendario, gestión de tareas y conexiones con herramientas. GAIA autohospedado es gratis para uso no comercial (más tus propios costos de API de modelos)."
+        "answer": "Capacities Pro es un plan de pago. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes, pero además de la gestión del conocimiento incluye gestión del correo, integración con el calendario, gestión de tareas y conexiones con herramientas. GAIA autohospedado es gratis (más tus propios costos de API de modelos)."
       },
       {
         "question": "¿Tiene GAIA un chat con IA para consultar tu conocimiento como Capacities?",
         "answer": "Sí. La interfaz de chat de GAIA puede consultar tu base de conocimiento, resumir conversaciones pasadas y sacar contexto relevante de la memoria, apoyándose también en tu correo y calendario. Capacities también ofrece chat con IA en Pro y puede mostrar eventos del calendario."
       },
       {
-        "question": "¿GAIA es de código disponible y Capacities no?",
-        "answer": "Sí. GAIA es source-available (PolyForm Noncommercial) en GitHub, y Capacities no anuncia una versión autoalojada ni código fuente público. Con GAIA puedes autoalojar en tu propio servidor con el modelo de IA que elijas."
+        "question": "¿GAIA es de código abierto y Capacities no?",
+        "answer": "Sí. GAIA es de código abierto (AGPL-3.0) en GitHub, y Capacities no anuncia una versión autoalojada ni código fuente público. Con GAIA puedes autoalojar en tu propio servidor con el modelo de IA que elijas."
       }
     ],
     "comparisonRows": [
@@ -5028,13 +5028,13 @@
         "competitor": "Muestra contenido relacionado dentro de la app; su sitio no anuncia que actúe en tu nombre ante eventos externos"
       },
       {
-        "feature": "Código disponible y autoalojamiento",
-        "gaia": "Código disponible y autoalojable, mientras que Capacities es SaaS de código cerrado",
+        "feature": "Código abierto y autoalojamiento",
+        "gaia": "Código abierto y autoalojable, mientras que Capacities es SaaS de código cerrado",
         "competitor": "Empresa europea con fuertes compromisos de privacidad; SaaS de código cerrado; sin opción de autoalojamiento; plan básico gratuito disponible"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Capacities tiene un plan Basic gratuito; Pro añade IA, tareas y calendario."
       }
     ]
@@ -5053,7 +5053,7 @@
       "connected notes ai alternative",
       "tana outliner replacement",
       "proactive ai pkm tool",
-      "source-available tana alternative",
+      "código abierto tana alternative",
       "self-hosted tana alternative",
       "tana alternative {{CURRENT_YEAR}}"
     ],
@@ -5075,7 +5075,7 @@
       "Sin curva de aprendizaje: GAIA funciona de inmediato, sin esquemas ni Supertags",
       "El conocimiento se captura automáticamente a partir de los datos de correo y calendario",
       "La presentación proactiva hace que el contexto relevante aparezca sin hacer consultas",
-      "Código disponible y autohospedable; Tana es SaaS de código cerrado",
+      "Código abierto y autohospedable; Tana es SaaS de código cerrado",
       "Sin la complejidad de los requisitos estructurales de Tana"
     ],
     "migrationSteps": [
@@ -5095,7 +5095,7 @@
       },
       {
         "question": "¿GAIA es más barato que Tana Plus?",
-        "answer": "Tana Plus es un plan de pago. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes, pero además de la gestión del conocimiento incluye gestión del correo, integración con el calendario, gestión de tareas, automatización de flujos y conexiones con herramientas. GAIA autohospedado es gratis para uso no comercial (más tus propios costos de API de modelos)."
+        "answer": "Tana Plus es un plan de pago. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes, pero además de la gestión del conocimiento incluye gestión del correo, integración con el calendario, gestión de tareas, automatización de flujos y conexiones con herramientas. GAIA autohospedado es gratis (más tus propios costos de API de modelos)."
       },
       {
         "question": "¿Puede GAIA conectarse a Gmail, cosa que Tana no puede?",
@@ -5144,13 +5144,13 @@
         "competitor": "Nodos de comandos de IA y disparadores de eventos, un servidor MCP local gratuito y flujos de IA personalizados y la Input API en Pro"
       },
       {
-        "feature": "Código disponible y autoalojamiento",
-        "gaia": "Código disponible y autoalojable, mientras que Tana es SaaS de código cerrado",
+        "feature": "Código abierto y autoalojamiento",
+        "gaia": "Código abierto y autoalojable, mientras que Tana es SaaS de código cerrado",
         "competitor": "SaaS de código cerrado; sin autohospedaje; hay plan gratuito y planes de pago"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Tana Outliner tiene un plan Free y planes de pago; ofrece descuentos para estudiantes."
       }
     ]
@@ -5162,7 +5162,7 @@
     "metaDescription": "¿Una alternativa más inteligente a Google Calendar? GAIA añade resúmenes proactivos, eventos desde el correo y detección de conflictos. Abierto.",
     "keywords": [
       "google calendar alternative",
-      "google calendar alternative source-available",
+      "google calendar alternative de código abierto",
       "google calendar app alternative",
       "better google calendar app",
       "ai google calendar alternative",
@@ -5188,7 +5188,7 @@
       "Creación de eventos a partir de peticiones informales de reunión en Gmail, no solo de confirmaciones e invitaciones",
       "Detección de conflictos entre el calendario y la carga de tareas, no solo solapamientos de eventos",
       "GAIA conecta el contexto del calendario con los hilos de correo, las tareas y las notas en un solo lugar",
-      "Código disponible y autohospedable; Google Calendar es un servicio en la nube cerrado"
+      "Código abierto y autohospedable; Google Calendar es un servicio en la nube cerrado"
     ],
     "migrationSteps": [
       "Conecta tu Google Calendar a GAIA con la integración de Google (GAIA lee y escribe eventos)",
@@ -5207,7 +5207,7 @@
       },
       {
         "question": "¿Cómo se compara el precio de GAIA con Google Calendar?",
-        "answer": "Google Calendar es gratis. GAIA es un plan de pago de ${{PRO_MONTHLY_PRICE}}/mes por persona. Si te autoalojas, GAIA es gratuito para uso no comercial en tu propia infraestructura con Docker (más tus propios costos de API de modelos)."
+        "answer": "Google Calendar es gratis. GAIA es un plan de pago de ${{PRO_MONTHLY_PRICE}}/mes por persona. Si te autoalojas, GAIA es gratuito en tu propia infraestructura con Docker (más tus propios costos de API de modelos)."
       },
       {
         "question": "¿Qué añade GAIA a Google Calendar que Google no ofrezca?",
@@ -5256,13 +5256,13 @@
         "competitor": "Las Google Tasks con fecha aparecen en el calendario, y Gemini puede extraer tareas pendientes de hilos de correo"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Código disponible y autoalojable, a diferencia de un servicio en la nube cerrado",
+        "feature": "Código abierto",
+        "gaia": "Código abierto y autoalojable, a diferencia de un servicio en la nube cerrado",
         "competitor": "Servicio propietario gratuito de Google: sin autoalojamiento; los datos se guardan en la infraestructura de Google como parte del ecosistema de Google Workspace"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Google Calendar es gratis con una cuenta de Google; algunas funciones de Gemini y de reservas requieren planes Google One o Workspace"
       }
     ]
@@ -5274,7 +5274,7 @@
     "metaDescription": "Linear está pensado para sprints de equipo. GAIA lleva tus tareas, correo y calendario a la vez, y crea tareas desde Gmail. Mira por qué.",
     "keywords": [
       "linear alternative",
-      "linear alternative source-available",
+      "linear alternative de código abierto",
       "linear alternative self hosted",
       "linear alternative reddit",
       "linear app alternative",
@@ -5298,7 +5298,7 @@
       "GAIA gestiona juntos tareas personales, correo y calendario: Linear se centra en el trabajo de producto",
       "Tareas creadas automáticamente a partir de correos y de las tareas pendientes de reuniones sin entrada manual",
       "Conciencia proactiva de la carga de trabajo: GAIA sabe que tu calendario está lleno y ajusta la presentación de tareas.",
-      "Código disponible y autohospedable; Linear es SaaS de código cerrado",
+      "Código abierto y autohospedable; Linear es SaaS de código cerrado",
       "GAIA Pro por ${{PRO_MONTHLY_PRICE}}/mes por persona, con gestión de tareas con IA a partir del correo, el calendario y tus herramientas"
     ],
     "migrationSteps": [
@@ -5318,7 +5318,7 @@
       },
       {
         "question": "¿Hay alguna alternativa gratuita a Linear?",
-        "answer": "Linear tiene un plan gratuito con miembros ilimitados, limitado a 2 equipos y 250 incidencias. GAIA alojado es un plan de pago de ${{PRO_MONTHLY_PRICE}}/mes, pero es source-available y puedes autoalojarlo gratis para uso no comercial (más tus propios costos de API de modelos) con Docker."
+        "answer": "Linear tiene un plan gratuito con miembros ilimitados, limitado a 2 equipos y 250 incidencias. GAIA alojado es un plan de pago de ${{PRO_MONTHLY_PRICE}}/mes, pero es de código abierto y puedes autoalojarlo gratis (más tus propios costos de API de modelos) con Docker."
       },
       {
         "question": "¿Por qué los desarrolladores independientes dejan Linear?",
@@ -5362,13 +5362,13 @@
         "competitor": "Integración profunda con GitHub y GitLab; conectores de Slack y Figma; Linear MCP para el acceso de herramientas de IA"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Código disponible y autoalojable, a diferencia de un tracker SaaS cerrado",
+        "feature": "Código abierto",
+        "gaia": "Código abierto y autoalojable, a diferencia de un tracker SaaS cerrado",
         "competitor": "Plataforma SaaS propietaria de código cerrado"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Linear tiene un plan gratuito con miembros ilimitados; por encima hay planes de pago por usuario, incluido Enterprise"
       }
     ]
@@ -5377,14 +5377,14 @@
     "name": "HEY Email",
     "tagline": "Un correo con criterio propio donde tú fijas las reglas de orden",
     "metaTitle": "Alternativa a HEY Email: GAIA, asistente de correo con IA",
-    "metaDescription": "¿Cansado de clasificar el correo a mano en HEY? GAIA ordena tu bandeja, crea tareas y conecta el correo con tu calendario. Código disponible y autoalojable.",
+    "metaDescription": "¿Cansado de clasificar el correo a mano en HEY? GAIA ordena tu bandeja, crea tareas y conecta el correo con tu calendario. Código abierto y autoalojable.",
     "keywords": [
       "hey email alternative",
       "hey email alternative reddit",
       "hey.com alternative",
       "hey mail alternative",
       "affordable hey email alternative",
-      "source-available hey email alternative",
+      "código abierto hey email alternative",
       "hey email alternative {{CURRENT_YEAR}}"
     ],
     "painPoints": [
@@ -5405,7 +5405,7 @@
       "GAIA clasifica el correo automáticamente con IA: sin tener que usar Screener a mano",
       "Tareas y eventos de calendario creados directamente desde los hilos de correo sin copiar y pegar",
       "El contexto del correo se conecta con el calendario y las tareas en un solo espacio de trabajo",
-      "Código disponible y autohospedable; HEY es un producto SaaS cerrado",
+      "Código abierto y autohospedable; HEY es un producto SaaS cerrado",
       "GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes fijos e incluye clasificación con IA integrada, tareas y flujos"
     ],
     "migrationSteps": [
@@ -5421,7 +5421,7 @@
       },
       {
         "question": "¿Es GAIA más barato que HEY?",
-        "answer": "HEY es un plan de pago para uso personal. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes, pero incluye gestión de correo, seguimiento de tareas, integración con calendario, automatización de flujos y conexión con tus herramientas. GAIA también puede autoalojarse gratis para uso no comercial (más tus propios costos de API de modelos)."
+        "answer": "HEY es un plan de pago para uso personal. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes, pero incluye gestión de correo, seguimiento de tareas, integración con calendario, automatización de flujos y conexión con tus herramientas. GAIA también puede autoalojarse gratis (más tus propios costos de API de modelos)."
       },
       {
         "question": "¿GAIA puede funcionar con mi cuenta de Gmail actual?",
@@ -5484,13 +5484,13 @@
         "competitor": "Apps para web, macOS, Windows, Linux, iOS, iPad y Android, además de una CLI y una app de terminal; no figuran bots para apps de chat"
       },
       {
-        "feature": "Código disponible",
+        "feature": "Código abierto",
         "gaia": "Autoalójalo con Docker para que tu correo no pase por los servidores de GAIA; tú eliges el modelo de IA",
         "competitor": "Servicio SaaS propietario de código cerrado; sin opción de autoalojamiento; todos los datos pasan por la infraestructura de 37signals"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Solo planes de pago, sin plan gratuito; prueba disponible; precio por usuario."
       }
     ]
@@ -5505,7 +5505,7 @@
       "omnifocus alternative android",
       "omnifocus alternative windows",
       "omnifocus alternative reddit",
-      "omnifocus alternative source-available",
+      "omnifocus alternative de código abierto",
       "omnifocus alternative {{CURRENT_YEAR}}"
     ],
     "painPoints": [
@@ -5526,7 +5526,7 @@
       "Funciona en la web, el escritorio y las apps de chat: sin ataduras al ecosistema de Apple",
       "Tareas creadas automáticamente a partir de Gmail y de las tareas pendientes de las reuniones del calendario",
       "Te muestra de forma proactiva en qué trabajar, sin configurar Perspectives a mano",
-      "Source-available y autoalojable mediante Docker, gratis para uso no comercial (más los costos de API de tus propios modelos)",
+      "Código abierto y autoalojable mediante Docker, gratis (más los costos de API de tus propios modelos)",
       "Plan de ${{PRO_MONTHLY_PRICE}}/mes: sin compra única obligatoria"
     ],
     "migrationSteps": [
@@ -5546,7 +5546,7 @@
       },
       {
         "question": "¿Hay alguna alternativa gratuita a OmniFocus?",
-        "answer": "GAIA alojada es un plan de pago de ${{PRO_MONTHLY_PRICE}}/mes, pero es de código disponible (PolyForm Noncommercial), así que quien la autohospeda puede usarla gratis para fines no comerciales con Docker. OmniFocus no tiene nivel gratuito; vende licencias de pago único y suscripciones."
+        "answer": "GAIA alojada es un plan de pago de ${{PRO_MONTHLY_PRICE}}/mes, pero es de código abierto (AGPL-3.0), así que quien la autohospeda puede usarla gratis con Docker. OmniFocus no tiene nivel gratuito; vende licencias de pago único y suscripciones."
       },
       {
         "question": "¿Cómo se compara GAIA con OmniFocus para usuarios avanzados?",
@@ -5585,13 +5585,13 @@
         "competitor": "Mail Drop, eventos del calendario en Forecast, Siri, Atajos y plug-ins de Omni Automation"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Source-available y autoalojable mediante Docker, gratis para uso no comercial (más los costos de API de tus propios modelos)",
+        "feature": "Código abierto",
+        "gaia": "Código abierto y autoalojable mediante Docker, gratis (más los costos de API de tus propios modelos)",
         "competitor": "Aplicación propietaria de código cerrado"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Licencia de pago único o suscripción; OmniFocus tiene una prueba gratuita de 14 días"
       }
     ]
@@ -5604,7 +5604,7 @@
     "keywords": [
       "limitless ai alternative",
       "limitless ai alternative reddit",
-      "limitless ai source-available alternative",
+      "limitless ai de código abierto alternative",
       "rewind ai alternative",
       "rewind ai alternative windows",
       "limitless ai alternative {{CURRENT_YEAR}}"
@@ -5627,7 +5627,7 @@
       "GAIA convierte las notas de reunión y los correos de resumen en tareas, borradores de seguimiento y cambios en el calendario",
       "La integración con el correo conecta lo decidido en las reuniones con los hilos de correo sin copiar y pegar",
       "Proactivo: GAIA actúa sobre la información sin esperar a que le preguntes",
-      "Source-available y autoalojable; Limitless era un servicio cerrado en la nube",
+      "Código abierto y autoalojable; Limitless era un servicio cerrado en la nube",
       "Funciona en web, escritorio, navegadores del móvil, Discord, Slack y Telegram, sin necesidad de un wearable"
     ],
     "migrationSteps": [
@@ -5643,8 +5643,8 @@
         "answer": "No. GAIA no graba audio, no transcribe reuniones ni ofrece un dispositivo como el Limitless Pendant. Lee tu calendario y tu correo y actúa sobre las notas de reunión que le das: pega una transcripción o un resumen, o deja que recoja el correo de resumen de tu tomador de notas, y crea las tareas, redacta los seguimientos y agenda la siguiente reunión."
       },
       {
-        "question": "¿Hay una alternativa a Limitless AI con código disponible?",
-        "answer": "GAIA es source-available (PolyForm Noncommercial) y autoalojable con Docker. Limitless era un servicio cerrado en la nube. GAIA autoalojado se ejecuta en tu propio servidor, con el modelo de IA que elijas."
+        "question": "¿Hay una alternativa a Limitless AI con código abierto?",
+        "answer": "GAIA es de código abierto (AGPL-3.0) y autoalojable con Docker. Limitless era un servicio cerrado en la nube. GAIA autoalojado se ejecuta en tu propio servidor, con el modelo de IA que elijas."
       },
       {
         "question": "¿Cómo se llama ahora Rewind AI?",
@@ -5705,12 +5705,12 @@
       },
       {
         "feature": "Privacidad",
-        "gaia": "Código disponible y autoalojable en tu propio servidor, con el modelo de IA que elijas, no una nube cerrada",
+        "gaia": "Código abierto y autoalojable en tu propio servidor, con el modelo de IA que elijas, no una nube cerrada",
         "competitor": "Código cerrado. Parte de Meta desde diciembre de 2025, con el servicio finalizado en la UE, Reino Unido, Brasil y otras regiones"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Ya no se vende. Los clientes existentes pasaron a un plan Unlimited gratuito tras la adquisición"
       }
     ]
@@ -5719,10 +5719,10 @@
     "name": "Lindy AI",
     "tagline": "Un empleado de IA capaz para el trabajo, pero propietario, en la nube y con precio por usuario y créditos",
     "metaTitle": "Alternativa a Lindy AI: autoalojable y con precio fijo",
-    "metaDescription": "Lindy AI funciona en la nube con créditos por usuario. GAIA es source-available, autoalojable y Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes. Compara precios.",
+    "metaDescription": "Lindy AI funciona en la nube con créditos por usuario. GAIA es de código abierto, autoalojable y Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes. Compara precios.",
     "keywords": [
       "lindy ai alternative",
-      "lindy ai source-available alternative",
+      "lindy ai de código abierto alternative",
       "lindy ai alternative reddit",
       "lindy ai self hosted alternative",
       "lindy ai replacement",
@@ -5744,7 +5744,7 @@
       "Resúmenes diarios de Lindy para la productividad personal"
     ],
     "gaiaAdvantages": [
-      "Código disponible (PolyForm Noncommercial): audita el código, haz un fork, amplíalo o contribuye",
+      "Código abierto (AGPL-3.0): audita el código, haz un fork, amplíalo o contribuye",
       "Autoalojable con Docker, con el modelo de IA que elijas",
       "Pro a ${{PRO_MONTHLY_PRICE}}/mes con una asignación mensual, en lugar de los créditos por usuario de Lindy",
       "Pensado para el correo y el calendario de una persona, con apps de chat como WhatsApp y Telegram",
@@ -5758,12 +5758,12 @@
     ],
     "faqs": [
       {
-        "question": "¿GAIA es de código disponible, a diferencia de Lindy AI?",
-        "answer": "Sí. GAIA tiene el código disponible (PolyForm Noncommercial) y se puede autohospedar con Docker. Lindy AI es un producto propietario de código cerrado sin opción de autohospedaje."
+        "question": "¿GAIA es de código abierto, a diferencia de Lindy AI?",
+        "answer": "Sí. GAIA tiene el código abierto (AGPL-3.0) y se puede autohospedar con Docker. Lindy AI es un producto propietario de código cerrado sin opción de autohospedaje."
       },
       {
         "question": "¿Cómo son los precios de GAIA frente a Lindy AI?",
-        "answer": "Lindy cobra cada mes por usuario activo, con créditos que las tareas grandes gastan más rápido. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes con una asignación mensual. GAIA autoalojado es gratis para uso no comercial (más tus propios costos de API de modelos)."
+        "answer": "Lindy cobra cada mes por usuario activo, con créditos que las tareas grandes gastan más rápido. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes con una asignación mensual. GAIA autoalojado es gratis (más tus propios costos de API de modelos)."
       },
       {
         "question": "¿Puede GAIA crear agentes personalizados como Lindy?",
@@ -5771,7 +5771,7 @@
       },
       {
         "question": "¿Quién debería elegir GAIA en lugar de Lindy AI?",
-        "answer": "GAIA encaja mejor con personas y equipos pequeños que quieren la transparencia de un código source-available, control mediante autoalojamiento (gratis para uso personal; las organizaciones con fines de lucro autoalojan con una licencia Enterprise del equipo de GAIA), precios predecibles y un asistente personal en sus apps de chat. Lindy es mejor para equipos que necesitan grabar reuniones, hacer llamadas y miles de integraciones."
+        "answer": "GAIA encaja mejor con personas y equipos pequeños que quieren la transparencia de un código abierto, control mediante autoalojamiento (gratis; las organizaciones con fines de lucro autoalojan GAIA, precios predecibles y un asistente personal en sus apps de chat. Lindy es mejor para equipos que necesitan grabar reuniones, hacer llamadas y miles de integraciones."
       },
       {
         "question": "¿Quiénes son los principales competidores de Lindy AI?",
@@ -5815,8 +5815,8 @@
         "competitor": "App web, iMessage, correo, Slack, Microsoft Teams, llamadas telefónicas y una extensión de Chrome"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Código disponible (PolyForm Noncommercial) y autoalojable con Docker, auditable hasta el código que ejecutas",
+        "feature": "Código abierto",
+        "gaia": "Código abierto (AGPL-3.0) y autoalojable con Docker, auditable hasta el código que ejecutas",
         "competitor": "Plataforma SaaS propietaria en la nube"
       }
     ]
@@ -5829,7 +5829,7 @@
     "keywords": [
       "perplexity alternative",
       "perplexity alternative reddit",
-      "perplexity alternative source-available",
+      "perplexity alternative de código abierto",
       "perplexity alternative for research",
       "perplexity ai replacement",
       "perplexity alternative {{CURRENT_YEAR}}"
@@ -5851,7 +5851,7 @@
       "Memoria editable de tus personas, preferencias y contexto, vinculada a tus tareas y tu calendario",
       "GAIA gestiona tareas, recordatorios y tu calendario desde tus apps de chat",
       "Los eventos de Gmail, Google Calendar, Slack, GitHub, Linear y más pueden iniciar flujos de trabajo de GAIA",
-      "Código disponible y autohospedable; Perplexity es un servicio en la nube cerrado",
+      "Código abierto y autohospedable; Perplexity es un servicio en la nube cerrado",
       "GAIA Pro a ${{PRO_MONTHLY_PRICE}}/mes está pensado para la productividad diaria, no para la investigación web"
     ],
     "migrationSteps": [
@@ -5871,7 +5871,7 @@
       },
       {
         "question": "¿Hay alguna alternativa gratuita a Perplexity?",
-        "answer": "GAIA alojado es un plan de pago, pero su código es source-available y puedes autoalojarlo gratis para uso no comercial. Aun así, si lo que quieres es búsqueda web con IA y citas, GAIA no sustituye directamente el uso principal de Perplexity."
+        "answer": "GAIA alojado es un plan de pago, pero su código es abierto y puedes autoalojarlo gratis. Aun así, si lo que quieres es búsqueda web con IA y citas, GAIA no sustituye directamente el uso principal de Perplexity."
       },
       {
         "question": "¿Se pueden usar GAIA y Perplexity juntos?",
@@ -5924,7 +5924,7 @@
     "keywords": [
       "roam research alternative",
       "roam research alternative reddit",
-      "roam research alternative source-available",
+      "roam research alternative de código abierto",
       "roam alternative",
       "obsidian vs roam research",
       "roam research replacement",
@@ -5947,9 +5947,9 @@
     "gaiaAdvantages": [
       "La memoria basada en grafos de GAIA se construye sola a partir de los datos de tu correo y calendario: sin captura manual",
       "Tareas, correos y eventos de calendario se vinculan automáticamente sin referencias de bloques ni disciplina de notas diarias",
-      "Código disponible y autohospedable; Roam es un SaaS cerrado de pago",
+      "Código abierto y autohospedable; Roam es un SaaS cerrado de pago",
       "GAIA añade acción al conocimiento: crea tareas, redacta correos y actualiza el calendario a partir del contexto que captura",
-      "Autoalojamiento gratuito para uso no comercial; Roam es un producto de pago"
+      "Autoalojamiento gratuito; Roam es un producto de pago"
     ],
     "migrationSteps": [
       "Exporta tu grafo de Roam como JSON o Markdown para conservar tus notas y enlaces",
@@ -5964,7 +5964,7 @@
       },
       {
         "question": "¿Cómo se comparan los precios de GAIA y Roam Research?",
-        "answer": "Roam es un producto de pago. GAIA alojada también es de pago, pero es de código disponible y quien la autohospeda puede usarla gratis para fines no comerciales con Docker. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes e incluye gestión de tareas, integración con correo y coordinación de calendario junto con la gestión del conocimiento."
+        "answer": "Roam es un producto de pago. GAIA alojada también es de pago, pero es de código abierto y quien la autohospeda puede usarla gratis con Docker. GAIA Pro cuesta ${{PRO_MONTHLY_PRICE}}/mes e incluye gestión de tareas, integración con correo y coordinación de calendario junto con la gestión del conocimiento."
       },
       {
         "question": "¿Por qué la gente deja Roam Research por Obsidian?",
@@ -6012,13 +6012,13 @@
         "competitor": "No figura sincronización de calendario en su sitio a diciembre de 2026; las fechas y las notas de reunión van en las páginas de notas diarias"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Código disponible y autoalojable, para que el conocimiento siga siendo revisable y portátil",
+        "feature": "Código abierto",
+        "gaia": "Código abierto y autoalojable, para que el conocimiento siga siendo revisable y portátil",
         "competitor": "App propietaria con grafos alojados o locales sin conexión; su servidor MCP y su herramienta de línea de comandos están publicados en GitHub"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más tus propios costos de API de modelos)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más tus propios costos de API de modelos)",
         "competitor": "Planes de pago; consulta el sitio de Roam para ver las opciones actuales"
       }
     ]
@@ -6079,7 +6079,7 @@
       },
       {
         "question": "¿Cuánto cuesta GAIA?",
-        "answer": "GAIA alojado por nosotros cuesta ${{PRO_MONTHLY_PRICE}}/mes. También puedes alojarlo tú, gratis para uso personal y no comercial, y pagar solo los modelos de IA que use."
+        "answer": "GAIA alojado por nosotros cuesta ${{PRO_MONTHLY_PRICE}}/mes. También puedes alojarlo tú, gratis, y pagar solo los modelos de IA que use."
       }
     ],
     "comparisonRows": [
@@ -6157,7 +6157,7 @@
       },
       {
         "question": "¿Hay alguna alternativa de código abierto a OpenAI Dots?",
-        "answer": "El código de GAIA es público bajo la licencia PolyForm Noncommercial. Puedes leerlo y alojarlo tú gratis para uso personal y no comercial, con el modelo de IA que elijas."
+        "answer": "El código de GAIA es público bajo la licencia AGPL-3.0. Puedes leerlo y alojarlo tú gratis, con el modelo de IA que elijas."
       },
       {
         "question": "¿Cuánto cuesta GAIA?",
@@ -6239,11 +6239,11 @@
       },
       {
         "question": "¿Hay alguna alternativa de código abierto a Meta Muse?",
-        "answer": "El código de GAIA es público bajo la licencia PolyForm Noncommercial. Puedes leerlo, cambiarlo y ejecutarlo en tu propio servidor gratis para uso personal y no comercial. Las empresas necesitan una licencia enterprise o el plan alojado."
+        "answer": "El código de GAIA es público bajo la licencia AGPL-3.0. Puedes leerlo, cambiarlo y ejecutarlo en tu propio servidor gratis. Las empresas también pueden autoalojarlo o usar el plan alojado."
       },
       {
         "question": "¿Cuánto cuesta GAIA comparado con Muse?",
-        "answer": "GAIA alojado por nosotros cuesta ${{PRO_MONTHLY_PRICE}}/mes. Muse es gratis para casi todo lo que la gente necesita, con planes de pago para un uso más intenso. Si alojas GAIA tú, no hay suscripción para uso no comercial; pagas los modelos de IA que use."
+        "answer": "GAIA alojado por nosotros cuesta ${{PRO_MONTHLY_PRICE}}/mes. Muse es gratis para casi todo lo que la gente necesita, con planes de pago para un uso más intenso. Si alojas GAIA tú, no hay suscripción; pagas los modelos de IA que use."
       },
       {
         "question": "¿GAIA puede comprar por mí como hace Muse?",
@@ -6325,7 +6325,7 @@
       },
       {
         "question": "¿Hay alguna alternativa de código abierto a Claude Duet?",
-        "answer": "El código de GAIA es público bajo la licencia PolyForm Noncommercial, así que puedes leerlo y alojarlo tú gratis para uso personal y no comercial. Funciona con OpenAI, OpenRouter, Gemini, cualquier gateway compatible o un modelo local con Ollama."
+        "answer": "El código de GAIA es público bajo la licencia AGPL-3.0, así que puedes leerlo y alojarlo tú gratis. Funciona con OpenAI, OpenRouter, Gemini, cualquier gateway compatible o un modelo local con Ollama."
       },
       {
         "question": "¿GAIA tiene límites de uso?",
@@ -6411,7 +6411,7 @@
       },
       {
         "question": "¿Hay alguna alternativa de código abierto a Grok Bot?",
-        "answer": "El código de GAIA es público bajo la licencia PolyForm Noncommercial. Puedes alojarlo tú gratis para uso personal y no comercial, con OpenAI, OpenRouter, Gemini o un modelo local con Ollama."
+        "answer": "El código de GAIA es público bajo la licencia AGPL-3.0. Puedes alojarlo tú gratis, con OpenAI, OpenRouter, Gemini o un modelo local con Ollama."
       },
       {
         "question": "¿GAIA puede hacer varias tareas a la vez como Grok Bot?",
@@ -6470,7 +6470,7 @@
       "Solo iPhone, sin web, escritorio ni mensajería",
       "Toda la memoria vivía en sus servidores y se fue con ellos"
     ],
-    "whyPeopleLook": "Los usuarios de Dot perdieron más que una app: perdieron un hábito diario y una memoria de conversaciones pasadas. El cierre enseñó la lección real, que es reconstruir en un terreno que nadie pueda quitar. Quien busca una alternativa a Dot quiere la compañía de vuelta más la garantía de que no puede desvanecerse otra vez, y eso es justo lo que dan el código disponible y el autoalojamiento.",
+    "whyPeopleLook": "Los usuarios de Dot perdieron más que una app: perdieron un hábito diario y una memoria de conversaciones pasadas. El cierre enseñó la lección real, que es reconstruir en un terreno que nadie pueda quitar. Quien busca una alternativa a Dot quiere la compañía de vuelta más la garantía de que no puede desvanecerse otra vez, y eso es justo lo que dan el código abierto y el autoalojamiento.",
     "gaiaReplaces": [
       "Charlas diarias de seguimiento que tenías con Dot",
       "Recordar contexto entre conversaciones",
@@ -6481,7 +6481,7 @@
       "Producto vivo en desarrollo activo, con hoja de ruta pública",
       "Memoria que abarca conversaciones y todas las herramientas conectadas",
       "Actúa sobre la memoria: redacta, agenda y gestiona tareas",
-      "Código disponible y autoalojable, a prueba de cierres por diseño",
+      "Código abierto y autoalojable, a prueba de cierres por diseño",
       "Numerosas integraciones incluidas en un solo plan"
     ],
     "migrationSteps": [
@@ -6496,7 +6496,7 @@
         "question": "¿Por qué necesito una alternativa a Dot?"
       },
       {
-        "answer": "GAIA es de código disponible (PolyForm Noncommercial) y autoalojable con Docker. Ninguna decisión empresarial puede quitártelo.",
+        "answer": "GAIA es de código abierto (AGPL-3.0) y autoalojable con Docker. Ninguna decisión empresarial puede quitártelo.",
         "question": "¿GAIA puede cerrar como Dot?"
       },
       {
@@ -6507,7 +6507,7 @@
     "comparisonRows": [
       {
         "feature": "Estado",
-        "gaia": "Asistente con código disponible y desarrollo activo",
+        "gaia": "Asistente con código abierto y desarrollo activo",
         "competitor": "App cerrada de compañía para iOS, cerrada en octubre de 2025"
       },
       {
@@ -6670,7 +6670,7 @@
       },
       {
         "question": "¿Cuánto cuesta GAIA?",
-        "answer": "GAIA alojado por nosotros cuesta ${{PRO_MONTHLY_PRICE}}/mes. Alojarlo tú es gratis para uso personal y no comercial, aparte de los modelos de IA que use."
+        "answer": "GAIA alojado por nosotros cuesta ${{PRO_MONTHLY_PRICE}}/mes. Alojarlo tú es gratis, aparte de los modelos de IA que use."
       }
     ],
     "comparisonRows": [
@@ -6691,7 +6691,7 @@
       },
       {
         "feature": "Licencia",
-        "gaia": "PolyForm Noncommercial",
+        "gaia": "AGPL-3.0",
         "competitor": "MIT"
       },
       {
@@ -6752,7 +6752,7 @@
       },
       {
         "question": "¿Cuánto cuesta GAIA?",
-        "answer": "GAIA alojado por nosotros cuesta ${{PRO_MONTHLY_PRICE}}/mes. Alojarlo tú es gratis para uso personal y no comercial. Gemini tiene una versión gratis y planes de pago."
+        "answer": "GAIA alojado por nosotros cuesta ${{PRO_MONTHLY_PRICE}}/mes. Alojarlo tú es gratis. Gemini tiene una versión gratis y planes de pago."
       }
     ],
     "comparisonRows": [
@@ -6839,7 +6839,7 @@
       },
       {
         "question": "¿Cuánto cuesta GAIA?",
-        "answer": "GAIA alojado por nosotros cuesta ${{PRO_MONTHLY_PRICE}}/mes. Alojarlo tú es gratis para uso personal y no comercial. Siri viene con tu dispositivo."
+        "answer": "GAIA alojado por nosotros cuesta ${{PRO_MONTHLY_PRICE}}/mes. Alojarlo tú es gratis. Siri viene con tu dispositivo."
       }
     ],
     "comparisonRows": [
@@ -6874,7 +6874,7 @@
     "name": "OpenClaw",
     "tagline": "El poder sin la tarea.",
     "metaTitle": "Mejor alternativa a OpenClaw: ayuda IA sin montaje",
-    "metaDescription": "¿Quieres el poder de OpenClaw sin el montaje? GAIA es la alternativa con código disponible que funciona desde el día uno.",
+    "metaDescription": "¿Quieres el poder de OpenClaw sin el montaje? GAIA es la alternativa de código abierto que funciona desde el primer día.",
     "keywords": [
       "alternativa a openclaw",
       "reemplazo de openclaw",
@@ -6952,8 +6952,8 @@
         "competitor": "Apps de escritorio para macOS, Windows y Linux, apps para iOS y Android, y más de 20 canales de chat"
       },
       {
-        "feature": "Código disponible",
-        "gaia": "Todo código disponible y autoalojable con Docker",
+        "feature": "Código abierto",
+        "gaia": "Todo código abierto y autoalojable con Docker",
         "competitor": "Código abierto con licencia MIT, gestionado por la OpenClaw Foundation, sin ánimo de lucro"
       },
       {
@@ -6967,7 +6967,7 @@
     "name": "Poke",
     "tagline": "El mismo hábito de escribir mensajes, con más espacio para trabajar.",
     "metaTitle": "La mejor alternativa a Poke: un asistente de IA por mensajes",
-    "metaDescription": "¿Buscas una alternativa a Poke? GAIA funciona en iMessage, WhatsApp y Telegram como Poke, y suma apps web y de escritorio, flujos y código source-available.",
+    "metaDescription": "¿Buscas una alternativa a Poke? GAIA funciona en iMessage, WhatsApp y Telegram como Poke, y suma apps web y de escritorio, flujos y código abierto.",
     "keywords": [
       "alternativa a poke",
       "alternativa a poke ai",
@@ -6995,7 +6995,7 @@
       "Flujos de trabajo que se activan con Gmail, Calendar, Slack, GitHub y más",
       "Una memoria que puedes ver, editar y borrar",
       "Una app de escritorio que puede ver tu pantalla y usar tu portapapeles",
-      "Source-available y autoalojable mediante Docker"
+      "Código abierto y autoalojable mediante Docker"
     ],
     "migrationSteps": [
       "Haz una lista de las rutinas de Poke que más usas cada semana",
@@ -7010,7 +7010,7 @@
       },
       {
         "question": "¿Cuánto cuesta GAIA?",
-        "answer": "El servicio alojado de GAIA es una suscripción de pago, con Pro a ${{PRO_MONTHLY_PRICE}}/mes. El autoalojamiento es gratuito para uso personal y no comercial bajo la licencia PolyForm Noncommercial."
+        "answer": "El servicio alojado de GAIA es una suscripción de pago, con Pro a ${{PRO_MONTHLY_PRICE}}/mes. El autoalojamiento es gratuito bajo la licencia AGPL-3.0."
       },
       {
         "question": "¿Cómo me cambio de Poke a GAIA?",
@@ -7043,8 +7043,8 @@
         "competitor": "Recuerda conversaciones anteriores; qué guarda y cómo se edita no está documentado públicamente"
       },
       {
-        "feature": "Source-available",
-        "gaia": "Source-available con autoalojamiento mediante Docker, para que nadie pueda quitarte el asistente",
+        "feature": "Código abierto",
+        "gaia": "Código abierto con autoalojamiento mediante Docker, para que nadie pueda quitarte el asistente",
         "competitor": "Propietario y solo en la nube"
       },
       {
@@ -7079,7 +7079,7 @@
       "Las pestañas y el historial no se transfirieron; marcadores y contraseñas requerían una exportación manual",
       "El sustituto es un producto distinto: una app de escritorio y una extensión de Chrome"
     ],
-    "whyPeopleLook": "OpenAI anunció en julio de 2026 que Atlas dejaría de funcionar el 9 de agosto de 2026 y dirigió a los usuarios a su app de escritorio y su extensión de Chrome. Quien busca una alternativa a ChatGPT Atlas quiere dos cosas: recuperar pronto la capa de ayuda y depender menos del navegador de una sola empresa. Autoalojar un asistente source-available es una forma de conseguirlo.",
+    "whyPeopleLook": "OpenAI anunció en julio de 2026 que Atlas dejaría de funcionar el 9 de agosto de 2026 y dirigió a los usuarios a su app de escritorio y su extensión de Chrome. Quien busca una alternativa a ChatGPT Atlas quiere dos cosas: recuperar pronto la capa de ayuda y depender menos del navegador de una sola empresa. Autoalojar un asistente de código abierto es una forma de conseguirlo.",
     "gaiaReplaces": [
       "Rutinas diarias de ayuda que Atlas solía llevar",
       "Contexto y hábitos creados dentro de Atlas",
@@ -7088,7 +7088,7 @@
     ],
     "gaiaAdvantages": [
       "Producto vivo con desarrollo activo",
-      "Código disponible y autoalojable: a prueba de cierres",
+      "Código abierto y autoalojable: a prueba de cierres",
       "Automatización de correo, calendario y tareas en un lugar",
       "Memoria en grafos que reconstruye tu contexto rápido",
       "Numerosas integraciones que cubren lo que Atlas tocaba"
@@ -7105,7 +7105,7 @@
         "question": "¿Qué pasó con ChatGPT Atlas?"
       },
       {
-        "answer": "GAIA es de código disponible (PolyForm Noncommercial) y autoalojable con Docker. Tu asistente sigue funcionando al margen de la hoja de ruta de cualquier empresa.",
+        "answer": "GAIA es de código abierto (AGPL-3.0) y autoalojable con Docker. Tu asistente sigue funcionando al margen de la hoja de ruta de cualquier empresa.",
         "question": "¿Qué reemplaza ChatGPT Atlas?"
       },
       {
@@ -7121,7 +7121,7 @@
       },
       {
         "feature": "Riesgo de cierre",
-        "gaia": "Código disponible y autoalojable: a prueba de cierres por diseño",
+        "gaia": "Código abierto y autoalojable: a prueba de cierres por diseño",
         "competitor": "OpenAI anunció el cierre en julio de 2026, con cerca de un mes de antelación"
       },
       {
@@ -7131,7 +7131,7 @@
       },
       {
         "feature": "Salida",
-        "gaia": "Código disponible con vía de autoalojamiento para uso no comercial",
+        "gaia": "Código abierto con vía de autoalojamiento",
         "competitor": "Los marcadores y contraseñas se podían exportar antes del cierre; las pestañas abiertas no se transferían"
       },
       {
@@ -7178,7 +7178,7 @@
       "Flujos de trabajo programados o activados por Gmail, Calendar, Slack y GitHub",
       "Disponible en iMessage, WhatsApp, Telegram, Slack y Discord",
       "Memoria de tus preferencias que puedes ver, editar y borrar",
-      "Source-available, con autoalojamiento mediante Docker"
+      "Código abierto, con autoalojamiento mediante Docker"
     ],
     "migrationSteps": [
       "Exporta tus notas de Saner.AI y guarda las que aún necesites en Notion o Google Docs",
@@ -7197,7 +7197,7 @@
       },
       {
         "question": "¿Cuánto cuesta GAIA?",
-        "answer": "El servicio alojado de GAIA es una suscripción de pago por persona, con Pro a ${{PRO_MONTHLY_PRICE}}/mes, y GAIA Enterprise tiene precio a consultar. El código es source-available bajo la licencia PolyForm Noncommercial, así que el autoalojamiento es gratuito para uso personal y no comercial, y las empresas con fines de lucro autoalojan GAIA con una licencia empresarial (contacta con el equipo de GAIA)."
+        "answer": "El servicio alojado de GAIA es una suscripción de pago por persona, con Pro a ${{PRO_MONTHLY_PRICE}}/mes, y GAIA Enterprise tiene precio a consultar. El código es abierto bajo la licencia AGPL-3.0, así que el autoalojamiento es gratuito, y las empresas con fines de lucro autoalojan GAIA."
       },
       {
         "question": "¿Cómo me cambio de Saner.AI a GAIA?",
@@ -7241,8 +7241,8 @@
         "competitor": "App web, extensión de Chrome y apps móviles para iOS y Android"
       },
       {
-        "feature": "Source-available",
-        "gaia": "Source-available (PolyForm Noncommercial), con autoalojamiento mediante Docker; las empresas con fines de lucro lo autoalojan con una licencia empresarial",
+        "feature": "Código abierto",
+        "gaia": "Código abierto (AGPL-3.0), con autoalojamiento mediante Docker; las empresas con fines de lucro lo autoalojan",
         "competitor": "Propietario y alojado en la nube; afirma que no entrena con tus datos ni los vende ni los comparte"
       },
       {
@@ -7284,7 +7284,7 @@
       "Un solo asistente con memoria que puedes ver, editar y borrar",
       "Flujos de trabajo programados o activados por Gmail, Calendar, Slack y GitHub",
       "Una app de escritorio para macOS, Windows y Linux",
-      "Source-available, con autoalojamiento mediante Docker"
+      "Código abierto, con autoalojamiento mediante Docker"
     ],
     "migrationSteps": [
       "Haz una lista de las tareas que tus agentes de Carly hacen cada semana",
@@ -7303,7 +7303,7 @@
       },
       {
         "question": "¿Cuánto cuesta GAIA?",
-        "answer": "El servicio alojado de GAIA es una suscripción de pago por persona, con Pro a ${{PRO_MONTHLY_PRICE}}/mes, y GAIA Enterprise tiene precio a consultar. El código es source-available bajo la licencia PolyForm Noncommercial, así que el autoalojamiento es gratuito para uso personal y no comercial, y las empresas con fines de lucro autoalojan GAIA con una licencia empresarial (contacta con el equipo de GAIA)."
+        "answer": "El servicio alojado de GAIA es una suscripción de pago por persona, con Pro a ${{PRO_MONTHLY_PRICE}}/mes, y GAIA Enterprise tiene precio a consultar. El código es abierto bajo la licencia AGPL-3.0, así que el autoalojamiento es gratuito, y las empresas con fines de lucro autoalojan GAIA."
       },
       {
         "question": "¿Cómo me cambio de Carly a GAIA?",
@@ -7347,8 +7347,8 @@
         "competitor": "Memoria persistente para cada agente"
       },
       {
-        "feature": "Source-available",
-        "gaia": "Source-available (PolyForm Noncommercial), con autoalojamiento mediante Docker; las empresas con fines de lucro lo autoalojan con una licencia empresarial",
+        "feature": "Código abierto",
+        "gaia": "Código abierto (AGPL-3.0), con autoalojamiento mediante Docker; las empresas con fines de lucro lo autoalojan",
         "competitor": "Propietario y solo en la nube"
       },
       {
@@ -7390,7 +7390,7 @@
       "Flujos de trabajo programados o activados por Gmail, Calendar, Slack y GitHub",
       "Integraciones con Slack, Notion, GitHub, Linear, Asana, HubSpot y más",
       "Disponible en iMessage, WhatsApp, Telegram, Slack y Discord",
-      "Source-available, con autoalojamiento mediante Docker"
+      "Código abierto, con autoalojamiento mediante Docker"
     ],
     "migrationSteps": [
       "Conecta el calendario de Google u Outlook en el que planificaba Lifestack",
@@ -7409,7 +7409,7 @@
       },
       {
         "question": "¿Cuánto cuesta GAIA?",
-        "answer": "El servicio alojado de GAIA es una suscripción de pago por persona, con Pro a ${{PRO_MONTHLY_PRICE}}/mes, y GAIA Enterprise tiene precio a consultar. El código es source-available bajo la licencia PolyForm Noncommercial, así que el autoalojamiento es gratuito para uso personal y no comercial, y las empresas con fines de lucro autoalojan GAIA con una licencia empresarial (contacta con el equipo de GAIA)."
+        "answer": "El servicio alojado de GAIA es una suscripción de pago por persona, con Pro a ${{PRO_MONTHLY_PRICE}}/mes, y GAIA Enterprise tiene precio a consultar. El código es abierto bajo la licencia AGPL-3.0, así que el autoalojamiento es gratuito, y las empresas con fines de lucro autoalojan GAIA."
       },
       {
         "question": "¿Cómo me cambio de Lifestack a GAIA?",
@@ -7453,8 +7453,8 @@
         "competitor": "iPhone, Android, Mac y una extensión de Chrome"
       },
       {
-        "feature": "Source-available",
-        "gaia": "Source-available (PolyForm Noncommercial), con autoalojamiento mediante Docker; las empresas con fines de lucro lo autoalojan con una licencia empresarial",
+        "feature": "Código abierto",
+        "gaia": "Código abierto (AGPL-3.0), con autoalojamiento mediante Docker; las empresas con fines de lucro lo autoalojan",
         "competitor": "Propietario y alojado en la nube"
       },
       {
@@ -7496,7 +7496,7 @@
       "Flujos de trabajo programados o activados por Gmail, Calendar, Slack y GitHub",
       "Disponible en iMessage, WhatsApp, Telegram, Slack y Discord",
       "Memoria de tus preferencias que puedes ver, editar y borrar",
-      "Source-available, con autoalojamiento mediante Docker"
+      "Código abierto, con autoalojamiento mediante Docker"
     ],
     "migrationSteps": [
       "Conecta a GAIA el Google Calendar que usabas en Morgen",
@@ -7515,7 +7515,7 @@
       },
       {
         "question": "¿Cuánto cuesta GAIA?",
-        "answer": "El servicio alojado de GAIA es una suscripción de pago por persona, con Pro a ${{PRO_MONTHLY_PRICE}}/mes, y GAIA Enterprise tiene precio a consultar. El código es source-available bajo la licencia PolyForm Noncommercial, así que el autoalojamiento es gratuito para uso personal y no comercial, y las empresas con fines de lucro autoalojan GAIA con una licencia empresarial (contacta con el equipo de GAIA)."
+        "answer": "El servicio alojado de GAIA es una suscripción de pago por persona, con Pro a ${{PRO_MONTHLY_PRICE}}/mes, y GAIA Enterprise tiene precio a consultar. El código es abierto bajo la licencia AGPL-3.0, así que el autoalojamiento es gratuito, y las empresas con fines de lucro autoalojan GAIA."
       },
       {
         "question": "¿Cómo me cambio de Morgen a GAIA?",
@@ -7559,8 +7559,8 @@
         "competitor": "Apps para Windows, Mac, Linux, web y móvil"
       },
       {
-        "feature": "Source-available",
-        "gaia": "Source-available (PolyForm Noncommercial), con autoalojamiento mediante Docker; las empresas con fines de lucro lo autoalojan con una licencia empresarial",
+        "feature": "Código abierto",
+        "gaia": "Código abierto (AGPL-3.0), con autoalojamiento mediante Docker; las empresas con fines de lucro lo autoalojan",
         "competitor": "Propietario y alojado en la nube"
       },
       {
@@ -7574,7 +7574,7 @@
     "name": "Bee",
     "tagline": "Recordar con un wearable es la mitad del trabajo. GAIA hace el resto.",
     "metaTitle": "Alternativa a Bee: una IA que pasa a la acción",
-    "metaDescription": "¿Te gusta cómo recuerda Bee pero necesitas que algo actúe? GAIA es la alternativa source-available a Bee que convierte el contexto en trabajo terminado.",
+    "metaDescription": "¿Te gusta cómo recuerda Bee pero necesitas que algo actúe? GAIA es la alternativa de código abierto a Bee que convierte el contexto en trabajo terminado.",
     "keywords": [
       "alternativa a bee",
       "alternativa a bee ai",
@@ -7620,7 +7620,7 @@
       },
       {
         "question": "¿Cuánto cuesta Bee y cuánto cuesta GAIA?",
-        "answer": "El Frontier es hardware de pago, y Bee Pro, necesario para algunas funciones, es un plan de pago con periodo de prueba. GAIA alojado es un plan de pago de ${{PRO_MONTHLY_PRICE}}/mes sin hardware que comprar. Es source-available y se puede autoalojar con Docker, gratis para uso no comercial, así que ningún cierre ni suscripción puede quitártelo."
+        "answer": "El Frontier es hardware de pago, y Bee Pro, necesario para algunas funciones, es un plan de pago con periodo de prueba. GAIA alojado es un plan de pago de ${{PRO_MONTHLY_PRICE}}/mes sin hardware que comprar. Es de código abierto y se puede autoalojar con Docker, gratis, así que ningún cierre ni suscripción puede quitártelo."
       }
     ],
     "comparisonRows": [
@@ -7651,7 +7651,7 @@
       },
       {
         "feature": "Privacidad",
-        "gaia": "Todo el stack bajo tu control gracias al código source-available y el autoalojamiento",
+        "gaia": "Todo el stack bajo tu control gracias al código abierto y el autoalojamiento",
         "competitor": "El audio se procesa al instante y luego se borra; cifrado que tú controlas"
       }
     ]
@@ -7660,14 +7660,14 @@
     "name": "Granola",
     "tagline": "Las notas de reunión son solo una parte del trabajo",
     "metaTitle": "Alternativa a Granola: de las notas a la acción",
-    "metaDescription": "¿Buscas una alternativa a Granola? GAIA es una IA source-available que convierte las notas de tus reuniones en tareas, correos y flujos de trabajo.",
+    "metaDescription": "¿Buscas una alternativa a Granola? GAIA es una IA código abierto que convierte las notas de tus reuniones en tareas, correos y flujos de trabajo.",
     "keywords": [
       "alternativa a granola",
       "mejor alternativa a granola",
       "reemplazo de granola",
       "alternativa a granola para notas de reuniones",
       "alternativa de ia a granola",
-      "alternativa source-available a granola",
+      "alternativa de código abierto a granola",
       "alternativa autoalojada a granola",
       "alternativa a granola {{CURRENT_YEAR}}"
     ],
@@ -7688,9 +7688,9 @@
     "gaiaAdvantages": [
       "Convierte automáticamente los resultados de las reuniones en tareas, correos y documentos",
       "Funciona en web, escritorio y apps de chat, incluidos Linux e iMessage",
-      "Source-available y autoalojable en tu propio servidor",
+      "Código abierto y autoalojable en tu propio servidor",
       "Conecta las reuniones con Gmail, el calendario y el resto de tus herramientas",
-      "El autoalojamiento es gratuito para uso no comercial (más los costes de API de tu propio modelo)"
+      "El autoalojamiento es gratuito (más los costes de API de tu propio modelo)"
     ],
     "migrationSteps": [
       "Sigue usando Granola para las notas durante la reunión mientras evalúas",
@@ -7713,7 +7713,7 @@
       },
       {
         "question": "¿Cuánto cuesta GAIA?",
-        "answer": "GAIA alojado es un plan de pago de ${{PRO_MONTHLY_PRICE}}/mes, y el autoalojamiento es gratuito para uso no comercial (más los costes de API de tu propio modelo). Pagas por automatización en todas tus herramientas, no solo por mejorar notas."
+        "answer": "GAIA alojado es un plan de pago de ${{PRO_MONTHLY_PRICE}}/mes, y el autoalojamiento es gratuito (más los costes de API de tu propio modelo). Pagas por automatización en todas tus herramientas, no solo por mejorar notas."
       }
     ],
     "comparisonRows": [
@@ -7768,13 +7768,13 @@
         "competitor": "Los calendarios de Google y Outlook muestran las reuniones; el chat puede crear eventos de Google Calendar que tú confirmas"
       },
       {
-        "feature": "Source-available",
+        "feature": "Código abierto",
         "gaia": "Inspecciona, bifurca y autoaloja el código en GitHub en lugar de confiar en un binario cerrado",
         "competitor": "Aplicación propietaria de código cerrado"
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más los costes de API de tu propio modelo)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más los costes de API de tu propio modelo)",
         "competitor": "Granola tiene un plan Basic gratuito, además de los planes Business y Enterprise"
       }
     ]
@@ -7782,15 +7782,15 @@
   "lark": {
     "name": "Lark",
     "tagline": "Una suite para chat, documentos y vídeo que sigue esperando a que la manejes tú",
-    "metaTitle": "Alternativa a Lark: asistente de IA source-available",
-    "metaDescription": "¿Buscas una alternativa a Lark? GAIA es una IA source-available que clasifica tu correo, gestiona tareas y ejecuta flujos en tus herramientas. Autoalojable.",
+    "metaTitle": "Alternativa a Lark: asistente de IA código abierto",
+    "metaDescription": "¿Buscas una alternativa a Lark? GAIA es una IA código abierto que clasifica tu correo, gestiona tareas y ejecuta flujos en tus herramientas. Autoalojable.",
     "keywords": [
       "alternativa a lark",
       "mejor alternativa a lark",
       "alternativa a larksuite",
       "reemplazo de lark",
       "alternativa de ia a lark",
-      "alternativa source-available a lark",
+      "alternativa de código abierto a lark",
       "alternativa autoalojada a lark",
       "alternativa a lark {{CURRENT_YEAR}}"
     ],
@@ -7811,9 +7811,9 @@
     "gaiaAdvantages": [
       "Funciona con tus herramientas actuales sin necesidad de migrar a una suite",
       "Actúa de forma proactiva sobre el correo y el calendario sin configurar disparadores a mano",
-      "Source-available y autoalojable en tu propio servidor, con el modelo de IA que elijas",
+      "Código abierto y autoalojable en tu propio servidor, con el modelo de IA que elijas",
       "Flujos de trabajo en lenguaje natural en todas tus integraciones",
-      "El autoalojamiento es gratis para uso personal y no comercial (más tus propios costos de API de modelos)"
+      "El autoalojamiento es gratis (más tus propios costos de API de modelos)"
     ],
     "migrationSteps": [
       "Sigue usando Lark para el chat y el vídeo del equipo mientras evalúas",
@@ -7832,11 +7832,11 @@
       },
       {
         "question": "¿Es GAIA una buena alternativa a Lark para equipos preocupados por la privacidad?",
-        "answer": "GAIA es source-available y autoalojable, así que se ejecuta en tu propio servidor con el modelo de IA que elijas. Lark pertenece a ByteDance, lo que plantea dudas sobre la residencia de datos para algunos equipos regulados. Las empresas reguladas pueden autoalojar GAIA con una licencia empresarial (contacta con el equipo de GAIA)."
+        "answer": "GAIA es de código abierto y autoalojable, así que se ejecuta en tu propio servidor con el modelo de IA que elijas. Lark pertenece a ByteDance, lo que plantea dudas sobre la residencia de datos para algunos equipos regulados. Las empresas reguladas pueden autoalojar GAIA."
       },
       {
         "question": "¿Cuánto cuesta GAIA en comparación con Lark?",
-        "answer": "GAIA alojado es un plan de pago de ${{PRO_MONTHLY_PRICE}}/mes, y el autoalojamiento es gratuito para uso no comercial (más los costes de API de tu propio modelo). Los planes de pago de Lark escalan por usuario, y cada usuario de GAIA también necesita su propio plan; GAIA añade automatización con IA sin migrar toda la suite."
+        "answer": "GAIA alojado es un plan de pago de ${{PRO_MONTHLY_PRICE}}/mes, y el autoalojamiento es gratuito (más los costes de API de tu propio modelo). Los planes de pago de Lark escalan por usuario, y cada usuario de GAIA también necesita su propio plan; GAIA añade automatización con IA sin migrar toda la suite."
       }
     ],
     "comparisonRows": [
@@ -7881,7 +7881,7 @@
         "competitor": "Automatización basada en reglas para cadenas de aprobación, notificaciones y actualizaciones de datos dentro de la plataforma Lark"
       },
       {
-        "feature": "Source-available",
+        "feature": "Código abierto",
         "gaia": "Audita el código y autoalójalo con Docker, en tu propio servidor con el modelo de IA que elijas",
         "competitor": "SaaS propietario de ByteDance; no indica ninguna opción de autoalojamiento; los datos quedan sujetos a las prácticas de datos de Lark"
       },
@@ -7892,7 +7892,7 @@
       },
       {
         "feature": "Precios",
-        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito para uso no comercial (más los costes de API de tu propio modelo)",
+        "gaia": "Alojado: plan de pago de ${{PRO_MONTHLY_PRICE}}/mes; autoalojamiento gratuito (más los costes de API de tu propio modelo)",
         "competitor": "Plan Lark Starter gratuito para hasta 20 usuarios; por encima, planes Pro por usuario y Enterprise a medida"
       },
       {

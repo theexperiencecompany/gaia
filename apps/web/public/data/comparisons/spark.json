@@ -11,7 +11,7 @@
     "AI email client comparison",
     "Spark Mail vs AI assistant",
     "proactive AI email management",
-    "source-available email AI assistant",
+    "open-source email AI assistant",
     "Spark Mail vs productivity OS",
     "AI inbox management tool",
     "AI email triage automation",
@@ -61,13 +61,13 @@
       "competitor": "Proactive inside the inbox: Auto-Drafts prepares replies and Autopilot rules act on new mail on the Pro plan"
     },
     {
-      "feature": "Source-available & self-hosting",
-      "gaia": "Source-available (PolyForm Noncommercial): self-host with Docker for personal use, with the AI model you choose; GAIA never trains AI on your data",
+      "feature": "Open source & self-hosting",
+      "gaia": "Open source (AGPL-3.0): self-host with Docker, with the AI model you choose; GAIA never trains AI on your data",
       "competitor": "Closed-source proprietary SaaS; apps for iOS, Android, macOS and Windows, plus Spark CLI; no self-hosting listed"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Spark has a free plan; paid Plus, Pro and Enterprise plans are priced per user"
     }
   ],
@@ -76,7 +76,7 @@
     "Connects email to the rest of your digital life: one email can trigger a task, a calendar event, a Slack message, and a Notion entry in a single workflow",
     "Graph-based memory links emails to people, meetings, and outcomes so every reply has full context, not just the current thread",
     "Natural-language multi-step automations spanning your tools that go far beyond what any email client can do alone",
-    "Source-available and self-hostable: runs on your own server with the AI model you choose, with no per-seat cost and no data used for AI model training"
+    "Open source and self-hostable: runs on your own server with the AI model you choose, with no per-seat cost and no data used for AI model training"
   ],
   "competitorAdvantages": [
     "Best-in-class email client UX: native apps for iOS, Android, macOS, and Windows with automatic cross-device sync and a refined design that makes email genuinely pleasant",

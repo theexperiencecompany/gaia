@@ -53,13 +53,13 @@
       "competitor": "Obsidian Sync is a paid add-on for end-to-end encrypted sync; alternatively, users self-manage sync via iCloud, Dropbox, or Git"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable: runs on your own server with the AI model you choose; GAIA never trains AI on your data",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable: runs on your own server with the AI model you choose; GAIA never trains AI on your data",
       "competitor": "Core app is free but closed-source; your notes are local files you own, and security audits are published"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Obsidian is free to use without limits; Sync and Publish are paid add-ons"
     }
   ],
@@ -68,7 +68,7 @@
     "Full Gmail automation turns your email into an action system: drafting replies, labeling threads, and creating tasks automatically",
     "MCP integrations connect GAIA to Slack, Notion, GitHub, Linear, and more for genuine cross-tool orchestration",
     "Natural language automations replace manual, repetitive workflows across your entire tool stack: not just inside a single vault",
-    "Source-available (PolyForm Noncommercial) and self-hostable on your own server with the AI model you choose"
+    "Open source (AGPL-3.0) and self-hostable on your own server with the AI model you choose"
   ],
   "competitorAdvantages": [
     "Best-in-class Markdown editing with bidirectional links, graph view, canvas, and a rich plugin ecosystem tailored for knowledge management",
@@ -87,7 +87,7 @@
     },
     {
       "question": "Obsidian keeps my notes local. Is my data safe with GAIA?",
-      "answer": "GAIA is source-available (PolyForm Noncommercial) and can be self-hosted for noncommercial use, so it runs on your own server with the AI model you choose. That is not the same as Obsidian's files on your device: unless you pick a local model, what a task needs is sent to the model provider. GAIA never sells your data or trains AI on it. If keeping notes on your own device matters most, Obsidian is the stronger choice."
+      "answer": "GAIA is open source (AGPL-3.0) and can be self-hosted, so it runs on your own server with the AI model you choose. That is not the same as Obsidian's files on your device: unless you pick a local model, what a task needs is sent to the model provider. GAIA never sells your data or trains AI on it. If keeping notes on your own device matters most, Obsidian is the stronger choice."
     }
   ],
   "relatedPersonas": [

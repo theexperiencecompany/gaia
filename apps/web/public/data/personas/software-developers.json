@@ -15,7 +15,7 @@
     "Linear AI automation",
     "developer workflow automation",
     "best AI for software developers",
-    "source-available AI for developers",
+    "open-source AI for developers",
     "self-hosted AI developer tool",
     "AI standup summary generator",
     "developer context switching tool",
@@ -65,7 +65,7 @@
     },
     {
       "question": "Is my code data safe with GAIA?",
-      "answer": "GAIA is source-available (PolyForm Noncommercial): you can self-host it free for personal use, and companies can self-host it under an enterprise license (contact the GAIA team), with complete data control on your own infrastructure. GAIA never trains on your data or shares it with third parties."
+      "answer": "GAIA is open source (AGPL-3.0): you can self-host it free, for companies too, with complete data control on your own infrastructure. GAIA never trains on your data or shares it with third parties."
     }
   ],
   "relatedComparisons": [

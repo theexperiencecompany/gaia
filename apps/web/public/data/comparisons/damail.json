@@ -54,12 +54,12 @@
     },
     {
       "feature": "License",
-      "gaia": "Source-available under the PolyForm Noncommercial license. Self-hosting is free for personal and noncommercial use only; a business needs an enterprise license",
+      "gaia": "Open source under the AGPL-3.0 license. Self-hosting is free; that includes businesses",
       "competitor": "MIT license"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month plus Enterprise for teams, with no free hosted plan. Self-hosting costs nothing for noncommercial use, plus your own model costs",
+      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month plus Enterprise for teams, with no free hosted plan. Self-hosting costs nothing, plus your own model costs",
       "competitor": "Free to self-host under the MIT license; you pay for your own server and model usage. No hosted pricing is listed"
     }
   ],
@@ -67,7 +67,7 @@
     "Covers email, calendar, tasks and chat apps in one assistant instead of a single inbox",
     "Proactive: sorts new Gmail every day before the morning briefing and runs workflows on triggers",
     "Long-term memory of your preferences, people and plans that you can view, edit and delete",
-    "Hosted or self-hosted, with source available under the PolyForm Noncommercial license"
+    "Hosted or self-hosted, with open source code under the AGPL-3.0 license"
   ],
   "competitorAdvantages": [
     "Brings many mailboxes together, including Gmail, Outlook, iCloud, QQ Mail and any IMAP server",
@@ -90,7 +90,7 @@
     },
     {
       "question": "Can GAIA be self-hosted like DaMail?",
-      "answer": "Yes, with limits. GAIA is source-available under the PolyForm Noncommercial license, so self-hosting is free for personal and noncommercial use only. Install with one command, then run gaia up. Voice, browser automation, WhatsApp and iMessage are hosted-only."
+      "answer": "Yes, with limits. GAIA is open source under the AGPL-3.0 license, so self-hosting is free. Install with one command, then run gaia up. Voice, browser automation, WhatsApp and iMessage are hosted-only."
     }
   ],
   "relatedPersonas": [

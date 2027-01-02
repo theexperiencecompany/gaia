@@ -19,7 +19,7 @@
     "zapier replacement",
     "ai workflow automation",
     "no code automation ai",
-    "source-available zapier alternative",
+    "open-source zapier alternative",
     "self-hosted zapier alternative",
     "zapier alternative for individuals",
     "zapier alternative {{CURRENT_YEAR}}",
@@ -39,7 +39,7 @@
   "gaiaAdvantages": [
     "AI-native: workflows use reasoning, not just trigger-action pairs",
     "Conversational workflow creation: no GUI drag-and-drop required",
-    "Source-available and self-hostable vs. Zapier's closed SaaS",
+    "Open source and self-hostable vs. Zapier's closed SaaS",
     "One flat hosted plan with a monthly allowance, not per-task billing",
     "Persistent memory across automations maintains context over time"
   ],
@@ -56,7 +56,7 @@
     },
     {
       "question": "Is GAIA cheaper than Zapier for automation?",
-      "answer": "Zapier's Professional plan is paid with task allowances. High-volume automations get expensive quickly. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month with a monthly allowance and no per-task pricing. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Zapier's Professional plan is paid with task allowances. High-volume automations get expensive quickly. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month with a monthly allowance and no per-task pricing. Self-hosted GAIA is free (plus your own model API costs)."
     },
     {
       "question": "Can GAIA automate workflows without knowing how to code?",
@@ -94,11 +94,11 @@
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Zapier has a free plan and paid plans, counted in tasks"
     },
     {
-      "feature": "Source-available",
+      "feature": "Open source",
       "gaia": "Open codebase you can inspect and self-host, with persistent memory across automations that per-task pricing never touches",
       "competitor": "Proprietary cloud-only platform"
     }

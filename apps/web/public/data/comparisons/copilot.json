@@ -3,12 +3,12 @@
   "name": "Microsoft Copilot",
   "domain": "copilot.microsoft.com",
   "tagline": "AI embedded in the Microsoft 365 suite",
-  "description": "Microsoft Copilot is an AI assistant deeply embedded in the Microsoft 365 ecosystem — Word, Excel, PowerPoint, Outlook, and Teams. GAIA takes a cross-platform, source-available approach that works across Gmail, Google Calendar, Slack, Notion, GitHub, and other tools regardless of your existing stack.",
+  "description": "Microsoft Copilot is an AI assistant deeply embedded in the Microsoft 365 ecosystem — Word, Excel, PowerPoint, Outlook, and Teams. GAIA takes a cross-platform, open-source approach that works across Gmail, Google Calendar, Slack, Notion, GitHub, and other tools regardless of your existing stack.",
   "metaTitle": "Microsoft 365 Copilot vs GAIA: Inside Office or Every Tool",
   "metaDescription": "Microsoft 365 Copilot works inside Word, Outlook and Teams. GAIA triages your inbox, runs your calendar and acts across Slack, Notion and more.",
   "keywords": [
     "GAIA vs Copilot",
-    "AI assistant source-available",
+    "AI assistant open source",
     "Microsoft 365 Copilot comparison",
     "AI productivity assistant",
     "Microsoft Copilot vs GAIA",
@@ -16,7 +16,7 @@
     "microsoft copilot alternative",
     "copilot alternative"
   ],
-  "intro": "Microsoft Copilot is a powerful AI layer built into Microsoft 365, offering deep help in Outlook, Word, Excel, PowerPoint, and Teams, with Autopilot, an always-on agent, now rolling out in early access. Personal Copilot can also connect Gmail and Google Calendar. It is strongest for organizations committed to Microsoft. GAIA takes a different approach: a source-available, cross-platform assistant for your email, calendar, todos and workflows, with tools like Slack, Notion and GitHub, and chat apps like WhatsApp and iMessage.",
+  "intro": "Microsoft Copilot is a powerful AI layer built into Microsoft 365, offering deep help in Outlook, Word, Excel, PowerPoint, and Teams, with Autopilot, an always-on agent, now rolling out in early access. Personal Copilot can also connect Gmail and Google Calendar. It is strongest for organizations committed to Microsoft. GAIA takes a different approach: an open-source, cross-platform assistant for your email, calendar, todos and workflows, with tools like Slack, Notion and GitHub, and chat apps like WhatsApp and iMessage.",
   "rows": [
     {
       "feature": "Core approach",
@@ -54,8 +54,8 @@
       "competitor": "Deep Microsoft 365 integration, plus connectors and plugins; some advanced features are billed by use"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial): inspect the code, contribute, and self-host with Docker for complete transparency",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0): inspect the code, contribute, and self-host with Docker for complete transparency",
       "competitor": "Proprietary closed-source platform; no option to inspect, modify, or self-host"
     },
     {
@@ -65,14 +65,14 @@
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Included in some Microsoft 365 plans; Microsoft Copilot is also sold per user, with some advanced AI billed by use"
     }
   ],
   "gaiaAdvantages": [
     "Works with Gmail, Google Calendar, Slack, and non-Microsoft tools: no ecosystem lock-in",
     "Monitors your inbox, calendar and tools and acts before you ask",
-    "Source-available and self-hostable, with the AI model you choose",
+    "Open source and self-hostable, with the AI model you choose",
     "Graph-based persistent memory connects tasks, projects, meetings, and people across tools",
     "Flat, predictable ${{PRO_MONTHLY_PRICE}}/month pricing with no mandatory underlying license stack"
   ],
@@ -81,7 +81,7 @@
     "Enterprise-grade compliance certifications including GDPR, HIPAA, ISO 27001, and ISO 42001",
     "Backed by Microsoft's global infrastructure and support network"
   ],
-  "verdict": "Choose Microsoft Copilot if your organization is standardized on Microsoft 365, relies on Word, Excel, and Teams, and needs enterprise compliance from a large vendor. Choose GAIA if your work sits in Gmail, Google Calendar, Slack or Notion, you want an assistant in your chat apps today, or you want to self-host it (for-profit organizations do so under an enterprise license (contact the GAIA team)).",
+  "verdict": "Choose Microsoft Copilot if your organization is standardized on Microsoft 365, relies on Word, Excel, and Teams, and needs enterprise compliance from a large vendor. Choose GAIA if your work sits in Gmail, Google Calendar, Slack or Notion, you want an assistant in your chat apps today, or you want to self-host it.",
   "faqs": [
     {
       "question": "Does Microsoft Copilot work with Gmail or Google Calendar?",
@@ -89,15 +89,15 @@
     },
     {
       "question": "How much does Microsoft Copilot actually cost?",
-      "answer": "Individuals get Copilot in apps with Microsoft 365 plans such as Personal or Family. Businesses get Copilot Chat at no extra cost with eligible plans, and can buy Microsoft Copilot per user, with some advanced AI billed by use. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month, and self-hosting is free for noncommercial use (plus your own model API costs)."
+      "answer": "Individuals get Copilot in apps with Microsoft 365 plans such as Personal or Family. Businesses get Copilot Chat at no extra cost with eligible plans, and can buy Microsoft Copilot per user, with some advanced AI billed by use. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month, and self-hosting is free (plus your own model API costs)."
     },
     {
       "question": "Can I self-host Microsoft Copilot to keep my data private?",
-      "answer": "No. Microsoft Copilot is a proprietary, cloud-only service, and data is processed on Microsoft's cloud. Microsoft states that prompts and responses are not used to train foundation models. GAIA is source-available (PolyForm Noncommercial) and can be self-hosted with Docker on your own server, with the AI model you choose."
+      "answer": "No. Microsoft Copilot is a proprietary, cloud-only service, and data is processed on Microsoft's cloud. Microsoft states that prompts and responses are not used to train foundation models. GAIA is open source (AGPL-3.0) and can be self-hosted with Docker on your own server, with the AI model you choose."
     },
     {
       "question": "What is the main difference between GAIA and Microsoft Copilot?",
-      "answer": "The main difference is focus. Microsoft Copilot is built around Microsoft 365, with Autopilot adding an always-on agent in early access. GAIA is a cross-platform, source-available assistant that works across Gmail, Google Calendar, Slack, Notion, GitHub and other tools, reachable from chat apps, and able to act before you ask."
+      "answer": "The main difference is focus. Microsoft Copilot is built around Microsoft 365, with Autopilot adding an always-on agent in early access. GAIA is a cross-platform, open-source assistant that works across Gmail, Google Calendar, Slack, Notion, GitHub and other tools, reachable from chat apps, and able to act before you ask."
     }
   ],
   "relatedPersonas": [

@@ -49,11 +49,11 @@
     },
     {
       "question": "Is there an open source alternative to Meta Muse?",
-      "answer": "GAIA's code is public under the PolyForm Noncommercial license. You can read it, change it and run it on your own server free for personal, noncommercial use. Businesses need an enterprise license or the hosted plan."
+      "answer": "GAIA's code is public under the AGPL-3.0 license. You can read it, change it and run it on your own server free. Businesses can self-host it too, or use the hosted plan."
     },
     {
       "question": "How much does GAIA cost compared with Muse?",
-      "answer": "Hosted GAIA is ${{PRO_MONTHLY_PRICE}}/month. Muse is free for most of what people need, with paid plans for heavier use. Self-hosted GAIA has no subscription for noncommercial use; you pay for the AI models it calls."
+      "answer": "Hosted GAIA is ${{PRO_MONTHLY_PRICE}}/month. Muse is free for most of what people need, with paid plans for heavier use. Self-hosted GAIA has no subscription; you pay for the AI models it calls."
     },
     {
       "question": "Can GAIA buy things for me like Muse does?",

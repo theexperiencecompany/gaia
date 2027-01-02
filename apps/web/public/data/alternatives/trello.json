@@ -19,7 +19,7 @@
     "trello replacement",
     "kanban ai tool",
     "smart task manager",
-    "source-available trello alternative",
+    "open-source trello alternative",
     "self-hosted trello alternative",
     "trello alternative for individuals",
     "trello alternative {{CURRENT_YEAR}}",
@@ -54,7 +54,7 @@
     },
     {
       "question": "How does GAIA's pricing compare to Trello's free tier?",
-      "answer": "Trello's free plan allows up to 10 boards per Workspace. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month with no board limit, and it creates and prioritizes tasks for you. For self-hosters, GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Trello's free plan allows up to 10 boards per Workspace. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month with no board limit, and it creates and prioritizes tasks for you. For self-hosters, GAIA is free (plus your own model API costs)."
     },
     {
       "question": "Can GAIA connect to Trello?",
@@ -107,13 +107,13 @@
       "competitor": "Power-ups for popular tools like Slack, GitHub, and Google Drive; deep Atlassian suite integration"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available and self-hostable, unlike a proprietary Atlassian platform",
+      "feature": "Open source",
+      "gaia": "Open source and self-hostable, unlike a proprietary Atlassian platform",
       "competitor": "Proprietary closed-source platform owned by Atlassian"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Free plan and paid plans available; per-seat pricing; enterprise tiers available."
     }
   ],

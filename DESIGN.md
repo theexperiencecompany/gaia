@@ -39,9 +39,9 @@ colors:
 
 typography:
   display:
-    fontFamily: PP Editorial New
+    fontFamily: Gaia Soft
     fontSize: 48px
-    fontWeight: 200
+    fontWeight: 600
     lineHeight: 1.1
     letterSpacing: -0.02em
   headline-lg:
@@ -336,9 +336,9 @@ Always `/10` opacity background with matching text. Never solid color background
 
 ## Typography
 
-Three families do all the work. **Inter** for every UI surface, **PP Editorial New** for editorial moments only (landing hero, marketing display), and **Anonymous Pro** for code and technical content. Heading styles are set globally — use semantic HTML and styles apply automatically.
+Three families do all the work. **Inter** for every UI surface, **Gaia Soft** for display headings (landing pages, greetings, upgrade windows), and **Anonymous Pro** for code and technical content. Heading styles are set globally — use semantic HTML and styles apply automatically.
 
-- **Display (PP Editorial New, 48px / 200):** Reserved for landing hero text. Never used inside the product.
+- **Display (Gaia Soft, 48px / 600):** Landing headings and the few large headings inside the product, such as the new chat greeting.
 - **Headline scale (Inter, 30 → 14px / 700):** `headline-lg` through `title-sm` map to `<h1>` through `<h6>`.
 - **Body scale (Inter, 16 / 14 / 12px / 400):** Default product text.
 - **Label (Inter, 12px / 500 / uppercase / wider tracking):** Section labels in settings panels and form groups.
@@ -349,7 +349,7 @@ Three families do all the work. **Inter** for every UI surface, **PP Editorial N
 | Token | Family | Use |
 |---|---|---|
 | `font-sans` | Inter | All UI — body, labels, buttons, inputs |
-| `font-serif` | PP Editorial New (200, 400) | Editorial headings, landing hero text |
+| `font-serif` | Gaia Soft (300 to 900) | Display headings, landing hero text |
 | `font-mono` | Anonymous Pro | Code blocks, `<code>`, technical content |
 
 Never set `font-family` inline. Use the Tailwind class.

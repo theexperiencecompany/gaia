@@ -19,7 +19,7 @@
     "granola replacement",
     "granola meeting notes alternative",
     "ai alternative to granola",
-    "source-available granola alternative",
+    "open-source granola alternative",
     "self-hosted granola alternative",
     "granola alternative {{CURRENT_YEAR}}"
   ],
@@ -34,9 +34,9 @@
   "gaiaAdvantages": [
     "Converts meeting outcomes into tasks, emails, and docs automatically",
     "Works on web, desktop and chat apps, including Linux and iMessage",
-    "Source-available and self-hostable on your own server",
+    "Open source and self-hostable on your own server",
     "Connects meetings to Gmail, calendar, and the rest of your tools",
-    "Self-hosting is free for non-commercial use (plus your own model API costs)"
+    "Self-hosting is free (plus your own model API costs)"
   ],
   "migrationSteps": [
     "Keep Granola for in-meeting notes while you evaluate",
@@ -59,7 +59,7 @@
     },
     {
       "question": "How much does GAIA cost?",
-      "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month, with self-hosting free for non-commercial use (plus your own model API costs). You pay for automation across tools, not just note enhancement."
+      "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month, with self-hosting free (plus your own model API costs). You pay for automation across tools, not just note enhancement."
     }
   ],
   "comparisonRows": [
@@ -114,13 +114,13 @@
       "competitor": "Google and Outlook calendars show meetings; Chat can create Google Calendar events you confirm"
     },
     {
-      "feature": "Source-available",
+      "feature": "Open source",
       "gaia": "Inspect, fork, and self-host the code on GitHub instead of trusting a closed binary",
       "competitor": "Proprietary closed-source application"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Granola has a free Basic plan, plus Business and Enterprise plans"
     }
   ],

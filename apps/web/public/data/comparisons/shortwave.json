@@ -64,13 +64,13 @@
       "competitor": "Web, iOS, Android, Mac and Windows apps; a CLI or chat-app bot is not listed on its site as of December 2026"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial): self-host with Docker for personal use, with the AI model you choose; GAIA never trains AI on your data",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0): self-host with Docker, with the AI model you choose; GAIA never trains AI on your data",
       "competitor": "Closed-source proprietary platform; data processed by Shortwave and its AI providers; no self-hosting option"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Shortwave has a free plan, per its help docs; paid Business, Premier and Max plans are per seat, with a 14-day trial"
     }
   ],
@@ -79,7 +79,7 @@
     "Proactively triages your inbox by urgency and executes actions without requiring you to open a chat or click a button",
     "Graph-based memory models structured relationships between emails, tasks, meetings, and people for deep contextual reasoning",
     "Multi-step workflow automation with natural-language triggers and cross-tool execution far beyond what an email client can offer",
-    "Source-available (PolyForm Noncommercial) and self-hostable for personal use: runs on your own server with the AI model you choose"
+    "Open source (AGPL-3.0) and self-hostable: runs on your own server with the AI model you choose"
   ],
   "competitorAdvantages": [
     "Best-in-class email-native AI with reply drafts that learn your personal writing style, tone controls, and an AI editor built directly into composition",
@@ -102,7 +102,7 @@
     },
     {
       "question": "Is GAIA more expensive than Shortwave?",
-      "answer": "Shortwave has a free plan, so you can start for less; its paid plans are Business, Premier and Max. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month and also covers tasks and automations. GAIA can be self-hosted free for personal, noncommercial use, plus your own model costs."
+      "answer": "Shortwave has a free plan, so you can start for less; its paid plans are Business, Premier and Max. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month and also covers tasks and automations. GAIA can be self-hosted free, plus your own model costs."
     }
   ],
   "relatedPersonas": [

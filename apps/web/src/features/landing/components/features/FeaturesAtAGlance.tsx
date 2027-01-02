@@ -50,9 +50,8 @@ export function FeaturesAtAGlance() {
           <p className="text-sm font-light leading-relaxed text-ink-body">
             Hosted GAIA is paid: Pro is ${ADVERTISED_PRO_MONTHLY_PRICE} a month
             per person, and GAIA Enterprise is priced on request. The code is
-            source-available under the PolyForm Noncommercial license, so you
-            can self-host it for personal, noncommercial use; for-profit
-            self-hosting needs an enterprise licence.{" "}
+            open source under the AGPL-3.0 license, so you can self-host it
+            free.{" "}
             <Link href="/pricing" className={LINK_CLASS}>
               See pricing
             </Link>

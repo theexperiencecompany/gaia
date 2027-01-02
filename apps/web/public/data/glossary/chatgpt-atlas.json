@@ -1,18 +1,18 @@
 {
   "category": "productivity",
-  "definition": "ChatGPT Atlas was an AI product that shut down in August 2026. Former users looking for a deeper assistant often land on source-available tools like GAIA.",
-  "extendedDescription": "Atlas had its moment and then it was gone. OpenAI announced the retirement in July 2026, and the browser stopped working in August 2026, leaving users with habits built around a product that no longer opens.\n\nOpenAI points to the ChatGPT desktop app and Chrome extension. Others use the change to pick a new tool: keep what you exported, find the closest living equivalent, and rebuild the workflow.\n\nSome prefer source-available tools. A self-hosted assistant keeps running whatever a company decides about its roadmap.",
+  "definition": "ChatGPT Atlas was an AI product that shut down in August 2026. Former users looking for a deeper assistant often land on open-source tools like GAIA.",
+  "extendedDescription": "Atlas had its moment and then it was gone. OpenAI announced the retirement in July 2026, and the browser stopped working in August 2026, leaving users with habits built around a product that no longer opens.\n\nOpenAI points to the ChatGPT desktop app and Chrome extension. Others use the change to pick a new tool: keep what you exported, find the closest living equivalent, and rebuild the workflow.\n\nSome prefer open-source tools. A self-hosted assistant keeps running whatever a company decides about its roadmap.",
   "faqs": [
     {
       "answer": "ChatGPT Atlas shut down in August 2026. Tabs and history did not transfer automatically; OpenAI explains how to import bookmarks and passwords you exported earlier.",
       "question": "What happened to ChatGPT Atlas?"
     },
     {
-      "answer": "OpenAI points users to the ChatGPT desktop app and Chrome extension. GAIA is another option: source-available (PolyForm Noncommercial) and self-hostable for personal use, covering email, calendar, tasks, and memory.",
+      "answer": "OpenAI points users to the ChatGPT desktop app and Chrome extension. GAIA is another option: open source (AGPL-3.0) and self-hostable, covering email, calendar, tasks, and memory.",
       "question": "What replaces ChatGPT Atlas?"
     }
   ],
-  "howGaiaUsesIt": "GAIA is the shutdown-proof answer: source-available and self-hostable via Docker for non-commercial use. Connect your Gmail and Calendar, and GAIA rebuilds the helpful layer Atlas provided, this time on infrastructure you control.",
+  "howGaiaUsesIt": "GAIA is the shutdown-proof answer: open source and self-hostable via Docker. Connect your Gmail and Calendar, and GAIA rebuilds the helpful layer Atlas provided, this time on infrastructure you control.",
   "keywords": [
     "chatgpt atlas",
     "what was chatgpt atlas",

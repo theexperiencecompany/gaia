@@ -12,7 +12,7 @@
     "Automations and AI agents must be set up base by base before anything happens"
   ],
   "metaTitle": "Best Airtable Alternative in {{CURRENT_YEAR}}",
-  "metaDescription": "Looking for an Airtable alternative? GAIA is source-available AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
+  "metaDescription": "Looking for an Airtable alternative? GAIA is open source AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
   "keywords": [
     "airtable alternative",
     "best airtable alternative",
@@ -20,7 +20,7 @@
     "database spreadsheet ai",
     "cheaper airtable alternative",
     "ai task database tool",
-    "source-available airtable alternative",
+    "open-source airtable alternative",
     "self-hosted airtable alternative",
     "airtable alternative {{CURRENT_YEAR}}"
   ],
@@ -36,7 +36,7 @@
     "Zero base-building required: GAIA works immediately with existing tools",
     "Proactive task and workflow management for one person, with no bases to set up first",
     "Email and calendar integrated directly, not via third-party automations",
-    "Source-available and self-hostable, so you can run it on your own server",
+    "Open source and self-hostable, so you can run it on your own server",
     "Conversational interface replaces manual grid and gallery view navigation"
   ],
   "migrationSteps": [
@@ -52,7 +52,7 @@
     },
     {
       "question": "Is GAIA cheaper than Airtable?",
-      "answer": "Airtable's Team plan is a paid per-seat plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for one individual with email management, task automation, and the rest of your tools. Each team member needs their own GAIA plan. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Airtable's Team plan is a paid per-seat plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for one individual with email management, task automation, and the rest of your tools. Each team member needs their own GAIA plan. Self-hosted GAIA is free (plus your own model API costs)."
     },
     {
       "question": "Does GAIA have Airtable's gallery and Gantt views?",
@@ -110,8 +110,8 @@
       "competitor": "Slack, Google Drive, Salesforce, Jira and more, an API, and an MCP server for Claude, ChatGPT and other AI tools"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker, so you can run it on your own server",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable via Docker, so you can run it on your own server",
       "competitor": "Proprietary closed-source SaaS platform; no self-hosting option"
     },
     {
@@ -121,7 +121,7 @@
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Airtable has a Free plan; paid plans available; per-seat pricing; enterprise tiers available."
     }
   ],

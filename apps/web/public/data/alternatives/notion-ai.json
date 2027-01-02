@@ -20,7 +20,7 @@
     "ai assistant beyond notion",
     "proactive ai workspace",
     "notion ai email integration",
-    "source-available notion ai alternative",
+    "open-source notion ai alternative",
     "self-hosted notion ai alternative",
     "notion ai alternative {{CURRENT_YEAR}}"
   ],
@@ -36,7 +36,7 @@
   "gaiaAdvantages": [
     "Works across Gmail, Google Calendar, Todoist, and the rest of your tools: not just one app",
     "Proactive by design: surfaces what needs attention without prompting",
-    "Source-available and self-hostable; Notion AI is a closed, proprietary feature",
+    "Open source and self-hostable; Notion AI is a closed, proprietary feature",
     "No per-seat Business plan required",
     "Graph-based memory connects context across all your tools automatically"
   ],
@@ -53,7 +53,7 @@
     },
     {
       "question": "Is GAIA cheaper than getting Notion AI via the Business plan?",
-      "answer": "Notion's Business plan, which includes Notion AI with monthly credits, is a paid per-seat plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for an individual and covers email, calendar, tool connections, and workflows with a monthly allowance. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Notion's Business plan, which includes Notion AI with monthly credits, is a paid per-seat plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for an individual and covers email, calendar, tool connections, and workflows with a monthly allowance. Self-hosted GAIA is free (plus your own model API costs)."
     },
     {
       "question": "Does GAIA write content and summarize documents like Notion AI?",
@@ -101,13 +101,13 @@
       "competitor": "Notion databases serve as task systems; agents can turn emails into database entries and route incoming tasks"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available and self-hostable, unlike a closed proprietary feature",
+      "feature": "Open source",
+      "gaia": "Open source and self-hostable, unlike a closed proprietary feature",
       "competitor": "Proprietary closed-source feature of Notion's commercial SaaS platform: no self-hosting available"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Full AI is on Business and Enterprise plans, with monthly usage credits; Free and Plus get a limited trial."
     },
     {

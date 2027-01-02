@@ -13,7 +13,7 @@
     "grammarly vs gaia",
     "ai writing assistant alternative",
     "ai alternative to grammarly",
-    "source-available grammarly alternative",
+    "open-source grammarly alternative",
     "grammarly replacement",
     "grammarly for email alternative"
   ],
@@ -70,13 +70,13 @@
       "competitor": "Explicit tone detector and adjuster; tailors suggestions by audience formality, goals, and communication style"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: runs on your own server, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable via Docker: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source SaaS; text processed on Superhuman's servers"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Grammarly has a free plan and paid plans; per-seat pricing."
     }
   ],
@@ -84,7 +84,7 @@
     "Manages the full email workflow: not just writing quality but reading, triaging, and acting on messages",
     "Creates tasks, calendar events, and reminders from email context automatically",
     "Deep integrations connect writing assistance to your actual work context",
-    "Source-available and self-hostable: runs on your own server, with the AI model you choose",
+    "Open source and self-hostable: runs on your own server, with the AI model you choose",
     "Proactive workflow orchestration beyond the writing moment itself",
     "AI writing with full context of the thread, project, and person: not grammar checking in isolation"
   ],
@@ -109,7 +109,7 @@
     },
     {
       "question": "Does GAIA process my text through external servers like Grammarly?",
-      "answer": "GAIA is source-available and can be self-hosted, so it runs on your own server with the AI model you choose, which can be a local one. Businesses need an enterprise license (contact the GAIA team). Hosted GAIA, like Grammarly, processes text in the cloud."
+      "answer": "GAIA is open source and can be self-hosted, so it runs on your own server with the AI model you choose, which can be a local one. Businesses can self-host it too. Hosted GAIA, like Grammarly, processes text in the cloud."
     },
     {
       "question": "Can I use GAIA and Grammarly together?",

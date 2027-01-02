@@ -3,7 +3,7 @@
   "name": "Lark",
   "domain": "larksuite.com",
   "tagline": "All-in-one collaboration suite by ByteDance",
-  "description": "Lark (by ByteDance) is a unified team collaboration suite combining instant messaging, docs, spreadsheets, calendar, and video meetings. GAIA is a proactive AI assistant that layers proactive intelligence on top of similar productivity capabilities — with source-available flexibility and the rest of your tools.",
+  "description": "Lark (by ByteDance) is a unified team collaboration suite combining instant messaging, docs, spreadsheets, calendar, and video meetings. GAIA is a proactive AI assistant that layers proactive intelligence on top of similar productivity capabilities — with open-source flexibility and the rest of your tools.",
   "metaTitle": "Lark Alternatives: Lark vs GAIA for Team Collaboration",
   "metaDescription": "Lark packs chat, docs, calendar, video and projects in one ByteDance suite. GAIA is a personal AI assistant that triages email, runs tasks. Who fits which.",
   "keywords": [
@@ -13,11 +13,11 @@
     "lark vs gaia",
     "larksuite alternative",
     "ai alternative to lark",
-    "source-available lark alternative",
+    "open-source lark alternative",
     "lark replacement",
     "bytedance lark alternative"
   ],
-  "intro": "Lark, developed by ByteDance, is a comprehensive team collaboration platform that packages messaging, collaborative documents, spreadsheets, calendar, video meetings, and project management into a single product. Launched as a competitor to Slack, Microsoft Teams, and Google Workspace, Lark's pitch is consolidation: instead of stitching together separate apps for chat, documents, and scheduling, teams get a deeply integrated suite where a message can reference a live doc section, a calendar invite can embed a video meeting link, and a spreadsheet can pull data from project records, all without leaving the platform.\n\nLark's depth is real, particularly for teams based in Asia-Pacific markets where ByteDance has driven strong adoption. The platform covers a genuinely wide surface area: its docs support real-time co-editing, its spreadsheets compete with Google Sheets, its workflow automation tools handle approval chains and notifications, and its base product (a structured database similar to Notion or Airtable) offers flexible data organization. For teams who commit to Lark as their primary platform, the cross-product integrations deliver genuine productivity gains.\n\nThe challenge with Lark, like all productivity suites, is that the value is proportional to full adoption. If only part of your team uses Lark, you lose the deep integration benefits. And even for fully committed Lark teams, the platform's automation layer, like most workflow tools, requires manual configuration, explicit trigger definitions, and ongoing maintenance. Outside AI agents can now work in Lark through its CLI and MCP server, but a built-in assistant that proactively reads your wider context is not listed on its site.\n\nGAIA addresses that gap. Rather than providing another suite of tools to manage, GAIA acts as an AI layer that monitors and acts on your workflow proactively. It reads your Gmail inbox and creates tasks without requiring you to set up automation rules. It integrates with your tools, including Slack, GitHub, Jira, Linear, Notion, and Todoist, and orchestrates multi-step workflows through natural language. It prepares meeting briefings from your Google Calendar before you open the meeting invite. For teams who want their productivity tools to work for them proactively rather than waiting for manual configuration, GAIA offers a meaningfully different model. It is also source-available (PolyForm Noncommercial), and companies with data residency or privacy requirements that ByteDance's ownership of Lark may complicate can self-host it under an enterprise license (contact the GAIA team).",
+  "intro": "Lark, developed by ByteDance, is a comprehensive team collaboration platform that packages messaging, collaborative documents, spreadsheets, calendar, video meetings, and project management into a single product. Launched as a competitor to Slack, Microsoft Teams, and Google Workspace, Lark's pitch is consolidation: instead of stitching together separate apps for chat, documents, and scheduling, teams get a deeply integrated suite where a message can reference a live doc section, a calendar invite can embed a video meeting link, and a spreadsheet can pull data from project records, all without leaving the platform.\n\nLark's depth is real, particularly for teams based in Asia-Pacific markets where ByteDance has driven strong adoption. The platform covers a genuinely wide surface area: its docs support real-time co-editing, its spreadsheets compete with Google Sheets, its workflow automation tools handle approval chains and notifications, and its base product (a structured database similar to Notion or Airtable) offers flexible data organization. For teams who commit to Lark as their primary platform, the cross-product integrations deliver genuine productivity gains.\n\nThe challenge with Lark, like all productivity suites, is that the value is proportional to full adoption. If only part of your team uses Lark, you lose the deep integration benefits. And even for fully committed Lark teams, the platform's automation layer, like most workflow tools, requires manual configuration, explicit trigger definitions, and ongoing maintenance. Outside AI agents can now work in Lark through its CLI and MCP server, but a built-in assistant that proactively reads your wider context is not listed on its site.\n\nGAIA addresses that gap. Rather than providing another suite of tools to manage, GAIA acts as an AI layer that monitors and acts on your workflow proactively. It reads your Gmail inbox and creates tasks without requiring you to set up automation rules. It integrates with your tools, including Slack, GitHub, Jira, Linear, Notion, and Todoist, and orchestrates multi-step workflows through natural language. It prepares meeting briefings from your Google Calendar before you open the meeting invite. For teams who want their productivity tools to work for them proactively rather than waiting for manual configuration, GAIA offers a meaningfully different model. It is also open source (AGPL-3.0), and companies with data residency or privacy requirements that ByteDance's ownership of Lark may complicate can self-host it.",
   "rows": [
     {
       "feature": "Core approach",
@@ -60,8 +60,8 @@
       "competitor": "Rule-based workflow automation for approval chains, notifications, and data updates within Lark's platform"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: runs on your own server, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable via Docker: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary SaaS from ByteDance; no self-hosting option listed; data subject to Lark's data practices"
     },
     {
@@ -71,7 +71,7 @@
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Free Lark Starter plan for up to 20 users; per-seat Pro and custom Enterprise plans above it"
     },
     {
@@ -82,22 +82,22 @@
   ],
   "gaiaAdvantages": [
     "Proactively reads email and calendar context to act without requiring explicit automation rule configuration",
-    "Source-available and self-hostable: runs on your own server, outside ByteDance's platform",
+    "Open source and self-hostable: runs on your own server, outside ByteDance's platform",
     "Works across any tool ecosystem rather than requiring team-wide adoption of a single platform",
     "Natural language workflow automation that doesn't require learning a rule builder or trigger system",
     "Deep integrations with the specific developer and productivity tools most teams already use",
-    "A ${{PRO_MONTHLY_PRICE}}/month per-person plan and non-commercial self-hosting offer accessible entry points, and for-profit organizations can self-host under an enterprise license (contact the GAIA team)"
+    "A ${{PRO_MONTHLY_PRICE}}/month per-person plan and free self-hosting offer accessible entry points, and companies can self-host"
   ],
   "competitorAdvantages": [
     "Deeply integrated all-in-one suite: chat, docs, spreadsheets, calendar, and video in a single platform with cross-product linking",
     "Strong value for teams willing to migrate fully: eliminates subscription costs for multiple separate tools",
     "Robust built-in project management and approval workflow features for structured team coordination"
   ],
-  "verdict": "Choose Lark if your team is willing to consolidate onto a single collaboration platform and wants chat, documents, calendar, and project management deeply integrated without per-feature subscription fragmentation. Choose GAIA if you want proactive AI automation that works across your existing tool stack, with a source-available option to self-host and no dependency on ByteDance's platform.",
+  "verdict": "Choose Lark if your team is willing to consolidate onto a single collaboration platform and wants chat, documents, calendar, and project management deeply integrated without per-feature subscription fragmentation. Choose GAIA if you want proactive AI automation that works across your existing tool stack, with an open-source option to self-host and no dependency on ByteDance's platform.",
   "faqs": [
     {
       "question": "Is GAIA a good alternative to Lark for teams concerned about data privacy?",
-      "answer": "Yes. GAIA is source-available and self-hostable, so it runs on your own server with the AI model you choose. Lark is owned by ByteDance, which has faced regulatory scrutiny in multiple markets over data practices. Businesses can self-host GAIA under an enterprise license (contact the GAIA team)."
+      "answer": "Yes. GAIA is open source and self-hostable, so it runs on your own server with the AI model you choose. Lark is owned by ByteDance, which has faced regulatory scrutiny in multiple markets over data practices. Businesses can self-host GAIA."
     },
     {
       "question": "Can GAIA replace all of Lark's collaboration features?",
@@ -113,7 +113,7 @@
     },
     {
       "question": "How does GAIA's pricing compare with Lark's for mid-sized teams?",
-      "answer": "Lark's Pro plan charges per seat, and GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person, so both grow with team size. Self-hosting GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Lark's Pro plan charges per seat, and GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person, so both grow with team size. Self-hosting GAIA is free (plus your own model API costs)."
     }
   ],
   "relatedPersonas": [

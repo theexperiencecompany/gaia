@@ -33,7 +33,7 @@
     },
     {
       "question": "Is GAIA an alternative to Microsoft Copilot?",
-      "answer": "Yes, with a different scope. Microsoft Copilot assists inside Microsoft 365 apps. GAIA works across your whole stack: Gmail, Calendar, Slack, and the rest of your tools, on a source-available platform. If your work lives outside Word and Teams, GAIA is the broader alternative."
+      "answer": "Yes, with a different scope. Microsoft Copilot assists inside Microsoft 365 apps. GAIA works across your whole stack: Gmail, Calendar, Slack, and the rest of your tools, on an open-source platform. If your work lives outside Word and Teams, GAIA is the broader alternative."
     }
   ],
   "relatedComparisons": [

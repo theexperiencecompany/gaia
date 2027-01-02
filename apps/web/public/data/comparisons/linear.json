@@ -54,13 +54,13 @@
       "competitor": "Deep GitHub and GitLab integration; Slack and Figma connectors; Linear MCP for AI tooling access"
     },
     {
-      "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable with Docker: runs on your own server, with the AI model you choose",
+      "feature": "Open source",
+      "gaia": "Open source (AGPL-3.0) and self-hostable with Docker: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source SaaS platform"
     },
     {
       "feature": "Pricing",
-      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
+      "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free (plus your own model API costs)",
       "competitor": "Linear has a free plan with unlimited members; paid per-seat plans above it, including enterprise"
     }
   ],
@@ -68,7 +68,7 @@
     "Integrates with Linear rather than replacing it: you keep its superior issue tracking while gaining a full personal productivity layer on top",
     "Proactively monitors GitHub and Linear to surface blocked issues, stale tickets, and pending reviews without you having to check",
     "Manages email, calendar, and personal todos that Linear does not touch, unifying your entire workflow in one AI assistant",
-    "Source-available and self-hostable: runs on your own server, free for personal, noncommercial use",
+    "Open source and self-hostable: runs on your own server, free",
     "Graph-based persistent memory connects Linear tickets to meetings, emails, PRs, and people for deep context across tools"
   ],
   "competitorAdvantages": [
