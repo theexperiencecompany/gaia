@@ -33,6 +33,8 @@ CONVERSATION_DESCRIPTION_TOPIC = "conversation-description"
 FOLLOW_RECONNECT_DELAY_S = 1.0
 
 SENTENCE_ENDINGS = (".", "!", "?")
+# Surely the end of one: a full stop after a short word or a number may be "Dr." or "3.".
+ENDS_A_SENTENCE = re.compile(r"(?:[!?]|[^\W\d_]{3,}\.)[\"')\]]*\s*$")
 
 # TTS flush thresholds (chars)
 TTS_MIN_SENTENCE_CHARS = 40
@@ -81,6 +83,7 @@ __all__ = [
     "CONVERSATION_DESCRIPTION_TOPIC",
     "FOLLOW_RECONNECT_DELAY_S",
     "SENTENCE_ENDINGS",
+    "ENDS_A_SENTENCE",
     "TTS_MIN_SENTENCE_CHARS",
     "TTS_HARD_FLUSH_CHARS",
     "TTS_MIN_EMIT_CHARS",

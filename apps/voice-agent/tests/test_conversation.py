@@ -209,7 +209,7 @@ def test_a_failed_reply_is_followed_by_one_spoken_apology() -> None:
         failed = entry(3, "reply_settled", "r1", ReplyOutcome.FAILED)
         await follow(conversation, entry(2, "reply", "r1"), delta("r1", 0, FIRST), failed, failed)
         reply, apology = spoken(conversation).speeches
-        assert [chunk async for chunk in reply.text] == [FIRST]
+        assert [chunk async for chunk in reply.text] == [f"{FIRST} "]
         assert [chunk async for chunk in apology.text] == [SERVER_FAILURE_LINE]
 
     asyncio.run(scenario())
@@ -249,7 +249,7 @@ def test_a_replayed_delta_is_spoken_once() -> None:
             entry(3, "reply_settled", "r1"),
         )
         [speech] = spoken(conversation).speeches
-        assert [chunk async for chunk in speech.text] == [FIRST]
+        assert [chunk async for chunk in speech.text] == [f"{FIRST} "]
 
     asyncio.run(scenario())
 
@@ -288,7 +288,7 @@ def test_a_spoken_turn_is_sent_as_voice_and_its_reply_is_followed() -> None:
         assert path == f"/api/v1/conversations/{conversation.conversation_id}/messages"
         assert (body["text"], body["voice"]) == ("when is my flight", True)
         [speech] = spoken(conversation).speeches
-        assert [chunk async for chunk in speech.text] == [FIRST]
+        assert [chunk async for chunk in speech.text] == [f"{FIRST} "]
 
     asyncio.run(scenario())
 
@@ -332,7 +332,7 @@ def test_a_reply_is_spoken_but_shown_only_through_the_events_stream() -> None:
             entry(3, "reply_settled", "r1"),
         )
         [speech] = spoken(conversation).speeches
-        assert [chunk async for chunk in speech.text] == [FIRST]
+        assert [chunk async for chunk in speech.text] == [f"{FIRST} "]
 
     asyncio.run(scenario())
     assert sent == []
@@ -377,7 +377,7 @@ def test_a_reply_that_settles_in_a_patch_is_finished_and_a_failed_one_apologised
             ),
         )
         first, apology = spoken(conversation).speeches
-        assert [chunk async for chunk in first.text] == [FIRST]
+        assert [chunk async for chunk in first.text] == [f"{FIRST} "]
         assert [chunk async for chunk in apology.text] == [SERVER_FAILURE_LINE]
 
     asyncio.run(scenario())

@@ -4,7 +4,11 @@ import asyncio
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 
+from livekit.agents import tokenize
+from typing_extensions import override
+
 from src.constants import (
+    ENDS_A_SENTENCE,
     OPEN_TAG_DEFER_CAP,
     SENTENCE_ENDINGS,
     TTS_FINAL_MIN_CHARS,
@@ -58,9 +62,12 @@ class ReplySpeech:
         return flushed
 
     async def chunks(self) -> AsyncIterator[str]:
-        """Yield each chunk handed to TTS until the reply settles."""
+        """Yield each chunk handed to TTS until the reply settles.
+
+        TTS joins what it is given: without the space it hears one endless sentence, and waits for its end.
+        """
         while (chunk := await self._chunks.get()) is not None:
-            yield chunk
+            yield f"{chunk} "
 
     def heard_through(self, heard: str) -> int:
         """Return the offset in the reply's text the user heard to, at the end of the last whole chunk heard.
@@ -107,3 +114,31 @@ class ReplySpeech:
 
 def _letters(text: str) -> int:
     return sum(1 for char in text if not char.isspace())
+
+
+class PromptSentences(tokenize.blingfire.SentenceTokenizer):
+    """Sentences for TTS, the first one the moment it is whole.
+
+    LiveKit's splitter sends a sentence on only once the next has begun, so a reply's first
+    words waited for its second sentence. Later ones play behind speech and can still wait.
+    """
+
+    @override
+    def stream(self, *, language: str | None = None) -> tokenize.SentenceStream:
+        """Return a stream that does not hold back the first sentence."""
+        return _PromptStream(
+            tokenizer=self.tokenize,
+            min_token_len=TTS_MIN_EMIT_CHARS,
+            min_ctx_len=TTS_MIN_EMIT_CHARS,
+        )
+
+
+class _PromptStream(tokenize.BufferedSentenceStream):
+    _has_begun = False
+
+    @override
+    def push_text(self, text: str) -> None:
+        super().push_text(text)
+        if not self._has_begun and ENDS_A_SENTENCE.search(text):
+            self._has_begun = True
+            self.flush()

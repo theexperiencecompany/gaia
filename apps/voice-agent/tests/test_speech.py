@@ -2,7 +2,9 @@
 
 import asyncio
 
-from src.speech import ReplySpeech
+from livekit.agents.tokenize.blingfire import SentenceTokenizer as LiveKitSentences
+import pytest
+from src.speech import PromptSentences, ReplySpeech
 
 FIRST = "Your flight to **Berlin** leaves at nine tomorrow morning."
 SECOND = " The hotel near the station is booked for two nights."
@@ -40,6 +42,43 @@ def test_the_chunks_end_when_the_reply_settles() -> None:
         return [chunk async for chunk in spoken_reply().chunks()]
 
     assert asyncio.run(chunks()) == [
+        "Your flight to Berlin leaves at nine tomorrow morning. ",
+        "The hotel near the station is booked for two nights. ",
+    ]
+
+
+async def _sent_before_more_comes(*chunks: str) -> list[str]:
+    """Return what TTS has been given once chunks are in and the reply is still being written."""
+    stream = PromptSentences().stream()
+    for chunk in chunks:
+        stream.push_text(chunk)
+    sent: list[str] = []
+    while True:
+        try:
+            sent.append((await asyncio.wait_for(anext(stream), timeout=0.05)).token)
+        except TimeoutError:
+            await stream.aclose()
+            return sent
+
+
+def test_every_sentence_is_one_to_the_voice_it_is_joined_for() -> None:
+    async def joined() -> str:
+        return "".join([chunk async for chunk in spoken_reply().chunks()])
+
+    assert LiveKitSentences().tokenize(asyncio.run(joined())) == [
         "Your flight to Berlin leaves at nine tomorrow morning.",
         "The hotel near the station is booked for two nights.",
     ]
+
+
+def test_the_first_sentence_is_spoken_before_the_second_is_written() -> None:
+    first = "Smile Studio is open on Saturday, and it is ten minutes away on foot."
+    assert asyncio.run(_sent_before_more_comes(first)) == [first]
+
+
+@pytest.mark.parametrize(
+    "unfinished",
+    ["You have an appointment on Saturday with Dr.", "The whole thing comes to about 3."],
+)
+def test_a_full_stop_that_may_not_end_the_sentence_waits_for_more(unfinished: str) -> None:
+    assert asyncio.run(_sent_before_more_comes(unfinished)) == []

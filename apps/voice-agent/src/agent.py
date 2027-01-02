@@ -46,6 +46,7 @@ from src.constants import (
 )
 from src.conversation import VoiceConversation, VoiceTurnAgent
 from src.metrics import VOICE_SESSION_TOTAL, VoiceSessionOutcome, create_voice_session_series
+from src.speech import PromptSentences
 from src.utils import extract_meta_data, ms_since, user_id_from_room
 
 # Absolute path so logs land in the right place regardless of CWD. A no-op
@@ -461,6 +462,7 @@ async def entrypoint(ctx: JobContext) -> None:
             api_key=settings.ELEVENLABS_API_KEY,
             voice_id=settings.ELEVENLABS_VOICE_ID,
             model=settings.ELEVENLABS_TTS_MODEL,
+            word_tokenizer=PromptSentences(),
         )
 
         # No LLM: each finished user turn is sent to the conversation, whose replies the
