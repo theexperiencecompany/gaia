@@ -6,6 +6,8 @@
 services:
   redis:
     image: redis:8-alpine
+    # Docker has about 30 networks to give, and a network per worktree used them all up.
+    network_mode: bridge
     ports:
       - "127.0.0.1:${WT_REDIS_PORT:?run mise run wt:env first}:6379"
     command: ["redis-server", "--save", "", "--appendonly", "no"]

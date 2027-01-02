@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 import subprocess
 
+import yaml
+
 REPO = Path(__file__).resolve().parents[3]
 SCRIPT = Path(__file__).resolve().parents[1] / "docker-up.sh"
 COMPOSE_IMAGES = {"postgres": "gaia-postgres:local", "redis": "redis:8-alpine"}
@@ -99,3 +101,9 @@ def test_a_worktree_start_creates_its_postgres_database(tmp_path: Path) -> None:
 
     assert run.returncode == 0, run.stderr
     assert "gaia_wt50" in (tmp_path / "log").read_text()
+
+
+def test_a_worktrees_services_take_no_network_of_their_own() -> None:
+    """Docker's address pools hold about 30 networks; with one per worktree the next start failed."""
+    compose = yaml.safe_load((REPO / "infra/docker/docker-compose.worktree.yml").read_text())
+    assert {service.get("network_mode") for service in compose["services"].values()} == {"bridge"}
