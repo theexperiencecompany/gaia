@@ -15,6 +15,7 @@ import time
 from typing import NamedTuple, cast
 
 from browser_use.ax import AxHelpers
+import sandbox_wire as _wire
 
 # Not typing's: the sandbox's Python is 3.11, which has no override.
 from typing_extensions import override
@@ -34,11 +35,6 @@ _SAME_WORDS_SHARE = 0.02
 _POLL_SECONDS = 0.1
 #: A later look lists only what changed when at least this share of its lines was there before.
 _SAME_PAGE_SHARE = 0.5
-_STATE_READ = (
-    "JSON.stringify([location.href, document.title, document.readyState, "
-    "document.body ? document.body.innerText.trim().length : 0, "
-    "document.querySelectorAll('a,button,input,select,textarea').length])"
-)
 _CLOSING_LINE = "[/state]"
 
 
@@ -87,7 +83,7 @@ class PageList(AxHelpers):
         try:
             reply = cast(
                 "dict[str, dict[str, object]]",
-                self.cdp("Runtime.evaluate", expression=_STATE_READ),
+                self.cdp(_wire.EVALUATE_METHOD, expression=_wire.PAGE_STATE_SCRIPT),
             )
         except RuntimeError:
             return None

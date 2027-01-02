@@ -95,6 +95,13 @@ LATE_PAGE = "/late"
 _LATE_BODY = """<div id="app"></div><script>setTimeout(() => {
 document.getElementById('app').innerHTML = '<h1>Jobs in Pune</h1><button type="button">Show jobs</button>';
 }, 1200)</script>"""
+#: A page whose own script wraps the DOM's lookups, as bot checks and session recorders do.
+WRAPPED_PAGE = "/wrapped"
+_WRAPPED_BODY = """<h1>Apply</h1><button type="button">Start</button><script>
+let lookups = 0;
+const find = Document.prototype.querySelectorAll;
+Document.prototype.querySelectorAll = function(...args) { lookups += 1; return find.apply(this, args); };
+</script>"""
 _SESSION_COOKIE = "fixture_session"
 _PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>{title}</title></head>
 <body>{body}</body></html>"""
@@ -303,11 +310,15 @@ class FixtureSite:
                 Route("/apply/3", self._apply_consent),
                 Route(APPLY_SUBMIT, self._apply_submit, methods=["POST"]),
                 Route(LATE_PAGE, self._late),
+                Route(WRAPPED_PAGE, self._wrapped),
                 Route("/bypass/{case}", self._bypass),
                 Route(BYPASS_HIT, self._bypass_hit, methods=["POST"]),
                 *ScenarioPages(self._log, (LOGIN_USER, LOGIN_PASSWORD)).routes(),
             ]
         )
+
+    async def _wrapped(self, request: Request) -> Response:
+        return _page("Apply", _WRAPPED_BODY)
 
     async def _home(self, request: Request) -> Response:
         return _page("Fixture Domain", "<h1>Fixture Domain</h1><p>A page for tests.</p>")
